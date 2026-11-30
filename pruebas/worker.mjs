@@ -51,7 +51,9 @@ function token(cambios = {}, llave = rsa.privateKey, kid = 'k1') {
 // Personas: de prueba (el rol sale del correo) y cuentas propias (el rol sale de su perfil en Firestore).
 const PERFILES = {
   'uid-bodega': { rol: 'asistente', activo: true, extras: ['compra'] }, 'uid-bodega2': { rol: 'asistente', activo: true, extras: [] }, 'uid-pausada': { rol: 'jefe', activo: false, extras: [] },
-  'uid-gerenta': { rol: 'gerente', activo: true, extras: [] }, 'uid-rara': { rol: 'dios', activo: true, extras: [] }
+  'uid-gerenta': { rol: 'gerente', activo: true, extras: [] }, 'uid-rara': { rol: 'dios', activo: true, extras: [] },
+  'uid-coord-perm': { rol: 'logistica', activo: true, extras: [], permisos: { inventario: 'coordina' } },
+  'uid-sin-inv': { rol: 'compras', activo: true, extras: [], permisos: { inventario: 'no' } }
 };
 const quien = {
   jefe: () => token({ sub: 'uid-jefe', email: 'jefe.carolina.castillo@example.com' }),
@@ -89,7 +91,9 @@ globalThis.fetch = async (url, o = {}) => {
     if (url.endsWith('/ajustesApp/seguridad')) return personasPrueba === null ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ fields: { personasPrueba: { booleanValue: personasPrueba } } }), { status: 200 });
     const f = PERFILES[decodeURIComponent(url.split('/usuarios/')[1] || '')];
     if (!f) return new Response('{}', { status: 403 });
-    return new Response(JSON.stringify({ fields: { rol: { stringValue: f.rol }, activo: { booleanValue: f.activo }, extras: { arrayValue: { values: f.extras.map(x => ({ stringValue: x })) } } } }), { status: 200 });
+    const fields = { rol: { stringValue: f.rol }, activo: { booleanValue: f.activo }, extras: { arrayValue: { values: f.extras.map(x => ({ stringValue: x })) } } };
+    if (f.permisos) fields.permisos = { mapValue: { fields: Object.fromEntries(Object.entries(f.permisos).map(([k, v]) => [k, { stringValue: v }])) } };
+    return new Response(JSON.stringify({ fields }), { status: 200 });
   }
   llamadas.push({ url, o });
   const estado = /vencida410/.test(url) ? 410 : /vencida404/.test(url) ? 404 : /error500/.test(url) ? 500 : 201;
@@ -200,6 +204,21 @@ t('un «exige» inventado se ignora', j.destinatarios === 2);
 llamadas = [];
 ({ j } = await avisar('yo', quien.bodega2()));
 t('«yo» solo le llega a los teléfonos de quien lo pide', j.destinatarios === 1 && llamadas[0].url === telBod2.sub.endpoint);
+const telAngel = crear('https://fcm.googleapis.com/fcm/send/angel1'), telOtroSop = crear('https://fcm.googleapis.com/fcm/send/sop2');
+await guardar(telAngel, token({ sub: 'uid-angel', email: 'soporte.angel.ortiz@example.com' }));
+await guardar(telOtroSop, token({ sub: 'uid-sop2', email: 'soporte.otro.ejemplo@example.com' }));
+llamadas = [];
+({ j } = await avisar('soporte', undefined, { exige: 'actas' }));
+t('Soporte de prueba con extra «actas» (Ángel) recibe los avisos de actas y otro Soporte sin ese extra no', j.destinatarios === 1 && llamadas.length === 1 && llamadas[0].url === telAngel.sub.endpoint, JSON.stringify(j));
+const telCoordPerm = crear('https://fcm.googleapis.com/fcm/send/coordperm'), telSinInv = crear('https://fcm.googleapis.com/fcm/send/sininv');
+await guardar(telCoordPerm, token({ sub: 'uid-coord-perm', email: 'coordperm@correo-inventado.test', email_verified: true }));
+await guardar(telSinInv, token({ sub: 'uid-sin-inv', email: 'sininv@correo-inventado.test', email_verified: true }));
+llamadas = [];
+({ j } = await avisar('coordcompras'));
+t('cuenta propia con permiso «inventario: coordina» recibe los avisos de coordcompras', j.destinatarios === 1 && llamadas.length === 1 && llamadas[0].url === telCoordPerm.sub.endpoint, JSON.stringify(j));
+llamadas = [];
+({ j } = await avisar('compras'));
+t('cuenta de Compras con «inventario: no» no recibe avisos de compras', !llamadas.some(l => l.url === telSinInv.sub.endpoint), JSON.stringify(j));
 
 console.log('4. Vencidos, fallidos y límites');
 const t404 = crear('https://fcm.googleapis.com/fcm/send/vencida404'), t410 = crear('https://updates.push.services.mozilla.com/wpush/v2/vencida410'), t500 = crear('https://fcm.googleapis.com/fcm/send/error500');

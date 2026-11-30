@@ -63,11 +63,21 @@ async function revisarToken(token, proyecto) {
   } catch (e) { return null; }
 }
 
-/** ¿Es la Jefe? La de prueba por su correo; una cuenta propia, por su perfil en Firestore (leído con su propio token). */
+/** ¿Es la Jefe? La de prueba por su correo (si no se apagaron las personas de prueba); una cuenta propia, correo confirmado y perfil activo en Firestore. */
 async function esJefe(token, datos, proyecto) {
-  if (datos.email === JEFE_DE_PRUEBA) return true;
+  const leer = ruta => fetch(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(proyecto)}/databases/(default)/documents/${ruta}`, { headers: { Authorization: 'Bearer ' + token } });
   try {
-    const r = await fetch(`https://firestore.googleapis.com/v1/projects/${encodeURIComponent(proyecto)}/databases/(default)/documents/usuarios/${encodeURIComponent(datos.sub)}`, { headers: { Authorization: 'Bearer ' + token } });
+    if (datos.email === JEFE_DE_PRUEBA) {
+      const r = await leer('ajustesApp/seguridad');
+      if (r.status !== 404) {
+        if (!r.ok) return false;
+        const f = ((await r.json()) || {}).fields || {};
+        if (f.personasPrueba && f.personasPrueba.booleanValue === false) return false;
+      }
+      return true;
+    }
+    if (datos.email_verified !== true) return false;
+    const r = await leer('usuarios/' + encodeURIComponent(datos.sub));
     if (!r.ok) return false;
     const f = ((await r.json()) || {}).fields || {};
     return !!(f.rol && f.rol.stringValue === 'jefe' && f.activo && f.activo.booleanValue === true);

@@ -52,10 +52,10 @@ service cloud.firestore {
     }
     function rutaPerfil() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
     function perfil() { return get(rutaPerfil()).data; }
-    // Cuenta propia con el correo confirmado, perfil y acceso activo.
-    function esCuenta() { return request.auth != null && !esPrueba() && request.auth.token.email_verified == true && exists(rutaPerfil()) && perfil().activo == true; }
+    // Cuenta propia con el correo confirmado, perfil y acceso activo (nunca un correo de prueba @example.com).
+    function esCuenta() { return request.auth != null && !correoDePrueba() && request.auth.token.email_verified == true && exists(rutaPerfil()) && perfil().activo == true; }
     function esDemo() { return esPrueba() || esCuenta(); }
-    function rol() { return esPrueba() ? request.auth.token.email.split('[.]')[0] : perfil().rol; }
+    function rol() { return correoDePrueba() ? request.auth.token.email.split('[.]')[0] : perfil().rol; }
     // Cuenta propia (no persona de prueba) con uno de estos roles.
     function esCuentaDe(roles) { return esCuenta() && perfil().rol in roles; }
     function esDireccion(r) { return r in ['gerente', 'jefe']; }
@@ -108,8 +108,13 @@ service cloud.firestore {
         : {};
     }
     // Lo que la Jefe le marcó a una cuenta propia (permisos por módulo); las personas de prueba usan siempre el de su rol.
+    function rolActivo(p) { return p ? (pruebasActivas() ? request.auth.token.email.split('[.]')[0] : '') : (esCuenta() ? perfil().rol : ''); }
+    function nivelDe(p, r, m) { return p ? baseDe(r)[m] : perfil().get('permisos', {}).get(m, baseDe(r)[m]); }
+    function tieneExtraDe(p, r, x) { return x in (p ? extrasPrueba() : perfil().get('extras', [])) && r == (x == 'compra' ? 'asistente' : x == 'actas' ? 'soporte' : x == 'general' ? 'gerente' : 'administrativo'); }
     function nivel(m) {
-      return esCuenta() ? perfil().get('permisos', {}).get(m, baseDe(perfil().rol)[m]) : baseDe(rol())[m];
+      return correoDePrueba()
+        ? baseDe(request.auth.token.email.split('[.]')[0])[m]
+        : perfil().get('permisos', {}).get(m, baseDe(perfil().rol)[m]);
     }
     function esJefe() { return esDemo() && rol() == 'jefe'; }
     function esGerente() { return esDemo() && rol() == 'gerente'; }
@@ -118,7 +123,7 @@ service cloud.firestore {
     // Coordinador de compras: autoriza las compras (hasta el monto del Gerente) y revisa las hechas sin autorización. No las hace.
     function esCoordinador() { return esDemo() && nivel('inventario') == 'coordina'; }
     // Permisos extra que el Gerente o la Jefe le marcan a una cuenta propia (y los fijos de las personas de prueba).
-    function extras() { return esCuenta() ? perfil().get('extras', []) : esPrueba() ? extrasPrueba() : []; }
+    function extras() { return correoDePrueba() ? extrasPrueba() : perfil().get('extras', []); }
     // Permisos extra de tres personas de prueba (deben coincidir con personas.js): Ángel (Soporte) revisa las actas, Solanyi es encargada de reuniones y Oscar es el Gerente general.
     function extrasPrueba() {
       return request.auth.token.email == 'soporte.angel.ortiz@example.com' ? ['actas'] : request.auth.token.email == 'administrativo.solanyi.surquira@example.com' ? ['encargada']
@@ -129,8 +134,7 @@ service cloud.firestore {
     function tieneExtra(x) { return x in extras() && rol() == (x == 'compra' ? 'asistente' : x == 'actas' ? 'soporte' : x == 'general' ? 'gerente' : 'administrativo'); }
     // Compras, la Jefe, o la persona de Bodega con el permiso extra «compra».
     function esCompras() {
-      let n = nivel('inventario');
-      return esDemo() && (n in ['compra', 'jefe'] || (n == 'bodega' && tieneExtra('compra')));
+      return esDemo() && (nivel('inventario') in ['compra', 'jefe'] || (nivel('inventario') == 'bodega' && tieneExtra('compra')));
     }
     // Puede pedir material y compras a su nombre (con «solo ver» o «sin acceso» no).
     function puedePedir() { return esDemo() && nivel('inventario') in ['pide', 'finanzas', 'coordina', 'compra', 'bodega', 'gerente', 'jefe']; }
@@ -182,7 +186,11 @@ service cloud.firestore {
     // ---------- EQUIPOS (Equipos y Entregas juntas, con el acta virtual) ----------
     function veEquipos() { return esDemo() && nivel('equipos') != 'no'; }
     function esEncargadoEq() { return esDemo() && nivel('equipos') in ['encargado', 'jefe']; }
-    function revisaActas() { return esJefe() || (esDemo() && nivel('equipos') == 'soporte' && tieneExtra('actas')); }
+    function revisaActas() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      return r == 'jefe' || (r != '' && nivelDe(p, r, 'equipos') == 'soporte' && tieneExtraDe(p, r, 'actas'));
+    }
     function firmaOk(f) { return f is string && f.size() < 80000 && f.matches('^data:image/png;base64,.*'); }
     // El historial del equipo solo crece: una línea nueva al final y las viejas iguales.
     function historialEqSigue() {
@@ -467,8 +475,17 @@ service cloud.firestore {
             && nuevo().informes[nuevo().informes.size() - 1].texto.size() <= 200)
         // El conductor que no puede devuelve los carros para que la Jefe escoja otro.
         //   Tiene que decir cuál de sus viajes deja (y ese viaje queda en «no-va» en la misma escritura, que solo puede hacer su dueño).
+        //   Si había varias camionetas, quita solo la suya en vehiculos y deja las demás vigentes.
         || (r == 'conductor' && antes().tipo == 'carros' && antes().estado == 'autorizado'
-            && nuevo().estado == 'pendiente' && nuevo().conductor == '' && soloCambia(['estado', 'conductor', 'motivo', 'devuelto'])
+            && nuevo().estado == 'pendiente'
+            && soloCambia(['estado', 'conductor', 'vehiculos', 'motivo', 'devuelto'])
+            && nuevo().conductor is string
+            && nuevo().get('vehiculos', []) is list
+            && (antes().get('vehiculos', []).size() == 0
+                ? (nuevo().conductor == '' && nuevo().get('vehiculos', []).size() == 0)
+                : (nuevo().get('vehiculos', []).size() == antes().get('vehiculos', []).size() - 1
+                    && antes().get('vehiculos', []).hasAll(nuevo().get('vehiculos', []))
+                    && (nuevo().get('vehiculos', []).size() > 0 || nuevo().conductor == '')))
             && nuevo().devuelto is string && get(rutaNec(nuevo().devuelto)).data.tipo == 'viaje'
             && get(rutaNec(nuevo().devuelto)).data.estado in ['pendiente', 'listo']
             && getAfter(rutaNec(nuevo().devuelto)).data.carrosId == id
@@ -587,36 +604,42 @@ service cloud.firestore {
     function montoGerente() { return exists(rutaMonto()) ? get(rutaMonto()).data.get('montoGerente', 5000000) : 5000000; }
     // Quien decide deja su correo (el del token): el nombre que escribe no se puede usar para hacerse pasar por otra persona.
     function decideCampos() { return soloCambia(['estado', 'autoriza', 'autorizaCorreo', 'autorizaJefe', 'motivoRechazo', 'historial']) && nuevo().autorizaCorreo == request.auth.token.email && historialSigue(); }
-    // Quién decide un pedido que todavía no tiene respuesta (antes().estado == 'pedido'). Nadie decide lo suyo.
-    function decidePedido() {
-      return antes().get('pideRol', '') == 'coordcompras' ? esGerenteGeneral() && antes().get('pideCorreo', '') != request.auth.token.email && nuevo().estado in ['autorizado', 'rechazado']
-        : (esCoordinador() && antes().get('pideCorreo', '') != request.auth.token.email && (nuevo().estado == 'rechazado' || nuevo().estado == (antes().valorAprox > montoGerente() ? 'por-gerente' : 'autorizado')))
-          || (esGerenteGeneral() && antes().get('pideCorreo', '') != request.auth.token.email && nuevo().estado in ['autorizado', 'rechazado']);
+    function creaCompra() {
+      let e = nuevo().estado;
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'inventario') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (e == 'pedido' ? (nuevo().pideRol == r && n in ['pide', 'finanzas', 'coordina', 'compra', 'bodega', 'gerente', 'jefe'] && pedidoOk())
+          : e == 'sin-autorizar' ? (nuevo().revisada == false && proveedorIdOk() && (n in ['compra', 'jefe'] || (n == 'bodega' && tieneExtraDe(p, r, 'compra'))) && pedidoOk())
+          : e == 'autorizado' ? (nuevo().pideRol == 'gerente' && r == 'gerente' && tieneExtraDe(p, r, 'general') && pedidoOk() && nuevo().autorizaCorreo == request.auth.token.email)
+          : false));
+    }
+    function actualizaCompra() {
+      let e0 = antes().estado; let e1 = nuevo().estado;
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'inventario') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (e0 == 'pedido' ? (e1 in ['autorizado', 'por-gerente', 'rechazado'] && decideCampos() && antes().get('pideCorreo', '') != request.auth.token.email && (
+              antes().get('pideRol', '') == 'coordcompras' ? (r == 'gerente' && tieneExtraDe(p, r, 'general') && e1 in ['autorizado', 'rechazado'])
+              : (n == 'coordina' && (e1 == 'rechazado' || e1 == (antes().valorAprox > montoGerente() ? 'por-gerente' : 'autorizado')))
+                || (r == 'gerente' && tieneExtraDe(p, r, 'general') && e1 in ['autorizado', 'rechazado'])))
+          : e0 == 'por-gerente' ? (e1 in ['autorizado', 'rechazado'] && decideCampos() && nuevo().get('autorizaJefe', '') == antes().get('autorizaJefe', '') && r == 'gerente' && tieneExtraDe(p, r, 'general'))
+          : e0 == 'autorizado' ? (e1 == 'comprado' && soloCambia(['estado', 'proveedor', 'proveedorId', 'valorReal', 'fechaCompra', 'factura', 'historial']) && historialSigue() && proveedorIdOk()
+              && nuevo().valorReal is number && nuevo().valorReal >= 0 && nuevo().valorReal <= (antes().valorAprox > 0 ? antes().valorAprox * 1.5 : montoGerente()) && (n in ['compra', 'jefe'] || (n == 'bodega' && tieneExtraDe(p, r, 'compra'))))
+          : e0 == 'comprado' ? (e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial']) && historialSigue() && n in ['bodega', 'jefe'])
+          : e0 == 'sin-autorizar' ? (antes().revisada == false && nuevo().revisada == true && soloCambia(['revisada', 'revisadaPorCorreo', 'historial']) && nuevo().revisadaPorCorreo == request.auth.token.email && historialSigue() && (n == 'coordina' || (r == 'gerente' && tieneExtraDe(p, r, 'general'))))
+          : false));
     }
     match /compras/{id} {
       allow read: if veLoSuyo();
       // Pedir: a su propio nombre y en estado "pedido" (también el Gerente: otro Gerente la decide). Compras también registra
       // compras hechas sin autorización (nacen sin revisar). La Jefe de prueba crea cualquier compra porque carga y reinicia los datos de ejemplo.
-      allow create: if (esPrueba() && esJefe())
-        || (nuevo().estado == 'pedido' && nuevo().pideRol == rol() && puedePedir() && pedidoOk())
-        || (nuevo().estado == 'sin-autorizar' && nuevo().revisada == false && proveedorIdOk() && esCompras() && pedidoOk())
-        // El Gerente general pide una compra y nace autorizada (nadie autoriza lo suyo ni lo de él).
-        || (nuevo().estado == 'autorizado' && nuevo().pideRol == 'gerente' && esGerenteGeneral() && puedePedir() && pedidoOk() && nuevo().autorizaCorreo == request.auth.token.email);
-      allow update:
-        // La Jefe de prueba puede todo (reinicia los datos de ejemplo).
-        if (esPrueba() && rol() == 'jefe')
-        // Decidir un pedido (rechazar, autorizar o pasarlo al Gerente según quién lo pidió y el monto).
-        || (antes().estado == 'pedido' && nuevo().estado in ['autorizado', 'por-gerente', 'rechazado'] && decideCampos() && decidePedido())
-        // El Gerente general decide lo que la Coordinadora le pasó por el monto.
-        || (antes().estado == 'por-gerente' && nuevo().estado in ['autorizado', 'rechazado'] && decideCampos() && nuevo().get('autorizaJefe', '') == antes().get('autorizaJefe', '') && esGerenteGeneral())
-        // Comprar (autorizada -> comprada): Compras, sin tocar lo autorizado. Lo pagado no pasa de 1,5 veces lo autorizado (si no tenía valor, del monto del
-        // Gerente): más que eso necesita una autorización nueva. Entre 10 % y 50 % más, la app deja el aviso y la nota en el historial.
-        || (antes().estado == 'autorizado' && nuevo().estado == 'comprado' && soloCambia(['estado', 'proveedor', 'proveedorId', 'valorReal', 'fechaCompra', 'factura', 'historial']) && historialSigue() && proveedorIdOk()
-            && nuevo().valorReal is number && nuevo().valorReal >= 0 && nuevo().valorReal <= (antes().valorAprox > 0 ? antes().valorAprox * 1.5 : montoGerente()) && esCompras())
-        // Recibir (comprada -> recibida): la bodega.
-        || (antes().estado == 'comprado' && nuevo().estado == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial']) && historialSigue() && esBodega())
-        // La Coordinadora (o el Gerente general) marca como revisada una compra hecha sin autorización.
-        || (antes().estado == 'sin-autorizar' && antes().revisada == false && nuevo().revisada == true && soloCambia(['revisada', 'revisadaPorCorreo', 'historial']) && nuevo().revisadaPorCorreo == request.auth.token.email && historialSigue() && (esCoordinador() || esGerenteGeneral()));
+      allow create: if creaCompra();
+      allow update: if actualizaCompra();
       // Las compras no se borran (son el rastro de lo que se gastó); solo la Jefe de prueba, al reiniciar los datos de ejemplo.
       allow delete: if esPrueba() && rol() == 'jefe';
     }

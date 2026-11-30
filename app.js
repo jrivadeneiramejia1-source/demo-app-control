@@ -187,23 +187,32 @@
   }
 
   /* ---------- sesión y datos ---------- */
+  function cerrarTodasLasHojas() {
+    document.querySelectorAll('.backdrop:not([hidden])').forEach(b => { if (b.id) cerrarHoja(b.id); else b.hidden = true; });
+  }
   function dejarDeEscuchar() { S.oyentes.forEach(f => { try { f(); } catch (e) {} }); S.oyentes = []; S.llegaron.clear(); S.suscritas.clear(); S.erroresLectura = {}; }
   async function alCambiarSesion(p) {
     const mia = ++S.sesion;
     dejarDeEscuchar();
     cerrarHoja('shPersona');
-    // Otra persona en el mismo teléfono (o cerró sesión): se borran los datos de la anterior y lo que tenía a medias (vistas previas de Excel, fotos).
+    // Otra persona, cierre de sesión, acceso pausado o cambio de permisos: se cierran las hojas y se borran los datos restringidos en memoria.
     const quien = p ? String(p.correo || '').toLowerCase() : '';
-    if (quien !== S.quien) {
-      S.quien = quien;
+    const bloqueada = !p || !!(p.sinPerfil || p.sinAcceso || p.sinConfirmar);
+    const claveAcceso = bloqueada ? '' : JSON.stringify([quien, p.rol, p.permisos || null, p.extras || null]);
+    if (quien !== S.quien || claveAcceso !== S.claveAcceso) {
+      cerrarTodasLasHojas();
       Object.keys(S.datos).forEach(k => { S.datos[k] = []; });
+      S.vistos = new Set();
       window.dispatchEvent(new CustomEvent('app:persona-cambio'));
+      S.quien = quien;
+      S.claveAcceso = claveAcceso;
     }
     if (!p || !(p.sinPerfil || p.sinAcceso || p.sinConfirmar)) S.errCuenta = '';
     if (!p) { $('cuNombre').value = ''; $('cuCodigo').value = ''; $('ctNombre').value = ''; $('ctCodigo').value = ''; $('ctCodigoD').open = false; }
     if (!p) { S.persona = null; S.registrando = null; S.pendienteCodigo = null; error(S.motivoSalida || ''); S.motivoSalida = ''; pintarEntrada(); mostrar('vEntrada'); return; }
     if (p.sinPerfil || p.sinAcceso || p.sinConfirmar) {
       S.persona = null;
+      if (p.sinAcceso && window.Push && Push.estado() === 'activo') Push.desactivar().catch(() => {});
       if (p.sinPerfil && S.registrando) return;   // se está guardando el código recién escrito: espera el perfil
       // Correo ya confirmado y había un código guardado al crear la cuenta: se aplica ahora.
       const pend = S.pendienteCodigo;
@@ -223,9 +232,11 @@
     pintarTodo();
     if (cambio) toast(`Ahora eres ${p.nombre} (${p.rolTxt})`);
     S.errorFijo = '';
-    // Solo la Jefe de prueba carga los datos de ejemplo (una Jefe con cuenta propia no los pisa).
-    try { const sembro = await nube.sembrar(false, p.prueba ? p.rol : ''); if (mia === S.sesion && sembro) toast('Listo: se cargaron los datos de prueba'); }
-    catch (e) { if (mia === S.sesion) { S.errorFijo = nube.explicar(e); S.errorFijoSeVa = ['falta-sembrar', 'datos-viejos'].includes(e && e.code); error(S.errorFijo); } }
+    // Solo con personas de prueba se cargan o revisan los datos de ejemplo (una cuenta propia en modo real no pide entrar con Carolina Castillo).
+    if (p.prueba) {
+      try { const sembro = await nube.sembrar(false, p.rol); if (mia === S.sesion && sembro) toast('Listo: se cargaron los datos de prueba'); }
+      catch (e) { if (mia === S.sesion) { S.errorFijo = nube.explicar(e); S.errorFijoSeVa = ['falta-sembrar', 'datos-viejos'].includes(e && e.code); error(S.errorFijo); } }
+    }
     if (mia === S.sesion) escucharTodo();
     if (window.Push && Push.estado() === 'activo') Push.actualizarRol(p.rol);
     pintarAvisoActivar();
@@ -386,16 +397,16 @@
       { mod: 'inventario', k: 'i-cur', n: n.inv.enCurso, lbl: 'Compras en curso', icono: 'carrito', tono: 'listo', roles: () => ['gerente', 'coordina', 'finanzas', 'ver'].includes(permiso('inventario')) },
       { mod: 'inventario', k: 'i-sin', n: n.inv.sinAutorizar, lbl: 'Compras sin autorizar', icono: 'aviso', tono: 'peligro', roles: () => ['gerente', 'jefe', 'coordina', 'compra', 'finanzas', 'ver'].includes(permiso('inventario')) },
       { mod: 'inventario', k: 'i-mis', n: n.inv.misPedidos, lbl: 'Tus pedidos de material en espera', icono: 'caja', tono: 'listo', roles: () => ['pide', 'finanzas'].includes(permiso('inventario')) },
-      { mod: 'vehiculos', k: 'i-nov', n: n.novedades, lbl: 'Novedades de carros sin revisar', icono: 'carro', tono: 'org', roles: ['jefe', 'carros', 'asistente'] },
-      { mod: 'vehiculos', k: 'i-via', n: n.veh.mias, lbl: 'Viajes por registrar', icono: 'llave', tono: 'listo', roles: ['conductor'] },
-      { mod: 'vehiculos', k: 'i-doc', n: n.docsPorVencer, lbl: 'SOAT o técnico-mecánica por vencer o vencidos', icono: 'calendario', tono: 'peligro', roles: ['gerente', 'jefe', 'carros', 'asistente', 'consulta'] },
-      { mod: 'reuniones', k: 'i-reu', n: n.reu.conPend, lbl: 'Reuniones con algo pendiente', icono: 'reunion', tono: 'org', roles: ['jefe'] },
-      { mod: 'reuniones', k: 'i-act', n: n.reu.actas, lbl: 'Actas por registrar', icono: 'hojas', tono: 'peligro', roles: ['jefe', 'administrativo'] },
-      { mod: 'reuniones', k: 'i-rmi', n: n.reu.mias, lbl: 'Tareas de reuniones para ti', icono: 'reunion', tono: 'listo', roles: ['compras', 'asistente', 'carros', 'conductor', 'logistica', 'profesional'] },
-      { mod: 'reuniones', k: 'i-prox', n: n.reu.proximas, lbl: 'Próximas reuniones', icono: 'calendario', tono: 'listo', roles: ['gerente', 'logistica', 'profesional', 'administrativo', 'colaborador', 'financiero'] },
-      { mod: 'equipos', k: 'i-rec', n: n.recibidos, lbl: 'Equipos en Recibidos', icono: 'recibidos', tono: 'listo', roles: ['jefe', 'equipos'] },
-      { mod: 'equipos', k: 'i-eac', n: n.eq.actas, lbl: 'Actas de equipos por revisar', icono: 'hojas', tono: 'org', roles: ['jefe', 'soporte', 'gerente'] },
-      { mod: 'equipos', k: 'i-eta', n: n.eq.tareas, lbl: 'Mantenimientos y backups programados', icono: 'mantenimiento', tono: n.eq.atrasadas ? 'peligro' : 'listo', roles: ['equipos', 'soporte'] }
+      { mod: 'vehiculos', k: 'i-nov', n: n.novedades, lbl: 'Novedades de carros sin revisar', icono: 'carro', tono: 'org', roles: () => ['jefe', 'autoriza'].includes(permiso('vehiculos')) },
+      { mod: 'vehiculos', k: 'i-via', n: n.veh.mias, lbl: 'Viajes por registrar', icono: 'llave', tono: 'listo', roles: () => permiso('vehiculos') === 'reporta' },
+      { mod: 'vehiculos', k: 'i-doc', n: n.docsPorVencer, lbl: 'SOAT o técnico-mecánica por vencer o vencidos', icono: 'calendario', tono: 'peligro', roles: () => ['gerente', 'jefe', 'autoriza', 'ver'].includes(permiso('vehiculos')) },
+      { mod: 'reuniones', k: 'i-reu', n: n.reu.conPend, lbl: 'Reuniones con algo pendiente', icono: 'reunion', tono: 'org', roles: () => permiso('reuniones') === 'jefe' },
+      { mod: 'reuniones', k: 'i-act', n: n.reu.actas, lbl: 'Actas por registrar', icono: 'hojas', tono: 'peligro', roles: () => ['jefe', 'actas'].includes(permiso('reuniones')) },
+      { mod: 'reuniones', k: 'i-rmi', n: n.reu.mias, lbl: 'Tareas de reuniones para ti', icono: 'reunion', tono: 'listo', roles: () => ['informa', 'asiste', 'logistica'].includes(permiso('reuniones')) },
+      { mod: 'reuniones', k: 'i-prox', n: n.reu.proximas, lbl: 'Próximas reuniones', icono: 'calendario', tono: 'listo', roles: () => ['ver', 'logistica', 'asiste', 'actas'].includes(permiso('reuniones')) && p.rol !== 'conductor' },
+      { mod: 'equipos', k: 'i-rec', n: n.recibidos, lbl: 'Equipos en Recibidos', icono: 'recibidos', tono: 'listo', roles: () => ['jefe', 'encargado'].includes(permiso('equipos')) },
+      { mod: 'equipos', k: 'i-eac', n: n.eq.actas, lbl: 'Actas de equipos por revisar', icono: 'hojas', tono: 'org', roles: () => ['jefe', 'soporte', 'ver'].includes(permiso('equipos')) },
+      { mod: 'equipos', k: 'i-eta', n: n.eq.tareas, lbl: 'Mantenimientos y backups programados', icono: 'mantenimiento', tono: n.eq.atrasadas ? 'peligro' : 'listo', roles: () => ['encargado', 'soporte'].includes(permiso('equipos')) }
     ].filter(c => (typeof c.roles === 'function' ? c.roles() : c.roles.includes(p.rol)) && puedeVer(c.mod));
     const sum = $('sumInicio');
     const algoCargando = ['equipos', 'compras', 'articulos', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
@@ -428,12 +439,18 @@
   /* ---------- avisos (campana) ---------- */
   const misAvisos = () => {
     const rol = S.persona ? S.persona.rol : '';
-    // Los avisos del inventario van a la función de cada quien (bodega, compras, jefe, gerente), que sale de su nivel y no solo de su rol.
+    // Los avisos van al rol y también a quien la Jefe le dio nivel de trabajo en ese módulo (y nunca de módulos sin acceso).
     const fn = window.Inventario ? window.Inventario.funcion() : '';
-    // Bodega con el permiso extra «compra» también recibe los avisos de Compras.
-    // La función «coordina» recibe lo que se avisa al Coordinador de compras (rol «coordcompras»), aunque la persona tenga otro rol.
     const paraFn = fn === 'coordina' ? 'coordcompras' : fn;
-    return S.datos.avisos.filter(a => a.para === rol || a.para === 'todos' || (paraFn && a.para === paraFn) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra'))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
+    const porNivel = new Set();
+    if (paraFn) porNivel.add(paraFn);
+    if (permiso('equipos') === 'encargado') porNivel.add('equipos');
+    if (permiso('equipos') === 'soporte') porNivel.add('soporte');
+    if (permiso('vehiculos') === 'autoriza') porNivel.add('carros');
+    const modOk = a => !a.modulo || a.modulo === 'inicio' || !VISTAS[a.modulo] || puedeVer(a.modulo);
+    const ROL_MOD_OP = { coordcompras: ['inventario', 'coordina'], compras: ['inventario', 'compra'], asistente: ['inventario', 'bodega'], equipos: ['equipos', 'encargado'], soporte: ['equipos', 'soporte'], carros: ['vehiculos', 'autoriza'] };
+    const rebajado = a => { const reg = ROL_MOD_OP[a.para]; return !!(reg && a.para === rol && ['ver', 'no'].includes(permiso(reg[0]))); };
+    return S.datos.avisos.filter(a => modOk(a) && !rebajado(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
   };
   // Cada persona marca SUS avisos como leídos (la marca es su id de cuenta), aunque haya varias personas con el mismo rol.
   const yo = () => nube.uid();
@@ -541,14 +558,19 @@
     });
     $('btnPersona').onclick = abrirPersona;
     $('btnAvisos').onclick = abrirAvisos;
-    $('btnSalir').onclick = async () => { cerrarHoja('shPersona'); await nube.salir(); };
+    const salirConLimpieza = async () => {
+      cerrarHoja('shPersona');
+      if (window.Push && Push.estado() === 'activo') { try { await Push.desactivar(); } catch (e) {} }
+      await nube.salir();
+    };
+    $('btnSalir').onclick = salirConLimpieza;
     // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
-    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=11').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
+    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=12').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
     $('entradaModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modoEntrada = b.dataset.modo; $('entradaErr').hidden = true; pintarModoEntrada(); });
     $('ctCambiar').onclick = () => { modoCuenta = modoCuenta === 'crear' ? 'entrar' : 'crear'; $('ctErr').hidden = true; pintarModoEntrada(); };
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });
     $('cuentaForm').addEventListener('submit', e => { e.preventDefault(); guardarCodigo(); });
-    $('cuSalir').onclick = () => nube.salir();
+    $('cuSalir').onclick = salirConLimpieza;
     $('ctGoogle').onclick = async () => {
       if (S.entrando) return;
       S.entrando = true; $('ctErr').hidden = true; $('ctGoogle').disabled = true;

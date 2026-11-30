@@ -107,7 +107,7 @@
   async function descargarExcel(b) {
     b.disabled = true;
     try {
-      const gen = `Generado el ${A().hoyISO()}.`, f = window.Inventario.fechaLocal, E = window.Excel;
+      const gen = `Generado el ${A().hoyISO()}.`, f = window.UI.fechaLocal, E = window.Excel;
       const equipos = D().equipos.slice().sort((x, y) => String(x.serial).localeCompare(String(y.serial))).map(e => ({ Serial: e.serial, Tipo: e.tipo, Marca: e.marca, Modelo: e.modelo, Estado: (EST[e.estado] || [e.estado])[0],
         'Asignado a': e.asignadoA || '', Proyecto: e.proyecto || '', 'Último mantenimiento': e.ultimoMtto || '', 'Último backup': e.ultimoBackup || '', 'Última verificación': e.verificadoEn || '',
         'Fecha de compra': e.fechaCompra || '', 'Garantía hasta': e.garantiaHasta || '', Proveedor: e.proveedor || '', Costo: Number(e.costo) || 0,
@@ -123,10 +123,11 @@
     finally { b.disabled = false; }
   }
   $('btnExcelEq').addEventListener('click', e => descargarExcel(e.currentTarget));
+  window.addEventListener('app:persona-cambio', () => { buscar = tipoEq = buscarActa = buscarPers = ''; rolPintado = ''; });
   function pintar() {
     const App = A(), S = App.S;
     if (!S.persona) return;
-    if (rolPintado !== S.persona.rol) { rolPintado = S.persona.rol; seccion = secciones()[0][0]; tipoEq = buscarActa = buscarPers = ''; }
+    if (rolPintado !== S.persona.rol) { rolPintado = S.persona.rol; seccion = secciones()[0][0]; buscar = tipoEq = buscarActa = buscarPers = ''; }
     const f = S.filtro.equipos;
     if (['asignado', 'bodega', 'recibido'].includes(f)) seccion = 'equipos';
     if (f === 'actas') seccion = 'actas';
@@ -192,7 +193,7 @@
   function tarjetaRecibido(e) {
     const p = pend(e), listo = !p.mtto && !p.backup;
     const bts = esEncargado() ? (p.mtto ? boton('mtto', 'Mantenimiento hecho', 'mantenimiento', e.id, 'primary small') : '') + (p.backup ? boton('backup', 'Backup hecho', 'backup', e.id, p.mtto ? 'small' : 'primary small') : '') +
-      (listo ? boton('abodega', 'Pasar a bodega', 'bolsa', e.id, 'primary small') + boton('entregar', 'Entregar', 'entrega', e.id, 'small') : '') : '';
+      (listo && !bajaDe(e) ? boton('abodega', 'Pasar a bodega', 'bolsa', e.id, 'primary small') + boton('entregar', 'Entregar', 'entrega', e.id, 'small') : '') : '';
     return `<div class="card tarea st-org">
       <div class="tarea-t"><b><span class="serial-chip">${esH(e.serial)}</span> ${esH(e.tipo)} ${esH(e.marca)} ${esH(e.modelo)}</b>
         <span class="meta">Lo trajo ${esH(e.asignadoA || 'alguien')}${e.obs ? ' · ' + esH(e.obs) : ''}</span></div>
@@ -496,7 +497,7 @@
   }
   function pintarListaDevolucion() {
     const p = personas().find(x => x.clave === valor('ehQuien'));
-    const abiertas = p ? p.hojas.filter(h => porDevolver(h).length) : [];
+    const abiertas = p ? p.hojas.filter(h => porDevolver(h).some(x => { const e = eqPorId(x.id); return e && e.estado === 'asignado'; })) : [];
     $('ehLista').innerHTML = '<span class="lbl">Equipos que devuelve</span>' + abiertas.map(h => `<div class="eq-acta"><span class="meta">Acta ${esH(numActa(h))} · entregado el ${esH(A().fechaCorta(h.fecha))}</span>
       ${porDevolver(h).filter(x => { const e = eqPorId(x.id); return e && e.estado === 'asignado'; }).map(x => `${marca('ehEqD_' + x.id, `<b>${esH(x.serial)}</b> ${esH(x.tipo)} ${esH(x.marca)} ${esH(x.modelo || '')}`, true, ` data-eq="${esH(x.id)}" data-hoja="${esH(h.id)}"`)}
         <div class="eq-acta-det">${campoTxt('ehObsD_' + x.id, 'Cómo llega', '', 'Ej: bisagra floja; sin el mouse', 120)}</div>`).join('')}
@@ -622,7 +623,7 @@
     if (fc && (!/^\d{4}-\d{2}-\d{2}$/.test(fc) || fc > hoy())) return fallar('Revisa la fecha de compra: no puede ser de mañana.', 'ehFCompra') || 'x';
     if (gh && !/^\d{4}-\d{2}-\d{2}$/.test(gh)) return fallar('Revisa la fecha en que termina la garantía.', 'ehGarantia') || 'x';
     if (fc && gh && gh < fc) return fallar('La garantía no puede terminar antes de la compra.', 'ehGarantia') || 'x';
-    if (cs && !/^\d{1,10}$/.test(cs)) return fallar('Escribe el costo en pesos, solo números.', 'ehCosto') || 'x';
+    if (cs && (!/^\d{1,10}$/.test(cs) || Number(cs) > 1000000000)) return fallar('Escribe el costo en pesos, solo números (hasta 1.000.000.000).', 'ehCosto') || 'x';
     return { fechaCompra: fc, garantiaHasta: gh, proveedor: pv, costo: cs ? Number(cs) : 0 };
   }
   function datosCompra(e) {
@@ -687,8 +688,9 @@
   const filaVerif = (e, conX) => `<li><span class="serial-chip">${esH(e.serial)}</span> <span class="meta">${esH(e.tipo)} ${esH(e.marca)} · ${esH(quienTiene(e))}${conX && !esperados().some(x => x.id === e.id) ? ' · fuera de lo que escogiste' : ''}</span>${conX ? `<button type="button" class="btn-x" data-accion="verquitar" data-id="${esH(e.id)}" aria-label="Quitar ${esH(e.serial)} de los verificados" title="Quitar">×</button>` : ''}</li>`;
   /* El avance de una verificación se guarda en el teléfono (un día): si se cierra la hoja o se acaba la batería, se sigue donde iba. */
   const LS_VERIF = 'equipos.verificacion';
-  const leerVerif = () => { try { const j = JSON.parse(localStorage.getItem(LS_VERIF) || 'null'); if (!j || !Array.isArray(j.ids) || Date.now() - Date.parse(j.en) > 864e5) { localStorage.removeItem(LS_VERIF); return null; } return j; } catch (e) { return null; } };
-  const guardarVerif = () => { try { if (verif && verif.hechos.size) localStorage.setItem(LS_VERIF, JSON.stringify({ alcance: verif.alcance, ids: Array.from(verif.hechos), en: new Date().toISOString() })); else localStorage.removeItem(LS_VERIF); } catch (e) { /* sin guardar: igual se puede seguir */ } };
+  const correoVerif = () => String((persona() && persona().correo) || '').toLowerCase();
+  const leerVerif = () => { try { const j = JSON.parse(localStorage.getItem(LS_VERIF) || 'null'); if (!j || !Array.isArray(j.ids) || Date.now() - Date.parse(j.en) > 864e5) { localStorage.removeItem(LS_VERIF); return null; } if (j.quien && j.quien !== correoVerif()) return null; return j; } catch (e) { return null; } };
+  const guardarVerif = () => { try { if (verif && verif.hechos.size) localStorage.setItem(LS_VERIF, JSON.stringify({ alcance: verif.alcance, ids: Array.from(verif.hechos), en: new Date().toISOString(), quien: correoVerif() })); else localStorage.removeItem(LS_VERIF); } catch (e) { /* sin guardar: igual se puede seguir */ } };
   const borrarVerif = () => { try { localStorage.removeItem(LS_VERIF); } catch (e) { /* nada */ } };
   /** Lo que se ve debajo del escáner: el resumen en vivo («Verificados 18 · Sin encontrar 2») y las dos listas. */
   function pintarVerif() {

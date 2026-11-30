@@ -30,7 +30,17 @@
   const ahora = () => new Date().toISOString();
   const num = v => Number(v) || 0;
   const ITEMS_LOG = () => window.DatosDemo.ITEMS_LOG;
-  const CONDUCTORES = ['Oscar Farfán', 'Rafael Ospino', 'Hernán Brito'];
+  const CONDUCTORES_BASE = ['Oscar Farfán', 'Rafael Ospino', 'Hernán Brito'];
+  const conductores = () => {
+    const vistos = new Set(), res = [];
+    const add = n => { const s = String(n || '').trim(); if (!s || vistos.has(s.toLowerCase())) return; vistos.add(s.toLowerCase()); res.push(s); };
+    if (persona() && persona().prueba) CONDUCTORES_BASE.forEach(add);
+    (D().usuarios || []).filter(u => u.activo !== false && u.rol === 'conductor').forEach(u => add(u.nombre));
+    (D().vehiculos || []).forEach(v => add(v.conductor));
+    if (persona() && persona().prueba) (window.DEMO.PERSONAS || []).filter(p => p.rol === 'conductor').forEach(p => add(p.nombre));
+    if (!res.length) CONDUCTORES_BASE.forEach(add);
+    return res;
+  };
   const ACTIVA = ['programada', 'reprogramada'];
   const EST_RE = { programada: ['Programada', 's-listo', 'listo'], reprogramada: ['Reprogramada', 's-org', 'org'], cancelada: ['Cancelada', 's-peligro', 'peligro'], realizada: ['Realizada', 's-disco', 'disco'] };
   const TIPO = {
@@ -64,8 +74,8 @@
   /** ¿Quien tiene la sesión puede informar en esta tarea? (le toca informar y todavía no lo hizo) */
   const puedeInformar = n => !soloVer() && esTarea(n) && informantes(n).includes(miRol()) && !informes(n).some(i => i.rol === miRol());
   const puedeDecidir = n => esTarea(n) && puedoHacerTarea(n);
-  /** Tarea de quien tiene la sesión: le toca hacerla o informar. */
-  const esMia = n => esTarea(n) && ((n.responsableRol === miRol() && !esDeOtro(n)) || puedeInformar(n));
+  /** Tarea de quien tiene la sesión: le toca hacerla o informar (con «solo ver» no le cuenta ninguna). */
+  const esMia = n => !soloVer() && esTarea(n) && ((n.responsableRol === miRol() && !esDeOtro(n)) || puedeInformar(n));
   const tareas = () => D().necesidades.filter(esTarea).sort((a, b) => ordenFecha(reunionPorId(a.reunionId), reunionPorId(b.reunionId)));
   function progreso(r) {
     const ns = necDe(r.id).filter(n => n.estado !== 'cancelado' && n.tipo !== 'acta' && !(n.tipo === 'viaje' && n.estado === 'no-va'));
@@ -257,11 +267,36 @@
   function htmlResumen() {
     const App = A(), ts = tareas(), rs = D().reuniones, n = resumen();
     const orden = ['jefe', 'compras', 'carros', 'asistente', 'conductor', 'logistica', 'profesional', 'administrativo'];
-    const leToca = (t, rol) => t.responsableRol === rol || (informantes(t).includes(rol) && !informes(t).some(i => i.rol === rol));
-    // Cada barra dice quién es (en la demo, la persona y su rol; con cuentas propias, el rol) y cuántas tareas le tocan.
-    const quien = rol => { const p = window.DEMO.porRol(rol), r = window.DEMO.rolDe(rol); return persona() && persona().prueba && p && r ? `${p.corto} · ${r.rolTxt}` : nombreRol(rol); };
-    const porRol = orden.map(rol => [quien(rol), ts.filter(t => leToca(t, rol)).length]).filter(x => x[1] > 0);
-    const max = Math.max(1, ...porRol.map(x => x[1]));
+    const rolTxt = rol => { const r = window.DEMO.rolDe(rol); return r ? r.rolTxt : rol; };
+    const cortoDe = nombre => {
+      const p = (window.DEMO.PERSONAS || []).find(x => x.nombre === nombre);
+      if (p) return p.corto;
+      const partes = String(nombre || '').trim().split(/\s+/);
+      return partes.length > 1 ? `${partes[0]} ${partes[1][0]}.` : partes[0] || '';
+    };
+    const etiquetaRol = rol => {
+      const p = window.DEMO.porRol(rol), rt = rolTxt(rol);
+      return persona() && persona().prueba && p ? `${p.corto} · ${rt}` : rt;
+    };
+    // Si la tarea es de una persona concreta (asistencia de cada profesional o viaje de un conductor), cuenta en su propia fila; si es del rol entero, en la del rol.
+    const mapa = new Map();
+    const sumar = (clave, rol, texto) => {
+      const cur = mapa.get(clave) || { rol, texto, n: 0 };
+      cur.n++; mapa.set(clave, cur);
+    };
+    ts.forEach(t => {
+      const nom = t.responsableNombre || (t.tipo === 'viaje' && t.conductor) || '';
+      if (nom) sumar(`p:${t.responsableRol}:${nom.toLowerCase()}`, t.responsableRol, `${cortoDe(nom)} · ${rolTxt(t.responsableRol)}`);
+      else if (t.responsableRol) sumar(`r:${t.responsableRol}`, t.responsableRol, etiquetaRol(t.responsableRol));
+      informantes(t).forEach(rol => {
+        if (!informes(t).some(i => i.rol === rol)) sumar(`r:${rol}`, rol, etiquetaRol(rol));
+      });
+    });
+    const porPersona = [...mapa.values()].sort((a, b) => {
+      const ia = orden.indexOf(a.rol), ib = orden.indexOf(b.rol);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || b.n - a.n || a.texto.localeCompare(b.texto, 'es');
+    });
+    const max = Math.max(1, ...porPersona.map(x => x.n));
     const delMes = rs.filter(r => r.estado === 'realizada' && String(r.fecha).slice(0, 7) === hoy().slice(0, 7));
     const asistentes = delMes.reduce((s, r) => { const a = necDe(r.id).find(x => x.tipo === 'acta'); return s + num(a && a.acta && a.acta.asistentes); }, 0);
     let h = `<div class="resumen-grid">
@@ -269,7 +304,7 @@
       <div class="card"><span class="meta">Realizadas este mes</span><span class="rm-n">${delMes.length}</span><span class="meta">${asistentes} asistentes en las actas</span></div>
       <div class="card"><span class="meta">Actas por registrar</span><span class="rm-n">${n.actas}</span>${n.actas ? App.pill('Le toca a ' + nombreRol('administrativo'), 's-peligro', 'aviso') : App.pill('Al día', 's-disco', 'check')}</div>
     </div>`;
-    h += `<div class="section-label">Tareas pendientes por persona (cada una espera que esa persona responda o informe)</div><div class="card">${porRol.length ? `<div class="barras">${porRol.map(([t, v]) => `<div class="bf"><span class="bf-n">${esH(t)}</span><span class="bf-v">${v} ${v === 1 ? 'tarea' : 'tareas'}</span><span class="bf-b" role="img" aria-label="${esH(t)}: ${v} ${v === 1 ? 'tarea' : 'tareas'} de un máximo de ${max}"><i style="width:${Math.max(4, Math.round(v / max * 100))}%"></i></span></div>`).join('')}</div>` : '<p class="meta">Nadie tiene tareas pendientes.</p>'}</div>`;
+    h += `<div class="section-label">Tareas pendientes por persona (cada una espera que esa persona responda o informe)</div><div class="card">${porPersona.length ? `<div class="barras">${porPersona.map(({ texto: t, n: v }) => `<div class="bf"><span class="bf-n">${esH(t)}</span><span class="bf-v">${v} ${v === 1 ? 'tarea' : 'tareas'}</span><span class="bf-b" role="img" aria-label="${esH(t)}: ${v} ${v === 1 ? 'tarea' : 'tareas'} de un máximo de ${max}"><i style="width:${Math.max(4, Math.round(v / max * 100))}%"></i></span></div>`).join('')}</div>` : '<p class="meta">Nadie tiene tareas pendientes.</p>'}</div>`;
     h += `<div class="section-label">Próximas reuniones</div>` + htmlLista(true);
     return h;
   }
@@ -493,7 +528,7 @@
     if (carros) ops.push(aviso('carros', 'Reunión nueva: informa qué carros hay', `${com}, ${cuandoTxt}: piden ${plural(carros, 'camioneta', 'camionetas')}. Cuéntale a la Jefe cuáles están libres.`));
     ops.push(aviso('asistente', 'Reunión nueva: informa lo que hay en bodega', `${com}, ${cuandoTxt}: ${[comidaTxt && comidaTxt + ' para ' + quienes, carros && plural(carros, 'camioneta', 'camionetas'), items.length && items.join(', ').toLowerCase()].filter(Boolean).join('; ')}.`));
     ops.push(aviso('logistica', 'Reunión nueva: hay que alistar', `${com}, ${cuandoTxt}${lugar ? ' en ' + lugar : ' (falta el lugar)'}.`));
-    ops.push(aviso('profesional', 'Reunión nueva: ¿vas?', `${com}, ${cuandoTxt}. Confirma si vas.`));
+    if (!inv.length || invitados.length) ops.push(aviso('profesional', 'Reunión nueva: ¿vas?', `${com}, ${cuandoTxt}. Confirma si vas.`));
     ops.push(aviso('administrativo', 'Reunión nueva', `${com}, ${cuandoTxt}. Ese día registras el acta y el formato diario.`));
     return ops;
   }
@@ -621,22 +656,23 @@
       Se crea un viaje por cada camioneta, unido a su carro (la salida y la llegada se registran en Vehículos). */
   function carros(n) {
     const r = reunionPorId(n.reunionId), pedidos = Math.max(1, Math.min(6, num(n.cantidad) || 1));
-    // Si un carro de esta reunión ya salió, primero se registra su llegada (si no, quedaría en uso sin viaje).
-    const ent = (A().S.datos.entregas || []);
-    const yaSalio = necDe(n.reunionId).some(x => x.tipo === 'viaje' && ['pendiente', 'listo'].includes(x.estado) && ent.some(e => e.reunionId === n.reunionId && e.vehiculoId === x.vehiculoId && e.tipo === 'salida') && !ent.some(e => e.reunionId === n.reunionId && e.vehiculoId === x.vehiculoId && e.tipo === 'llegada'));
+    // Si un carro de esta reunión ya salió y todavía no llegó, primero se registra su llegada (si no, quedaría en uso sin viaje).
+    const yaSalio = carroEnRuta(n.reunionId);
     // Los viajes que siguen vigentes (por ejemplo, el otro conductor ya confirmó cuando uno dijo «no puedo») se respetan: solo se reponen los que faltan.
     const mantenidos = necDe(n.reunionId).filter(x => x.tipo === 'viaje' && x.carrosId === n.id && ['pendiente', 'listo'].includes(x.estado) && x.vehiculoId);
     const kv = new Set(mantenidos.map(x => x.vehiculoId)), kc = new Set(mantenidos.map(x => x.conductor));
     const libresDe = () => (window.Vehiculos ? window.Vehiculos.libresPara(n.fechaReunion, n.reunionId) : []).filter(v => !kv.has(v.id));
-    const libres = yaSalio ? [] : libresDe(), condsLibres = CONDUCTORES.filter(c => !kc.has(c)), faltan = mantenidos.length ? Math.max(0, pedidos - mantenidos.length) : pedidos;
+    const libres = yaSalio ? [] : libresDe(), condsLibres = conductores().filter(c => !kc.has(c)), faltan = mantenidos.length ? Math.max(0, pedidos - mantenidos.length) : pedidos;
     const cant = Math.min(faltan, libres.length, condsLibres.length);
     const opcVeh = libres.map(v => [v.id, `${v.placa} · ${v.marca} ${v.modelo}${v.estado === 'en-uso' ? ' (hoy en uso)' : ''}`]);
     const filas = Array.from({ length: cant }, (_, k) => `<div class="fields cols">${campoSel('rcVeh' + k, `Camioneta ${cant > 1 ? k + 1 : ''}`.trim(), opcVeh, (opcVeh[k] || opcVeh[0] || [''])[0])}${campoSel('rcCond' + k, 'Conductor', condsLibres.map(x => [x, x]), condsLibres[k % condsLibres.length])}</div>`).join('');
     abrir({ titulo: 'Autorizar carros y escoger conductor', sub: `${n.detalle}. ${r ? r.comunidad + ', ' + fechaTxt(r) : ''}`,
       campos: htmlInformes(n) + (mantenidos.length ? `<div class="note">Siguen vigentes: ${esH(mantenidos.map(x => `${x.placa} con ${x.conductor}`).join('; '))}. Solo falta${faltan === 1 ? '' : 'n'} ${faltan} ${faltan === 1 ? 'carro' : 'carros'}.</div>` : '') + (yaSalio ? '<div class="note">Un carro de esta reunión ya salió. Primero registren su llegada en Vehículos.</div>'
-        : opcVeh.length ? (cant < pedidos ? `<div class="note">Pidieron ${pedidos} camionetas, pero ese día solo hay ${cant} con carro y conductor libres.</div>` : '') + filas + '<p class="meta">Solo salen los carros que no están en el taller, tienen el SOAT y la técnico-mecánica al día ese día y no van a otra reunión.</p>'
-        : '<div class="note">No hay carros libres con los papeles al día para esa fecha. Revisa Vehículos.</div>'),
-      primario: opcVeh.length ? 'Autorizar y avisar' : '', icono: 'carro', listo: 'Listo: carros autorizados. Los conductores ya tienen el aviso.',
+        : cant > 0 ? (cant < faltan ? `<div class="note">Faltan ${faltan} camionetas, pero ese día solo hay ${cant} con carro y conductor libres.</div>` : '') + filas + '<p class="meta">Solo salen los carros que no están en el taller, tienen el SOAT y la técnico-mecánica al día ese día y no van a otra reunión.</p>'
+        : !opcVeh.length ? '<div class="note">No hay carros libres con los papeles al día para esa fecha. Revisa Vehículos.</div>'
+        : !condsLibres.length ? '<div class="note">No hay conductores libres para asignar otra camioneta.</div>'
+        : '<div class="note">Ya están cubiertas todas las camionetas pedidas.</div>'),
+      primario: cant > 0 ? 'Autorizar y avisar' : '', icono: 'carro', listo: 'Listo: carros autorizados. Los conductores ya tienen el aviso.',
       ops: () => {
         const asign = Array.from({ length: cant }, (_, k) => ({ vehiculoId: valor('rcVeh' + k), conductor: valor('rcCond' + k) }));
         const ids = asign.map(a => a.vehiculoId), conds = asign.map(a => a.conductor);
@@ -738,7 +774,7 @@
       const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
       $('rcFotoTxt').textContent = 'Preparando la foto…';
       preparandoFoto++; $('rePrimario').disabled = true;
-      try { fotoActa = await window.Inventario.leerFoto(f); const v = $('rcFotoVer'); v.src = fotoActa; v.hidden = false; $('rcFotoTxt').textContent = 'Cambiar foto'; $('reErr').hidden = true; }
+      try { fotoActa = await window.UI.leerFoto(f); const v = $('rcFotoVer'); v.src = fotoActa; v.hidden = false; $('rcFotoTxt').textContent = 'Cambiar foto'; $('reErr').hidden = true; }
       catch (er) { fotoActa = ''; $('rcFotoTxt').textContent = 'Tomar o escoger foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge una imagen.'); }
       finally { preparandoFoto = Math.max(0, preparandoFoto - 1); if (!preparandoFoto && !guardando && $('rePrimario')) $('rePrimario').disabled = false; }
     });
@@ -833,6 +869,8 @@
     revisarTodo: filas => { const n = {}; filas.filter(x => x.tipo === 'agregar' && !x.errores.length).forEach(x => { n[normal(x.v.comunidad)] = (n[normal(x.v.comunidad)] || 0) + 1; });
       filas.forEach(x => { if (x.tipo === 'agregar' && !x.errores.length && n[normal(x.v.comunidad)] > 1) x.errores.push('Esa comunidad está repetida en el Excel (una reunión activa por comunidad).'); }); },
     resumenNuevo: v => [`${v.fecha} a las ${v.hora}`, v.lugar || 'falta el lugar', v.asis ? plural(v.asis, 'persona', 'personas') : 'faltan las personas', v.carros ? plural(v.carros, 'camioneta', 'camionetas') : '', v.ref === 'Sí' ? 'refrigerio' : '', v.alm === 'Sí' ? 'almuerzo' : ''].filter(Boolean).join(' · '),
+    antes: () => { pushPendientes = []; },
+    alFallar: () => { pushPendientes = []; },
     despues: () => {   // las reuniones creadas desde el Excel avisan también al teléfono (como al confirmar un correo)
       const vistos = new Set(), envios = pushPendientes.filter(e => { const k = e.para + '|' + e.titulo + '|' + e.texto; if (vistos.has(k)) return false; vistos.add(k); return true; });
       pushPendientes = []; notificar(envios);

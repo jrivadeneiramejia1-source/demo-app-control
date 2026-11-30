@@ -141,13 +141,21 @@
       }
       return x;
     });
-    // Lo que debe ser único (serial, placa…) no se puede repetir entre las filas nuevas, ni con lo que ya está.
+    // Lo que debe ser único (serial, placa…) no se puede repetir entre las filas nuevas o cambiadas, ni con lo que ya está.
     cfg.columnas.filter(c => c.unico).forEach(col => {
-      const quita = new Set(filas.filter(x => x.tipo === 'eliminar' && !x.errores.length).map(x => x.id)), cuenta = new Map(), n = v => (col.normaliza ? col.normaliza(v) : norm(v));
-      cfg.filas().filter(f => !quita.has(f.id)).forEach(f => cuenta.set(n(f.v[col.k]), (cuenta.get(n(f.v[col.k])) || 0) + 1));
-      if (col.tambien) col.tambien().forEach(v => cuenta.set(n(v), (cuenta.get(n(v)) || 0) + 1));   // valores que ya no están en la lista pero siguen ocupados (por ejemplo, equipos dados de baja)
-      filas.filter(x => x.tipo === 'agregar' && !x.errores.length).forEach(x => cuenta.set(n(x.v[col.k]), (cuenta.get(n(x.v[col.k])) || 0) + 1));
-      filas.forEach(x => { if (x.tipo === 'agregar' && !x.errores.length && cuenta.get(n(x.v[col.k])) > 1) x.errores.push(`${col.t}: ya hay uno con «${x.v[col.k]}» (en la app o repetido en el Excel).`); });
+      const quita = new Set(filas.filter(x => x.tipo === 'eliminar' && !x.errores.length).map(x => x.id));
+      const cambia = new Map(filas.filter(x => x.tipo === 'cambiar' && !x.errores.length && col.k in x.v).map(x => [x.id, x.v[col.k]]));
+      const cuenta = new Map(), n = v => (col.normaliza ? col.normaliza(v) : norm(v));
+      const sumar = v => { const k = n(v); if (k) cuenta.set(k, (cuenta.get(k) || 0) + 1); };
+      cfg.filas().filter(f => !quita.has(f.id)).forEach(f => sumar(cambia.has(f.id) ? cambia.get(f.id) : f.v[col.k]));
+      if (col.tambien) col.tambien().forEach(sumar);   // valores que ya no están en la lista pero siguen ocupados (por ejemplo, equipos dados de baja)
+      filas.filter(x => x.tipo === 'agregar' && !x.errores.length).forEach(x => sumar(x.v[col.k]));
+      filas.forEach(x => {
+        if ((x.tipo === 'agregar' || (x.tipo === 'cambiar' && col.k in x.v)) && !x.errores.length) {
+          const k = n(x.v[col.k]);
+          if (k && cuenta.get(k) > 1) x.errores.push(`${col.t}: ya hay uno con «${x.v[col.k]}» (en la app o repetido en el Excel).`);
+        }
+      });
     });
     if (cfg.revisarTodo) cfg.revisarTodo(filas);   // revisiones entre varias filas (por ejemplo, nombres repetidos que solo molestan entre ciertas filas)
     return filas;
@@ -254,8 +262,10 @@
       const ok = await A().confirmar(`¿Eliminar ${pl(elim.length, 'registro', 'registros')}?`, `${elim.slice(0, 8).map(x => x.nombre).join(', ')}${elim.length > 8 ? '…' : ''}. Lo que quedó escrito en su historial no se borra.`, 'Eliminar');
       if (!ok) return;
       buenas = hechas();   // los datos pudieron cambiar mientras se pensaba
+      if (!buenas.length) { repintar(); return; }
     }
     e.aplicando = true; e.error = '';
+    if (cfg.antes) cfg.antes();
     const cuenta = t => buenas.filter(x => x.tipo === t).length, tope = cfg.maxOps || 100;
     const lotes = []; let cur = [];
     buenas.forEach(x => {
@@ -274,6 +284,7 @@
       A().toast(`Listo: ${resumen}.`);
       if (cfg.despues) cfg.despues(buenas);   // por ejemplo, mandar los avisos al teléfono
     } catch (er) {
+      if (cfg.alFallar) cfg.alFallar();
       e.error = `${window.nube.explicar(er)}${hechos ? ' Una parte ya se guardó: revisa y vuelve a subir el mismo Excel (lo que ya quedó no se repite).' : ''}`;
     } finally { e.aplicando = false; repintar(); }
   }
@@ -300,5 +311,5 @@
     });
   }
 
-  window.ExcelBD = Object.freeze({ html, conectar, entender });
+  window.ExcelBD = Object.freeze({ html, conectar, entender, cargarXlsx });
 })();

@@ -49,7 +49,7 @@
   const sub = { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas' };
   // Qué clave de filtro de bodega tiene cada parte (el Panorama la reinicia al llevar a una parte).
   const BOD_DE_SEC = { hacer: 'bodHacer', movimientos: 'bodMov', solicitudes: 'bodSol', compras: 'bodCom', conteo: 'bodCon', resumen: 'bodRes' };
-  let guardando = false, accion = null, pushPendientes = [], rolPintado = '';
+  let guardando = false, preparando = 0, accion = null, pushPendientes = [], rolPintado = '';
   // Lo que la persona tenía en pantalla de cada artículo que se mueve (cantidad y costo): al guardar se revisa que nadie lo haya cambiado.
   let vistos = {};
   let filtroGerente = {};   // { lista: filtro que tenía }: lo que se le puso a la lista del Gerente al tocar una cifra, para devolverlo a como estaba
@@ -87,8 +87,8 @@
   };
   const bodegaLinea = l => { if (BODEGAS.includes(l.bodega)) return l.bodega; const a = l.articuloId ? artPorId(l.articuloId) : null; return a ? bodegaDe(a) : ''; };
   const bodegasPedidasCompra = c => Array.from(new Set(lineasDe(c).map(bodegaLinea).filter(Boolean)));
-  // Una compra recibida: sus movimientos dicen a qué bodega entró cada línea (puede ser otra que la pedida). Solo los ve quien ve movimientos; si no, queda la pedida.
-  const movsDeCompra = c => (c.estado === 'recibido' && veMovs() ? D().movimientos.filter(m => m.compraId === c.id && m.motivo === 'compra') : []);
+  // Una compra recibida: sus movimientos dicen a qué bodega entró cada línea (puede ser otra que la pedida). También los usa el Gerente en Resumen.
+  const movsDeCompra = c => (c.estado === 'recibido' && (veMovs() || esGerente()) ? D().movimientos.filter(m => m.compraId === c.id && m.motivo === 'compra') : []);
   // Los movimientos de una línea (la `i`-ésima de la compra): el que juntó varias líneas en uno solo trae `partes` ({ i, cantidad }); los demás se reconocen por el artículo pedido (`lineaArticuloId`) o, si no lo trae, por el artículo.
   const movsDeLinea = (movs, l, i) => movs.filter(m => (Array.isArray(m.partes) ? m.partes.some(p => p.i === i) : m.lineaArticuloId ? m.lineaArticuloId === l.articuloId : m.articuloId === l.articuloId));
   const cantidadDeLinea = (m, i) => (Array.isArray(m.partes) ? m.partes.filter(p => p.i === i).reduce((s, p) => s + num(p.cantidad), 0) : num(m.cantidad));
@@ -115,7 +115,7 @@
   const esGerente = () => perm() === 'gerente';
   const esBodega = () => perm() === 'bodega' || esJefe();       // la Jefe también puede mover la bodega
   const secciones = () => SECCIONES_NIVEL[perm()] || SECCIONES_NIVEL.ver;
-  // Las compras las autorizal Coordinador de compras (ya no la Jefe) y, si valen MÁS del monto del Gerente, después el Gerente general.
+  // Las compras las autoriza el Coordinador de compras (ya no la Jefe) y, si valen MÁS del monto del Gerente, después el Gerente general.
   // Lo que pide la Coordinadora lo decide el Gerente general; lo que pide el Gerente general nace autorizado. Nadie autoriza lo suyo.
   const esCoordinador = () => perm() === 'coordina';
   const esGerenteGeneral = () => esGerente() && A().tieneExtra('general');
@@ -133,7 +133,7 @@
   const hagoCompras = () => perm() === 'compra' || (perm() === 'bodega' && A().tieneExtra('compra'));
   // Quién puede hacer una tarea: la persona con ese papel; el Gerente general también hace lo de la Coordinadora (acceso total); la Jefe hace todo menos autorizar (ni lo del Gerente ni lo de la Coordinadora).
   const puedoHacer = rol => miFuncion() === rol || (rol === 'compras' && hagoCompras()) || (rol === 'coordina' && esGerenteGeneral()) || (esJefe() && rol !== 'gerente' && rol !== 'coordina');
-  const esMia = t => miFuncion() === t.rol || (t.rol === 'compras' && hagoCompras());
+  const esMia = t => !(t.tipo === 'autorizar' && t.compra && esMiaLaCompra(t.compra)) && (miFuncion() === t.rol || (t.rol === 'compras' && hagoCompras()));
   const veTodo = () => perm() !== 'pide';                                       // quien solo pide ve solo lo suyo
   const veMovs = () => veTodo() && !esGerente();                                // el Gerente ve el resumen, no cada movimiento
   const puedoPedirMaterial = () => ['pide', 'finanzas', 'coordina', 'compra', 'bodega', 'jefe'].includes(perm());
@@ -319,7 +319,7 @@
       faltan: articulos().filter(a => estadoArt(a) !== 'bien').length,
       porEntregar: d.solicitudes.filter(s => s.estado === 'pendiente').length,
       porAutorizar: d.compras.filter(esPorAutorizar).length,
-      porAutorizarMias: p ? d.compras.filter(c => esPorAutorizar(c) && autorizadorDe(c) === miFuncion()).length : 0,
+      porAutorizarMias: p ? d.compras.filter(c => esPorAutorizar(c) && !esMiaLaCompra(c) && autorizadorDe(c) === miFuncion()).length : 0,
       porComprar: d.compras.filter(c => c.estado === 'autorizado').length,
       enCurso: d.compras.filter(c => ABIERTA.includes(c.estado)).length,
       sinAutorizar: d.compras.filter(c => c.estado === 'sin-autorizar' && !c.revisada).length,
@@ -758,7 +758,7 @@
       h += `<div class="card"><b>Compras que decides tú</b><span class="meta">Las de más de ${esH(cop(App.montoGerente()))} (la Coordinadora las autoriza antes y te las pasa) y las que pide la Coordinadora. Lo que pides tú nace autorizado. También puedes decidir cualquier pedido sin esperar.</span>
         ${persona().real ? `<div class="row">${boton('monto', 'Cambiar el monto', 'lapiz', '', 'small')}</div>` : '<span class="meta">El monto lo cambia el Gerente general con su cuenta propia (la persona de prueba no puede).</span>'}</div>`;
     } else if (esGerente()) {
-      h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autorizal Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves los resúmenes y el detalle de cada cosa.</span></div>`;
+      h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autoriza el Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves los resúmenes y el detalle de cada cosa.</span></div>`;
     }
     h += barraBotones(perm() !== 'pide' ? [boton('excel', 'Descargar Excel', 'excel', '', 'primary')] : []);
     // Cómo van las compras: cada paso con quién lo tiene.
@@ -926,7 +926,7 @@
     let hechos = 0;
     try {
       for (const l of lotes) {
-        const ids = Object.keys(v).filter(id => l.some(o => o[1] === 'articulos' && o[2] === id && o[0] === 'update'));
+        const ids = Object.keys(v).filter(id => l.some(o => o[1] === 'articulos' && o[2] === id && (o[0] === 'update' || o[0] === 'mezclar')));
         await window.nube.loteSeguro(l, Object.fromEntries(ids.map(id => [id, v[id]])));
         hechos++;
       }
@@ -936,6 +936,7 @@
   async function guardar() {
     if (guardando || !accion || !accion.ops) return;
     $('acErr').hidden = true;
+    if (preparando) return fallar('Espera un momento: todavía se está preparando una foto.');
     pushPendientes = []; vistos = {};
     const act = accion, ops = act.ops();
     if (!ops) return;
@@ -1069,11 +1070,13 @@
     $('acCot').addEventListener('change', async e => {
       const fs = [...(e.target.files || [])].slice(0, 3); e.target.value = ''; if (!fs.length) return;
       $('acCotTxt').textContent = 'Preparando las fotos…';
+      preparando++; if ($('acPrimario')) $('acPrimario').disabled = true;
       try {
         cotizaciones = await Promise.all(fs.map(f => leerFoto(f, 1000, 110000)));
         $('acCotVer').innerHTML = cotizaciones.map((c, i) => `<img src="${esH(c)}" alt="Cotización ${i + 1}">`).join('');
         $('acCotTxt').textContent = `Cambiar fotos (${cotizaciones.length})`; $('acErr').hidden = true;
       } catch (er) { cotizaciones = []; $('acCotVer').innerHTML = ''; $('acCotTxt').textContent = 'Adjuntar fotos de cotizaciones'; fallar(er.message === 'grande' ? 'Una foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge imágenes.'); }
+      finally { preparando = Math.max(0, preparando - 1); if (!preparando && !guardando && $('acPrimario')) $('acPrimario').disabled = false; }
     });
   }
   // Agregar o quitar artículos extra de una compra (hasta 5 en total).
@@ -1237,31 +1240,17 @@
 
   // Foto de la factura: se achica en el teléfono (máximo 1280 px, JPEG) y se guarda con la compra.
   let fotoFactura = '';
-  // lado: medida máxima en píxeles; maximo: tamaño máximo del texto de la foto (las entregas llevan 5 fotos, por eso más chicas).
-  function leerFoto(archivo, lado, maximo) {
-    const L = lado || 1280, M = maximo || 450000;
-    return new Promise((res, rej) => {
-      if (!archivo || !/^image\//.test(archivo.type) || /svg/i.test(archivo.type)) { rej(new Error('tipo')); return; }
-      const url = URL.createObjectURL(archivo), img = new Image();
-      img.onload = () => { try {
-        // Primero baja la calidad; si aun así pesa de más, también achica la medida. Nunca pasa de `maximo` (Firebase solo guarda 1 MB por documento).
-        let esc = Math.min(1, L / Math.max(img.width, img.height)), dato = '';
-        for (let vuelta = 0; vuelta < 5; vuelta++) {
-          const cv = document.createElement('canvas');
-          cv.width = Math.max(1, Math.round(img.width * esc)); cv.height = Math.max(1, Math.round(img.height * esc));
-          cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-          let q = 0.62; dato = cv.toDataURL('image/jpeg', q);
-          while (dato.length > M && q > 0.25) { q -= 0.08; dato = cv.toDataURL('image/jpeg', q); }
-          if (dato.length <= M) break;
-          esc *= 0.75;
-        }
-        URL.revokeObjectURL(url);
-        if (dato.length > M) rej(new Error('grande')); else res(dato);
-      } catch (e) { URL.revokeObjectURL(url); rej(new Error('tipo')); } };
-      img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('tipo')); };
-      img.src = url;
-    });
-  }
+  const leerFoto = (...a) => window.UI.leerFoto(...a);
+  /** ¿Esta compra fue autorizada por el Gerente general (en dos pasos, pedida por la Coordinadora o directamente por él)? */
+  const autorizoGerente = c => Boolean(c && c.autoriza && (
+    (c.autorizaJefe && c.autoriza !== c.autorizaJefe)
+    || (c.autorizaCorreo && /^gerente[./@]/i.test(c.autorizaCorreo))
+    || (c.autorizaCorreo && (D().usuarios || []).some(u => u.rol === 'gerente' && String(u.correo || '').toLowerCase() === String(c.autorizaCorreo).toLowerCase()))
+    || (window.DEMO.PERSONAS || []).some(p => p.rol === 'gerente' && p.nombre === c.autoriza)
+    || c.pideRol === 'gerente'
+    || c.pideRol === 'coordcompras'
+    || num(c.valorAprox) > A().montoGerente()
+  ));
   function registrarCompra(c, sinAutorizacion) {
     const a = c && c.articuloId ? artPorId(c.articuloId) : null;
     fotoFactura = '';
@@ -1299,7 +1288,7 @@
           aviso('asistente', 'Compra en camino: hay que recibirla', `${persona().nombre} compró ${cantTxt(c.cantidad, c.unidad)} de ${c.que} en ${provNom}. ${a || lineasDe(c).some(esNueva) ? 'Recíbela en bodega cuando llegue.' : `Cuando llegue, entrégala a ${c.pide}.`}`),
           c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Ya se compró', `Se compró ${c.que} en ${provNom}.`) : null,
           sobre ? aviso('coordcompras', 'Pagaron más de lo autorizado', `${c.que}: autorizado ${A().cop(c.valorAprox)}, pagado ${A().cop(v)} (${pct} % más).`) : null,
-          sobre && c.estado === 'autorizado' && ((c.autorizaJefe && c.autoriza !== c.autorizaJefe) || (!c.autorizaJefe && c.autoriza && c.pideRol === 'gerente')) ? aviso('gerente', 'Pagaron más de lo autorizado', `${c.que}: autorizado ${A().cop(c.valorAprox)}, pagado ${A().cop(v)} (${pct} % más).`) : null];
+          sobre && c.estado === 'autorizado' && autorizoGerente(c) ? aviso('gerente', 'Pagaron más de lo autorizado', `${c.que}: autorizado ${A().cop(c.valorAprox)}, pagado ${A().cop(v)} (${pct} % más).`) : null];
       }
     });
     // Mientras escribe, la app dice si ese proveedor ya existe o se va a agregar.
@@ -1309,11 +1298,13 @@
     $('acFoto').addEventListener('change', async e => {
       const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
       $('acFotoTxt').textContent = 'Preparando la foto…';
+      preparando++; if ($('acPrimario')) $('acPrimario').disabled = true;
       try {
         fotoFactura = await leerFoto(f, 1280, 250000);
         const ver = $('acFotoVer'); ver.src = fotoFactura; ver.hidden = false; $('acFotoTxt').textContent = 'Cambiar foto';
         $('acErr').hidden = true;
       } catch (er) { fotoFactura = ''; $('acFotoTxt').textContent = 'Tomar o escoger foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge una imagen.'); }
+      finally { preparando = Math.max(0, preparando - 1); if (!preparando && !guardando && $('acPrimario')) $('acPrimario').disabled = false; }
     });
   }
 
@@ -1322,10 +1313,11 @@
       (si no está, se crea allí con la misma unidad, categoría, costo y proveedor, como en el traslado) y deja UN solo movimiento (la regla no deja dos al mismo artículo en una escritura).
       El costo promedio se calcula línea por línea, en orden. Si alguna línea no era para `dest`, el movimiento guarda el artículo pedido de la primera de ellas (`lineaArticuloId`) y el porqué (`motivoBodega`).
       Devuelve { ops } o { error }. */
-  const claveLlegada = (a, dest) => { const d = destinoLlegada(a, dest); return { d, clave: d.art ? d.art.id : `nuevo|${dest}|${normNom(a.nombre)}|${a.unidad}` }; };
+  const claveLlegada = (a, dest) => { const d = destinoLlegada(a, dest); return { d, clave: d.art ? d.art.id : `nuevo|${dest}|${normNom(a.nombre)}` }; };
   function entradaCompra(c, partes, dest, nota) {
     const a = partes[0].a, d = destinoLlegada(a, dest);
     if (d.error) return { error: d.error };
+    if (partes.some(p => p.a.unidad !== a.unidad)) return { error: `Dos líneas con el nombre «${a.nombre}» llegan a ${dest} con distinta unidad (${a.unidad} y ${partes.find(p => p.a.unidad !== a.unidad).a.unidad}). Recíbelas en bodegas distintas o corrige la unidad.` };
     const total = partes.reduce((x, p) => x + p.n, 0), otras = partes.filter(p => dest !== (bodegaLinea(p.l) || bodegaDe(p.a)));
     const motivos = Array.from(new Set(otras.map(p => p.motivo).filter(Boolean)));
     // Cada unidad entra a lo que se pagó por ella y el costo de ese artículo pasa a ser el promedio (de lo que había allí y lo que entra, línea por línea).
@@ -1405,7 +1397,7 @@
         const aBod = llegoA.length ? ` a ${llegoA.length > 1 ? 'las bodegas' : 'la bodega'} de ${llegoA.join(' y ')}` : '';
         return [['mezclar', 'compras', c.id, { estado: 'recibido', entregadoA: hayFuera ? valor('acQuien') : '', historial: paso(c, `Recibida${nota ? '. ' + nota : ''}`) }]].concat(ops,
           [c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Llegó tu compra', recorta(`${c.que} ya llegó${aBod}.${creados.length ? ' ' + creados.map(x => sinPunto(x) + '.').join(' ') : ''}${donde.length ? ' ' + donde.map(o => `${o.que} se pidió para ${o.ped}: ${sinPunto(o.motivo)}.`).join(' ') : ''}`, 780)) : null],
-          faltan.length ? [aviso('coordcompras', 'Llegó menos de lo comprado', `${c.que}. ${faltan.join('; ')}.`)] : []);
+          faltan.length ? [aviso('coordcompras', 'Llegó menos de lo comprado', `${c.que}. ${faltan.join('; ')}.`), autorizoGerente(c) ? aviso('gerente', 'Llegó menos de lo comprado', `${c.que}. ${faltan.join('; ')}.`) : null] : []);
       }
     });
     // Al escoger otra bodega para una línea, aparece su porqué y se dice qué pasará allí.
@@ -1452,7 +1444,8 @@
           ['mezclar', 'compras', c.id, { estado: 'recibido', historial: paso(c, `${nuevoCreado ? `Artículo nuevo creado en la bodega de ${dest}` : 'Recibido en bodega'}: ${cantTxt(n, a.unidad)}${otra ? `. Llegó a ${dest} (se pidió para ${ped}): ${sinPunto(motivoBod)}` : ''}${nota ? '. ' + nota : ''}`) }],
           ...r.ops,
           c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Llegó tu compra', recorta(`${c.que} ya está en la bodega de ${dest}${nuevoCreado ? ' (artículo nuevo creado)' : ''}${otra ? ` (se pidió para ${ped}). ${sinPunto(motivoBod)}.` : '.'}`, 780)) : null,
-          n < num(c.cantidad) ? aviso('coordcompras', 'Llegó menos de lo comprado', `${c.que}: llegaron ${n} de ${num(c.cantidad)}.`) : null
+          n < num(c.cantidad) ? aviso('coordcompras', 'Llegó menos de lo comprado', `${c.que}: llegaron ${n} de ${num(c.cantidad)}.`) : null,
+          n < num(c.cantidad) && autorizoGerente(c) ? aviso('gerente', 'Llegó menos de lo comprado', `${c.que}: llegaron ${n} de ${num(c.cantidad)}.`) : null
         ];
       }
     });
@@ -1874,7 +1867,7 @@
     const mia = bodegaMov(m), ped = bodegaPedidaMov(m);
     return { fecha: m.fecha, titulo: `${signoMov(m)} · ${MOTIVO_MOV[m.motivo] || m.motivo}`, quien: m.por,
       detalle: [conBodega && mia ? 'Bodega de ' + mia : '', textoTraslado(m), m.persona ? (m.tipo === 'salida' ? 'a ' : 'de ') + m.persona : '', m.proyecto, ped && ped !== mia ? `${m.motivo === 'compra' ? 'comprado' : 'pedido'} para ${ped}` : '',
-        'quedan ' + num(m.saldo), m.nota, m.motivoBodega ? `${m.tipo === 'entrada' ? 'por qué llegó' : 'por qué salió'} de otra bodega: ${m.motivoBodega}` : ''].filter(Boolean).join(' · ') };
+        'quedan ' + num(m.saldo), m.nota, m.motivoBodega ? `${m.tipo === 'entrada' ? 'por qué llegó a' : 'por qué salió de'} otra bodega: ${m.motivoBodega}` : ''].filter(Boolean).join(' · ') };
   };
   function htmlHistArt(a) {
     const App = A(), id = ` data-id="${esH(a.id)}"`, hayOtras = gemelos(a).length > 0;
@@ -1931,28 +1924,30 @@
      Pasos: 1) escoger bodega y categoría, 2) contar (la app no dice cuánto cree que hay), 3) revisar las diferencias y guardar. */
   let conteoEst = null;
   const LS_CONTEO = b => 'conteo.' + b;
+  const correoConteo = () => String((persona() && persona().correo) || '').toLowerCase();
   const leerBorrador = b => {
     try {
       const j = JSON.parse(localStorage.getItem(LS_CONTEO(b)) || 'null');
       if (!j || typeof j !== 'object' || !j.vals || typeof j.vals !== 'object') return null;
       // Un borrador de hace más de un día ya no sirve (el stock cambió): se descarta solo.
       if (j.en && Date.now() - Date.parse(j.en) > 864e5) { localStorage.removeItem(LS_CONTEO(b)); return null; }
+      if (j.quien && j.quien !== correoConteo()) return null;
       const vals = Object.fromEntries(Object.entries(j.vals).filter(([, v]) => /^\d{1,9}$/.test(String(v))).map(([k, v]) => [k, String(v)]));
-      return Object.keys(vals).length ? { vals, en: String(j.en || '') } : null;
+      return Object.keys(vals).length ? { vals, en: String(j.en || ''), quien: j.quien || '' } : null;
     } catch (e) { return null; }
   };
   const guardarBorrador = b => {
     // Si se cuentan solo algunos artículos, lo escrito antes de otros artículos de la bodega se conserva.
     const vals = Object.assign({}, (leerBorrador(b) || { vals: {} }).vals);
     $('acCampos').querySelectorAll('input[data-art]').forEach(i => { if (i.value.trim() !== '') vals[i.dataset.art] = i.value.trim(); else delete vals[i.dataset.art]; });
-    try { if (Object.keys(vals).length) localStorage.setItem(LS_CONTEO(b), JSON.stringify({ vals, en: new Date().toISOString() })); else localStorage.removeItem(LS_CONTEO(b)); } catch (e) {}
+    try { if (Object.keys(vals).length) localStorage.setItem(LS_CONTEO(b), JSON.stringify({ vals, en: new Date().toISOString(), quien: correoConteo() })); else localStorage.removeItem(LS_CONTEO(b)); } catch (e) {}
   };
   const borrarBorrador = b => { try { localStorage.removeItem(LS_CONTEO(b)); } catch (e) {} };
   /** Al terminar un conteo de solo algunos artículos, se quita del borrador lo de ellos y se guarda lo demás. */
   const quitarDeBorrador = (b, ids) => {
     const br = leerBorrador(b); if (!br) return;
     ids.forEach(id => { delete br.vals[id]; });
-    try { if (Object.keys(br.vals).length) localStorage.setItem(LS_CONTEO(b), JSON.stringify({ vals: br.vals, en: br.en })); else localStorage.removeItem(LS_CONTEO(b)); } catch (e) {}
+    try { if (Object.keys(br.vals).length) localStorage.setItem(LS_CONTEO(b), JSON.stringify({ vals: br.vals, en: br.en, quien: br.quien || correoConteo() })); else localStorage.removeItem(LS_CONTEO(b)); } catch (e) {}
   };
   /** Último ajuste por conteo de una bodega. Si un conteo cuadró del todo no deja ajustes, así que no cuenta aquí. */
   function ultimoAjusteConteo(b) {
@@ -2031,19 +2026,8 @@
   }
 
   /* ---------- Excel del resumen ---------- */
-  let cargaXlsx = null;
-  function cargarXlsx() {
-    if (window.XLSX) return Promise.resolve(window.XLSX);
-    cargaXlsx = cargaXlsx || new Promise((res, rej) => {
-      const s = document.createElement('script'); s.src = 'lib/xlsx/xlsx.full.min.js?v=2';
-      s.onload = () => (window.XLSX ? res(window.XLSX) : rej(new Error('xlsx'))); s.onerror = () => { cargaXlsx = null; rej(new Error('xlsx')); };
-      document.head.appendChild(s);
-    });
-    return cargaXlsx;
-  }
-  // Fecha y hora del teléfono (Colombia), no la hora universal en que se guardan.
-  const dosC = n => String(n).padStart(2, '0');
-  const fechaLocal = (iso, conHora) => { const d = new Date(iso); if (isNaN(d)) return ''; const f = `${d.getFullYear()}-${dosC(d.getMonth() + 1)}-${dosC(d.getDate())}`; return conHora ? `${f} ${dosC(d.getHours())}:${dosC(d.getMinutes())}` : f; };
+  const cargarXlsx = () => window.ExcelBD.cargarXlsx();
+  const fechaLocal = (...a) => window.UI.fechaLocal(...a);
   async function descargarExcel(b) {
     b.disabled = true;
     try {
@@ -2086,7 +2070,11 @@
     return /^\d+$/.test(t) ? Number(t) : NaN;
   }
   const ETIQ_EX = { nombre: 'Nombre', codigo: 'Código', categoria: 'Categoría', unidad: 'Unidad', minimo: 'Mínimo', maximo: 'Máximo', ubicacion: 'Ubicación', costo: 'Precio', proveedor: 'Proveedor' };
-  window.addEventListener('app:persona-cambio', () => { filtroGerente = {}; previaEx = null; errorEx = ''; accion = null; cotizaciones = []; fotoFactura = ''; conteoEst = null; vistos = {}; });
+  window.addEventListener('app:persona-cambio', () => {
+    filtroGerente = {}; previaEx = null; errorEx = ''; accion = null; cotizaciones = []; fotoFactura = ''; conteoEst = null; vistos = {}; preparando = 0;
+    Object.assign(sub, { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas' });
+    const q = $('qInventario'); if (q) q.value = '';
+  });
   let previaEx = null, errorEx = '', aplicandoEx = false;   // previaEx: { crudas } = las filas del Excel, esperando el «Guardar»
 
   /** Convierte las filas del Excel en filas ya revisadas: cada una trae lo que se haría o lo que está mal. Se vuelve a calcular con los datos de ahora. */
@@ -2254,6 +2242,7 @@
     if (x.real === null) {
       if (!Object.keys(x.datos).length) return [];
       if (x.datos.costo == null || num(x.datos.costo) === num(a.costo)) return [['mezclar', 'articulos', a.id, x.datos]];
+      verArt(a);
       const idP = window.nube.idNuevo('mo');
       return [['mezclar', 'articulos', a.id, Object.assign({ ultimoMov: idP }, x.datos)],
         movimiento({ bodega: bodegaDe(a), costoUnit: num(x.datos.costo), articuloId: a.id, articulo: x.datos.nombre || a.nombre, tipo: 'ajuste', motivo: 'precio', cantidad: 0, saldo: num(a.cantidad), nota: `Cambió el precio de ${A().cop(num(a.costo))} a ${A().cop(num(x.datos.costo))} (desde el Excel)` }, idP)];
@@ -2273,6 +2262,7 @@
       const ok = await A().confirmar(`¿Eliminar ${pl(elim.length, 'artículo', 'artículos')}?`, `${elim.slice(0, 8).map(x => x.nombre).join(', ')}${elim.length > 8 ? '…' : ''}. Sus movimientos quedan en el historial.`, 'Eliminar');
       if (!ok) return;
       buenas = entenderEx(previaEx.crudas).filter(x => !x.omitida && !x.errores.length);   // los datos pudieron cambiar mientras se pensaba
+      if (!buenas.length) { pintar(); return; }
     }
     aplicandoEx = true; errorEx = ''; pushPendientes = []; vistos = {};
     const cuenta = t => buenas.filter(x => x.tipo === t).length, ajustes = buenas.filter(x => x.real !== null && x.tipo === 'cambiar').length;

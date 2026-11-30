@@ -444,11 +444,11 @@
       }
       async function arrancar() {
         prepararLector().catch(() => {});
+        if (continuo) { $('.cod-vivo').hidden = false; $('[data-a=terminar]').hidden = false; $('[data-a=escribir]').hidden = true; pintarCuenta(); }
         if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
           return sinCamara(enOtraApp || !window.isSecureContext ? explicar(null) : { t: 'Este navegador no deja usar la cámara en vivo.', pasos: ['Toca Tomar foto y saca una foto clara del código.'] }, false);
         }
         video.hidden = false; $('.cod-marco').hidden = false; sin.hidden = true; ponerEstado('Abriendo la cámara…');
-        if (continuo) { $('.cod-vivo').hidden = false; $('[data-a=terminar]').hidden = false; $('[data-a=escribir]').hidden = true; pintarCuenta(); }
         // La cámara que se escogió la última vez (si ya no existe, la trasera que dé el navegador).
         try { await usarCamara(camGuardada()); }
         catch (e0) {
@@ -505,7 +505,7 @@
           await prepararLector();
           const v = await leerImagen(f);
           if (!v.length) { ponerEstado('No encontré un código en la foto. Acércate más, con buena luz y sin reflejos.'); return; }
-          if (continuo) { pausas.clear(); leyoContinuo(v); ponerEstado(textoApunta()); return; }
+          if (continuo) { pausas.clear(); leyoContinuo(v); ponerEstado(video.hidden ? 'Toca Tomar foto para leer otro código, o Terminar.' : textoApunta()); return; }
           vistos = new Map(v.map(x => [x, 2]));
           if (v.length === 1) return cerrar(conocidos.get(norm(v[0])) || v[0]);
           revisar(v);
@@ -514,10 +514,11 @@
       caja.addEventListener('keydown', ev => {
         if (ev.key === 'Escape') { ev.preventDefault(); ev.stopPropagation(); cerrar(null); return; }
         if (ev.key !== 'Tab') return;
+        ev.stopPropagation();
         const f = [...caja.querySelectorAll('button')].filter(b => !b.hidden && b.offsetParent !== null);
-        if (!f.length) return;
-        if (ev.shiftKey && document.activeElement === f[0]) { ev.preventDefault(); f[f.length - 1].focus(); }
-        else if (!ev.shiftKey && document.activeElement === f[f.length - 1]) { ev.preventDefault(); f[0].focus(); }
+        if (!f.length) { ev.preventDefault(); return; }
+        if (ev.shiftKey && (document.activeElement === f[0] || !caja.contains(document.activeElement))) { ev.preventDefault(); f[f.length - 1].focus(); }
+        else if (!ev.shiftKey && (document.activeElement === f[f.length - 1] || !caja.contains(document.activeElement))) { ev.preventDefault(); f[0].focus(); }
       });
       $('[data-a=cancelar]').focus();
       arrancar();
