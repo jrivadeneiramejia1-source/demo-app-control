@@ -7,3 +7,17 @@
 - Antes de entregar una fase: `npm run lint` y `npm run pruebas` (con `CHROME=/ruta/a/chrome` si no está el Chromium de Playwright), mirar las capturas y decir qué quedó sin probar.
 - Responder a Jeiler en español simple; los botones en inglés, traducidos entre paréntesis.
 - Diseño: seguir `DESIGN.md` (mismo sistema de Equipos y Entregas).
+
+## Agent skills
+
+### Issue tracker
+
+Los tickets y specs van en GitHub Issues de este repo (con `gh`; el repo es público, solo datos inventados). Ver `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Las 5 etiquetas por defecto: `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, `wontfix`. Ver `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Un solo contexto: `GLOSSARY.md` y `docs/adr/` en la raíz. Ver `docs/agents/domain.md`.
