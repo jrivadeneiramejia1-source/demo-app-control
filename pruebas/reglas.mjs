@@ -703,6 +703,27 @@ await prueba('un Conductor no devuelve el viaje de otro (ni deja los carros pend
     b.update(doc(db, 'necesidades', 'ne-c1'), { estado: 'pendiente', conductor: '', motivo: 'No puede', devuelto: viaje }); });
   await assertFails(devolver(otroConductor, 'ne-v1'));
   await assertSucceeds(devolver(prueba_('conductor'), 'ne-v1')); });
+await prueba('al devolver un viaje de 2 camionetas, el Conductor quita solo la suya en vehiculos y deja la otra vigente', async () => {
+  const v1 = { vehiculoId: 've-abc123', placa: 'ABC 123', conductor: 'Oscar Farfán' }, v2 = { vehiculoId: 've-jkl012', placa: 'JKL 012', conductor: 'Rafael Ospino' };
+  const cond = prueba_('conductor');
+  await sembrar(async db => {
+    await setDoc(doc(db, 'necesidades', 'ne-c2'), { reunionId: 're-p', tipo: 'carros', responsableRol: 'jefe', estado: 'autorizado', conductor: 'Oscar Farfán, Rafael Ospino', vehiculos: [v1, v2] });
+    await setDoc(doc(db, 'necesidades', 'ne-v2a'), { reunionId: 're-p', tipo: 'viaje', responsableRol: 'conductor', responsableCorreo: CORREOS.conductor, estado: 'pendiente', carrosId: 'ne-c2', vehiculoId: 've-abc123', conductor: 'Oscar Farfán' });
+  });
+  // No puede dejar los mismos 2 carros ni meter un carro inventado.
+  await assertFails(lote(cond, b => {
+    b.update(doc(cond, 'necesidades', 'ne-v2a'), { estado: 'no-va', por: 'Oscar', en: '2026-11-20T10:00:00Z', motivo: 'Taller' });
+    b.update(doc(cond, 'necesidades', 'ne-c2'), { estado: 'pendiente', conductor: 'Oscar Farfán, Rafael Ospino', vehiculos: [v1, v2], motivo: 'No puede', devuelto: 'ne-v2a' });
+  }));
+  await assertFails(lote(cond, b => {
+    b.update(doc(cond, 'necesidades', 'ne-v2a'), { estado: 'no-va', por: 'Oscar', en: '2026-11-20T10:00:00Z', motivo: 'Taller' });
+    b.update(doc(cond, 'necesidades', 'ne-c2'), { estado: 'pendiente', conductor: 'Inventado', vehiculos: [{ vehiculoId: 've-zzz', placa: 'ZZZ 999', conductor: 'Inventado' }], motivo: 'No puede', devuelto: 'ne-v2a' });
+  }));
+  // Quita solo su camioneta: queda Rafael vigente y pasa en Firestore.
+  await assertSucceeds(lote(cond, b => {
+    b.update(doc(cond, 'necesidades', 'ne-v2a'), { estado: 'no-va', por: 'Oscar', en: '2026-11-20T10:00:00Z', motivo: 'Taller' });
+    b.update(doc(cond, 'necesidades', 'ne-c2'), { estado: 'pendiente', conductor: 'Rafael Ospino', vehiculos: [v2], motivo: 'Oscar no puede: Taller', devuelto: 'ne-v2a' });
+  })); });
 
 console.log('Revisión de seguridad, paso 11: nombre que no se falsifica, extras por rol y cotizaciones que son fotos');
 await limpiar();

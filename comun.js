@@ -79,7 +79,7 @@
   }
   // Tab y Mayús+Tab no salen del diálogo de arriba.
   document.addEventListener('keydown', e => {
-    if (e.key !== 'Tab' || !abiertos.length) return;
+    if (e.key !== 'Tab' || !abiertos.length || document.querySelector('.cod')) return;
     const top = abiertos[abiertos.length - 1].el; if (!visible(top)) return;
     const f = [...top.querySelectorAll(FOCO)].filter(x => x.offsetParent !== null || x === document.activeElement);
     if (!f.length) { e.preventDefault(); return; }
@@ -310,6 +310,39 @@
     esqueletoCifras: n => Array.from({ length: n || 3 }, () => `<div class="sum esq esq-cifra" aria-hidden="true"><b></b><i></i><i></i></div>`).join(''),
     /** Huella de lo escrito en un formulario, para saber si hay cambios sin guardar. */
     foto: raiz => raiz ? JSON.stringify([...raiz.querySelectorAll('input, select, textarea, [aria-pressed]')].map(x =>
-      x.matches('[aria-pressed]') && !x.matches('input, select, textarea') ? x.getAttribute('aria-pressed') : x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value)) : ''
+      x.matches('[aria-pressed]') && !x.matches('input, select, textarea') ? x.getAttribute('aria-pressed') : x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value)) : '',
+    /** Fecha y hora del teléfono (no la hora universal en que se guardan). */
+    fechaLocal: (iso, conHora) => {
+      const d = new Date(iso); if (isNaN(d)) return '';
+      const dos = n => String(n).padStart(2, '0');
+      const f = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
+      return conHora ? `${f} ${dos(d.getHours())}:${dos(d.getMinutes())}` : f;
+    },
+    /** Achica una foto en el teléfono (JPEG) hasta que quepa en `maximo` caracteres base64. */
+    leerFoto: (archivo, lado, maximo) => {
+      const L = lado || 1280, M = maximo || 450000;
+      return new Promise((res, rej) => {
+        if (!archivo || !/^image\//.test(archivo.type) || /svg/i.test(archivo.type)) { rej(new Error('tipo')); return; }
+        const url = URL.createObjectURL(archivo), img = new Image();
+        img.onload = () => {
+          try {
+            let esc = Math.min(1, L / Math.max(img.width, img.height)), dato = '';
+            for (let vuelta = 0; vuelta < 5; vuelta++) {
+              const cv = document.createElement('canvas');
+              cv.width = Math.max(1, Math.round(img.width * esc)); cv.height = Math.max(1, Math.round(img.height * esc));
+              cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
+              let q = 0.62; dato = cv.toDataURL('image/jpeg', q);
+              while (dato.length > M && q > 0.25) { q -= 0.08; dato = cv.toDataURL('image/jpeg', q); }
+              if (dato.length <= M) break;
+              esc *= 0.75;
+            }
+            URL.revokeObjectURL(url);
+            if (dato.length > M) rej(new Error('grande')); else res(dato);
+          } catch (e) { URL.revokeObjectURL(url); rej(new Error('tipo')); }
+        };
+        img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('tipo')); };
+        img.src = url;
+      });
+    }
   });
 })();

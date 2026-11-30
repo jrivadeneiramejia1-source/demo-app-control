@@ -123,20 +123,27 @@ async function revisarToken(token, proyecto) {
     return ok ? cuerpo : null;
   } catch (e) { return null; }
 }
-/** Quién es y qué rol tiene, sacado de la base (leída con el token de la propia persona): { uid, rol, extras } o null. */
+const EXTRAS_PRUEBA = {
+  'soporte.angel.ortiz@example.com': ['actas'],
+  'administrativo.solanyi.surquira@example.com': ['encargada'],
+  'gerente.oscar.munoz@example.com': ['general']
+};
+const MODS = ['equipos', 'inventario', 'vehiculos', 'reuniones'];
+
+/** Quién es y qué rol tiene, sacado de la base (leída con el token de la propia persona): { uid, rol, extras, permisos? } o null. */
 async function identidad(token, datos, proyecto) {
   const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(proyecto)}/databases/(default)/documents/`;
   const leer = ruta => fetch(base + ruta, { headers: { Authorization: 'Bearer ' + token } });
   try {
     const correo = typeof datos.email === 'string' ? datos.email : '';
-    if (PRUEBA.test(correo)) {   // persona de prueba: el rol sale de su correo, mientras la Jefe no las haya apagado
+    if (PRUEBA.test(correo)) {   // persona de prueba: el rol y sus extras salen del correo, mientras la Jefe no las haya apagado
       const r = await leer('ajustesApp/seguridad');
       if (r.status !== 404) {
         if (!r.ok) return null;
         const f = ((await r.json()) || {}).fields || {};
         if (f.personasPrueba && f.personasPrueba.booleanValue === false) return null;
       }
-      return { uid: datos.sub, rol: correo.split('.')[0], extras: [] };
+      return { uid: datos.sub, rol: correo.split('.')[0], extras: EXTRAS_PRUEBA[correo] || [] };
     }
     if (datos.email_verified !== true) return null;   // cuenta propia: correo confirmado y perfil activo
     const r = await leer('usuarios/' + encodeURIComponent(datos.sub));
@@ -144,7 +151,12 @@ async function identidad(token, datos, proyecto) {
     const f = ((await r.json()) || {}).fields || {};
     if (!(f.rol && ROLES.includes(f.rol.stringValue) && f.activo && f.activo.booleanValue === true)) return null;
     const valores = (f.extras && f.extras.arrayValue && f.extras.arrayValue.values) || [];
-    return { uid: datos.sub, rol: f.rol.stringValue, extras: valores.map(v => v.stringValue).filter(x => typeof x === 'string').slice(0, 5) };
+    const pf = (f.permisos && f.permisos.mapValue && f.permisos.mapValue.fields) || {};
+    const permisos = {};
+    for (const k of MODS) if (pf[k] && typeof pf[k].stringValue === 'string') permisos[k] = pf[k].stringValue;
+    const res = { uid: datos.sub, rol: f.rol.stringValue, extras: valores.map(v => v.stringValue).filter(x => typeof x === 'string').slice(0, 5) };
+    if (Object.keys(permisos).length) res.permisos = permisos;
+    return res;
   } catch (e) { return null; }
 }
 /** Límite de avisos por cuenta (en memoria de este Worker; Cloudflare puede tener varias copias, así que es aproximado). */
@@ -185,8 +197,10 @@ async function suscribir(env, quien, p) {
   if (propias.length >= MAX_TELEFONOS && !propias.some(k => k.name === clave)) return { estado: 429, cuerpo: { error: `Ya hay ${MAX_TELEFONOS} teléfonos con avisos en esta cuenta. Apaga alguno.` } };
   // Un teléfono es de una sola persona: si estaba guardado con otra cuenta, se quita (así no le llegan los avisos de la anterior).
   for (const k of await claves(env, 'u:')) if (k.name.endsWith(':' + id) && k.name !== clave) await env.AVISOS.delete(k.name);
+  const meta = { uid: quien.uid, rol: quien.rol, extras: quien.extras };
+  if (quien.permisos) meta.permisos = quien.permisos;
   await env.AVISOS.put(clave, JSON.stringify({ sub: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, navegador: corto(p.navegador, 60), en: new Date().toISOString() }),
-    { expirationTtl: DIAS_VIGENTE * 86400, metadata: { uid: quien.uid, rol: quien.rol, extras: quien.extras } });
+    { expirationTtl: DIAS_VIGENTE * 86400, metadata: meta });
   return { estado: 200, cuerpo: { ok: true } };
 }
 async function quitar(env, quien, p) {
@@ -195,15 +209,31 @@ async function quitar(env, quien, p) {
   await env.AVISOS.delete(`u:${quien.uid}:${await idTelefono(endpoint)}`);
   return { estado: 200, cuerpo: { ok: true } };
 }
+const ROL_EXTRA = { compra: 'asistente', actas: 'soporte', encargada: 'administrativo', general: 'gerente' };
+const POR_MOD = {
+  coordcompras: ['inventario', 'coordina'], compras: ['inventario', 'compra'], asistente: ['inventario', 'bodega'],
+  equipos: ['equipos', 'encargado'], soporte: ['equipos', 'soporte'], carros: ['vehiculos', 'autoriza']
+};
+function corresponde(m, para, tiene) {
+  const pm = m.permisos && typeof m.permisos === 'object' ? m.permisos : null;
+  const reg = POR_MOD[para];
+  if (reg && pm && typeof pm[reg[0]] === 'string') {
+    const nv = pm[reg[0]];
+    if (para === 'compras') return nv === 'compra' || (nv === 'bodega' && tiene(m, 'compra'));
+    return nv === reg[1];
+  }
+  if (pm && ['logistica', 'profesional', 'administrativo'].includes(para) && pm.reuniones === 'no') return false;
+  return m.rol === para || (para === 'compras' && m.rol === 'asistente' && tiene(m, 'compra'));
+}
 async function avisar(env, quien, p, pub, sujeto) {
   const para = p && typeof p.para === 'string' ? p.para : '';
   if (para !== 'yo' && !ROLES.includes(para)) return { estado: 400, cuerpo: { error: 'no hay a quién avisar' } };
   const aviso = { titulo: corto(p.titulo, MAX_TITULO) || 'Control (demo)', texto: corto(p.texto, MAX_TEXTO), url: urlSegura(p.url), etiqueta: corto(p.etiqueta, MAX_ETIQUETA) };
-  // exige: solo a quien tenga ese permiso extra (por ejemplo, las actas de Equipos solo le avisan a Soporte con el permiso «actas»).
+  // exige: solo a quien tenga ese permiso extra EN SU ROL (igual que firestore.rules y personas.js).
   const exige = typeof p.exige === 'string' && EXTRAS.includes(p.exige) ? p.exige : '';
-  const tiene = (m, x) => Array.isArray(m.extras) && m.extras.includes(x);
+  const tiene = (m, x) => Array.isArray(m.extras) && m.extras.includes(x) && (!ROL_EXTRA[x] || m.rol === ROL_EXTRA[x]);
   const destino = (await claves(env, 'u:')).filter(k => { const m = k.metadata || {};
-    return para === 'yo' ? m.uid === quien.uid : (m.rol === para || (para === 'compras' && m.rol === 'asistente' && tiene(m, 'compra'))) && (!exige || tiene(m, exige)); }).slice(0, MAX_DESTINOS);
+    return para === 'yo' ? m.uid === quien.uid : corresponde(m, para, tiene) && (!exige || tiene(m, exige)); }).slice(0, MAX_DESTINOS);
   const texto = JSON.stringify(aviso);
   const resultados = await Promise.all(destino.map(async k => {
     try {

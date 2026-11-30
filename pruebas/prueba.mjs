@@ -956,6 +956,7 @@ try {
   await t.page.keyboard.press('Escape');
   // Cuadro Autorizado · Pagado · Recibido en el detalle de la compra
   await t.page.click('#invSecciones [data-sec="compras"]');
+  await t.page.click('#invContenido .chip[data-sub="compras"][data-val="todas"]').catch(() => {});
   await t.page.click(`#invContenido [data-accion="vercompra"][data-id="${cv.id}"]`); await hasta(t.page, () => !document.getElementById('shAccion').hidden);
   log('el detalle de una compra pagada y recibida trae el cuadro Autorizado · Pagado · Recibido, una fila por artículo', await hasta(t.page, () => { const th = [...document.querySelectorAll('#acCampos .cuadro-compra thead th')].map(x => x.textContent); return th.join() === 'Qué,Autorizado,Pagado,Recibido' && document.querySelectorAll('#acCampos .cuadro-compra tbody tr').length === 2; }));
   log('lo pagado se reparte por artículo (+25 %) y lo que no va a bodega dice a quién se entregó', await hasta(t.page, () => { const f = [...document.querySelectorAll('#acCampos .cuadro-compra tbody tr')].map(r => r.textContent); return /Taladro percutor/.test(f[0]) && /\$\s?5\.875\.000/.test(f[0]) && /\+25 %/.test(f[0]) && /No va a bodega: se entregó a Mauricio Giraldo/.test(f[0]) && /\$\s?1\.625\.000/.test(f[1]); }));

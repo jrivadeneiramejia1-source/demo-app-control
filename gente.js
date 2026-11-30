@@ -259,6 +259,7 @@
     const S = A().S, D = window.DEMO, codigos = S.datos.codigos.filter(c => c.activo === true);
     return `<details class="ct-codigo" id="genteCodigos"><summary>Códigos por rol (para quien no está en el Excel)</summary>${D.AREAS.map(area => {
       const roles = D.ROLES.filter(r => r.area === area && !esDireccion(r.rol));
+      if (!roles.length) return '';
       return `<div class="gente-area"><b class="meta">${esH(area)}</b>${roles.map(r => {
         const c = codigos.filter(x => x.rol === r.rol).sort((a, b) => String(b.en).localeCompare(String(a.en)))[0];
         const botones = c ? `<button class="btn small" type="button" data-g="copiar" data-id="${esH(c.id)}">Copiar</button><button class="btn small ghost" type="button" data-g="cambiar" data-rol="${esH(r.rol)}">Cambiar</button>`

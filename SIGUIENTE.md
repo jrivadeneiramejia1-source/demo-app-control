@@ -1,30 +1,22 @@
-# Lo que sigue (pedido de los jefes, 20 de noviembre de 2026)
+# Lo que sigue en `demo-app-control`
 
-Los jefes probaron la demo y les gustó. Ahora piden lo siguiente, en este orden.
+## Ya está en `main` (publicado en GitHub Pages)
+- **Fases A y S (Permisos, invitaciones y seguridad):** personas y permisos solo de la Jefe, niveles por módulo y por persona, invitaciones por Excel, correo confirmado, acceso con Google y reglas de Firebase probadas en el emulador (`npm run reglas`).
+- **Fase B (Inventario a fondo):** las 3 bodegas (Riohacha, Guamal y Bogotá), Panorama de la Jefe, compras con varias líneas y cotizaciones, monto del Gerente general con autorización en dos pasos, kárdex y base de datos en Excel.
+- **Fase 10, 11 y 13 + Plan de mejoras (PR #14):** organigrama y logo, bajas y verificación de equipos, escáner continuo con pitido, historial completo de carros, tanqueos, revisión antes de salir y accesibilidad.
 
-> **Plan acordado (20 de noviembre de 2026, con las respuestas del jefe): [`.planes/fases-a-b-s.md`](.planes/fases-a-b-s.md).** Cubre las fases A, B y S. Si algo de abajo choca con ese plan, manda el plan. Para empezar, Jeiler dice «haz el plan» o «ejecuta». Equipos, Vehículos y Reuniones se dejan como están en ese plan.
+## En rama `desarrollo` (pendiente de aprobar para pasar a `main`)
+- **Arreglos de seguridad, reglas y fallos reales:**
+  - `firestore.rules`: arreglado «No puedo» del conductor en reuniones con 2 o más camionetas, y optimizadas las reglas de compras y actas para no tocar el límite de 1.000 expresiones. *(Al pasar a `main`, volver a pegar `firestore.rules` en Firebase.)*
+  - `agente/worker.js` y `avisos/worker.js`: `agente/worker.js` ya respeta el interruptor de personas de prueba y el correo confirmado; `avisos/worker.js` incluye extras de prueba y permisos por módulo. *(Volver a pegar ambos Workers en Cloudflare.)*
+  - Sesión y avisos: limpieza de datos/hojas al pausar o cambiar permisos, desactivación de Push al salir, `sw.js` sin recargar la app abierta, y tarjetas de Inicio/campana alineadas con los permisos por módulo.
+  - Módulos: gráfico de Reuniones agrupado por persona real, corrección de tanqueos por fecha, dueño en llegada de carros, viajes pasados de medianoche, protección `loteSeguro` en cambios de precio, espera al comprimir fotos en compras, alertas al Gerente general en sobrecostos/faltantes, escáner (foco con `Tab` y modo continuo sin cámara) y limpieza de utilidades compartidas (`UI.leerFoto`, `UI.fechaLocal`, `ExcelBD.cargarXlsx`).
 
-## Antes de empezar
-- **Revisión de seguridad (Opus) arreglada en `desarrollo`** (ver `SEGURIDAD.md` y `.planes/arreglos-revision-seguridad.md`). Falta que Jeiler pegue las reglas nuevas en Firebase, enlace el KV `AVISOS` y vuelva a pegar el Worker de avisos en Cloudflare, y diga «sí» para pasar todo a `main`.
-- La corrección de reglas de novedades (commit 91ed074) está en `desarrollo` y falta pasarla a `main` con el «sí» de Jeiler.
-- Seguir con la app como está (JS sin compilar, GitHub Pages, Firebase). No pasar a React: habría que rehacer todo y agregar un paso de compilar, sin ganancia para la demo.
-
-## Fase A — Roles, códigos y permisos por persona
-1. Los códigos de los roles y la sección de gente los maneja **la Jefe**, no el Gerente. El Gerente solo ve el resumen (como está ahora, eso les gusta), sin detalle ni manejo de personas.
-2. Permisos por persona más finos: la Jefe puede darle a alguien una sección que su rol no tiene y elegir el nivel: **solo ver** o **ver y editar**. Ejemplo: un bodeguero que mira Equipos pero no cambia nada. Debe cumplirse también en `firestore.rules`, no solo en la pantalla.
-3. Cada rol sigue viendo cosas distintas según su trabajo (ejemplo: en Vehículos, la coordinadora ve unas cosas y el conductor otras). Jeiler irá diciendo qué hace cada rol.
-4. Nombres de las personas y qué hace cada una: los manda Jeiler. **El repo es público**: los nombres reales no van en el código ni en `datos-demo.js`. La Jefe los crea desde la app (quedan solo en Firebase).
-
-## Fase B — Inventario a fondo (la prioridad)
-1. Investigar apps parecidas y tomar lo que sirva (inventario con bodega, compras y aprobaciones).
-2. Revisar con lógica qué ve y qué hace cada rol que toca el inventario: quien compra, Bodega, quien pide material, la Jefe y el Gerente. Agregar lo que haga falta.
-3. Compras: que el Gerente vea los montos más detallados (qué se compra, cuánto vale cada cosa, a quién, para qué) antes de autorizar.
-4. Cambiar la vista de la Jefe para que vea todo el inventario de forma clara.
-5. Todo debe funcionar de verdad: probar cada rol con Playwright y revisar las reglas.
-
-## Fase C — Después
-- Reuniones: en la vista del Gerente y de la Jefe, la lista que muestra «pendiente», el nombre de cada uno y un número no se entiende. Aclarar qué es.
-- Pulido general.
+## Pendiente por hacer
+1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
+2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.
+3. **Pulido para presentación (Fase 7):** modo presentación y guion.
+4. **App real (copia privada, otro Firebase):** apagar personas de prueba (`PERSONAS_PRUEBA = false` + interruptor en la app), activar Firebase App Check y migrar a proyecto privado.
 
 ## Cómo se trabaja
-Igual que siempre (ver `CLAUDE.md`): rama `desarrollo`, a `main` solo con «sí», `npm run lint` y `npm run pruebas` antes de entregar, solo datos inventados.
+Ver `CLAUDE.md`: rama `desarrollo`, a `main` solo con el «sí» de Jeiler, `npm run lint` y `npm run pruebas` antes de entregar, solo datos inventados.

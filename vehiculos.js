@@ -52,8 +52,15 @@
     return { criticos: grupo(esCritico), otros: grupo(k => !esCritico(k)) };
   }
   const CONDUCTORES_DEMO = ['Oscar Farfán', 'Rafael Ospino', 'Hernán Brito'];
-  /** Los conductores: los de la demo y, si la Jefe real puede ver las cuentas, las personas con rol Conductor que están activas. */
-  const listaConductores = () => Array.from(new Set(CONDUCTORES_DEMO.concat((D().usuarios || []).filter(u => u && u.rol === 'conductor' && u.activo !== false && u.nombre).map(u => String(u.nombre)))));
+  /** Los conductores: cuentas activas de rol Conductor, los ya asignados a carros o reservas, y los de prueba en modo demo. */
+  const listaConductores = () => {
+    const base = (persona() && persona().prueba ? CONDUCTORES_DEMO : []).slice();
+    const extra = (D().usuarios || []).filter(u => u && u.rol === 'conductor' && u.activo !== false && u.nombre).map(u => String(u.nombre))
+      .concat((D().vehiculos || []).map(v => v && v.conductor).filter(Boolean))
+      .concat((D().reservas || []).map(r => r && r.conductor).filter(Boolean));
+    const res = Array.from(new Set(base.concat(extra).map(s => String(s).trim()).filter(Boolean)));
+    return res.length ? res : CONDUCTORES_DEMO.slice();
+  };
   const QUIEN_ENTREGA = ['Wilson Muñoz', 'Andrés Beltrán'];
   let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotos = {}, fotoNov = '', fotoTan = '', periodo = 'mes', buscar = '';
   // Historial completo de la hoja de vida: filtro, orden y el carro al que pertenecen (se reinician al abrir otro carro).
@@ -142,9 +149,10 @@
   /** Viajes de reunión con carro asignado que todavía no terminan (para el conductor). */
   function viajes() {
     return D().necesidades.filter(n => n.tipo === 'viaje' && n.vehiculoId && ['pendiente', 'listo'].includes(n.estado)).filter(n => {
-      const r = reunionPorId(n.reunionId); if (!r || !ACTIVA.includes(r.estado) || String(r.fecha) < A().hoyISO()) return false;
+      const r = reunionPorId(n.reunionId); if (!r || !ACTIVA.includes(r.estado)) return false;
       const llegada = D().entregas.some(e => e.reunionId === n.reunionId && e.vehiculoId === n.vehiculoId && e.tipo === 'llegada');
-      return !llegada;
+      if (llegada) return false;
+      return String(r.fecha) >= A().hoyISO() || salioEn(n);
     }).sort((a, b) => String(a.fechaReunion).localeCompare(String(b.fechaReunion)));
   }
   const salioEn = n => D().entregas.some(e => e.reunionId === n.reunionId && e.vehiculoId === n.vehiculoId && e.tipo === 'salida');
@@ -230,10 +238,11 @@
     if (esAdmin()) s.push(['resumen', 'Resumen'], ['reportes', 'Reportes']);
     return s;
   }
+  window.addEventListener('app:persona-cambio', () => { buscar = ''; periodo = 'mes'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; rolPintado = ''; });
   function pintar() {
     const App = A(), S = App.S;
     if (!S.persona) return;
-    if (rolPintado !== S.persona.rol) { rolPintado = S.persona.rol; seccion = secciones()[0][0]; }
+    if (rolPintado !== S.persona.rol) { rolPintado = S.persona.rol; seccion = secciones()[0][0]; buscar = ''; periodo = 'mes'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; }
     const f = S.filtro.vehiculos;
     if (['disponible', 'docs', 'uso', 'taller'].includes(f)) seccion = 'carros';
     if (f === 'novedad') seccion = 'novedades';
@@ -425,9 +434,14 @@
   /* --- Reportes (Gerente, Jefe, Transporte y Bodega) --- */
   const PERIODOS = [['mes', 'Este mes'], ['3m', 'Últimos 3 meses'], ['todo', 'Todo']];
   function desde() {
-    const h = new Date(A().hoyISO() + 'T00:00:00');
-    if (periodo === 'mes') return A().hoyISO().slice(0, 8) + '01';
-    if (periodo === '3m') { h.setMonth(h.getMonth() - 3); return h.toISOString().slice(0, 10); }
+    const hoy = A().hoyISO();
+    if (periodo === 'mes') return hoy.slice(0, 8) + '01';
+    if (periodo === '3m') {
+      const [y, m, d] = hoy.split('-').map(Number);
+      const base = new Date(y, m - 4, 1);
+      const ultimo = new Date(base.getFullYear(), base.getMonth() + 1, 0).getDate();
+      return `${base.getFullYear()}-${String(base.getMonth() + 1).padStart(2, '0')}-${String(Math.min(d, ultimo)).padStart(2, '0')}`;
+    }
     return '';
   }
   const enPeriodo = f => !desde() || String(f || '').slice(0, 10) >= desde();
@@ -491,7 +505,7 @@
   async function excelVehiculos(b) {
     b.disabled = true;
     try {
-      const f = window.Inventario.fechaLocal, r = datosReporte(), hojas = [], gen = `Generado el ${A().hoyISO()}.`;
+      const f = window.UI.fechaLocal, r = datosReporte(), hojas = [], gen = `Generado el ${A().hoyISO()}.`;
       const TIT = { Carros: ['Carros', 'Estado, kilometraje y salidas de cada carro.'], 'Salidas y llegadas': ['Salidas y llegadas', 'Cada salida con su llegada, kilómetros y revisión.'],
         Novedades: ['Novedades', 'Lo que reportaron los conductores, con su costo y si ya se revisó.'], 'Por conductor': ['Por conductor', 'Resumen de cada conductor.'],
         Tanqueos: ['Tanqueos', 'Cada vez que un carro echó combustible, con lo que rindió entre un tanque lleno y el siguiente.'],
@@ -575,13 +589,13 @@
     if (guardando || !accion || !accion.ops) return;
     $('veErr').hidden = true;
     if (preparando) return fallar('Espera un momento: todavía se está preparando una foto.');
-    if (accion.base) {
-      const act = vehPorId(accion.base.id);
-      if (!act || act.estado !== accion.base.estado || num(act.km) !== num(accion.base.km) || historial(act).length !== historial(accion.base).length) return fallar('El carro cambió mientras tenías esto abierto. Ciérralo y ábrelo otra vez.');
-    }
     pushPendientes = [];
     const ops = accion.ops(); if (!ops) return;
     const lista = ops.filter(Boolean), envios = pushPendientes.slice();
+    if (accion.base && lista.some(o => o[1] === 'vehiculos' && o[2] === accion.base.id)) {
+      const act = vehPorId(accion.base.id);
+      if (!act || act.estado !== accion.base.estado || num(act.km) !== num(accion.base.km) || historial(act).length !== historial(accion.base).length) return fallar('El carro cambió mientras tenías esto abierto. Ciérralo y ábrelo otra vez.');
+    }
     guardando = true; $('vePrimario').disabled = true;
     try {
       if (lista.length) await window.nube.lote(lista);
@@ -609,7 +623,7 @@
     preparando++; if ($('vePrimario')) $('vePrimario').disabled = true;
     try {
       const grande = id === 'vnFoto' || id === 'vqFoto';   // la novedad y el recibo llevan una sola foto más grande; las 5 de la salida, pequeñas
-      const dato = await window.Inventario.leerFoto(f, grande ? 1280 : 720, grande ? 300000 : 100000);
+      const dato = await window.UI.leerFoto(f, grande ? 1280 : 720, grande ? 300000 : 100000);
       if (id === 'vnFoto') fotoNov = dato; else if (id === 'vqFoto') fotoTan = dato; else fotos[id] = dato;
       ver.src = dato; ver.hidden = false; txt.textContent = 'Cambiar'; $('veErr').hidden = true;
     } catch (er) { txt.textContent = 'Tomar foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto.'); }
@@ -650,7 +664,10 @@
       primario: 'Guardar la corrección', icono: 'check', listo: 'Listo: tanqueo corregido.',
       ops: () => {
         const kmv = entero('vqKm'), g = decimal('vqGal'), pagado = entero('vqValor'), lleno = $('vqLleno').checked;
-        const otros = tanDe(t.vehiculoId).filter(x => x.id !== t.id), antes = otros.filter(x => num(x.km) <= num(t.km)).slice(-1)[0], despues = otros.find(x => num(x.km) > num(t.km));
+        const porFechaTan = D().tanqueos.filter(x => x.vehiculoId === t.vehiculoId && x.id !== t.id).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || num(a.km) - num(b.km));
+        const fT = String(t.fecha || '');
+        const antes = porFechaTan.filter(x => String(x.fecha || '') < fT || (String(x.fecha || '') === fT && num(x.km) <= num(t.km))).slice(-1)[0];
+        const despues = porFechaTan.find(x => String(x.fecha || '') > fT || (String(x.fecha || '') === fT && num(x.km) > num(t.km)));
         if (!(kmv >= 0)) return fallar('Escribe el kilometraje (solo números).', 'vqKm');
         if (antes && kmv < num(antes.km)) return fallar(`No puede ser menor que el tanqueo anterior (${km(antes.km)}).`, 'vqKm');
         if (despues && kmv > num(despues.km)) return fallar(`No puede ser mayor que el tanqueo siguiente (${km(despues.km)}).`, 'vqKm');
@@ -1029,7 +1046,7 @@
   async function excelHistorial(v, b) {
     b.disabled = true;
     try {
-      const f = window.Inventario.fechaLocal, gen = `Generado el ${A().hoyISO()}.`;
+      const f = window.UI.fechaLocal, gen = `Generado el ${A().hoyISO()}.`;
       const filas = pasosDe(v).sort((a, c) => msFecha(c.fecha) - msFecha(a.fecha))
         .map(p => ({ Fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(p.fecha)) ? p.fecha : f(p.fecha, true), Tipo: p.tipos.map(k => LINEA_TIPO[k]).join(', '), Qué: p.titulo, Quién: p.quien || '', Detalle: p.detalle || '' }));
       const quien = quienLoHaTenido(v).map(x => ({ Conductor: x.c, Veces: x.veces, 'Km recorridos': x.km, 'Última vez': /^\d{4}-\d{2}-\d{2}$/.test(String(x.ultima)) ? x.ultima : f(x.ultima, true), 'Lo tiene ahora': x.ahora ? 'Sí' : 'No' }));
@@ -1067,7 +1084,7 @@
       + (proximas.length ? `<div class="section-label">Reservas próximas (${proximas.length})</div><ul class="necesidades-l">${proximas.map(r => `<li><span class="nf-t"><b>${esH(A().fechaCorta(r.fecha))}, ${esH(r.hora)} · ${esH(r.destino)}</b><span class="meta">Conductor: ${esH(r.conductor || 'sin asignar')} · pidió ${esH(r.por)}</span></span></li>`).join('')}</ul>` : '');
     if (puedeReportar()) { bts.push(boton('novedad', 'Reportar novedad', 'aviso', v.id, 'small')); bts.push(boton('tanqueo', 'Registrar tanqueo', 'gasolina', v.id, 'small')); }
     if ((esAdmin() || esConductor()) && v.estado === 'disponible') bts.push(boton('salida', 'Registrar salida', 'llave', v.id, 'primary small'));
-    if (v.estado === 'en-uso' && (esAdmin() || (esConductor() && (v.conductor === persona().nombre || !persona().prueba)))) bts.push(boton('llegada', 'Registrar llegada', 'llave', v.id, 'primary small'));
+    if (v.estado === 'en-uso' && (esAdmin() || (esConductor() && (persona().prueba || v.conductor === persona().nombre)))) bts.push(boton('llegada', 'Registrar llegada', 'llave', v.id, 'primary small'));
     if (esAdmin()) {
       bts.push(boton('docs', 'Actualizar SOAT y técnico', 'calendario', v.id, 'small'));
       bts.push(boton('estado', v.estado === 'en-taller' ? 'Salió del taller' : 'Mandar al taller', '', v.id, 'ghost small'));

@@ -897,7 +897,63 @@ try {
   log('si se toca un resultado antes de que la lista termine de filtrarse, el buscador no le roba el foco a la hoja que se abrió', await page.evaluate(() => !document.getElementById('shEq').hidden && document.activeElement && document.activeElement.id !== 'qEq'));
   await cerrarEq();
 
-  console.log('\n(sin más fases todavía)');
+  // ==================== FASE 6: Regresiones de auditoría ====================
+  console.log('Fase 6: arreglos de auditoría (Reuniones por persona, tanqueos, Equipos, utilidades)');
+  // 1. Equipos: en Recibidos con baja pedida no ofrece Entregar ni Pasar a bodega, y costo > 1.000.000.000 se rechaza.
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('__fb_datos'));
+    d.equipos['eq-011'].estado = 'recibido';
+    d.equipos['eq-011'].pendientes = { mtto: false, backup: false };
+    d.equipos['eq-011'].bajaPedida = { motivo: 'danado', nota: 'No prende', por: 'Daniel', porRol: 'equipos', en: '2026-11-20' };
+    localStorage.setItem('__fb_datos', JSON.stringify(d));
+  });
+  await refrescar();
+  await page.click('#eqSecciones [data-sec="hacer"]').catch(() => {}); await esp(400);
+  log('un equipo en Recibidos con baja pedida no ofrece «Entregar» ni «Pasar a bodega»', await page.evaluate(() => !document.querySelector('#eqContenido [data-accion="entregar"][data-id="eq-011"]') && !document.querySelector('#eqContenido [data-accion="abodega"][data-id="eq-011"]')));
+  await page.click('#btnNuevoEq'); await page.waitForSelector('#ehCosto');
+  await page.fill('#ehSerial', 'DEMO-9999'); await page.fill('#ehMarca', 'Acer'); await page.fill('#ehCosto', '1500000000');
+  await page.click('#eqPrimario');
+  log('el costo de un equipo mayor a 1.000.000.000 se rechaza en pantalla (igual que firestore.rules)', await hasta(page, () => !document.getElementById('eqErr').hidden && /1\.000\.000\.000/.test(document.getElementById('eqErr').textContent)));
+  await cerrarEq();
+
+  // 2. Reuniones: gráfico agrupa por persona real (no colapsa 2 profesionales distintos en 1 barra) y con «solo ver» la insignia queda en 0.
+  log('cambia a la Jefe', await cambiar('jefe'));
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('__fb_datos'));
+    const reId = Object.keys(d.reuniones).find(k => d.reuniones[k].estado === 'programada');
+    if (reId) {
+      d.necesidades['ne-p1-aud'] = { reunionId: reId, comunidad: 'Test', fechaReunion: d.reuniones[reId].fecha, tipo: 'asistencia', detalle: 'Ir', cantidad: 0, responsableRol: 'profesional', responsableNombre: 'Laura Méndez', responsableCorreo: 'profesional.laura@example.com', estado: 'pendiente', informes: [] };
+      d.necesidades['ne-p2-aud'] = { reunionId: reId, comunidad: 'Test', fechaReunion: d.reuniones[reId].fecha, tipo: 'asistencia', detalle: 'Ir', cantidad: 0, responsableRol: 'profesional', responsableNombre: 'Carlos Vega', responsableCorreo: 'profesional.carlos@example.com', estado: 'pendiente', informes: [] };
+      localStorage.setItem('__fb_datos', JSON.stringify(d));
+    }
+  });
+  await refrescar();
+  await page.click('.tab[data-vista="reuniones"]'); await page.click('#reuSecciones [data-sec="resumen"]'); await esp(400);
+  const barrasReu = await page.evaluate(() => [...document.querySelectorAll('#reuContenido .barras .bf .bf-n')].map(x => x.textContent));
+  log('el gráfico de Reuniones muestra cada profesional en su propia barra (no colapsa todo en uno solo)', barrasReu.some(t => /Laura M\./.test(t)) && barrasReu.some(t => /Carlos V\./.test(t)), barrasReu.join(' | '));
+  log('cambia a Fredy (Compras)', await cambiar('compras'));
+  await page.evaluate(() => { const p = window.App.S.persona; window.App.S.persona = Object.assign({}, p, { permisos: Object.assign({}, p.permisos, { reuniones: 'ver' }) }); window.App.pintarTodo(); }); await esp(300);
+  log('con «Solo ver» en Reuniones, la insignia de la pestaña queda en 0', await page.evaluate(() => document.querySelector('[data-badge="reuniones"]').hidden));
+
+  // 3. Vehículos: corregir tanqueo con km digitado muy alto permite bajarlo al valor correcto (orden cronológico por fecha).
+  log('cambia a la Jefe', await cambiar('jefe'));
+  await page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('__fb_datos'));
+    const f1 = new Date(Date.now() - 86400000 * 6).toISOString(), f2 = new Date(Date.now() - 86400000 * 4).toISOString(), f3 = new Date(Date.now() - 86400000 * 2).toISOString();
+    d.tanqueos['ta-aud-1'] = { vehiculoId: 've-ghi789', placa: 'GHI 789', fecha: f1, km: 45000, galones: 10, valor: 150000, lleno: true, foto: '', por: 'Prueba', porRol: 'conductor' };
+    d.tanqueos['ta-aud-2'] = { vehiculoId: 've-ghi789', placa: 'GHI 789', fecha: f2, km: 58000, galones: 10, valor: 150000, lleno: true, foto: '', por: 'Prueba', porRol: 'conductor' };
+    d.tanqueos['ta-aud-3'] = { vehiculoId: 've-ghi789', placa: 'GHI 789', fecha: f3, km: 50000, galones: 10, valor: 150000, lleno: true, foto: '', por: 'Prueba', porRol: 'conductor' };
+    localStorage.setItem('__fb_datos', JSON.stringify(d));
+  });
+  await refrescar();
+  await page.click('.tab[data-vista="vehiculos"]'); await page.click('#vehSecciones [data-sec="tanqueos"]'); await esp(400);
+  await page.click('#vehContenido [data-accion="edtan"][data-id="ta-aud-2"]'); await page.waitForSelector('#vqKm');
+  await page.fill('#vqKm', '48000'); await page.click('#vePrimario');
+  log('corregir un tanqueo con km mal digitado hacia arriba (58.000 → 48.000) se guarda bien porque compara por fecha', await hasta(page, () => JSON.parse(localStorage.getItem('__fb_datos')).tanqueos['ta-aud-2'].km === 48000));
+
+  // 4. Utilidades compartidas en UI (comun.js) y compatibilidad en Inventario.
+  log('UI expone leerFoto y fechaLocal compartidos y ExcelBD expone cargarXlsx', await page.evaluate(() => typeof window.UI.leerFoto === 'function' && typeof window.UI.fechaLocal === 'function' && typeof window.ExcelBD.cargarXlsx === 'function' && typeof window.Inventario.leerFoto === 'function'));
+
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);
 } finally {

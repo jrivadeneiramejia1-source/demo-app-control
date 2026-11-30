@@ -26,13 +26,14 @@ function token(cambios = {}, llave = privateKey, kid = 'k1') {
 }
 
 // fetch falso: llaves de Google y Gemini. modoGemini decide qué contesta Gemini.
-let llamadas = [], llamadasFS = [], modoGemini = 'bien', respuesta = null;
+let llamadas = [], llamadasFS = [], modoGemini = 'bien', respuesta = null, personasPrueba = null;
 const RESP_BIEN = { tipo: 'nueva', reunionId: '', comunidad: 'Comunidad Ejemplo Oriente', fecha: '2026-11-27', hora: '08:30', lugar: '', asistentes: 40, refrigerios: true, almuerzo: true, carros: 2, logistica: ['Sonido y micrófono', 'Sillas'], faltan: ['lugar'], motivo: '', resumen: 'Reunión nueva.' };
 globalThis.fetch = async (url, op = {}) => {
   url = String(url);
   if (url.includes('securetoken@system.gserviceaccount.com')) return new Response(JSON.stringify({ keys: [jwk] }), { status: 200, headers: { 'cache-control': 'public, max-age=3600' } });
   if (url.startsWith('https://firestore.googleapis.com/')) {
     llamadasFS.push({ url, auth: (op.headers || {}).Authorization });
+    if (url.endsWith('/ajustesApp/seguridad')) return personasPrueba === null ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ fields: { personasPrueba: { booleanValue: personasPrueba } } }), { status: 200 });
     const uid = decodeURIComponent(url.split('/usuarios/')[1] || '');
     const perfiles = { 'uid-jefa-real': { rol: 'jefe', activo: true }, 'uid-jefa-pausada': { rol: 'jefe', activo: false }, 'uid-logistica': { rol: 'logistica', activo: true } };
     const f = perfiles[uid];
@@ -91,11 +92,17 @@ t('ninguna de esas llamó a Gemini', llamadas.length === 0, llamadas.length);
 
 console.log('2b. Solo la Jefe y con límite');
 { const { r, j } = await pedir({ tok: token({ email: 'pedro.castillo@example.com' }) }); t('otra persona de prueba (Logística): 403', r.status === 403 && j.error === 'permiso'); }
-{ const { r } = await pedir({ tok: token({ email: 'logistica@ejemplo.test', sub: 'uid-logistica' }) }); t('cuenta propia de Logística: 403', r.status === 403); }
-{ const { r } = await pedir({ tok: token({ email: 'jefa.pausada@ejemplo.test', sub: 'uid-jefa-pausada' }) }); t('cuenta propia de Jefe pausada: 403', r.status === 403); }
-{ const { r } = await pedir({ tok: token({ email: 'sin.perfil@ejemplo.test', sub: 'uid-sin-perfil' }) }); t('cuenta sin perfil: 403', r.status === 403); }
+{ const { r } = await pedir({ tok: token({ email: 'logistica@ejemplo.test', sub: 'uid-logistica', email_verified: true }) }); t('cuenta propia de Logística: 403', r.status === 403); }
+{ const { r } = await pedir({ tok: token({ email: 'jefa.pausada@ejemplo.test', sub: 'uid-jefa-pausada', email_verified: true }) }); t('cuenta propia de Jefe pausada: 403', r.status === 403); }
+{ const { r } = await pedir({ tok: token({ email: 'sin.perfil@ejemplo.test', sub: 'uid-sin-perfil', email_verified: true }) }); t('cuenta sin perfil: 403', r.status === 403); }
+{ const { r } = await pedir({ tok: token({ email: 'jefa.real@ejemplo.test', sub: 'uid-jefa-real', email_verified: false }) }); t('cuenta propia de Jefe sin correo confirmado: 403', r.status === 403); }
+personasPrueba = false;
+{ const { r } = await pedir(); t('si las personas de prueba están apagadas, la Jefe de prueba recibe 403', r.status === 403); }
+personasPrueba = true;
+{ const { r } = await pedir(); t('con personas de prueba encendidas, la Jefe de prueba sí entra (200)', r.status === 200); }
+personasPrueba = null;
 llamadasFS = [];
-{ const tk = token({ email: 'jefa.real@ejemplo.test', sub: 'uid-jefa-real' }); const { r } = await pedir({ tok: tk }); t('cuenta propia de Jefe activa: 200 (lee su perfil con su propio token)', r.status === 200 && llamadasFS.length === 1 && llamadasFS[0].auth === 'Bearer ' + tk && /usuarios\/uid-jefa-real$/.test(llamadasFS[0].url)); }
+{ const tk = token({ email: 'jefa.real@ejemplo.test', sub: 'uid-jefa-real', email_verified: true }); const { r } = await pedir({ tok: tk }); t('cuenta propia de Jefe activa: 200 (lee su perfil con su propio token)', r.status === 200 && llamadasFS.length === 1 && llamadasFS[0].auth === 'Bearer ' + tk && /usuarios\/uid-jefa-real$/.test(llamadasFS[0].url)); }
 {
   const tk = token({ sub: 'uid-limite' }); let estados = [];
   for (let k = 0; k < 9; k++) estados.push((await pedir({ tok: tk })).r.status);
