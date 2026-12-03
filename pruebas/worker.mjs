@@ -65,7 +65,8 @@ const quien = {
 let nFresco = 0;
 /** Una persona de prueba distinta cada vez (así no se gasta el límite de avisos por cuenta). */
 const fresco = () => token({ sub: 'uid-fresco-' + (++nFresco), email: 'colaborador.f.f@example.com' });
-let personasPrueba = null;   // null: sin documento (404); true/false: lo que dice el interruptor de la Jefe
+let personasPrueba = null;
+let nFS = 0;   // cuántas lecturas de Firestore hizo el Worker   // null: sin documento (404); true/false: lo que dice el interruptor de la Jefe
 
 // KV falso: guarda valores y metadatos; list devuelve las claves con su metadato, de 20 en 20 para probar la paginación.
 class KV {
@@ -87,6 +88,7 @@ globalThis.fetch = async (url, o = {}) => {
   url = String(url);
   if (url.includes('securetoken@system.gserviceaccount.com')) return new Response(JSON.stringify({ keys: [jwkRsa] }), { status: 200, headers: { 'cache-control': 'public, max-age=3600' } });
   if (url.startsWith('https://firestore.googleapis.com/')) {
+    nFS++;
     if (!/^Bearer /.test((o.headers || {}).Authorization || '')) return new Response('{}', { status: 401 });
     if (url.endsWith('/ajustesApp/seguridad')) return personasPrueba === null ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ fields: { personasPrueba: { booleanValue: personasPrueba } } }), { status: 200 });
     const f = PERFILES[decodeURIComponent(url.split('/usuarios/')[1] || '')];
@@ -311,6 +313,44 @@ t('sin «para»: 400', r.status === 400);
 llamadas = [];
 ({ r } = await pedir('/avisar', { para: 'jefe', texto: 'a'.repeat(20000) }, { tok: fresco() }));
 t('cuerpo de más de 16 KB: 413 y no envía', r.status === 413 && llamadas.length === 0);
+
+console.log('Páginas permitidas (ORIGENES), límite por enlace y orden del límite');
+const CTRL = 'https://control.ejemplo.com';
+const entorno = extra => Object.assign({}, env, extra);
+{
+  const { r: r1 } = await pedir('/suscribir', null, { metodo: 'GET', origen: 'http://localhost:5173' }); t('sin ORIGENES (como la demo): localhost pasa', r1.status === 200 && r1.headers.get('Access-Control-Allow-Origin') === 'http://localhost:5173');
+  const e = entorno({ ORIGENES: CTRL });
+  const { r: r2 } = await pedir('/avisar', { para: 'yo' }, { env: e, origen: CTRL, tok: fresco() }); t('con ORIGENES: la página de la lista pasa', r2.status === 200);
+  const { r: r3 } = await pedir('/avisar', { para: 'yo' }, { env: e, origen: GH, tok: fresco() }); t('con ORIGENES: la página de la demo (GitHub Pages) ya no pasa: 403', r3.status === 403);
+  const { r: r4 } = await pedir('/avisar', { para: 'yo' }, { env: e, origen: 'http://localhost:5173', tok: fresco() }); t('con ORIGENES: localhost ya no pasa: 403', r4.status === 403);
+  const { r: r5 } = await pedir('/avisar', { para: 'yo' }, { env: entorno({ ORIGENES: CTRL, MODO_PRUEBAS: '1' }), origen: 'http://localhost:5173', tok: fresco() }); t('con ORIGENES y MODO_PRUEBAS = 1: localhost pasa otra vez', r5.status === 200);
+  const { r: r6 } = await pedir('/avisar', { para: 'yo' }, { env: entorno({ ORIGENES: ' ' + CTRL + '/ , https://otra.ejemplo.com' }), origen: CTRL, tok: fresco() }); t('la lista tolera espacios, barra final y varias páginas', r6.status === 200);
+  const { r: r7 } = await pedir('/avisar', { para: 'yo' }, { origen: 'null', tok: fresco() }); t('el origen «null» (archivo local o sandbox) no pasa: 403', r7.status === 403);
+  const r8 = await W.fetch(new Request('https://x/avisar', { method: 'OPTIONS', headers: { Origin: CTRL, 'Access-Control-Request-Headers': 'authorization, x-firebase-appcheck' } }), e);
+  t('OPTIONS: deja pasar el encabezado de App Check y devuelve la página exacta (no «*»)', r8.status === 204 && /X-Firebase-AppCheck/i.test(r8.headers.get('Access-Control-Allow-Headers')) && r8.headers.get('Access-Control-Allow-Origin') === CTRL && r8.headers.get('Vary') === 'Origin');
+}
+{
+  // Enlace de Rate Limiting de Cloudflare (falso): por minuto manda el enlace, no la memoria (que corta a los 20).
+  let n = 0; const LIMITE = { limit: async ({ key }) => ({ success: ++n <= 25 && key === 'uid-enlace-av' }) };
+  const tk = token({ sub: 'uid-enlace-av', email: 'colaborador.e.e@example.com' }); const estados = [];
+  for (let k = 0; k < 26; k++) estados.push((await pedir('/avisar', { para: 'yo' }, { env: entorno({ LIMITE }), tok: tk })).r.status);
+  t('con el enlace LIMITE: no vale el tope de 20 de la memoria (25 seguidas pasan) y la 26 da 429', estados.slice(0, 25).every(x => x === 200) && estados[25] === 429, estados.join(','));
+}
+{
+  // Si el enlace falla, se vuelve al conteo en memoria.
+  const LIMITE = { limit: async () => { throw new Error('servicio caído'); } };
+  const tk = token({ sub: 'uid-enlace-roto-av', email: 'colaborador.r.r@example.com' }); const estados = [];
+  for (let k = 0; k < 21; k++) estados.push((await pedir('/avisar', { para: 'yo' }, { env: entorno({ LIMITE }), tok: tk })).r.status);
+  t('si el enlace falla: sigue el límite en memoria (la 21 da 429)', estados.slice(0, 20).every(x => x === 200) && estados[20] === 429, estados.join(','));
+}
+{
+  // El límite va antes de leer la base (solo en /avisar): una cuenta propia que ya se pasó no cuesta lecturas de Firestore.
+  const LIMITE = { limit: async () => ({ success: false }) };
+  const antes = nFS; const { r } = await pedir('/avisar', { para: 'yo' }, { env: entorno({ LIMITE }), tok: quien.bodega() });
+  t('/avisar que se pasa del límite (429): ninguna lectura de Firestore', r.status === 429 && nFS === antes, `${r.status} ${nFS - antes} lecturas`);
+  const antes2 = nFS; const { r: r2 } = await pedir('/suscribir', { sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/enlace2', keys: { p256dh: PUB.toString('base64url'), auth: 'AAAAAAAAAAAAAAAAAAAAAA' } }, navegador: 'x' }, { env: entorno({ LIMITE }), tok: quien.bodega() });
+  t('/suscribir no usa el límite de avisos (sigue funcionando y lee el perfil)', r2.status === 200 && nFS > antes2, `${r2.status}`);
+}
 
 console.log(`\n${ok} bien, ${mal} mal`);
 process.exit(mal ? 1 : 0);

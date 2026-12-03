@@ -12,11 +12,19 @@
   - Sesión y avisos: limpieza de datos/hojas al pausar o cambiar permisos, desactivación de Push al salir, `sw.js` sin recargar la app abierta, y tarjetas de Inicio/campana alineadas con los permisos por módulo.
   - Módulos: gráfico de Reuniones agrupado por persona real, corrección de tanqueos por fecha, dueño en llegada de carros, viajes pasados de medianoche, protección `loteSeguro` en cambios de precio, espera al comprimir fotos en compras, alertas al Gerente general en sobrecostos/faltantes, escáner (foco con `Tab` y modo continuo sin cámara) y limpieza de utilidades compartidas (`UI.leerFoto`, `UI.fechaLocal`, `ExcelBD.cargarXlsx`).
 
+- **Plantillas de rol, auditoría, Workers y contraseñas (de la investigación de 7 términos):**
+  - Panel «Personas y permisos»: **plantillas de rol** (rol base + niveles + extras) que la Jefe aplica a varias personas, **historial de cambios de permisos** y marca de plantilla en cada persona. *(Pegar de nuevo `firestore.rules`.)*
+  - `agente/worker.js` y `avisos/worker.js`: páginas permitidas por la variable `ORIGENES` (y `MODO_PRUEBAS` para «localhost»), encabezado de App Check permitido, límite de uso antes de leer la base y enlace opcional `LIMITE` de Cloudflare. *(Volver a pegar ambos Workers.)*
+  - Mensaje claro para la política de contraseñas de Firebase (la política se fija en la consola: ver la guía).
+  - `docs/requisitos/` (plantilla, ejemplo, preguntas de entrevista, requisitos no funcionales) y plantilla de issue «Requisito».
+  - Decisión: **no migrar a PostgreSQL** (después, solo una copia de lectura para reportes). **Ley 1581: pendiente, para el final.**
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.
 3. **Pulido para presentación (Fase 7):** modo presentación y guion.
-4. **App real (copia privada, otro Firebase):** apagar personas de prueba (`PERSONAS_PRUEBA = false` + interruptor en la app), activar Firebase App Check y migrar a proyecto privado.
+4. **Después de las plantillas:** Ley 1581 (aviso de privacidad y autorización; lo revisa jurídica), App Check, doble verificación para Jefe y Gerente general, fotos fuera de los documentos y lectura solo de lo que cambió, y plan de pago de Gemini si el agente va a leer correos reales.
+5. **App real (copia privada, otro Firebase):** apagar personas de prueba (`PERSONAS_PRUEBA = false` + interruptor en la app), activar Firebase App Check y migrar a proyecto privado.
 
 ## Cómo se trabaja
 Ver `CLAUDE.md`: rama `desarrollo`, a `main` solo con el «sí» de Jeiler, `npm run lint` y `npm run pruebas` antes de entregar, solo datos inventados.

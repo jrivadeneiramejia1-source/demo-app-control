@@ -19,7 +19,13 @@
        VAPID_PUB  la llave pública sin comprimir (65 bytes, base64url). Es la misma que va en config.js.
      Opcionales (tipo Text):
        VAPID_SUB  contacto para el servicio de notificaciones. Por defecto 'mailto:demo@example.com'.
-       PROYECTO   ID del proyecto de Firebase. Por defecto 'fir-app-control-d8494'. */
+       PROYECTO   ID del proyecto de Firebase. Por defecto 'fir-app-control-d8494'.
+       ORIGENES   páginas que pueden pedir avisos desde el navegador, separadas por coma y sin ruta (ejemplo: https://control.ejemplo.com).
+                  Si no existe, se usa la de la demo (GitHub Pages) y también «localhost». Con ORIGENES puesta, «localhost» ya no pasa,
+                  salvo que también pongas MODO_PRUEBAS = 1. También decide a qué páginas puede apuntar la url de un aviso.
+       MODO_PRUEBAS  con valor 1 deja pasar «localhost» (solo para probar en un computador; en la app real no se pone).
+     Enlace opcional (Settings > Bindings > Add > Rate Limiting, con el nombre LIMITE): límite por minuto más estable que la memoria
+       del Worker. Si no existe, se usa el conteo en memoria de siempre. El conteo por día sigue en memoria (aproximado). */
 
 const PROYECTO_POR_DEFECTO = 'fir-app-control-d8494';
 const SUJETO_POR_DEFECTO = 'mailto:demo@example.com';
@@ -76,21 +82,33 @@ async function vapid(endpoint, d, pub, sujeto) {
   return `vapid t=${cab}.${cuerpo}.${b64u(firma)}, k=${b64u(pub)}`;
 }
 
-const origenPermitido = o => ORIGENES_FIJOS.includes(o) || ORIGEN_LOCAL.test(o);
+/** Páginas permitidas: las de la variable ORIGENES (separadas por coma) o, si no existe, las de la demo. «localhost» pasa si no hay
+    ORIGENES (como siempre) o si se pone MODO_PRUEBAS = 1. */
+const listaOrigenes = env => {
+  const v = env && typeof env.ORIGENES === 'string' ? env.ORIGENES.split(',').map(x => x.trim().replace(/\/+$/, '')).filter(Boolean) : [];
+  return v.length ? v : ORIGENES_FIJOS;
+};
+const origenPermitido = (o, env) => {
+  if (typeof o !== 'string' || !o || o === 'null') return false;
+  if (listaOrigenes(env).includes(o)) return true;
+  const sinLista = !(env && typeof env.ORIGENES === 'string' && env.ORIGENES.trim());
+  return ORIGEN_LOCAL.test(o) && (sinLista || (env && String(env.MODO_PRUEBAS) === '1'));
+};
+// X-Firebase-AppCheck: para cuando se active App Check (todavía no se exige: solo se deja pasar el encabezado).
 function cors(origen) {
-  return { 'Access-Control-Allow-Origin': origen, 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+  return { 'Access-Control-Allow-Origin': origen, 'Access-Control-Allow-Methods': 'GET, POST, DELETE, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Firebase-AppCheck', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
 }
 const json = (datos, estado, h) => new Response(JSON.stringify(datos), { status: estado, headers: Object.assign({ 'Content-Type': 'application/json', 'Cache-Control': 'no-store' }, h) });
 
 // Quita caracteres de control y recorta por letras (no corta a la mitad un emoji ni una letra con tilde).
 const corto = (v, n) => Array.from(String(v == null ? '' : v).replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ')).slice(0, n).join('');
 // La url del aviso solo puede ser relativa o de un origen permitido. Cualquier otra cosa se cambia por './'.
-function urlSegura(v) {
+function urlSegura(v, env) {
   const u = String(v == null ? '' : v).trim();
   if (!u) return './';
   if (u.length > MAX_URL || /[\u0000-\u001f\\]/.test(u) || u.startsWith('//')) return './';
   if (/^[a-z][a-z0-9+.-]*:/i.test(u)) {   // tiene esquema: solo vale si es de un origen permitido
-    try { const o = new URL(u); return (o.protocol === 'https:' || o.protocol === 'http:') && origenPermitido(o.origin) ? u : './'; } catch (e) { return './'; }
+    try { const o = new URL(u); return (o.protocol === 'https:' || o.protocol === 'http:') && origenPermitido(o.origin, env) ? u : './'; } catch (e) { return './'; }
   }
   return u;
 }
@@ -159,11 +177,17 @@ async function identidad(token, datos, proyecto) {
     return res;
   } catch (e) { return null; }
 }
-/** Límite de avisos por cuenta (en memoria de este Worker; Cloudflare puede tener varias copias, así que es aproximado). */
+/** Límite de avisos por cuenta. Por minuto: el enlace LIMITE de Cloudflare (Rate Limiting) si existe; si no, la memoria de este Worker.
+    Por día: siempre en memoria (Cloudflare puede tener varias copias del Worker, así que es aproximado). */
 const usos = new Map();
-function pasaLimite(uid) {
+async function pasaLimite(uid, env) {
+  let porEnlace = false;
+  if (env && env.LIMITE && typeof env.LIMITE.limit === 'function') {
+    try { const r = await env.LIMITE.limit({ key: String(uid) }); if (r && r.success === false) return false; porEnlace = true; }
+    catch (e) { /* si el servicio de límites falla, por minuto se usa la memoria del Worker para no dejar a nadie sin límite */ }
+  }
   const t = Date.now(), lista = (usos.get(uid) || []).filter(x => t - x < 86400000);
-  if (lista.filter(x => t - x < 60000).length >= MAX_POR_MINUTO || lista.length >= MAX_POR_DIA) { usos.set(uid, lista); return false; }
+  if ((!porEnlace && lista.filter(x => t - x < 60000).length >= MAX_POR_MINUTO) || lista.length >= MAX_POR_DIA) { usos.set(uid, lista); return false; }
   lista.push(t); usos.set(uid, lista);
   if (usos.size > 500) usos.delete(usos.keys().next().value);
   return true;
@@ -228,7 +252,7 @@ function corresponde(m, para, tiene) {
 async function avisar(env, quien, p, pub, sujeto) {
   const para = p && typeof p.para === 'string' ? p.para : '';
   if (para !== 'yo' && !ROLES.includes(para)) return { estado: 400, cuerpo: { error: 'no hay a quién avisar' } };
-  const aviso = { titulo: corto(p.titulo, MAX_TITULO) || 'Control (demo)', texto: corto(p.texto, MAX_TEXTO), url: urlSegura(p.url), etiqueta: corto(p.etiqueta, MAX_ETIQUETA) };
+  const aviso = { titulo: corto(p.titulo, MAX_TITULO) || 'Control (demo)', texto: corto(p.texto, MAX_TEXTO), url: urlSegura(p.url, env), etiqueta: corto(p.etiqueta, MAX_ETIQUETA) };
   // exige: solo a quien tenga ese permiso extra EN SU ROL (igual que firestore.rules y personas.js).
   const exige = typeof p.exige === 'string' && EXTRAS.includes(p.exige) ? p.exige : '';
   const tiene = (m, x) => Array.isArray(m.extras) && m.extras.includes(x) && (!ROL_EXTRA[x] || m.rol === ROL_EXTRA[x]);
@@ -256,7 +280,7 @@ async function avisar(env, quien, p, pub, sujeto) {
 export default {
   async fetch(req, env) {
     const origen = req.headers.get('Origin') || '';
-    const permitido = origenPermitido(origen);
+    const permitido = origenPermitido(origen, env);
     const h = permitido ? cors(origen) : {};
     if (req.method === 'OPTIONS') return new Response(null, { status: permitido ? 204 : 403, headers: h });
     if (req.method === 'GET') return json({ ok: true, servicio: 'avisos-demo', listo: !!(env.VAPID_D && env.VAPID_PUB && env.AVISOS) }, 200, h);
@@ -274,6 +298,8 @@ export default {
     const m = /^Bearer\s+(.+)$/i.exec(req.headers.get('Authorization') || '');
     const datos = m ? await revisarToken(m[1], proyecto) : null;
     if (!datos) return json({ error: 'Entra a la app otra vez' }, 401, h);
+    // El límite de /avisar va antes de leer la base: quien ya se pasó no cuesta lecturas de Firestore.
+    if (ruta === '/avisar' && !(await pasaLimite(datos.sub, env))) return json({ error: 'Muchos avisos seguidos: espera un minuto' }, 429, h);
     const quien = await identidad(m[1], datos, proyecto);
     if (!quien) return json({ error: 'Tu cuenta no tiene permiso para los avisos' }, 403, h);
     const largo = Number(req.headers.get('Content-Length'));
@@ -283,7 +309,6 @@ export default {
     let p;
     try { p = JSON.parse(bruto); } catch (e) { return json({ error: 'JSON inválido' }, 400, h); }
     if (!p || typeof p !== 'object') return json({ error: 'JSON inválido' }, 400, h);
-    if (ruta === '/avisar' && !pasaLimite(quien.uid)) return json({ error: 'Muchos avisos seguidos: espera un minuto' }, 429, h);
     const sujeto = env.VAPID_SUB || SUJETO_POR_DEFECTO;
     const res = ruta === '/avisar' ? await avisar(env, quien, p, pub, sujeto) : req.method === 'DELETE' ? await quitar(env, quien, p) : await suscribir(env, quien, p);
     return json(res.cuerpo, res.estado, h);

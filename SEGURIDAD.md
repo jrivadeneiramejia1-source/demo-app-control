@@ -9,7 +9,7 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**265 pruebas**, última corrida) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**284 pruebas**, última corrida) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
 | La app con navegador | Playwright (`pruebas/prueba.mjs`; 789 bien y 0 mal en la pasada final de las 3 bodegas) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló
@@ -54,6 +54,42 @@ Cada movimiento y cada pedido de material guardan su bodega (Riohacha, Guamal o 
 **Publicar reglas y app juntas (importante).** Reglas nuevas con la app vieja = **no se crean pedidos ni movimientos** (la app vieja no manda `bodega`). App nueva con reglas viejas = falla «Entregar» desde otra bodega (las reglas viejas no aceptan los campos nuevos del pedido). Por eso se pegan las reglas en Firebase justo antes de pasar la app a `main`, y se entra una vez con cada nivel. Además, **al subir los datos de ejemplo a la versión 20, la primera vez que entre la Jefe de prueba a la demo publicada se borran y recargan los datos de prueba** (avisar antes).
 
 **Historial completo de carros y artículos:** se arma en pantalla con datos que ya existen y **no escribe nada nuevo**; por eso no cambió ninguna regla de Vehículos ni se le dieron permisos nuevos al Conductor.
+
+## Cuarta revisión: plantillas de rol, auditoría, Workers y contraseñas
+Sale de la investigación de 7 términos (roles dinámicos, requerimientos, cumplimiento, contraseñas, límite de uso, CORS y PostgreSQL). Qué se hizo y qué no:
+
+**1. Roles y permisos dinámicos → «plantillas de rol» (hecho)**
+- Nuevas colecciones: `plantillasRol` (rol base + niveles por módulo + extras) y `auditoriaPermisos` (quién le cambió qué a quién, antes y después). Las lee y escribe solo la Jefe con cuenta propia; la persona de prueba (clave pública) no.
+- Aplicar una plantilla **copia** rol, permisos y extras al perfil (`usuarios/<uid>`). Las reglas siguen leyendo el perfil como antes: **no hay llamadas nuevas a la base** en las reglas pesadas y las pruebas de cuentas propias (límite de 1000 expresiones) siguen pasando.
+- Una plantilla **nunca** es de Jefe ni de Gerente, y sus niveles pasan por la misma función `permisosOk` que los permisos por persona. `usuarios` solo suma el campo `plantillaId` (texto de hasta 40 letras).
+- **Límite conocido de la auditoría:** la app escribe la línea de auditoría en el mismo lote que el cambio, y la regla la deja crear solo con la cuenta de la Jefe y sin tocarla después (nadie la edita ni la borra). Pero la regla **no obliga** a que exista: eso costaría llamadas a la base por cada persona del lote. Quien llame directo a la API de Firebase con la cuenta de la Jefe podría cambiar un perfil sin dejar línea. Por eso a la Jefe y al Gerente general les conviene la doble verificación.
+- Se probó que se puede aplicar una plantilla a **200 personas en un solo lote** (400 escrituras). La app lo hace por tandas de 200.
+- Los 15 roles base, los niveles y la separación de funciones («nadie autoriza lo suyo») **siguen fijos en las reglas**. Roles 100 % dinámicos se descartaron (gastarían las 1000 expresiones y las 10 lecturas por solicitud).
+
+**2. Límite de uso en los dos Workers (hecho)**
+- El límite ahora va **antes** de leer Firestore (quien ya se pasó no cuesta lecturas). En avisos solo para `/avisar`.
+- Si existe el enlace `LIMITE` (Cloudflare Rate Limiting) se usa para el minuto; si no existe o falla, se sigue con el conteo en memoria de siempre. El conteo por día sigue en memoria (aproximado: Cloudflare puede tener varias copias del Worker).
+- Los límites del agente son 8 por minuto y 150 por día; los de avisos, 20 y 300 (no son iguales).
+
+**3. CORS en los dos Workers (hecho)**
+- La lista de páginas permitidas se puede poner en la variable `ORIGENES` (sin volver a programar). Sin `ORIGENES` queda como la demo (GitHub Pages y «localhost»); con `ORIGENES`, «localhost» solo pasa si se pone `MODO_PRUEBAS = 1`.
+- El origen `null` no pasa. Se deja pasar el encabezado `X-Firebase-AppCheck` (App Check todavía **no** se exige).
+- CORS no reemplaza al token: quien llame sin navegador igual necesita el token de Firebase.
+- **Riesgo de la demo:** `jrivadeneiramejia1-source.github.io` es el mismo origen para todas las páginas de esa cuenta. La app real necesita su propio dominio.
+
+**4. Contraseñas (hecho lo de la app; lo demás es configuración)**
+- Firebase guarda las claves con hash (scrypt modificado); la app nunca las ve ni las guarda. No se programó ningún cifrado propio (sería peor).
+- La app ahora traduce el error de la política de contraseñas de Firebase (`auth/password-does-not-meet-requirements`; **por confirmar con una prueba real**).
+- **Falta configurarlo en la consola de Firebase** (la regla de 10 caracteres de `app.js` solo se revisa en la pantalla): política de contraseñas con modo Require. Ver la «Lista antes de pasar a uso real» de la guía. Doble verificación (MFA) y Entra ID quedan por decidir.
+
+**5. Requerimientos (hecho)**
+- Carpeta `docs/requisitos/` con la plantilla, un ejemplo (Compras), preguntas de entrevista y los requisitos no funcionales por definir, y la plantilla de issue «Requisito». Crear los issues de verdad necesita el «sí» de Jeiler.
+
+**6. PostgreSQL (decisión, sin código)**
+- No conviene migrar: se perderían el tiempo real, el trabajo sin conexión y las pruebas, y las cifras de la empresa caben en Firestore si se sacan las fotos de los documentos y se lee solo lo que cambió. Si Contabilidad pide reportes que el Excel no da, la opción es una **copia de solo lectura** en PostgreSQL.
+
+**7. Cumplimiento (Ley 1581): pendiente, a propósito**
+- Se deja para el final. Hoy la app no tiene aviso de privacidad ni autorización de datos y las actas guardan cédula y firma. Lo debe revisar el área jurídica.
 
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).

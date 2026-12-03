@@ -1383,6 +1383,91 @@ await prueba('Salida de un carro sin reserva (reunión o viaje suelto): sigue co
   await sembrar(d => setDoc(doc(d, 'vehiculos', 've-r6'), VE14()));
   await assertSucceeds(salidaConReserva('rsEn5', 've-r6', '', 'en-rs5')); });
 
+console.log('Paso 13: plantillas de rol y auditoría de permisos');
+const PL = (o = {}) => Object.assign({ nombre: 'Almacenista Guamal', rolBase: 'asistente', permisos: { vehiculos: 'ver', reuniones: 'no' }, extras: ['compra'], descripcion: 'Bodega con vehículos en solo ver',
+  activa: true, por: 'Persona Jefa', uid: 'jefPl', en: '2026-12-03T10:00:00Z', version: 1 }, o);
+const AU = (o = {}) => Object.assign({ quien: 'jefPl', quienCorreo: 'jefPl@correo-inventado.test', aQuien: 'bodPl1', antes: { rol: 'asistente', permisos: {}, extras: [] },
+  despues: { rol: 'asistente', permisos: { vehiculos: 'ver' }, extras: ['compra'] }, plantillaId: 'pl-1', accion: 'aplicar-plantilla', en: '2026-12-03T10:00:00Z' }, o);
+await limpiar();
+const jefPl = await cuenta('jefPl', 'jefe');
+await prueba('la Jefe (cuenta propia) crea una plantilla válida, la lee y la edita', async () => {
+  await assertSucceeds(setDoc(doc(jefPl, 'plantillasRol', 'pl-1'), PL()));
+  await assertSucceeds(getDoc(doc(jefPl, 'plantillasRol', 'pl-1')));
+  await assertSucceeds(setDoc(doc(jefPl, 'plantillasRol', 'pl-1'), PL({ version: 2, descripcion: 'Otra' }))); });
+await prueba('la persona de prueba Jefe (clave pública) no crea ni lee plantillas', async () => {
+  await assertFails(setDoc(doc(prueba_('jefe'), 'plantillasRol', 'pl-2'), PL({ uid: 'uid-jefe' })));
+  await assertFails(getDoc(doc(prueba_('jefe'), 'plantillasRol', 'pl-1'))); });
+await prueba('otros roles (Gerente, Bodega, Soporte) no crean, no leen y no borran plantillas', async () => {
+  for (const [uid, rol] of [['gerPl', 'gerente'], ['bodPl', 'asistente'], ['sopPl', 'soporte']]) {
+    const db = await cuenta(uid, rol);
+    await assertFails(setDoc(doc(db, 'plantillasRol', 'pl-x'), PL({ uid })));
+    await assertFails(getDoc(doc(db, 'plantillasRol', 'pl-1')));
+    await assertFails(deleteDoc(doc(db, 'plantillasRol', 'pl-1'))); } });
+await prueba('una plantilla nunca es de Jefe ni de Gerente, ni de un rol que no existe', async () => {
+  for (const rolBase of ['jefe', 'gerente', 'inventado', '']) await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ rolBase }))); });
+await prueba('una plantilla no acepta niveles inválidos, módulos inventados ni permisos extra que no existen', async () => {
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ permisos: { equipos: 'jefe' } })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ permisos: { inventario: 'gerente' } })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ permisos: { otro: 'ver' } })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ permisos: { reuniones: 'actas' } })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ extras: ['general'] })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ extras: 'compra' }))); });
+await prueba('una plantilla no acepta nombre corto o largo, campos de más, otro uid, versión 0 ni activa que no es verdadero o falso', async () => {
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ nombre: 'ab' })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ nombre: 'x'.repeat(61) })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ esJefe: true })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ uid: 'otraPersona' })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ version: 0 })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ activa: 'si' })));
+  await assertFails(setDoc(doc(jefPl, 'plantillasRol', 'pl-m'), PL({ descripcion: 'x'.repeat(161) }))); });
+await prueba('la Jefe borra una plantilla', async () => { await assertSucceeds(setDoc(doc(jefPl, 'plantillasRol', 'pl-b'), PL())); await assertSucceeds(deleteDoc(doc(jefPl, 'plantillasRol', 'pl-b'))); });
+
+await prueba('aplicar una plantilla: la Jefe cambia rol, permisos, extras y plantillaId de una persona y deja la auditoría en el mismo lote', async () => {
+  await cuenta('bodPl1', 'asistente');
+  await assertSucceeds(lote(jefPl, b => { b.update(doc(jefPl, 'usuarios', 'bodPl1'), { rol: 'asistente', permisos: { vehiculos: 'ver', reuniones: 'no' }, extras: ['compra'], plantillaId: 'pl-1' });
+    b.set(doc(jefPl, 'auditoriaPermisos', 'au-1'), AU()); })); });
+await prueba('al cambiar a mano lo de una persona se puede quitar la marca de plantilla (plantillaId vacío)', async () => {
+  await assertSucceeds(updateDoc(doc(jefPl, 'usuarios', 'bodPl1'), { permisos: { vehiculos: 'reporta' }, plantillaId: '' })); });
+await prueba('aplicar una plantilla no sirve para ascender a Jefe o Gerente ni para tocar a quien ya lo es ni a sí misma', async () => {
+  await cuenta('gerPl2', 'gerente'); await cuenta('jefPl2', 'jefe');
+  await assertFails(updateDoc(doc(jefPl, 'usuarios', 'bodPl1'), { rol: 'jefe', plantillaId: 'pl-1' }));
+  await assertFails(updateDoc(doc(jefPl, 'usuarios', 'bodPl1'), { rol: 'gerente', plantillaId: 'pl-1' }));
+  await assertFails(updateDoc(doc(jefPl, 'usuarios', 'gerPl2'), { rol: 'asistente', plantillaId: 'pl-1' }));
+  await assertFails(updateDoc(doc(jefPl, 'usuarios', 'jefPl2'), { rol: 'asistente', plantillaId: 'pl-1' }));
+  await assertFails(updateDoc(doc(jefPl, 'usuarios', 'jefPl'), { plantillaId: 'pl-1' })); });
+await prueba('plantillaId debe ser texto de hasta 40 letras, y nadie más que la Jefe lo cambia', async () => {
+  await assertFails(updateDoc(doc(jefPl, 'usuarios', 'bodPl1'), { plantillaId: 'x'.repeat(41) }));
+  await assertFails(updateDoc(doc(jefPl, 'usuarios', 'bodPl1'), { plantillaId: 7 }));
+  await assertFails(updateDoc(doc(jefPl, 'usuarios', 'bodPl1'), { plantillaId: ['a'] }));
+  await assertFails(updateDoc(doc(await cuenta('bodPl1', 'asistente'), 'usuarios', 'bodPl1'), { plantillaId: 'pl-1' }));
+  await assertFails(updateDoc(doc(await cuenta('gerPl', 'gerente'), 'usuarios', 'bodPl1'), { plantillaId: 'pl-1' })); });
+await prueba('la persona de prueba Jefe no puede cambiar el perfil de una cuenta con una plantilla', async () => {
+  await assertFails(updateDoc(doc(prueba_('jefe'), 'usuarios', 'bodPl1'), { plantillaId: 'pl-1' })); });
+
+await prueba('auditoría: la Jefe la crea con su propia cuenta y la lee; nadie más la lee ni la crea', async () => {
+  await assertSucceeds(setDoc(doc(jefPl, 'auditoriaPermisos', 'au-2'), AU()));
+  await assertSucceeds(getDoc(doc(jefPl, 'auditoriaPermisos', 'au-2')));
+  await assertFails(getDoc(doc(await cuenta('gerPl', 'gerente'), 'auditoriaPermisos', 'au-2')));
+  await assertFails(getDoc(doc(prueba_('jefe'), 'auditoriaPermisos', 'au-2')));
+  await assertFails(setDoc(doc(prueba_('jefe'), 'auditoriaPermisos', 'au-3'), AU({ quien: 'uid-jefe' })));
+  await assertFails(setDoc(doc(await cuenta('bodPl', 'asistente'), 'auditoriaPermisos', 'au-3'), AU({ quien: 'bodPl' }))); });
+await prueba('auditoría: no se crea a nombre de otra persona, ni sobre sí misma, ni con campos inválidos', async () => {
+  await assertFails(setDoc(doc(jefPl, 'auditoriaPermisos', 'au-4'), AU({ quien: 'otraPersona' })));
+  await assertFails(setDoc(doc(jefPl, 'auditoriaPermisos', 'au-4'), AU({ aQuien: 'jefPl' })));
+  await assertFails(setDoc(doc(jefPl, 'auditoriaPermisos', 'au-4'), AU({ accion: 'borrar-todo' })));
+  await assertFails(setDoc(doc(jefPl, 'auditoriaPermisos', 'au-4'), AU({ extra: 1 })));
+  await assertFails(setDoc(doc(jefPl, 'auditoriaPermisos', 'au-4'), AU({ antes: 'texto' }))); });
+await prueba('auditoría: nunca se cambia ni se borra (ni la Jefe)', async () => {
+  await assertFails(updateDoc(doc(jefPl, 'auditoriaPermisos', 'au-2'), { accion: 'cambio-manual' }));
+  await assertFails(setDoc(doc(jefPl, 'auditoriaPermisos', 'au-2'), AU({ accion: 'cambio-manual' })));
+  await assertFails(deleteDoc(doc(jefPl, 'auditoriaPermisos', 'au-2'))); });
+// Cuántas personas caben en un lote (cada persona: su perfil + su línea de auditoría). Las reglas de «usuarios» y de «auditoriaPermisos» no leen otros documentos.
+await prueba('aplicar una plantilla a 200 personas en un solo lote (400 escrituras) cabe en las reglas', async () => {
+  await sembrar(async d => { for (let i = 0; i < 200; i++) await setDoc(doc(d, 'usuarios', 'masa' + i), { nombre: 'Persona masa ' + i, correo: 'masa' + i + '@correo-inventado.test', rol: 'colaborador', codigo: 'X', activo: true, en: '2026-11-20' }); });
+  await assertSucceeds(lote(jefPl, b => { for (let i = 0; i < 200; i++) {
+    b.update(doc(jefPl, 'usuarios', 'masa' + i), { rol: 'asistente', permisos: { vehiculos: 'ver' }, extras: ['compra'], plantillaId: 'pl-1' });
+    b.set(doc(jefPl, 'auditoriaPermisos', 'au-masa' + i), AU({ aQuien: 'masa' + i })); } })); });
+
 await env.cleanup();
 console.log(`\n${ok} pruebas bien, ${fallas.length} con falla.`);
 if (fallas.length) { console.log('Fallaron:\n - ' + fallas.join('\n - ')); process.exit(1); }
