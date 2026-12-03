@@ -106,8 +106,8 @@ try {
   await esp(900); // las cifras cuentan hasta su valor
   const sem = await t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos') || '{}'));
   const COLS = ['equipos', 'hojas', 'tareasEq', 'compras', 'proveedores', 'articulos', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'reuniones', 'necesidades', 'avisos'];
-  log('sembró 13 equipos (12 en uso y 1 de baja), 9 actas, 3 tareas de equipos, 14 compras, 5 proveedores, 20 artículos, 16 movimientos, 7 pedidos, 4 carros, 3 novedades, 3 salidas/llegadas, 4 reuniones, 25 tareas de reuniones y 12 avisos',
-    COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '13,9,3,14,5,20,16,7,4,3,3,4,25,12', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
+  log('sembró 13 equipos (12 en uso y 1 de baja), 9 actas, 3 tareas de equipos, 14 compras, 5 proveedores, 20 artículos, 16 movimientos, 7 pedidos, 4 carros, 3 novedades, 4 salidas/llegadas, 4 reuniones, 25 tareas de reuniones y 12 avisos',
+    COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '13,9,3,14,5,20,16,7,4,3,4,4,25,12', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
   log('el saludo dice Hola, Carolina', (await texto(t.page, '#tInicio')) === 'Hola, Carolina');
   log('Jefe ve 9 cifras de pendientes (ya no autoriza compras)', (await t.page.locator('#sumInicio .sum').count()) === 9);
   log('bodega: 5 agotados o bajos y 4 pedidos por entregar', (await cifra(t.page, 'sumInicio', 0)) === 5 && (await cifra(t.page, 'sumInicio', 1)) === 4);
@@ -462,7 +462,7 @@ try {
   await t.page.click('#invSecciones [data-sec="hacer"]');
   await t.page.click('.tab[data-vista="vehiculos"]');
   await esp(900);
-  log('Vehículos: tablero con 2 disponibles, 1 en uso, 1 novedad sin revisar y 4 «documentos y mantenimientos» (2 documentos mal y 2 mantenimientos por hacer)', await hasta(t.page, () => document.querySelectorAll('#sumVehiculos .sum').length === 4) && (await cifra(t.page, 'sumVehiculos', 0)) === 2 && (await cifra(t.page, 'sumVehiculos', 1)) === 1 && (await cifra(t.page, 'sumVehiculos', 2)) === 1 && (await cifra(t.page, 'sumVehiculos', 3)) === 4 && /Documentos y mantenimientos/.test(await texto(t.page, '#sumVehiculos')), await texto(t.page, '#sumVehiculos'));
+  log('Vehículos: tablero con 3 disponibles, 0 en uso, 1 novedad sin revisar y 4 «documentos y mantenimientos» (2 documentos mal y 2 mantenimientos por hacer)', await hasta(t.page, () => document.querySelectorAll('#sumVehiculos .sum').length === 4) && (await cifra(t.page, 'sumVehiculos', 0)) === 3 && (await cifra(t.page, 'sumVehiculos', 1)) === 0 && (await cifra(t.page, 'sumVehiculos', 2)) === 1 && (await cifra(t.page, 'sumVehiculos', 3)) === 4 && /Documentos y mantenimientos/.test(await texto(t.page, '#sumVehiculos')), await texto(t.page, '#sumVehiculos'));
   log('Vehículos: a la Jefe le tocan los viajes, el rayón por revisar y los 2 documentos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /Viajes de reuniones \(2\)/.test(x) && /Novedades por revisar \(1\)/.test(x) && /Rayón/.test(x) && /Documentos por vencer o vencidos \(2\)/.test(x); }), await texto(t.page, '#vehContenido'));
   log('Vehículos: al entrar la Jefe se crea el aviso de cada documento para Jefe, Transporte y Bodega (una sola vez)', await hasta(t.page, () => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).avisos).filter(k => k.startsWith('doc-')).length === 6));
   // Plan de mantenimiento por km o fecha (Fase 9)
@@ -554,10 +554,48 @@ try {
   await t.page.click('#vehContenido [data-accion="filtroveh"][data-modo="todo"]');
   log('Carros: «Quitar filtro» limpia el chip y la búsqueda', await hasta(t.page, n => document.querySelectorAll('#vehContenido .card .placa').length === n && document.getElementById('qVeh').value === '', vehs.length));
   await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]');
-  log('la hoja de vida muestra la novedad, la salida con sus 5 fotos y el historial', await hasta(t.page, () => !document.getElementById('shVeh').hidden && document.querySelectorAll('#veCampos .ent-foto').length === 5 && /Rayón/.test(document.getElementById('veCampos').textContent) && /Salió con Oscar Farfán/.test(document.getElementById('veCampos').textContent)));
+  log('la hoja de vida muestra la novedad, la salida y la llegada con sus 5 fotos cada una, y el historial', await hasta(t.page, () => !document.getElementById('shVeh').hidden && document.querySelectorAll('#veCampos .ent-foto').length === 10 && /Rayón/.test(document.getElementById('veCampos').textContent) && /Salió con Oscar Farfán/.test(document.getElementById('veCampos').textContent)));
   log('la hoja de vida dice cómo salió la revisión por grupos (las salidas viejas, de 4 casillas, también se leen)', await hasta(t.page, () => /Críticos: bien · Otros: bien/.test(document.getElementById('veCampos').textContent)));
   await t.page.screenshot({ path: path.join(CAPTURAS, '06-hoja-de-vida.png'), fullPage: true });
   await t.page.keyboard.press('Escape');
+  // ---------- Agrupar: todo junto, por carro o por conductor (Fase 3) ----------
+  console.log('4e-5. Agrupar por carro o por conductor');
+  {
+    const grupos = () => t.page.evaluate(() => [...document.querySelectorAll('#vehContenido details.grupo-veh')].map(d => d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()));
+    const chipOn = k => t.page.evaluate(x => document.querySelector(`#vehContenido [data-agrupar="${x}"]`)?.getAttribute('aria-pressed') === 'true', k);
+    const irA = async (sec, k) => { await t.page.click(`#vehSecciones [data-sec="${sec}"]`); await t.page.click(`#vehContenido [data-agrupar="${k}"]`); await esp(250); };
+    await t.page.click('#vehSecciones [data-sec="novedades"]');
+    log('Agrupar: por defecto está en «Por carro» y Novedades trae un grupo por carro (3), cada uno con su cuenta y su costo', await hasta(t.page, () => document.querySelectorAll('#vehContenido details.grupo-veh').length === 3) && await chipOn('carro') && (await grupos()).every(g => /\$/.test(g)), JSON.stringify(await grupos()));
+    await irA('novedades', 'conductor');
+    const gn = await grupos();
+    log('«Por conductor» agrupa las novedades por el conductor de cada carro: Oscar, Hernán y los carros sin conductor', gn.length === 3 && gn.some(g => /Oscar Farfán/.test(g)) && gn.some(g => /Hernán Brito/.test(g)) && gn.some(g => /Sin conductor asignado/.test(g)) && await chipOn('conductor'), JSON.stringify(gn));
+    await t.page.screenshot({ path: path.join(CAPTURAS, '42b-agrupar-conductor.png'), fullPage: true });
+    await irA('novedades', 'todo');
+    log('«Todo junto» quita los grupos y deja las 3 novedades en una lista', (await grupos()).length === 0 && await t.page.evaluate(() => document.querySelectorAll('#vehContenido .list .card').length === 3));
+    await irA('tanqueos', 'carro');
+    const gt = await grupos();
+    log('Tanqueos por carro: 4 grupos con sus galones y su valor', gt.length === 4 && gt.every(g => /galones/.test(g) && /\$/.test(g)), JSON.stringify(gt));
+    await t.page.screenshot({ path: path.join(CAPTURAS, '42-agrupar-carro.png'), fullPage: true });
+    await irA('tanqueos', 'conductor');
+    const gt2 = await grupos();
+    log('Tanqueos por conductor: Oscar, Hernán, Rafael y «Sin conductor asignado» (el GHI 789)', gt2.length === 4 && ['Oscar Farfán', 'Hernán Brito', 'Rafael Ospino', 'Sin conductor asignado'].every(n => gt2.some(g => g.includes(n))), JSON.stringify(gt2));
+    await irA('carros', 'conductor');
+    log('Carros por conductor: un grupo por conductor con su carro', await hasta(t.page, () => document.querySelectorAll('#vehContenido details.grupo-veh').length === 4 && document.querySelectorAll('#vehContenido details.grupo-veh .card .placa').length === 4));
+    await irA('resumen', 'conductor');
+    log('Resumen por conductor: el costo del mes por conductor, con su subtotal', await hasta(t.page, () => /Costo por conductor este mes/.test(document.getElementById('vehContenido').textContent) && document.querySelectorAll('#vehContenido details.grupo-veh').length === 4));
+    await irA('resumen', 'carro');
+    log('Resumen por carro: la lista del costo de cada carro (4)', await hasta(t.page, () => /Costo de cada carro este mes/.test(document.getElementById('vehContenido').textContent) && document.querySelectorAll('#vehContenido details.grupo-veh').length === 0 && document.querySelectorAll('#vehContenido .list .card[data-accion="ver"]').length === 4));
+    await t.page.click('#vehSecciones [data-sec="reportes"]'); await t.page.click('#vehContenido [data-periodo="todo"]');
+    await irA('reportes', 'conductor');
+    log('Reportes por conductor muestra «Por conductor» (Oscar y Hernán) y no «Por carro»', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /Por conductor/.test(x) && !/(^|\n)\s*Por carro/i.test([...document.querySelectorAll('#vehContenido .section-label')].map(l => l.textContent).join('\n')) && /Oscar Farfán/.test(x) && /Hernán Brito/.test(x); }));
+    await irA('reportes', 'todo');
+    log('Reportes «Todo junto» muestra «Por carro» y «Por conductor»', await t.page.evaluate(() => { const l = [...document.querySelectorAll('#vehContenido .section-label')].map(x => x.textContent); return l.includes('Por carro') && l.includes('Por conductor'); }));
+    await irA('carros', 'conductor');
+    await t.page.reload(); await t.page.waitForSelector('.tab[data-vista="vehiculos"]:not([hidden])', { timeout: 15000 }); await t.page.click('.tab[data-vista="vehiculos"]'); await esp(500);
+    await t.page.click('#vehSecciones [data-sec="tanqueos"]');
+    log('la forma de agrupar se recuerda en el teléfono: al recargar sigue «Por conductor»', await hasta(t.page, () => document.querySelector('#vehContenido [data-agrupar="conductor"]')?.getAttribute('aria-pressed') === 'true') && (await grupos()).length === 4);
+    await irA('tanqueos', 'carro');
+  }
   await t.page.click('#vehSecciones [data-sec="hacer"]');
   await t.page.click('.tab[data-vista="reuniones"]');
   log('Reuniones: la Jefe ve lo que toca a cada quien y las 2 próximas', await hasta(t.page, () => /Le toca a/.test(document.getElementById('reuContenido').textContent) && Number(document.querySelector('#sumReuniones .num')?.textContent) >= 0) && await (async () => { await esp(900); return (await cifra(t.page, 'sumReuniones', 0)) === 2 && (await cifra(t.page, 'sumReuniones', 2)) === 1; })());
@@ -574,11 +612,13 @@ try {
   log('la campana del Conductor solo cuenta el aviso para todos', (await texto(t.page, '#badgeAvisos')) === '1');
   await t.page.click('.tab[data-vista="inventario"]');
   log('Conductor: en Inventario ve sus pedidos (los 2 chalecos en espera)', await hasta(t.page, () => /Tus pedidos de material \(1\)/.test(document.getElementById('invContenido').textContent) && /En espera/.test(document.getElementById('invContenido').textContent)));
-  await t.page.click('#btnPedirCompra'); await t.page.waitForSelector('#shAccion:not([hidden])');
-  await t.page.click('#acPrimario');
-  log('pedir compra sin decir qué no deja guardar', await hasta(t.page, () => !document.getElementById('acErr').hidden && /qué se va a comprar/.test(document.getElementById('acErr').textContent)));
-  await t.page.fill('#acQue', 'Llanta de repuesto para el ABC 123'); await t.page.fill('#acCant', '1'); await t.page.fill('#acValor', '450000'); await t.page.fill('#acPara', 'La de repuesto está lisa');
-  await t.page.click('#acPrimario');
+  log('el Conductor ya no pide compras (solo material): no tiene el botón «Pedir una compra»', await t.page.locator('#btnPedirCompra').isHidden() && await t.page.locator('#btnPedirMaterial').isVisible());
+  // Una compra que él pidió antes (cuando todavía podía): se sigue viendo, y la autorizan la Coordinadora y el Gerente general como siempre. Se pone directo en la base para seguir la prueba.
+  await t.page.evaluate(() => { const h = new Date().toISOString(), hoy = h.slice(0, 10);
+    return window.nube.lote([['set', 'compras', 'co-llanta-oscar', { que: 'Llanta de repuesto para el ABC 123', cantidad: 1, unidad: 'unidades', categoria: 'Otro', valorAprox: 450000, paraQue: 'La de repuesto está lisa (Proyecto Costa Norte)', proyecto: 'Proyecto Costa Norte', proveedorSug: '',
+      lineas: [{ que: 'Llanta de repuesto para el ABC 123', cantidad: 1, unidad: 'unidades', valor: 450000, articuloId: '' }], cotizaciones: [], pide: 'Oscar Farfán', pideRol: 'conductor', autoriza: '', autorizaJefe: '', estado: 'pedido', proveedor: '', valorReal: 0, fechaPedido: hoy, fechaCompra: '', entregadoA: '', motivoRechazo: '',
+      articuloId: '', factura: '', revisada: false, pideUid: window.nube.uid(), pideCorreo: window.nube.correo(), creadoEn: h, historial: [{ fecha: h, texto: 'Pidió la compra', por: 'Oscar Farfán' }] }],
+      ['set', 'avisos', 'av-llanta-oscar', { para: 'coordcompras', titulo: 'Compra por autorizar', texto: 'Oscar Farfán pide comprar Llanta de repuesto para el ABC 123 por $ 450.000.', en: h, modulo: 'inventario', leido: {}, deUid: window.nube.uid() }]]); });
   log('Carlos pide una compra: queda por autorizar, con su rol, y aviso para la Coordinadora de compras', await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')); const c = Object.values(d.compras).find(x => x.que === 'Llanta de repuesto para el ABC 123'); return c && c.estado === 'pedido' && c.pideRol === 'conductor' && c.historial.length === 1 && Object.values(d.avisos).some(a => a.para === 'coordcompras' && /Llanta de repuesto/.test(a.texto)); }));
   log('la compra aparece en «Tus compras pedidas»', await hasta(t.page, () => /Tus compras pedidas \(1\)/.test(document.getElementById('invContenido').textContent)));
   await t.page.click('#btnPedirMaterial');
@@ -621,7 +661,8 @@ try {
   log('Vehículos del Gerente: Resumen, Reportes, Carros, Novedades y Tanqueos, con el costo del mes', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,reportes,carros,novedades,tanqueos' && /Costo de novedades este mes/.test(document.getElementById('vehContenido').textContent) && /Costo total de los carros este mes/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
   await t.page.click('#vehSecciones [data-sec="reportes"]');
   await t.page.click('#vehContenido [data-periodo="todo"]');
-  log('Reportes del Gerente: por carro (4), por conductor y salidas con km recorridos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return document.querySelectorAll('#vehContenido .card[data-accion="ver"]').length === 4 && /Por conductor/.test(x) && /Oscar Farfán/.test(x) && /Salidas y llegadas \(2\)/.test(x) && /100 km en/.test(x) && /todavía no llega/.test(x); }), await texto(t.page, '#vehContenido'));
+  await t.page.click('#vehContenido [data-agrupar="todo"]');   // «Todo junto»: se ven «Por carro» y «Por conductor»
+  log('Reportes del Gerente: por carro (4), por conductor y salidas con km recorridos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return document.querySelectorAll('#vehContenido .card[data-accion="ver"]').length === 4 && /Por conductor/.test(x) && /Oscar Farfán/.test(x) && /Hernán Brito/.test(x) && /Salidas y llegadas \(2\)/.test(x) && /100 km en/.test(x) && /30 km en/.test(x) && !/todavía no llega/.test(x); }), await texto(t.page, '#vehContenido'));
   log('Reportes del Gerente: trae el costo total de los carros y, en cada carro, el combustible, lo que rinde (ABC 123: 26,4 km por galón) y el total', await hasta(t.page, () => { const c = [...document.querySelectorAll('#vehContenido .card[data-accion="ver"]')], abc = c.find(x => /ABC 123/.test(x.textContent)); return /Costo total de los carros/.test(document.getElementById('vehContenido').textContent) && !!abc && /26,4 km por galón/.test(abc.textContent) && /Combustible \$/.test(abc.textContent) && /Total \$/.test(abc.textContent) && c.every(x => /Total \$/.test(x.textContent)); }), await texto(t.page, '#vehContenido'));
   await t.page.screenshot({ path: path.join(CAPTURAS, '06b-reportes-gerente.png'), fullPage: true });
   const [excelVeh] = await Promise.all([t.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), t.page.click('#vehContenido [data-accion="excelveh"]')]);
@@ -1007,10 +1048,10 @@ try {
   await cambiarA('colaborador.yuliana.murcia@example.com'); await esp(400);
   log('Yuliana (Colaborador): entra con su nombre y su cargo, y no ve Equipos ni Vehículos', (await texto(t.page, '#nombreTop')) === 'Yuliana M.' && (await texto(t.page, '#rolTop')) === 'Colaborador' && (await tabs()) === 'inicio,inventario,reuniones', await tabs());
   await t.page.click('.tab[data-vista="inventario"]');
-  log('el Colaborador ve «Lo mío», Existencias, Pedidos y Compras, y puede pedir material y compras', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'hacer,existencias,solicitudes,compras' && /Lo mío/.test(document.getElementById('invSecciones').textContent) && !document.getElementById('btnPedirMaterial').hidden && !document.getElementById('btnPedirCompra').hidden));
+  log('el Colaborador ve «Lo mío», Existencias, Pedidos y Compras, y solo puede pedir MATERIAL (no compras)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'hacer,existencias,solicitudes,compras' && /Lo mío/.test(document.getElementById('invSecciones').textContent) && !document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
   log('el Colaborador no ve botones de autorizar, comprar ni recibir', !(await visible(t.page, '#invContenido [data-accion="autorizar"], #invContenido [data-accion="comprar"], #invContenido [data-accion="recibir"]')));
   await cambiarA('financiero.adriana.patino@example.com'); await t.page.click('.tab[data-vista="inventario"]');
-  log('Adriana (Financiero): ve Existencias, Movimientos, Pedidos, Compras, Proveedores y Resumen, y también puede pedir', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen' && !document.getElementById('btnPedirCompra').hidden));
+  log('Adriana (Financiero): ve Existencias, Movimientos, Pedidos, Compras, Proveedores y Resumen, y pide material pero no compras', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen' && !document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
   log('el Financiero ve todos los módulos que le tocan y no Equipos ni Vehículos', (await tabs()) === 'inicio,inventario,reuniones', await tabs());
   await t.page.click('#invSecciones [data-sec="proveedores"]');
   log('el Financiero ve los proveedores pero no puede agregar ni cambiar ninguno', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.tarea').length >= 6 && !document.querySelector('#invContenido [data-accion="nuevoprov"]')) && await (async () => { await t.page.click('#invContenido .card.tarea'); await t.page.waitForSelector('#shAccion:not([hidden])'); const r = await t.page.evaluate(() => !document.querySelector('#acCampos [data-accion="editprov"]') && !document.querySelector('#acCampos [data-accion="borrarprov"]') && /Último precio por artículo/.test(document.getElementById('acCampos').textContent)); await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden); return r; })());
@@ -1035,8 +1076,21 @@ try {
   const marcarRev = malos => t.page.evaluate(m => { document.querySelectorAll('#veCampos input[type="radio"]').forEach(r => { const k = r.name.replace('vr_', ''); if (r.value === (m.includes(k) ? 'mal' : 'bien')) r.click(); }); }, malos);
   log('cambia a Carlos (Conductor)', await cambiar(t.page, 'conductor'));
   await t.page.click('.tab[data-vista="vehiculos"]');
-  log('el Conductor ve sus 2 viajes: el ABC 123 espera la llegada y el JKL 012 está listo para salir', await hasta(t.page, () => /Viajes de reuniones \(2\)/.test(document.getElementById('vehContenido').textContent) && /El carro está en uso/.test(document.getElementById('vehContenido').textContent) && !!document.querySelector('#vehContenido [data-accion="salida"][data-viaje="ne-025"]')), await texto(t.page, '#vehContenido'));
-  log('el Conductor no tiene botones de revisar ni de documentos', !(await t.page.$('#vehContenido [data-accion="revisar"], #vehContenido [data-accion="docs"]')) && (await t.page.locator('#vehSecciones [data-sec="resumen"]').count()) === 0);
+  log('el Conductor ve solo SU viaje (1: el del ABC 123, ya disponible, con «Registrar salida»), no el del JKL 012 de otro conductor', await hasta(t.page, () => /Viajes de reuniones \(1\)/.test(document.getElementById('vehContenido').textContent) && !!document.querySelector('#vehContenido [data-accion="salida"][data-viaje="ne-002"]') && !document.querySelector('#vehContenido [data-viaje="ne-025"]')), await texto(t.page, '#vehContenido'));
+  log('el Conductor no tiene botones de revisar ni de documentos, ni «Reportes»; sí tiene «Mi carro» y su «Resumen»', !(await t.page.$('#vehContenido [data-accion="revisar"], #vehContenido [data-accion="docs"]')) && (await t.page.locator('#vehSecciones [data-sec="reportes"]').count()) === 0 && (await t.page.locator('#vehSecciones [data-sec="resumen"]').count()) === 1 && /Mi carro/.test(await texto(t.page, '#vehSecciones')));
+  log('el tablero del Conductor cuenta solo su carro (1 disponible, 0 en uso, 1 novedad sin revisar)', await hasta(t.page, () => document.querySelectorAll('#sumVehiculos .sum').length === 4) && (await cifra(t.page, 'sumVehiculos', 0)) === 1 && (await cifra(t.page, 'sumVehiculos', 1)) === 0 && (await cifra(t.page, 'sumVehiculos', 2)) === 1, await texto(t.page, '#sumVehiculos'));
+  await t.page.click('#vehSecciones [data-sec="carros"]');
+  log('«Mi carro» trae solo el ABC 123, asignado a él, con su plan de mantenimiento, y ningún otro carro', await hasta(t.page, () => { const p = [...document.querySelectorAll('#vehContenido .card-title .placa')].map(x => x.textContent); return p.length === 1 && p[0] === 'ABC 123' && /Asignado a Oscar Farfán/.test(document.getElementById('vehContenido').textContent) && /Plan de mantenimiento \(2\)/.test(document.getElementById('vehContenido').textContent) && !/DEF 456|JKL 012|GHI 789/.test(document.getElementById('vehContenido').textContent); }), await texto(t.page, '#vehContenido'));
+  await t.page.click('#vehSecciones [data-sec="novedades"]');
+  log('«Novedades» del Conductor trae solo las de su carro (el rayón del ABC 123), sin costos en pesos y sin las de otros carros', await hasta(t.page, () => document.querySelectorAll('#vehContenido .list .card').length === 1 && /Rayón/.test(document.getElementById('vehContenido').textContent) && !/GHI 789|DEF 456/.test(document.getElementById('vehContenido').textContent) && !/\$/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
+  await t.page.click('#vehSecciones [data-sec="tanqueos"]');
+  log('«Tanqueos» del Conductor trae solo los 5 de su carro (el ABC 123) y no los de los otros 3 carros', await hasta(t.page, () => document.querySelectorAll('#vehContenido .list .card').length === 5 && [...document.querySelectorAll('#vehContenido .list .card .placa')].every(x => x.textContent === 'ABC 123')), await texto(t.page, '#vehContenido'));
+  await t.page.click('#vehSecciones [data-sec="resumen"]');
+  log('el «Resumen» del Conductor es el de su carro: km del mes, tanqueos, rendimiento y papeles, sin costos en pesos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /ABC 123/.test(x) && /Kilómetros recorridos este mes/.test(x) && /Tanqueos este mes/.test(x) && /Rendimiento/.test(x) && /km por galón/.test(x) && /SOAT/.test(x) && !/\$|Costo total|Costo de/.test(x) && !/DEF 456|JKL 012|GHI 789/.test(x); }), await texto(t.page, '#vehContenido'));
+  await t.page.screenshot({ path: path.join(CAPTURAS, '41-conductor-mi-carro.png'), fullPage: true });
+  await t.page.click('#vVehiculos .btn-ayuda');
+  log('el botón «Ayuda» de Vehículos le explica al Conductor qué hace, y que solo ve su carro porque es conductor (en 3 frases o menos)', await hasta(t.page, () => !document.getElementById('shAyuda').hidden && /Solo ves tu carro porque eres conductor/.test(document.getElementById('ayudaCuerpo').textContent) && document.querySelectorAll('#ayudaCuerpo p').length <= 3));
+  await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAyuda').hidden);
   await t.page.click('#vehSecciones [data-sec="carros"]'); await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]'); await abiertaVeh();
   log('el Conductor ve el plan de mantenimiento del carro, pero sin botones para agregar, marcar hecho ni quitar tareas', await hasta(t.page, () => /Plan de mantenimiento \(2\)/.test(document.getElementById('veCampos').textContent) && /Cambio de aceite/.test(document.getElementById('veCampos').textContent) && !document.querySelector('#veCampos [data-accion="mttonuevo"], #veCampos [data-accion="mttohecho"], #veCampos [data-accion="mttoquitar"]')));
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
@@ -1046,17 +1100,13 @@ try {
   const hoyV = await t.page.evaluate(() => window.App.hoyISO());
   const masDiasV = (f, n) => { const d = new Date(f + 'T12:00:00'); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); };
   const txtVeh = () => texto(t.page, '#vehContenido');
-  log('el Conductor ve «Pedir un carro», su viaje con carro reservado (1: el JKL 012 de hoy) y sus pedidos (el que espera y el que rechazaron)', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return !!document.querySelector('#vehContenido [data-accion="pedircarro"]') && /Mis viajes con carro reservado \(1\)/.test(x) && /Mis pedidos de carro \(2\)/.test(x) && /Riohacha: recoger material/.test(x) && /Ese día no hay carro libre con los papeles al día/.test(x); }), await txtVeh());
+  log('el Conductor ve «Pedir un carro», su viaje con carro reservado (1: el ABC 123 de hoy) y sus pedidos (el que espera y el que rechazaron)', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return !!document.querySelector('#vehContenido [data-accion="pedircarro"]') && /Mis viajes con carro reservado \(1\)/.test(x) && /Mis pedidos de carro \(2\)/.test(x) && /Riohacha: recoger material/.test(x) && /Ese día no hay carro libre con los papeles al día/.test(x); }), await txtVeh());
   log('el Conductor no ve «Carros por aprobar» (eso es de Transporte, Bodega y la Jefe)', !/Carros por aprobar/.test(await txtVeh()));
-  log('la reserva de hoy dice el carro y el conductor, y trae «Registrar salida» porque el JKL 012 está disponible', await t.page.evaluate(() => { const c = document.querySelector('#vehContenido [data-reserva-card="rs-002"]'); return !!c && !!c.querySelector('[data-accion="salida"][data-reserva="rs-002"]') && /Conductor: Oscar Farfán/.test(c.textContent) && /JKL 012/.test(c.textContent) && /Aprobada/.test(c.textContent); }));
+  log('la reserva de hoy dice el carro y el conductor, y trae «Registrar salida» porque el ABC 123 está disponible', await t.page.evaluate(() => { const c = document.querySelector('#vehContenido [data-reserva-card="rs-002"]'); return !!c && !!c.querySelector('[data-accion="salida"][data-reserva="rs-002"]') && /Conductor: Oscar Farfán/.test(c.textContent) && /ABC 123/.test(c.textContent) && /Aprobada/.test(c.textContent); }));
   log('el pedido que espera trae «Cancelar el pedido» y el rechazado dice quién lo rechazó y por qué', await t.page.evaluate(() => { const a = document.querySelector('#vehContenido [data-reserva-card="rs-001"]'), r = document.querySelector('#vehContenido [data-reserva-card="rs-003"]'); return !!a && !!a.querySelector('[data-accion="cancelares"]') && /Por aprobar/.test(a.textContent) && !!r && /Rechazó Andrés Beltrán: Ese día no hay carro libre/.test(r.textContent) && !r.querySelector('[data-accion]'); }));
   await t.page.screenshot({ path: path.join(CAPTURAS, '32-pedir-carro-conductor.png'), fullPage: true });
   await t.page.click('#vehContenido [data-accion="pedircarro"]'); await abiertaVeh();
-  log('«Pedir un carro» abre con mañana, las 08:00 y cuántos carros hay libres ese día (el ABC 123 y el JKL 012)', await hasta(t.page, r => document.getElementById('vpFecha').value === r && document.getElementById('vpHora').value === '08:00' && /Ese día hay 2 carros libres/.test(document.getElementById('vpLibres').textContent), masDiasV(hoyV, 1)), await texto(t.page, '#vpLibres'));
-  await t.page.fill('#vpFecha', masDiasV(hoyV, 6)); await esp(200);
-  log('el día de una reunión con 2 camionetas autorizadas (dentro de 6 días) ya no hay carros libres: las reuniones también cuentan', /no hay carros libres/.test(await texto(t.page, '#vpLibres')), await texto(t.page, '#vpLibres'));
-  await t.page.fill('#vpFecha', hoyV); await esp(200);
-  log('hoy queda 1 libre (el ABC 123): el JKL 012 ya tiene la reserva de hoy, y las reservas también cuentan', /Ese día hay 1 carro libre/.test(await texto(t.page, '#vpLibres')), await texto(t.page, '#vpLibres'));
+  log('«Pedir un carro» abre con mañana y las 08:00, y no cuenta carros libres (el Conductor solo ve el suyo: Transporte escoge el carro)', await hasta(t.page, r => document.getElementById('vpFecha').value === r && document.getElementById('vpHora').value === '08:00' && /escogen el carro/.test(document.getElementById('vpLibres').textContent) && !/Ese día hay|no hay carros libres/.test(document.getElementById('vpLibres').textContent), masDiasV(hoyV, 1)), await texto(t.page, '#vpLibres'));
   await t.page.fill('#vpFecha', masDiasV(hoyV, -1)); await t.page.fill('#vpDestino', 'Valledupar'); await t.page.fill('#vpMotivo', 'Llevar soportes');
   await t.page.click('#vePrimario');
   log('un día que ya pasó no se acepta', await errVeh(/Escoge el día/));
@@ -1079,7 +1129,8 @@ try {
   log('«Cancelar el pedido» pide confirmar y dice que no se puede deshacer', /Cancelar el pedido/.test(await texto(t.page, '#veT')) && /no se puede deshacer/.test(await texto(t.page, '#veCampos')));
   log('al confirmar, el pedido queda cancelado (por quien lo pidió), sin avisarle a nadie, y sale de la lista', await guardarVeh() && await (async () => { const d = await dat(), r = d.reservas[idEnc]; return r.estado === 'cancelada' && r.canceladaPor === 'Oscar Farfán' && !Object.values(d.avisos).some(a => /Cancelaron un carro/.test(a.titulo)); })() && await hasta(t.page, () => /Mis pedidos de carro \(3\)/.test(document.getElementById('vehContenido').textContent) && !/Fonseca/.test(document.getElementById('vehContenido').textContent)));
   await t.page.click('#vehContenido [data-accion="novedad"]'); await abiertaVeh();
-  await t.page.selectOption('#vnVeh', 've-jkl012'); await t.page.selectOption('#vnTipo', 'llanta'); await t.page.fill('#vnKm', '21340'); await t.page.fill('#vnDesc', LLANTA);
+  log('al reportar una novedad el Conductor solo puede escoger su carro (el ABC 123)', await t.page.evaluate(() => [...document.querySelectorAll('#vnVeh option')].map(o => o.value).join() === 've-abc123'));
+  await t.page.selectOption('#vnVeh', 've-abc123'); await t.page.selectOption('#vnTipo', 'llanta'); await t.page.fill('#vnKm', '45210'); await t.page.fill('#vnDesc', LLANTA);
   log('el Conductor no pone el costo de la novedad', !(await t.page.$('#vnCosto')));
   await t.page.click('#vePrimario');
   log('sin foto no deja reportar la novedad', await errVeh(/Falta la foto/));
@@ -1111,16 +1162,16 @@ try {
     return x.length === 1 && x[0].km === 300 && x[0].galones === 20 && x[0].valor === 200000 && x[0].kmGal === 15 && y.length === 1 && y[0].galones === 12 && y[0].kmGal === 25;
   }));
   log('un tanqueo que rinde mucho menos (100 km con 20 galones = 5 km por galón) se guarda y avisa a Transporte, Bodega y la Jefe', await nuevoTanq('ve-abc123', 45600, 20, 258000) && await (async () => { const av = Object.values((await dat()).avisos).filter(a => a.titulo === 'Consumo raro en un carro'); return av.length === 3 && ['carros', 'asistente', 'jefe'].every(r => av.some(a => a.para === r)) && av.every(a => /ABC 123 rindió 5,0 km por galón; lo normal es 28,\d/.test(a.texto)); })());
-  log('un tanqueo sin llenar el tanque se guarda como parcial (lleno: falso) y no avisa nada', await nuevoTanq('ve-jkl012', 21400, 5, 77500, false) && await (async () => { const d = await dat(), x = Object.values(d.tanqueos).find(y => y.km === 21400); return !!x && x.lleno === false && Object.values(d.avisos).filter(a => a.titulo === 'Consumo raro en un carro').length === 3; })());
+  log('un tanqueo sin llenar el tanque se guarda como parcial (lleno: falso) y no avisa nada', await nuevoTanq('ve-abc123', 45700, 5, 77500, false) && await (async () => { const d = await dat(), x = Object.values(d.tanqueos).find(y => y.km === 45700); return !!x && x.lleno === false && Object.values(d.avisos).filter(a => a.titulo === 'Consumo raro en un carro').length === 3; })());
   await t.page.click('#vehSecciones [data-sec="tanqueos"]');
-  log('el Conductor ve «Tanqueos» con los 20, el botón para registrar otro, y avisa que hay 2 con consumo raro', await hasta(t.page, () => document.querySelectorAll('#vehContenido .list .card').length === 20 && !!document.querySelector('#vehContenido [data-accion="tanqueo"]') && /2 tanqueos con consumo raro/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
+  log('el Conductor ve «Tanqueos» con los 8 de su carro, el botón para registrar otro, y avisa que hay 2 con consumo raro', await hasta(t.page, () => document.querySelectorAll('#vehContenido .list .card').length === 8 && !!document.querySelector('#vehContenido [data-accion="tanqueo"]') && /2 tanqueos con consumo raro/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
   await t.page.click('#vehSecciones [data-sec="carros"]'); await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]'); await abiertaVeh();
-  log('la hoja de vida del ABC 123 dice «Combustible y costo (7 tanqueos)», cuánto rinde, el costo del mes y el botón «Registrar tanqueo»', await hasta(t.page, () => { const x = document.getElementById('veCampos').textContent; return /Combustible y costo \(7 tanqueos\)/.test(x) && /Rinde[\s\S]{0,12}\d+,\d km por galón/.test(x) && !!document.querySelector('#veCampos [data-accion="tanqueo"]') && /Costo este mes/.test(x); }), await texto(t.page, '#veCampos'));
+  log('la hoja de vida del ABC 123 dice «Combustible (8 tanqueos)», cuánto rinde y el botón «Registrar tanqueo», sin el costo en pesos', await hasta(t.page, () => { const x = document.getElementById('veCampos').textContent; return /Combustible \(8 tanqueos\)/.test(x) && /Rinde[\s\S]{0,12}\d+,\d km por galón/.test(x) && !!document.querySelector('#veCampos [data-accion="tanqueo"]') && !/Costo este mes/.test(x); }), await texto(t.page, '#veCampos'));
   await t.page.screenshot({ path: path.join(CAPTURAS, '24-hoja-combustible.png'), fullPage: true });
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
   await t.page.click('#vehSecciones [data-sec="hacer"]');
-  await t.page.click('#vehContenido [data-accion="salida"][data-viaje="ne-025"]'); await abiertaVeh();
-  log('la salida del viaje es con Rafael (el conductor que escogió la Jefe)', /Comunidad Ejemplo Norte/.test(await texto(t.page, '#veSub')) && !(await t.page.$('#vsCond')));
+  await t.page.click('#vehContenido [data-accion="salida"][data-viaje="ne-002"]'); await abiertaVeh();
+  log('la salida del viaje es con Oscar (el conductor asignado al carro)', /Comunidad Ejemplo Norte/.test(await texto(t.page, '#veSub')) && !(await t.page.$('#vsCond')));
   log('la revisión antes de salir trae 15 puntos con «Bien» y «Mal» (4 críticos y 11 más), todos sin marcar', await t.page.evaluate(() => { const g = [...document.querySelectorAll('#veCampos .seg')]; return g.length === 15 && g.every(x => x.getAttribute('role') === 'radiogroup' && !x.querySelector('input:checked')) && document.querySelectorAll('#veCampos .seg input[name="vr_frenos"]').length === 2 && /Extintor \(vigente\)/.test(document.getElementById('veCampos').textContent) && /Llanta de repuesto/.test(document.getElementById('veCampos').textContent); }));
   await t.page.evaluate(() => { const s = document.querySelector('#shVeh .sheet'); s.scrollTop = 1250; }); await esp(200);
   await t.page.screenshot({ path: path.join(CAPTURAS, '20-revision-salida.png') });
@@ -1136,23 +1187,23 @@ try {
   await t.page.setInputFiles('#vf_problema', IMG); await hasta(t.page, () => !document.getElementById('vf_problemaVer').hidden);
   const entregas0 = Object.keys((await dat()).entregas).length;
   log('con una foto y la observación, reporta el problema y la hoja se cierra', await guardarVeh());
-  log('el carro NO salió (sigue disponible y no hay salida nueva) y quedó una novedad sin revisar con la foto y lo que falla', await (async () => { const d = await dat(); const n = Object.values(d.novedades).find(x => /Revisión antes de salir: frenos mal/.test(x.descripcion)); return !!n && d.vehiculos['ve-jkl012'].estado === 'disponible' && Object.keys(d.entregas).length === entregas0 && !n.revisada && n.tipo === 'mantenimiento' && /pedal baja/.test(n.descripcion) && /^data:image\/jpeg/.test(n.foto) && n.costo === 0; })());
+  log('el carro NO salió (sigue disponible y no hay salida nueva) y quedó una novedad sin revisar con la foto y lo que falla', await (async () => { const d = await dat(); const n = Object.values(d.novedades).find(x => /Revisión antes de salir: frenos mal/.test(x.descripcion)); return !!n && d.vehiculos['ve-abc123'].estado === 'disponible' && Object.keys(d.entregas).length === entregas0 && !n.revisada && n.tipo === 'mantenimiento' && /pedal baja/.test(n.descripcion) && /^data:image\/jpeg/.test(n.foto) && n.costo === 0; })());
   log('le avisa a la Jefe, Transporte, Bodega y Gerente que el carro no debe salir', await (async () => { const d = await dat(); return ['jefe', 'carros', 'asistente', 'gerente'].every(r => Object.values(d.avisos).some(a => a.para === r && /no debe salir/.test(a.titulo))); })());
   // Se quita lo que se creó para esta prueba y se vuelve a abrir la salida.
   await t.page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')); return window.nube.lote(Object.entries(d.novedades).filter(([, n]) => /Revisión antes de salir/.test(n.descripcion)).map(([id]) => ['borrar', 'novedades', id]).concat(Object.entries(d.avisos).filter(([, a]) => /no debe salir/.test(a.titulo)).map(([id]) => ['borrar', 'avisos', id]))); });
   // Con el SOAT vencido el carro no puede salir; con las fechas al día, sí.
-  const soatJkl = await t.page.evaluate(async () => { const v = JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-jkl012']; await window.nube.lote([['mezclar', 'vehiculos', 've-jkl012', { soat: '2020-01-01' }]]); return v.soat; });
-  await hasta(t.page, () => JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-jkl012'].soat === '2020-01-01');
-  await t.page.click('#vehContenido [data-accion="salida"][data-viaje="ne-025"]'); await abiertaVeh();
+  const soatJkl = await t.page.evaluate(async () => { const v = JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-abc123']; await window.nube.lote([['mezclar', 'vehiculos', 've-abc123', { soat: '2020-01-01' }]]); return v.soat; });
+  await hasta(t.page, () => JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-abc123'].soat === '2020-01-01');
+  await t.page.click('#vehContenido [data-accion="salida"][data-viaje="ne-002"]'); await abiertaVeh();
   await t.page.click('#vePrimario');
   log('con el SOAT vencido la salida no se guarda y dice que el carro no puede salir', await errVeh(/el SOAT vencido o sin fecha y no puede salir/));
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
-  await t.page.evaluate(async soat => { await window.nube.lote([['mezclar', 'vehiculos', 've-jkl012', { soat }]]); }, soatJkl);
-  await hasta(t.page, soat => JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-jkl012'].soat === soat, soatJkl);
-  await t.page.click('#vehContenido [data-accion="salida"][data-viaje="ne-025"]'); await abiertaVeh();
-  await t.page.fill('#vsKm', '21300'); await t.page.click('#vePrimario');
+  await t.page.evaluate(async soat => { await window.nube.lote([['mezclar', 'vehiculos', 've-abc123', { soat }]]); }, soatJkl);
+  await hasta(t.page, soat => JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-abc123'].soat === soat, soatJkl);
+  await t.page.click('#vehContenido [data-accion="salida"][data-viaje="ne-002"]'); await abiertaVeh();
+  await t.page.fill('#vsKm', '45100'); await t.page.click('#vePrimario');
   log('un kilometraje menor que el último no deja guardar', await errVeh(/no puede ser menor/));
-  await t.page.fill('#vsKm', '21350'); await t.page.click('#vePrimario');
+  await t.page.fill('#vsKm', '45250'); await t.page.click('#vePrimario');
   log('sin las 5 fotos no deja guardar', await errVeh(/Faltan fotos/));
   log('se cargan las 5 fotos (frente, atrás, lados y llantas)', await cincoFotos());
   await t.page.click('#vePrimario');
@@ -1161,21 +1212,21 @@ try {
   log('si marca un problema y no lo cuenta, pide la observación', await errVeh(/observaciones/));
   log('un punto que no es crítico (el pito) no bloquea la salida: el botón sigue diciendo «Registrar salida»', /Registrar salida/.test(await texto(t.page, '#vePrimario')) && !(await texto(t.page, '#vsAlerta')).trim());
   await t.page.fill('#vsObs', 'El pito no suena');
-  log('la salida queda: JKL 012 en uso con Rafael, ligada a la reunión, con sus fotos, y la Jefe sabe del problema', await guardarVeh() && await (async () => { const d = await dat(); const e = Object.values(d.entregas).find(x => x.vehiculoId === 've-jkl012' && x.tipo === 'salida'); const v = d.vehiculos['ve-jkl012']; return !!e && e.reunionId === 're-001' && e.conductor === 'Rafael Ospino' && e.revision.pito === false && e.revision.frenos === true && Object.keys(e.revision).length === 15 && Object.values(e.fotos).length === 5 && Object.values(e.fotos).every(f => /^data:image\/jpeg/.test(f) && f.length < 200000) && v.estado === 'en-uso' && v.km === 21350 && v.conductor === 'Rafael Ospino' && Object.values(d.avisos).some(a => a.para === 'jefe' && /problemas/.test(a.titulo)); })());
-  log('el viaje ahora pide registrar la llegada', await hasta(t.page, () => !!document.querySelector('#vehContenido [data-accion="llegada"][data-viaje="ne-025"]')));
-  await t.page.click('#vehContenido [data-accion="llegada"][data-viaje="ne-025"]'); await abiertaVeh();
-  await t.page.fill('#vsKm', '21420'); await cincoFotos();
+  log('la salida queda: ABC 123 en uso con Oscar, ligada a la reunión, con sus fotos, y la Jefe sabe del problema', await guardarVeh() && await (async () => { const d = await dat(); const e = Object.values(d.entregas).find(x => x.vehiculoId === 've-abc123' && x.tipo === 'salida' && x.reunionId === 're-001'); const v = d.vehiculos['ve-abc123']; return !!e && e.conductorCorreo === 'conductor.oscar.farfan@example.com' && e.conductor === 'Oscar Farfán' && e.revision.pito === false && e.revision.frenos === true && Object.keys(e.revision).length === 15 && Object.values(e.fotos).length === 5 && Object.values(e.fotos).every(f => /^data:image\/jpeg/.test(f) && f.length < 200000) && v.estado === 'en-uso' && v.km === 45250 && v.conductor === 'Oscar Farfán' && Object.values(d.avisos).some(a => a.para === 'jefe' && /problemas/.test(a.titulo)); })());
+  log('el viaje ahora pide registrar la llegada', await hasta(t.page, () => !!document.querySelector('#vehContenido [data-accion="llegada"][data-viaje="ne-002"]')));
+  await t.page.click('#vehContenido [data-accion="llegada"][data-viaje="ne-002"]'); await abiertaVeh();
+  await t.page.fill('#vsKm', '45320'); await cincoFotos();
   await t.page.screenshot({ path: path.join(CAPTURAS, '07-llegada-conductor.png'), fullPage: true });
-  log('la llegada deja el carro disponible con el kilometraje nuevo y el viaje sale de la lista', await guardarVeh() && await (async () => { const d = await dat(); const v = d.vehiculos['ve-jkl012']; return v.estado === 'disponible' && v.km === 21420 && v.conductor === '' && Object.values(d.entregas).filter(x => x.vehiculoId === 've-jkl012').length === 2; })() && await hasta(t.page, () => !document.querySelector('#vehContenido [data-viaje="ne-025"]') && /Viajes de reuniones \(1\)/.test(document.getElementById('vehContenido').textContent)));
-  // La salida y la llegada de la reserva de hoy (JKL 012) quedan ligadas a ella.
+  log('la llegada deja el carro disponible con el kilometraje nuevo y el viaje sale de la lista', await guardarVeh() && await (async () => { const d = await dat(); const v = d.vehiculos['ve-abc123']; return v.estado === 'disponible' && v.km === 45320 && v.conductor === 'Oscar Farfán' && Object.values(d.entregas).filter(x => x.vehiculoId === 've-abc123').length === 4; })() && await hasta(t.page, () => !document.querySelector('#vehContenido [data-viaje="ne-002"]') && /Viajes de reuniones \(0\)/.test(document.getElementById('vehContenido').textContent)));
+  // La salida y la llegada de la reserva de hoy (ABC 123) quedan ligadas a ella.
   await t.page.click('#vehContenido [data-accion="salida"][data-reserva="rs-002"]'); await abiertaVeh();
   log('la salida de una reserva dice a dónde va y con quién', /Riohacha: recoger material/.test(await texto(t.page, '#veSub')) && /Oscar Farfán/.test(await texto(t.page, '#veSub')));
-  await t.page.fill('#vsKm', '21430'); await cincoFotos(); await marcarRev([]);
-  log('la salida queda ligada a la reserva (reservaId) y el JKL 012 pasa a «en uso»', await guardarVeh() && await (async () => { const d = await dat(), e = Object.values(d.entregas).find(x => x.reservaId === 'rs-002' && x.tipo === 'salida'); return !!e && e.vehiculoId === 've-jkl012' && e.conductor === 'Oscar Farfán' && d.vehiculos['ve-jkl012'].estado === 'en-uso' && /viaje a Riohacha/.test(d.vehiculos['ve-jkl012'].historial.slice(-1)[0].texto); })());
+  await t.page.fill('#vsKm', '45330'); await cincoFotos(); await marcarRev([]);
+  log('la salida queda ligada a la reserva (reservaId) y el ABC 123 pasa a «en uso»', await guardarVeh() && await (async () => { const d = await dat(), e = Object.values(d.entregas).find(x => x.reservaId === 'rs-002' && x.tipo === 'salida'); return !!e && e.vehiculoId === 've-abc123' && e.conductor === 'Oscar Farfán' && d.vehiculos['ve-abc123'].estado === 'en-uso' && /viaje a Riohacha/.test(d.vehiculos['ve-abc123'].historial.slice(-1)[0].texto); })());
   log('la reserva ahora dice que ya salió y pide la llegada', await hasta(t.page, () => { const c = document.querySelector('#vehContenido [data-reserva-card="rs-002"]'); return !!c && /ya salió: falta la llegada/.test(c.textContent) && !!c.querySelector('[data-accion="llegada"][data-reserva="rs-002"]') && !c.querySelector('[data-accion="salida"]') && !c.querySelector('[data-accion="cancelares"]'); }));
   await t.page.click('#vehContenido [data-accion="llegada"][data-reserva="rs-002"]'); await abiertaVeh();
-  await t.page.fill('#vsKm', '21480'); await cincoFotos();
-  log('la llegada deja el carro disponible, ligada a la misma reserva, y la reserva sale de la lista', await guardarVeh() && await (async () => { const d = await dat(), e = Object.values(d.entregas).find(x => x.reservaId === 'rs-002' && x.tipo === 'llegada'); return !!e && d.vehiculos['ve-jkl012'].estado === 'disponible' && d.vehiculos['ve-jkl012'].km === 21480; })() && await hasta(t.page, () => /Mis viajes con carro reservado \(0\)/.test(document.getElementById('vehContenido').textContent) && !document.querySelector('#vehContenido [data-reserva-card="rs-002"]')));
+  await t.page.fill('#vsKm', '45380'); await cincoFotos();
+  log('la llegada deja el carro disponible, ligada a la misma reserva, y la reserva sale de la lista', await guardarVeh() && await (async () => { const d = await dat(), e = Object.values(d.entregas).find(x => x.reservaId === 'rs-002' && x.tipo === 'llegada'); return !!e && d.vehiculos['ve-abc123'].estado === 'disponible' && d.vehiculos['ve-abc123'].km === 45380; })() && await hasta(t.page, () => /Mis viajes con carro reservado \(0\)/.test(document.getElementById('vehContenido').textContent) && !document.querySelector('#vehContenido [data-reserva-card="rs-002"]')));
   log('cambia a Sofía (Bodega)', await cambiar(t.page, 'asistente'));
   await t.page.click('.tab[data-vista="vehiculos"]');
   // ---------- Pedir un carro (Fase 14): Bodega aprueba, rechaza y cancela; nadie decide lo suyo ----------
@@ -1183,15 +1234,16 @@ try {
   log('Bodega ve «Carros por aprobar (2)»: el de Maicao y el de Valledupar, los dos de mañana, con 2 carros libres cada uno', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /Carros por aprobar \(2\)/.test(x) && /Maicao: llevar los contratos/.test(x) && /Valledupar: reunión con el contador/.test(x) && (x.match(/Carros libres ese día: 2/g) || []).length === 2; }), await txtVeh());
   await t.page.screenshot({ path: path.join(CAPTURAS, '33-carros-por-aprobar.png'), fullPage: true });
   await t.page.click('#vehContenido [data-accion="aprobares"][data-id="rs-001"]'); await abiertaVeh();
-  log('al aprobar solo ofrece carros libres ese día (ABC 123 y JKL 012) y propone como conductor a quien lo pidió', await t.page.evaluate(() => { const o = [...document.querySelectorAll('#vrVeh option')].map(x => x.value).sort(); const c = document.getElementById('vrCond'); return o.join() === 've-abc123,ve-jkl012' && c.value === 'Oscar Farfán' && c.options.length === 3; }));
+  log('al aprobar solo ofrece carros libres ese día (ABC 123 y JKL 012) y pone como conductor al que tiene asignado el carro (Oscar en el ABC 123)', await t.page.evaluate(() => { const o = [...document.querySelectorAll('#vrVeh option')].map(x => x.value).sort(); const c = document.getElementById('vrCond'); return o.join() === 've-abc123,ve-jkl012' && c.value === 'Oscar Farfán' && c.options.length === 1; }));
+  log('y si cambia de carro, el conductor cambia solo (Rafael en el JKL 012) y vuelve a Oscar con el ABC 123', await (async () => { await t.page.selectOption('#vrVeh', 've-jkl012'); const a = await t.page.evaluate(() => document.getElementById('vrCond').value); await t.page.selectOption('#vrVeh', 've-abc123'); const b = await t.page.evaluate(() => document.getElementById('vrCond').value); return a === 'Rafael Ospino' && b === 'Oscar Farfán'; })());
   await t.page.selectOption('#vrVeh', 've-abc123');
-  log('Bodega aprueba el pedido de Maicao con el ABC 123', await guardarVeh() && await (async () => { const r = (await dat()).reservas['rs-001']; return r.estado === 'aprobada' && r.vehiculoId === 've-abc123' && r.placa === 'ABC 123' && r.conductor === 'Oscar Farfán' && r.decidePor === 'Andrés Beltrán' && r.decideCorreo === 'asistente.andres.beltran@example.com' && r.decideEn === hoyV; })());
+  log('Bodega aprueba el pedido de Maicao con el ABC 123', await guardarVeh() && await (async () => { const r = (await dat()).reservas['rs-001']; return r.estado === 'aprobada' && r.vehiculoId === 've-abc123' && r.placa === 'ABC 123' && r.conductor === 'Oscar Farfán' && r.conductorCorreo === 'conductor.oscar.farfan@example.com' && r.decidePor === 'Andrés Beltrán' && r.decideCorreo === 'asistente.andres.beltran@example.com' && r.decideEn === hoyV; })());
   log('el Conductor recibe el aviso de que le aprobaron el carro', await (async () => Object.values((await dat()).avisos).some(a => a.para === 'conductor' && /Te aprobaron el carro/.test(a.titulo) && /ABC 123/.test(a.texto)))());
   log('con esa reserva, el ABC 123 ya no está libre mañana para una reunión (libresPara, el que usa Reuniones), pero sí para la misma reserva', await t.page.evaluate(f => { const sin = window.Vehiculos.libresPara(f, '', '').map(v => v.id), con = window.Vehiculos.libresPara(f, '', 'rs-001').map(v => v.id); return !sin.includes('ve-abc123') && sin.includes('ve-jkl012') && con.includes('ve-abc123'); }, masDiasV(hoyV, 1)));
   await t.page.click('#vehContenido [data-accion="aprobares"]'); await abiertaVeh();
   log('al aprobar el otro pedido del mismo día solo queda el JKL 012: no se puede repetir carro', await t.page.evaluate(() => [...document.querySelectorAll('#vrVeh option')].map(x => x.value).join() === 've-jkl012'));
-  await t.page.selectOption('#vrCond', 'Rafael Ospino');
-  log('Bodega aprueba el de Valledupar con el JKL 012 y Rafael como conductor', await guardarVeh() && await (async () => { const r = Object.values((await dat()).reservas).find(x => x.destino === 'Valledupar: reunión con el contador'); return r.estado === 'aprobada' && r.vehiculoId === 've-jkl012' && r.conductor === 'Rafael Ospino'; })());
+  log('Bodega aprueba el de Valledupar con el JKL 012 y Rafael como conductor', await guardarVeh() && await (async () => { const r = Object.values((await dat()).reservas).find(x => x.destino === 'Valledupar: reunión con el contador'); return r.estado === 'aprobada' && r.vehiculoId === 've-jkl012' && r.conductor === 'Rafael Ospino' && r.conductorCorreo === 'rafael.ospino@example.com'; })());
+  log('las reuniones también cuentan: el día de la reunión con 2 camionetas (dentro de 6 días) no queda ningún carro libre, y hoy solo queda el JKL 012 (el ABC 123 ya tiene la reserva de hoy)', await t.page.evaluate(h => { const f = d => { const x = new Date(h + 'T12:00:00'); x.setDate(x.getDate() + d); return x.toISOString().slice(0, 10); }; return window.Vehiculos.libresPara(f(6), '').length === 0 && window.Vehiculos.libresPara(h, '').map(v => v.id).join() === 've-jkl012'; }, hoyV));
   log('«Carros por aprobar (0)» y «Carros reservados (2)», con «Cancelar la reserva» y sin «Registrar salida» (son de mañana)', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /Carros por aprobar \(0\)/.test(x) && /Carros reservados \(2\)/.test(x) && document.querySelectorAll('#vehContenido [data-accion="cancelares"]').length === 2 && !document.querySelector('#vehContenido [data-accion="salida"]'); }), await txtVeh());
   const idVall = await t.page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('__fb_datos')).reservas).find(([, r]) => r.destino === 'Valledupar: reunión con el contador')[0]);
   await t.page.click(`#vehContenido [data-accion="cancelares"][data-id="${idVall}"]`); await abiertaVeh();
@@ -1718,7 +1770,7 @@ try {
     await t.page.click('#veCampos [data-accion="lineaorden"][data-id="viejo"]'); await esp(250);
     const tv = await titulosH();
     log('«Desde el comienzo» invierte el orden', tv.length === t0.length && tv[0] === t0[t0.length - 1] && tv[tv.length - 1] === t0[0], JSON.stringify([tv[0], t0[t0.length - 1]]));
-    log('«Quién lo ha tenido» nombra a Oscar Farfán y lo da como quien lo tiene ahora', await t.page.evaluate(() => { const l = [...document.querySelectorAll('#veCampos .section-label')].find(x => /Quién lo ha tenido/.test(x.textContent)); return !!l && /Oscar Farfán/.test(l.nextElementSibling.textContent) && /Lo tiene ahora/.test(l.nextElementSibling.textContent); }));
+    log('«Quién lo ha tenido» nombra a Oscar Farfán (1 vez, 30 km recorridos) y ya no lo da como quien lo tiene ahora (llegó ayer)', await t.page.evaluate(() => { const l = [...document.querySelectorAll('#veCampos .section-label')].find(x => /Quién lo ha tenido/.test(x.textContent)); return !!l && /Oscar Farfán/.test(l.nextElementSibling.textContent) && /1 vez/.test(l.nextElementSibling.textContent) && /30 km recorridos/.test(l.nextElementSibling.textContent) && !/Lo tiene ahora/.test(l.nextElementSibling.textContent); }));
     await t.page.evaluate(() => { const l = [...document.querySelectorAll('#veCampos .section-label')].find(x => /Historial completo/.test(x.textContent)); l.scrollIntoView(); }); await esp(200);
     await t.page.locator('#shVeh .sheet').screenshot({ path: path.join(CAPTURAS, '39-vehiculo-historial.png') });
     log('ver el historial no escribe nada en la hoja de vida del carro', (await datosApp()).vehiculos['ve-abc123'].historial.length === hist0);
@@ -2038,6 +2090,35 @@ try {
   await t.page.screenshot({ path: path.join(CAPTURAS, '63-plantillas-panel.png'), fullPage: true });
   await t.page.click(`#genteCuerpo [data-g="plborrar"][data-id="${plId}"]`); await t.page.click('#cfSi');
   log('borrar la plantilla no cambia a nadie: solo se va la plantilla', await hasta(t.page, a => { const d = JSON.parse(localStorage.getItem('__fb_datos')); return !(d.plantillasRol || {})[a[1]] && d.usuarios[a[0]].rol === 'asistente'; }, [uidMario, plId]));
+  // --- Funciones sueltas por persona (Fase 5): interruptores «Como su rol · Sí · No», con aviso al quitar y línea en el historial ---
+  console.log('5b3. Funciones sueltas por persona');
+  const radioFn = (uid, f, v) => `#genteCuerpo input[data-g="funcion"][data-id="${uid}"][data-f="${f}"][value="${v}"]`;
+  const clicFn = (uid, f, v) => t.page.evaluate(q => document.querySelector(q).click(), radioFn(uid, f, v));
+  const perfilFn = async () => ((await bd('usuarios')).find(x => x.id === uidBruno) || {}).funciones || {};
+  log('cada persona trae «Funciones» con 3 interruptores de «Como su rol · Sí · No» y lo que cambia dicho en simple', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 3 && /Puede pedir compras/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Como su rol \(sí\)/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Podrá pedir compras|Ya no podrá/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent), uidBruno));
+  await t.page.evaluate(u => document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).scrollIntoView({ block: 'center' }), uidBruno); await esp(250);
+  await t.page.screenshot({ path: path.join(CAPTURAS, '45-funciones-persona.png') });
+  await clicFn(uidBruno, 'pideCompra', 'no');
+  log('al quitarle algo («No puede pedir compras») la app avisa antes: «Ya no podrá pedir compras»', await hasta(t.page, () => !document.getElementById('shConfirmar').hidden && /Ya no podrá pedir compras/.test(document.getElementById('cfTxt').textContent)));
+  await t.page.click('#cfSi');
+  log('al confirmar se guarda la función en el perfil y queda una línea de auditoría con el antes y el después', await hasta(t.page, () => true) && await (async () => { await esp(500); const f = await perfilFn(), au = (await bd('auditoriaPermisos')).filter(x => x.aQuien === uidBruno && x.accion === 'cambio-manual' && x.despues.funciones && x.despues.funciones.pideCompra === false); return f.pideCompra === false && au.length === 1 && au[0].quien === uidJefa && !au[0].antes.funciones.pideCompra && Object.keys(au[0].antes.funciones || {}).length === 0; })());
+  await clicFn(uidBruno, 'veCantidades', 'no'); await hasta(t.page, () => !document.getElementById('shConfirmar').hidden); await t.page.click('#cfSi'); await esp(500);
+  await clicFn(uidBruno, 'veTodosCarros', 'no'); await hasta(t.page, () => !document.getElementById('shConfirmar').hidden); await t.page.click('#cfSi'); await esp(500);
+  log('quedan las tres funciones de Bruno en «no»', JSON.stringify(await perfilFn()) === JSON.stringify({ pideCompra: false, veCantidades: false, veTodosCarros: false }), JSON.stringify(await perfilFn()));
+  await t.page.click(`#genteCuerpo [data-g="histpersona"][data-id="${uidBruno}"]`);
+  log('«Historial de esta persona» muestra solo los cambios de Bruno, con las funciones antes y ahora', await hasta(t.page, () => { const x = document.getElementById('genteAccCampos').textContent; return /Historial de Bruno Bodega/.test(document.getElementById('shGenteAccT').textContent) && /funciones: antes/.test(x) && /puede pedir compras: no/.test(x) && !/Mario Prueba/.test(x); }));
+  await t.page.screenshot({ path: path.join(CAPTURAS, '45b-historial-persona.png'), fullPage: true });
+  await t.page.click('#genteAccCerrar'); await hasta(t.page, () => document.getElementById('shGenteAcc').hidden);
+  await t.page.keyboard.press('Escape'); await salir();
+  await entrarCuenta('bruno.bodega@ejemplo.test', 'clave-bruno-12345'); await enApp('Bodega');
+  await t.page.click('.tab[data-vista="inventario"]'); await t.page.click('#invSecciones [data-sec="existencias"]');
+  log('con las funciones en «no», Bruno (Bodega) ya no pide compras y en Existencias solo ve «Hay» o «No hay», sin cantidades', await hasta(t.page, () => { const tj = [...document.querySelectorAll('#invContenido .card.art')]; return document.getElementById('btnPedirCompra').hidden && tj.length > 0 && tj.every(c => /Hay|No hay/.test(c.querySelector('.pill').textContent) && !c.querySelector('.nivel')); }));
+  await t.page.click('.tab[data-vista="vehiculos"]');
+  log('y en Vehículos solo ve el carro que tenga asignado (ninguno: «Todavía no tienes un carro asignado»)', await hasta(t.page, () => /Todavía no tienes un carro asignado/.test(document.getElementById('vehContenido').textContent) && document.querySelectorAll('#vehContenido .card .placa').length === 0));
+  await t.page.click('.tab[data-vista="inicio"]'); await salir();
+  await entrarCuenta('jefa.real@ejemplo.test', 'clave-jefa-12345'); await enApp('Jefe'); await abrirPanel();
+  for (const f of ['pideCompra', 'veCantidades', 'veTodosCarros']) { await clicFn(uidBruno, f, ''); await esp(450); }
+  log('al devolverle «Como su rol» a las tres, el perfil de Bruno queda sin funciones sueltas', await hasta(t.page, () => true) && Object.keys(await perfilFn()).length === 0, JSON.stringify(await perfilFn()));
   log('la hoja de plantilla y la de acciones no dejan errores en pantalla', await t.page.evaluate(() => document.getElementById('genteAccErr').hidden));
   await t.page.keyboard.press('Escape'); await salir();
   log('sin errores de consola en las plantillas', t.errores.length === 0, t.errores.join(' | '));
@@ -2261,6 +2342,8 @@ try {
     { Placa: 'ABC 123', Marca: 'X', Modelo: 'Y', Año: 2020, Kilometraje: 1, 'SOAT vence': '2027-01-01', 'Técnico-mecánica vence': '2027-01-01' },
     { Placa: 'QWE 456', Marca: 'X', Modelo: 'Y', Año: 1800, Kilometraje: 1, 'SOAT vence': 'mañana', 'Técnico-mecánica vence': '2027-01-01' }
   ], rutaVe);
+  await t.page.evaluate(() => window.nube.lote([['mezclar', 'vehiculos', 've-abc123', { estado: 'en-uso' }]]));   // un carro en uso (para ver que el Excel no deja eliminarlo)
+  await hasta(t.page, () => JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-abc123'].estado === 'en-uso');
   await subirBD('#vehContenido', 'vehiculos', rutaVe);
   log('al subir muestra: 1 para agregar, 1 para cambiar y 5 con problema', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /1 para agregar · 1 para cambiar/.test(x) && /5 con problema/.test(x); }), (await texto6('#vehContenido')).slice(0, 500));
   log('marca el kilometraje que baja, el carro en uso, el que tiene novedades, la placa repetida y el año y la fecha mal', await t.page.evaluate(() => { const x = document.getElementById('vehContenido').textContent; return /no puede bajar/.test(x) && /Está en uso/.test(x) && /Tiene salidas, llegadas o novedades/.test(x) && /Placa: ya hay uno con «ABC 123»/.test(x) && /Año: debe ser 1990 o más/.test(x) && /SOAT vence: «?.*no es una fecha/.test(x); }));
@@ -2268,7 +2351,7 @@ try {
   log('guarda el carro nuevo y el cambio', await hasta(t.page, () => /1 agregado, 1 cambiado/.test(document.body.textContent)));
   const dVe1 = await dBD(), nuevoVe = dVe1.vehiculos['ve-xyz789'];
   log('el carro nuevo queda «disponible», con la placa en mayúsculas y las fechas (también la que venía como fecha de Excel)', !!nuevoVe && nuevoVe.placa === 'XYZ 789' && nuevoVe.estado === 'disponible' && nuevoVe.soat === '2027-06-30' && nuevoVe.tecno === '2027-06-30' && nuevoVe.anio === 2024 && nuevoVe.historial.length === 1);
-  log('el carro que cambió guarda el kilometraje y el color y suma una línea de historial (de 2 a 3)', dVe1.vehiculos['ve-jkl012'].km === 21500 && dVe1.vehiculos['ve-jkl012'].color === 'Plata brillante' && dVe1.vehiculos['ve-jkl012'].historial.length === 3 && dVe1.vehiculos['ve-def456'].km === 62800 && !!dVe1.vehiculos['ve-abc123']);
+  log('el carro que cambió guarda el kilometraje y el color y suma una línea de historial (de 3 a 4)', dVe1.vehiculos['ve-jkl012'].km === 21500 && dVe1.vehiculos['ve-jkl012'].color === 'Plata brillante' && dVe1.vehiculos['ve-jkl012'].historial.length === 4 && dVe1.vehiculos['ve-def456'].km === 62800 && !!dVe1.vehiculos['ve-abc123']);
   const rutaVe2 = path.join(CAPTURAS, 'bd-carros-eliminar.xlsx');
   await xlsxHoja('Carros', [{ ID: 've-xyz789', Acción: 'Eliminar', Placa: 'XYZ 789' }], rutaVe2);
   await esp(900);
@@ -2340,7 +2423,7 @@ try {
   log('lo que sube el Gerente general desde el Excel nace «autorizado» y avisa a Compras', await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')), c = Object.values(d.compras).find(x => x.que === 'Cafetera industrial'); return !!c && c.estado === 'autorizado' && c.autoriza === 'Oscar Muñoz' && c.autorizaCorreo === 'gerente.oscar.munoz@example.com' && c.historial.length === 2 && Object.values(d.avisos).some(a => a.para === 'compras' && /1 compra desde un Excel/.test(a.texto)); }));
   await cambiar(t.page, 'conductor');
   await t.page.click('.tab[data-vista="inventario"]'); await t.page.click('#invSecciones [data-sec="compras"]');
-  log('quien solo pide compras también ve los botones de Excel de Compras, pero no los de Bodega', await hasta(t.page, () => !!document.querySelector('#invContenido [data-xbd="bajar"]') && !document.querySelector('#invContenido [data-accion="bdexcel"]')));
+  log('quien solo pide material ya no ve la subida de Excel de Compras (esas son de quien puede pedir compras), ni los botones de Bodega', await hasta(t.page, () => !document.querySelector('#invContenido [data-xbd]') && !document.querySelector('#invContenido [data-accion="bdexcel"]')));
   await cambiar(t.page, 'consulta');
   await t.page.click('.tab[data-vista="vehiculos"]'); await t.page.click('#vehSecciones [data-sec="carros"]');
   log('quien solo consulta no ve ninguna subida de Excel (ni en Carros)', await hasta(t.page, () => !document.querySelector('#vehContenido [data-xbd]')));
@@ -2497,18 +2580,34 @@ try {
   log('al guardar un conteo que cuadra: queda la fecha de hoy como último conteo de cada uno, sin tocar cantidades ni crear movimientos ni avisos', await hasta(t.page, () => document.getElementById('shAccion').hidden) && await (async () => { const d = await dat(); return ids13.every(id => d.articulos[id].ultimoConteo === hoy13 && d.articulos[id].cantidad === dd13[id].cantidad) && Object.keys(d.movimientos).length === movs0 && Object.values(d.avisos).filter(a => a.titulo === 'Conteo con diferencias').length === avisos0; })());
   log('lo contado sale de «Te toca contar hoy» y el borrador conserva solo lo de ar-009', await hasta(t.page, ([ids, nombres]) => { const c = document.querySelector('#invContenido .cuadro-hoy'); return !!c && nombres.every(n => !c.textContent.includes(n)); }, [ids13, ids13.map(id => dd13[id].nombre)]) && await t.page.evaluate(() => { const j = JSON.parse(localStorage.getItem('conteo.Riohacha') || 'null'); return !!j && Object.keys(j.vals).join() === 'ar-009'; }));
   await t.page.evaluate(() => localStorage.removeItem('conteo.Riohacha'));
-  // Quien solo pide material: sin clase ABC (sale de los movimientos, que no ve)
+  // Quien solo pide material: ve «Hay» o «No hay» (sin cantidades, ni precio, ni clase ABC, ni conteo, ni tabla)
   log('cambia a Pedro (Logística, solo pide material)', await cambiar(t.page, 'logistica'));
   await t.page.click('.tab[data-vista="inventario"]'); await t.page.click('#invSecciones [data-sec="existencias"]');
+  log('quien solo pide ve cada artículo con «Hay» o «No hay» y ningún número de cantidad, ni barra, ni mínimo, ni precio', await hasta(t.page, () => {
+    const tj = [...document.querySelectorAll('#invContenido .card.art')], x = document.getElementById('invContenido').textContent;
+    return tj.length === 20 && tj.every(c => /Hay|No hay/.test(c.querySelector('.pill').textContent) && !c.querySelector('.nivel, .barra')) && /No hay/.test(x) && !/mínimo|máximo|Aprox\.|\$|unidades|pares|cajas|paquetes|resmas|rollos|galones/.test(x); }), await texto(t.page, '#invContenido'));
+  log('no tiene el cambio entre tarjetas y tabla, y el tablero cuenta solo los que «no hay» (ningún «bajo del mínimo»)', await t.page.evaluate(() => !document.querySelector('.vista-toggle') && /Artículos que no hay/.test(document.getElementById('sumInventario').textContent) && !/Bajos del mínimo/.test(document.getElementById('sumInventario').textContent)));
+  await t.page.screenshot({ path: path.join(CAPTURAS, '43-bodega-si-no.png'), fullPage: true });
+  await t.page.click('#vInventario .btn-ayuda');
+  log('la «Ayuda» de Inventario le dice a quien solo pide que ve «Hay» o «No hay», por qué, y quién pide las compras', await hasta(t.page, () => !document.getElementById('shAyuda').hidden && /solo «Hay» o «No hay»/.test(document.getElementById('ayudaCuerpo').textContent) && /No ves cantidades porque tu nivel/.test(document.getElementById('ayudaCuerpo').textContent) && /Las compras las piden/.test(document.getElementById('ayudaCuerpo').textContent) && document.querySelectorAll('#ayudaCuerpo p').length <= 3));
+  await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAyuda').hidden);
   await t.page.click('#invContenido .card.art'); await t.page.waitForSelector('#shAccion:not([hidden])');
-  log('quien solo pide ve el código del artículo pero no su clase ABC', await hasta(t.page, () => { const x = document.getElementById('acCampos').textContent; return !/Clase ABC/.test(x) && /Último conteo/.test(x); }), await texto(t.page, '#acCampos'));
+  log('la hoja del artículo de quien solo pide dice si hay o no hay y trae «Pedir de este artículo», sin cantidad, precio, conteo ni clase ABC', await hasta(t.page, () => { const x = document.getElementById('acCampos').textContent; return /Hay|No hay/.test(x) && !!document.querySelector('#acCampos [data-accion="pedirmat"]') && !/Clase ABC|Último conteo|Precio|Proveedor|Historial/.test(x); }), await texto(t.page, '#acCampos'));
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden);
-  await t.page.setViewportSize({ width: 1280, height: 860 });
-  await t.page.evaluate(() => localStorage.setItem('inv.vista', 'tabla'));
-  await t.page.click('#invSecciones [data-sec="solicitudes"]'); await t.page.click('#invSecciones [data-sec="existencias"]');
-  log('y su tabla de existencias no trae la columna ABC', await hasta(t.page, () => { const th = [...document.querySelectorAll('#invContenido .tabla-inv thead th')].map(x => x.textContent.trim()); return th.length === 10 && !th.some(x => /^ABC/.test(x)); }));
+  await t.page.click('#btnPedirMaterial'); await t.page.waitForSelector('#shAccion:not([hidden])');
+  log('al pedir material, la lista de artículos dice «(hay)» o «(no hay)» y ningún número', await t.page.evaluate(() => { const o = [...document.querySelectorAll('#acArt option')].map(x => x.textContent); return o.length >= 5 && o.every(x => /\((hay|no hay)\)$/.test(x)); }));
+  await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden);
+  await t.page.click('#invSecciones [data-sec="hacer"]');
+  log('en «Lo mío» solo queda «Pedir material» (no hay «Pedir una compra») y se explica quién pide compras', await t.page.evaluate(() => document.getElementById('btnPedirCompra').hidden && !document.getElementById('btnPedirMaterial').hidden && /Las compras las piden/.test(document.getElementById('invContenido').textContent)));
+  await t.page.screenshot({ path: path.join(CAPTURAS, '44-lo-mio-solo-material.png'), fullPage: true });
+  await t.page.setViewportSize({ width: 360, height: 800 }); await t.page.click('#invSecciones [data-sec="existencias"]'); await esp(400);
+  await t.page.screenshot({ path: path.join(CAPTURAS, '43b-bodega-si-no-360px.png'), fullPage: true });
+  log('en 360 px «Hay» y «No hay» no se salen de la pantalla', await t.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
   await t.page.setViewportSize({ width: 412, height: 860 });
-  await t.page.evaluate(() => localStorage.removeItem('inv.vista'));
+  // Quien maneja la bodega sí ve cantidades
+  log('cambia a Andrés (Bodega)', await cambiar(t.page, 'asistente'));
+  await t.page.click('.tab[data-vista="inventario"]'); await t.page.click('#invSecciones [data-sec="existencias"]');
+  log('Bodega ve las cantidades (barra, mínimo y máximo) y no la píldora «Hay» suelta', await hasta(t.page, () => { const tj = [...document.querySelectorAll('#invContenido .card.art')]; return tj.length === 20 && tj.every(c => !!c.querySelector('.nivel') && /mínimo \d+/.test(c.textContent)); }));
   log('cambia a Carolina Castillo (Jefe) otra vez', await cambiar(t.page, 'jefe'));
 
   console.log('6. Seguridad y errores');
@@ -2578,6 +2677,13 @@ try {
     await x.page.locator('#shVeh .sheet').screenshot({ path: path.join(CAPTURAS, nombre === '360px' ? '39b-vehiculo-historial-360px.png' : '39c-vehiculo-historial-oscuro.png') });
     log(`${nombre}: la hoja de vida con el historial completo no se sale de la pantalla`, await x.page.evaluate(() => { const s = document.querySelector('#shVeh .sheet'); return s.scrollWidth <= s.clientWidth + 1 && document.documentElement.scrollWidth <= innerWidth + 1; }));
     await x.page.keyboard.press('Escape'); await esp(300);
+    if (nombre === '360px') {
+      // El Conductor en pantalla angosta: «Mi carro» y su Resumen caben sin desbordar
+      await cambiar(x.page, 'conductor'); await x.page.click('.tab[data-vista="vehiculos"]'); await esp(400);
+      await x.page.click('#vehSecciones [data-sec="carros"]'); await esp(500);
+      await x.page.screenshot({ path: path.join(CAPTURAS, '41b-conductor-360px.png'), fullPage: true });
+      log(`${nombre}: «Mi carro» del Conductor no se sale de la pantalla y trae solo su carro`, await x.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelectorAll('#vehContenido .card-title .placa').length === 1));
+    }
     log(`${nombre}: sin errores de consola`, x.errores.length === 0, x.errores.join(' | '));
     await x.ctx.close();
   }

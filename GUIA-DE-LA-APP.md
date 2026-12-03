@@ -65,6 +65,10 @@ Además hay una pestaña **Inicio** con un resumen de lo que le toca a cada pers
 | **Cuenta propia** | La cuenta real de una persona, con su correo y su clave (o con Google). |
 | **Correo confirmado** | Cuando una persona crea su cuenta con clave, le llega un correo con un enlace. Hasta que lo toca, no ve nada. Con Google no hace falta (Google ya lo confirmó). |
 | **Pausar** | La Jefe le quita el acceso a una persona sin borrarla. Se puede devolver. |
+| **Carro asignado** | Cada carro tiene **un conductor asignado** (su nombre y su correo) y cada conductor tiene **un solo carro**. Lo asigna Transporte, Bodega o la Jefe en la hoja de vida del carro («Cambiar conductor»). El conductor **solo ve lo de su carro**. «Carro» y «placa» son lo mismo. |
+| **Disponibilidad** | Por cada artículo de la bodega, solo si **«Hay»** o **«No hay»** (sin cantidad ni precio). Es lo único que ve quien solo pide material. Se actualiza sola cada vez que Bodega cambia el artículo; la Jefe tiene el botón «Recalcular “Hay” y “No hay”». |
+| **Función** | Algo suelto que la Jefe le puede dar o quitar a **una persona**, aparte de su rol: «Puede pedir compras», «Ve las cantidades de la bodega» y «Ve todos los carros». Se pone con interruptores «Como su rol · Sí · No» y queda en el historial. |
+| **Ayuda** | El botón con el icono de información que hay arriba de cada módulo: explica en 2 o 3 frases qué hace esa sección, quién la ve y por qué (por ejemplo, «Solo ves tu carro porque eres conductor»). |
 | **Campana** | El icono arriba donde llegan los avisos de lo que te toca. |
 | **Kárdex** | El historial de entradas y salidas de **un** artículo, con lo que quedó después de cada una y **cuánto valía** cada movimiento. |
 | **Costo promedio** | Lo que vale cada unidad de un artículo, sacado del promedio de lo que había y de lo que entra en cada compra (ver «Kárdex con plata» en el capítulo 8). |
@@ -208,6 +212,8 @@ Un renglón por rol, con **Crear código**, **Copiar** y **Cambiar**.
 - El código se ve como `LOG-7KQ4-M2XP`; las 3 letras dicen el rol.
 - **Lo pueden usar varias personas** del mismo rol.
 - **Cambiar** hace uno nuevo y el viejo **deja de servir**.
+
+**E) Funciones sueltas (dentro de la ficha de cada persona).** Tres interruptores de «Como su rol (sí/no) · Sí · No»: **Puede pedir compras**, **Ve las cantidades de la bodega** y **Ve todos los carros**. Debajo de cada uno dice en simple qué cambia («Ya no podrá pedir compras (solo material)»). Si le quitas algo que hoy puede hacer, la app avisa antes. Cada cambio deja una línea en el historial y el botón **«Historial de esta persona»** muestra solo los de ella. Las plantillas de rol también llevan funciones. Solo sirven con cuenta propia (las personas de prueba usan siempre lo de su rol) y Firebase las hace cumplir.
 
 **Al final: «Seguridad».** Un interruptor para **apagar las personas de prueba**. Se usa cuando la app se vaya a usar con datos reales (ver capítulo 14).
 
@@ -357,9 +363,11 @@ En Equipos, Vehículos e Inventario, si escribiste algo (o tomaste una foto o di
 | **Gerente** | Los Gerentes | Resumen, Compras, Proveedores (solo ver), Existencias, Pedidos de material |
 | **Finanzas** | Financieros (3 personas) | Existencias, Movimientos, Pedidos, Compras, Proveedores (solo ver), Resumen |
 | **Ver** | Consulta | Existencias, Movimientos, Pedidos, Compras, Resumen (solo mirar) |
-| **Pide** | Casi todos los demás | **Lo mío**, Existencias, Pedidos de material, Compras (y solo ve **lo suyo**) |
+| **Pide** | Casi todos los demás | **Lo mío**, Existencias (solo «Hay» o «No hay»), Pedidos de material, Compras (y solo ve **lo suyo**) |
 
-**Qué significa «Pide»:** la persona puede pedir material y pedir compras, pero **no ve los movimientos de la bodega**, y con cuenta propia **solo ve sus propios pedidos y compras**.
+**Qué significa «Pide»:** la persona pide **material** a la bodega, pero **no ve los movimientos**, **no ve cantidades ni precios** (de cada artículo solo ve **«Hay»** o **«No hay»**, la «disponibilidad»), **no pide compras** y, con cuenta propia, **solo ve sus propios pedidos y compras**. Sin tabla de existencias, sin clase ABC y sin «bajo del mínimo».
+
+**Quién pide COMPRAS:** la Jefe, los Gerentes, Bodega, Compras y la Coordinadora de compras (los demás solo piden material). **Quién ve cantidades y el resumen:** todos los que manejan inventario (Jefe, Gerentes, Bodega, Compras, Coordinadora, Financiero y Consulta). A una persona que solo pide, la Jefe le puede dar las funciones «Puede pedir compras» o «Ve las cantidades de la bodega». Lo cumple Firebase: quien solo pide no puede leer la colección de artículos (ahí están las cantidades), solo la de disponibilidad.
 
 ### 8.2 El camino de una compra (de principio a fin)
 
@@ -416,7 +424,7 @@ Quien decide deja su **correo** en la compra (para que nadie se haga pasar por o
 **Pedir compra de todo lo bajo.** En **Qué hay que hacer**, cuando hay **dos o más** artículos agotados o bajos del mínimo sin compra en curso, sale el botón **«Pedir compra de todo lo bajo (N)»**: abre **una sola compra** con esos artículos ya puestos (el agotado primero, con la cantidad que falta para llegar al máximo y su valor). Una compra lleva hasta 5 artículos: si hay más, van los 5 más urgentes y después se hace otra con el resto. Se revisa y se envía como cualquier compra.
 
 ### 8.3 Pedidos de material (cosas de la bodega)
-1. Cualquiera con nivel de pedir: botón **«Pedir material»**: escoge **«¿Para qué bodega?»** (el teléfono recuerda la última), el artículo (primero los de esa bodega y, aparte, «Solo en otras bodegas»), cantidad, para qué y proyecto. El pedido guarda su bodega (`bodega`).
+1. Cualquiera con nivel de pedir (también quien solo pide): botón **«Pedir material»**: escoge **«¿Para qué bodega?»** (el teléfono recuerda la última), el artículo (primero los de esa bodega y, aparte, «Solo en otras bodegas»), cantidad, para qué y proyecto. El pedido guarda su bodega (`bodega`).
 2. **Bodega** ve el pedido en «Qué hay que hacer» o «Pedidos de material» (con filtro por bodega y su etiqueta gris).
 3. Bodega lo **entrega** (también puede entregar **parcial** lo que haya) o **no lo entrega** con un motivo.
 4. Al entregar, el stock baja y queda el movimiento.
@@ -540,13 +548,15 @@ El **Encargado de equipos** puede tocar el botón de **códigos de barras** que 
 
 | Rol / nivel | Qué hace en Vehículos |
 |---|---|
-| **Conductor** (Oscar Farfán) — nivel «Reporta» | **Reporta novedades** (siempre con foto), **registra la salida y la llegada** del carro (con 5 fotos, kilometraje y combustible), **pide un carro** para un viaje y ve los viajes que le aprobaron. Confirma **su** viaje. |
+| **Conductor** (Oscar Farfán) — nivel «Reporta» · **solo ve SU carro** (el ABC 123: lo asignado a él), sus novedades, tanqueos, salidas y reservas; no ve los costos en pesos ni «Reportes». Los otros conductores de la demo (Rafael Ospino y Hernán Brito) son inventados y solo figuran como nombres en sus carros. | **Reporta novedades** (siempre con foto), **registra la salida y la llegada** del carro (con 5 fotos, kilometraje y combustible), **pide un carro** para un viaje y ve los viajes que le aprobaron. Confirma **su** viaje. |
 | **Transporte** (Wilson Muñoz) y **Bodega** (Andrés Beltrán) — nivel «Autoriza» | **Revisan las novedades** (le ponen costo y nota), actualizan los documentos, asignan conductor, llevan el **plan de mantenimiento** de cada carro, **aprueban o rechazan los pedidos de carro** y ven **Resumen y Reportes**. También pueden pedir un carro (lo decide otra persona). |
 | **Jefe** | Todo. |
 | **Gerente** | Solo ver: Resumen, Reportes, Carros, Novedades, Tanqueos. |
 | **Consulta** y quien tenga «Solo ver» | Solo mirar. |
 
 ### 10.2 Las pestañas de Vehículos
+- **El Conductor** tiene **Lo que me toca, Mi carro, Novedades, Tanqueos y Resumen** (de su carro: kilómetros del mes, tanqueos, rendimiento y papeles, sin pesos). Si todavía no tiene carro, dice «Todavía no tienes un carro asignado. Pídeselo a Transporte».
+- **Quien ve todos los carros** (Transporte, Bodega, la Jefe, Gerentes y Consulta) tiene arriba de Carros, Novedades, Tanqueos, Resumen y Reportes el control **«Ver: Todo junto · Por carro · Por conductor»**. Por defecto es «Por carro»; cada grupo trae su cuenta y su subtotal (costo o galones) y se puede plegar. El teléfono recuerda la opción.
 - **Lo que me toca**, **Carros**, **Novedades**, **Tanqueos**. En «Lo que me toca» de Transporte, Bodega y la Jefe sale **«Mantenimientos por hacer»**, y todos los que reportan tienen el botón **«Registrar tanqueo»**.
 - En **Carros** hay un **buscador** (placa, marca, modelo o conductor) y botones **Todos · Disponible · En uso · En taller · Documentos**, cada uno con cuántos hay. Se suman al buscador y a las cifras de arriba (tocar «En uso» arriba o en los botones es lo mismo). Si no hay resultados, sale **«Quitar filtro»**.
 - **Tanqueos** lista los últimos 40 (el más nuevo primero), cada uno con la foto del recibo, y avisa cuántos tienen consumo raro.

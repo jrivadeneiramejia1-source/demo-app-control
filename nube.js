@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'compras', 'articulos', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos'];
+  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'compras', 'articulos', 'disponibilidad', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos'];
   let A = null, FS = null, auth = null, db = null;
 
   /** ¿config.js ya tiene los datos del proyecto? (si no, la app explica qué falta en vez de fallar). */
@@ -94,8 +94,8 @@
       }
       const p = !d ? { sinPerfil: true, correo: u.email, sinInvitacion: true }
         : d.activo !== true ? { sinAcceso: true, correo: u.email, nombre: d.nombre }
-        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, extras: d.extras, permisos: d.permisos }) || { sinPerfil: true, correo: u.email });
-      const firma = JSON.stringify([p.rol, p.nombre, !!p.sinPerfil, !!p.sinAcceso, p.extras || [], p.ajustes || {}]);
+        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, extras: d.extras, permisos: d.permisos, funciones: d.funciones }) || { sinPerfil: true, correo: u.email });
+      const firma = JSON.stringify([p.rol, p.nombre, !!p.sinPerfil, !!p.sinAcceso, p.extras || [], p.ajustes || {}, p.funciones || {}]);
       if (firma !== ultimo) { ultimo = firma; alCambiarSesion(p); }
     }, e => alCambiarSesion({ sinPerfil: true, correo: u.email, error: e && e.code === 'permission-denied' ? '' : explicar(e) }));
   }

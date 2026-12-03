@@ -57,6 +57,25 @@
     { id: 'actas', roles: ['soporte'], txt: 'También sigue las actas de entrega', detalle: 'Además de los equipos, está pendiente de que cada entrega tenga su acta firmada (se usa en la fase de Equipos).' },
     { id: 'encargada', roles: ['administrativo'], txt: 'Encargada de reuniones', detalle: 'Ve todas las tareas de todas las reuniones y la bandeja de correos. Lo que se autoriza sigue siendo de la Jefe.' }
   ];
+  // Funciones sueltas por persona (no dependen del rol): la Jefe las pone o las quita con interruptores. Si una persona no tiene la marca, vale lo de su nivel en el módulo.
+  // `porDefecto(permisos)` dice qué vale sin marca. Debe coincidir con firestore.rules (función fn y sus usos).
+  const NIVELES_COMPRA = ['jefe', 'gerente', 'bodega', 'compra', 'coordina'];
+  const FUNCIONES = [
+    { id: 'pideCompra', txt: 'Puede pedir compras', modulo: 'inventario', porDefecto: p => NIVELES_COMPRA.includes(p.inventario),
+      si: 'Podrá pedir compras; las autoriza la Coordinadora de compras.', no: 'Ya no podrá pedir compras (solo material).', rol: 'Piden compras la Jefe, los Gerentes, Bodega, Compras y la Coordinadora.' },
+    { id: 'veCantidades', txt: 'Ve las cantidades de la bodega', modulo: 'inventario', porDefecto: p => p.inventario !== 'pide',
+      si: 'Verá cuántas unidades hay de cada artículo (no solo «Hay» o «No hay»).', no: 'Solo verá «Hay» o «No hay», sin cantidades.', rol: 'Ven cantidades todos los que manejan inventario; quien solo pide material ve «Hay» o «No hay».' },
+    { id: 'veTodosCarros', txt: 'Ve todos los carros', modulo: 'vehiculos', porDefecto: p => p.vehiculos !== 'reporta',
+      si: 'Verá todos los carros y lo de todos los conductores.', no: 'Solo verá el carro que tenga asignado.', rol: 'Ven todos los carros todos menos quien solo reporta (el Conductor).' }
+  ];
+  /** Deja solo las funciones válidas (mapa id -> verdadero o falso). */
+  const funcionesValidas = f => { const o = {}; if (f && typeof f === 'object') FUNCIONES.forEach(x => { if (typeof f[x.id] === 'boolean') o[x.id] = f[x.id]; }); return o; };
+  /** ¿La persona tiene esta función? Su marca si la tiene; si no, lo que vale por su nivel (persona.permisos). */
+  const funcionDe = (persona, id) => {
+    const x = FUNCIONES.find(v => v.id === id); if (!x) return false;
+    const f = persona && persona.funciones;
+    return f && typeof f[id] === 'boolean' ? f[id] : x.porDefecto((persona && persona.permisos) || {});
+  };
   const extrasDe = (rol, lista) => (Array.isArray(lista) ? lista : []).filter(x => EXTRAS.some(e => e.id === x && e.roles.includes(rol)));
   // Personas de la demo: el organigrama de la empresa (nombres y cargos reales, para que en la presentación se vea quién es quién).
   // Los correos son INVENTADOS (@example.com) y llevan el rol al principio: así las reglas de Firebase saben el rol de cada persona de
@@ -120,9 +139,10 @@
     x.extras = Object.freeze(extrasDe(rol, x.extras));   // solo los permisos extra que sirven para ese rol
     // Lo que la Jefe le marcó a la persona (por módulo) manda sobre lo de su rol. Las personas de prueba no lo llevan.
     const ajustes = Object.freeze(x.real ? permisosValidos(x.permisos) : {});
-    delete x.permisos;
+    const funciones = Object.freeze(x.real ? funcionesValidas(x.funciones) : {});   // las personas de prueba usan siempre lo de su nivel
+    delete x.permisos; delete x.funciones;
     return Object.freeze(Object.assign({ rol, nombre, corto: corto(nombre), correo: String(correo || '').toLowerCase(), cargo: cargo || r.cargo,
-      rolTxt: r.rolTxt, area: r.area, ajustes, permisos: Object.freeze(Object.assign({}, r.permisos, ajustes)) }, x));
+      rolTxt: r.rolTxt, area: r.area, ajustes, funciones, permisos: Object.freeze(Object.assign({}, r.permisos, ajustes)) }, x));
   }
   // Permisos extra fijos de tres personas de prueba (Ángel revisa las actas, Solanyi es encargada de reuniones, Oscar es el Gerente general). Debe coincidir con firestore.rules (extrasPrueba).
   const PERSONAS = DE_PRUEBA.map(([rol, nombre, cargo, unidad, extras]) => armar(rol, nombre, correoPrueba(rol, nombre), cargo, { prueba: true, unidad, extras: extras || [] }));
@@ -138,6 +158,7 @@
     PERMISO_TXT: Object.freeze(PERMISO_TXT),
     EXTRAS: Object.freeze(EXTRAS.map(e => Object.freeze(e))),
     extrasDe,
+    FUNCIONES: Object.freeze(FUNCIONES.map(f => Object.freeze(f))), funcionesValidas, funcionDe,
     NIVELES: Object.freeze(NIVELES),
     permisosValidos,
     rolDe,

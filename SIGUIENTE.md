@@ -19,6 +19,15 @@
   - `docs/requisitos/` (plantilla, ejemplo, preguntas de entrevista, requisitos no funcionales) y plantilla de issue «Requisito».
   - Decisión: **no migrar a PostgreSQL** (después, solo una copia de lectura para reportes). **Ley 1581: pendiente, para el final.**
 
+- **Roles, vistas, carro asignado e inventario (plan en `.planes/`):**
+  - Cada carro lleva su conductor (nombre y correo). **El Conductor ve solo su carro** (km, tanqueos, rendimiento y papeles, sin pesos y sin Reportes); Transporte, Bodega, Jefe y Gerentes ven todo y pueden agrupar por carro o por conductor.
+  - **Compras:** las piden Jefe, Gerentes, Bodega, Compras y la Coordinadora; los demás piden solo material. Quien solo pide ve «Hay» o «No hay» (sin cantidades ni costos).
+  - **Funciones por persona** en el panel (la Jefe da o quita: pedir compra, ver cantidades, ver todos los carros) y botón **Help (Ayuda)** en cada módulo.
+  - Todo lo anterior lo **aplican las reglas de Firebase**, no solo la pantalla. Pruebas: 321 de reglas, 867 y 206 de pantalla.
+  - **Reglas y app se publican JUNTAS.** Orden: 1) pegar `firestore.rules` en Firebase (Firestore Database > Rules > Publish); 2) pasar `desarrollo` a `main` solo con el «sí» de Jeiler; 3) entrar una vez con cada nivel (Conductor, Bodega, Jefe). Si se publica una sola, el Conductor y quien solo pide verán «sin permiso».
+  - **Aviso:** los datos de ejemplo suben a la versión 23: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación). Los Workers de Cloudflare no cambiaron.
+  - Sin probar con servicios reales: las reglas en Firebase real, dos personas asignando el mismo conductor a la vez, «Recalcular» con cientos de artículos, los interruptores de funciones con cuenta propia, y el Conductor sin señal.
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.

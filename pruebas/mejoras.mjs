@@ -773,19 +773,21 @@ try {
   await inyectar([
     ['set', 'reservas', 'rs-prueba-a', { fecha: F, hora: '08:00', destino: 'Fonseca (prueba A)', motivo: 'Prueba de conductor repetido', estado: 'aprobada', por: 'Luis', porRol: 'compras', pideCorreo: 'luis@ejemplo.test', en: hoyIso, vehiculoId: 've-abc123', placa: 'ABC 123', conductor: 'Oscar Farfán', decidePor: 'X', decideEn: hoyIso }],
     ['set', 'reservas', 'rs-prueba-b', { fecha: F, hora: '14:00', destino: 'Maicao (prueba B)', motivo: 'Segundo viaje del mismo día', estado: 'pedida', por: 'Ana', porRol: 'colaborador', pideCorreo: 'ana@ejemplo.test', en: hoyIso }],
+    // El viaje de una reunión de Rafael Ospino (conductor del JKL 012) ese mismo día, pero en otro carro (DEF 456).
+    ['set', 'necesidades', 'ne-prueba-rafael', { reunionId: 're-004', comunidad: 'Prueba', fechaReunion: F, tipo: 'viaje', detalle: 'Viaje de prueba', cantidad: 1, responsableRol: 'conductor', estado: 'pendiente', por: '', en: '', motivo: '', conductor: 'Rafael Ospino', items: [], acta: null, informes: [], vehiculos: [], vehiculoId: 've-def456', placa: 'DEF 456' }],
     ['set', 'reservas', 'rs-prueba-zombi', { fecha: masD(hoyIso, -3), hora: '08:00', destino: 'Viaje que ya pasó (zombi)', motivo: 'Nadie respondió', estado: 'pedida', por: 'Ana', porRol: 'colaborador', pideCorreo: 'ana@ejemplo.test', en: masD(hoyIso, -5) }]]);
   await refrescar(); await page.click('#vehSecciones [data-sec="hacer"]').catch(() => {}); await esp(900);
   log('una reserva pedida cuya fecha ya pasó y nadie respondió se cierra sola (queda cancelada)', await hasta(page, () => JSON.parse(localStorage.getItem('__fb_datos')).reservas['rs-prueba-zombi'].estado === 'cancelada'));
   await page.click('#vehSecciones [data-sec="carros"]'); await page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]'); await page.waitForSelector('#shVeh:not([hidden])');
-  log('la hoja de vida del carro muestra sus «Reservas próximas»', await hasta(page, () => /Reservas próximas \(1\)/.test(document.getElementById('veCampos').textContent) && /Fonseca \(prueba A\)/.test(document.getElementById('veCampos').textContent)));
+  log('la hoja de vida del carro muestra sus «Reservas próximas»', await hasta(page, () => /Reservas próximas \(2\)/.test(document.getElementById('veCampos').textContent) && /Fonseca \(prueba A\)/.test(document.getElementById('veCampos').textContent) && /Riohacha: recoger material/.test(document.getElementById('veCampos').textContent)));
   await cerrarVeh();
   log('cambia a Transporte', await cambiar('carros'));
   await page.click('.tab[data-vista="vehiculos"]'); await page.click('#vehSecciones [data-sec="hacer"]').catch(() => {}); await esp(500);
   await page.click('#vehContenido [data-accion="aprobares"][data-id="rs-prueba-b"]'); await page.waitForSelector('#vrCond');
-  await page.selectOption('#vrCond', 'Oscar Farfán'); await page.click('#vePrimario');
-  log('aprobar un viaje con un conductor que ya tiene otro viaje ese día no se deja', await errVeh() && /ya tiene otro viaje ese día/.test(await texto(page, '#veErr')), await texto(page, '#veErr'));
+  await page.selectOption('#vrVeh', 've-jkl012'); await page.click('#vePrimario');   // el conductor del JKL 012 es Rafael, que ya tiene el viaje de la reunión ese día
+  log('aprobar un carro cuyo conductor ya tiene otro viaje ese día no se deja', await errVeh() && /Rafael Ospino ya tiene otro viaje ese día/.test(await texto(page, '#veErr')), await texto(page, '#veErr'));
   await cerrarVeh();
-  await inyectar([['borrar', 'reservas', 'rs-prueba-a'], ['borrar', 'reservas', 'rs-prueba-b'], ['borrar', 'reservas', 'rs-prueba-zombi']]);
+  await inyectar([['borrar', 'reservas', 'rs-prueba-a'], ['borrar', 'reservas', 'rs-prueba-b'], ['borrar', 'reservas', 'rs-prueba-zombi'], ['borrar', 'necesidades', 'ne-prueba-rafael']]);
   // Excel: hoja Reservas y carro con tanqueos no se borra
   log('cambia a la Jefe', await cambiar('jefe'));
   await page.click('.tab[data-vista="vehiculos"]');

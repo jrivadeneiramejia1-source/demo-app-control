@@ -354,21 +354,25 @@
     const hMtto = (tarea, km, haceDias, costo, por) => ({ fecha: iso(-haceDias, 11, 0), texto: `Mantenimiento hecho: ${tarea} (${kmTxt(km)}, ${fCorta(dias(-haceDias))}, costó ${copTxt(costo)})`, por });
     const hDocs = (haceDias, soat, tecno, por) => ({ fecha: iso(-haceDias, 9, 30), texto: `Actualizó los documentos (SOAT ${fCorta(soat)}, técnico-mecánica ${fCorta(tecno)})`, por });
     const hAsigna = (haceDias, cond, por) => ({ fecha: iso(-haceDias, 8, 15), texto: `Asignado a ${cond}`, por });
+    // Cada carro tiene UN conductor asignado: su nombre (conductor, para mostrar) y su correo (conductorCorreo, lo que leen las reglas).
+    // Oscar Farfán es la única persona de prueba que entra; Rafael Ospino y Hernán Brito son inventados y solo figuran como nombres (sus correos
+    // NO tienen la forma «rol.nombre@example.com», así que ninguna cuenta puede hacerse pasar por ellos).
+    const CORREO_OSCAR = window.DEMO.correoPrueba('conductor', 'Oscar Farfán'), CORREO_RAFAEL = 'rafael.ospino@example.com', CORREO_HERNAN = 'hernan.brito@example.com';
     const vehiculos = {
-      've-abc123': { placa: 'ABC 123', marca: 'Toyota', modelo: 'Hilux', anio: 2022, color: 'Blanco', conductor: 'Oscar Farfán', km: 45210,
-        soat: dias(12), tecno: dias(200), estado: 'en-uso', historial: [
+      've-abc123': { placa: 'ABC 123', marca: 'Toyota', modelo: 'Hilux', anio: 2022, color: 'Blanco', conductor: 'Oscar Farfán', conductorCorreo: CORREO_OSCAR, km: 45210,
+        soat: dias(12), tecno: dias(200), estado: 'disponible', historial: [
           hMtto('Alineación y balanceo', 38000, 200, 120000, 'Wilson Muñoz'), hMtto('Cambio de aceite', 40300, 70, 190000, 'Wilson Muñoz'), hAsigna(60, 'Oscar Farfán', 'Wilson Muñoz'),
-          { fecha: iso(-1, 6, 40), texto: 'Salió con Oscar Farfán (45.180 km)', por: 'Oscar Farfán' }],
+          { fecha: iso(-1, 6, 40), texto: 'Salió con Oscar Farfán (45.180 km)', por: 'Oscar Farfán' }, { fecha: iso(-1, 17, 30), texto: 'Llegó con Oscar Farfán (45.210 km)', por: 'Oscar Farfán' }],
         mttos: [mtto('mt-aceite', 'Cambio de aceite', 5000, 180, 40300, -70, 190000), mtto('mt-alin', 'Alineación y balanceo', 10000, 365, 38000, -200, 120000)] },
-      've-def456': { placa: 'DEF 456', marca: 'Chevrolet', modelo: 'D-Max', anio: 2021, color: 'Gris', conductor: '', km: 62800,
-        soat: dias(150), tecno: dias(-5), estado: 'disponible', historial: [hMtto('Cambio de aceite', 57500, 150, 185000, 'Wilson Muñoz')],
+      've-def456': { placa: 'DEF 456', marca: 'Chevrolet', modelo: 'D-Max', anio: 2021, color: 'Gris', conductor: 'Hernán Brito', conductorCorreo: CORREO_HERNAN, km: 62800,
+        soat: dias(150), tecno: dias(-5), estado: 'disponible', historial: [hMtto('Cambio de aceite', 57500, 150, 185000, 'Wilson Muñoz'), hAsigna(90, 'Hernán Brito', 'Wilson Muñoz')],
         mttos: [mtto('mt-aceite', 'Cambio de aceite', 5000, 180, 57500, -150, 185000)] },
-      've-ghi789': { placa: 'GHI 789', marca: 'Mitsubishi', modelo: 'L200', anio: 2020, color: 'Rojo', conductor: '', km: 88450,
+      've-ghi789': { placa: 'GHI 789', marca: 'Mitsubishi', modelo: 'L200', anio: 2020, color: 'Rojo', conductor: '', conductorCorreo: '', km: 88450,
         soat: dias(90), tecno: dias(120), estado: 'en-taller', historial: [hMtto('Pastillas de freno', 70000, 8, 260000, 'Wilson Muñoz'), { fecha: iso(-8, 9, 0), texto: 'Entró al taller por mantenimiento', por: 'Wilson Muñoz' }],
         mttos: [mtto('mt-pastillas', 'Pastillas de freno', 30000, 540, 70000, -8, 260000)] },
-      've-jkl012': { placa: 'JKL 012', marca: 'Toyota', modelo: 'Fortuner', anio: 2023, color: 'Plata', conductor: '', km: 21340,
+      've-jkl012': { placa: 'JKL 012', marca: 'Toyota', modelo: 'Fortuner', anio: 2023, color: 'Plata', conductor: 'Rafael Ospino', conductorCorreo: CORREO_RAFAEL, km: 21340,
         soat: dias(240), tecno: dias(300), estado: 'disponible',
-        historial: [hDocs(125, dias(240), dias(300), 'Wilson Muñoz'), hMtto('Revisión de los 10.000 km', 15000, 20, 150000, 'Wilson Muñoz')],
+        historial: [hDocs(125, dias(240), dias(300), 'Wilson Muñoz'), hMtto('Revisión de los 10.000 km', 15000, 20, 150000, 'Wilson Muñoz'), hAsigna(45, 'Rafael Ospino', 'Wilson Muñoz')],
         mttos: [mtto('mt-revision', 'Revisión de los 10.000 km', 10000, 180, 15000, -20, 150000)] }
     };
     // ---------- RESERVAS DE CARRO (viajes que no son reuniones; todo inventado) ----------
@@ -379,7 +383,7 @@
         por: 'Oscar Farfán', porRol: 'conductor', pideCorreo: correoDe('conductor', 'Oscar Farfán'), en: dias(0) },
       'rs-002': { fecha: dias(0), hora: '14:00', destino: 'Riohacha: recoger material en el proveedor', motivo: 'Recoger los chalecos y los cables que ya se pagaron', estado: 'aprobada',
         por: 'Andrés Beltrán', porRol: 'asistente', pideCorreo: correoDe('asistente', 'Andrés Beltrán'), en: dias(-1),
-        vehiculoId: 've-jkl012', placa: 'JKL 012', conductor: 'Oscar Farfán', decidePor: 'Wilson Muñoz', decideCorreo: correoDe('carros', 'Wilson Muñoz'), decideEn: dias(-1) },
+        vehiculoId: 've-abc123', placa: 'ABC 123', conductor: 'Oscar Farfán', conductorCorreo: CORREO_OSCAR, decidePor: 'Wilson Muñoz', decideCorreo: correoDe('carros', 'Wilson Muñoz'), decideEn: dias(-1) },
       'rs-003': { fecha: dias(3), hora: '09:00', destino: 'Uribia: visita al proveedor del agua', motivo: 'Conocer el lugar de donde reparten', estado: 'rechazada',
         por: 'Oscar Farfán', porRol: 'conductor', pideCorreo: correoDe('conductor', 'Oscar Farfán'), en: dias(-2),
         motivoRechazo: 'Ese día no hay carro libre con los papeles al día', decidePor: 'Andrés Beltrán', decideCorreo: correoDe('asistente', 'Andrés Beltrán'), decideEn: dias(-1) }
@@ -390,27 +394,37 @@
       'no-001': { vehiculoId: 've-abc123', placa: 'ABC 123', tipo: 'rayon', fecha: iso(-2, 17, 50), km: 45150, descripcion: 'Rayón en la puerta derecha, cerca de la manija',
         foto: FOTO, reporta: 'Oscar Farfán', reportaRol: 'conductor', costo: 0, revisada: false, revisadaPor: '', revisadaEn: '', nota: '' },
       'no-002': { vehiculoId: 've-ghi789', placa: 'GHI 789', tipo: 'mantenimiento', fecha: iso(-8, 8, 30), km: 88200, descripcion: 'Cambio de aceite, filtros y revisión de frenos',
-        foto: FOTO, reporta: 'Oscar Farfán', reportaRol: 'conductor', costo: 380000, revisada: true, revisadaPor: 'Wilson Muñoz', revisadaEn: iso(-8, 9, 0), nota: 'Se llevó al taller del convenio' },
+        foto: FOTO, reporta: 'Wilson Muñoz', reportaRol: 'carros', costo: 380000, revisada: true, revisadaPor: 'Wilson Muñoz', revisadaEn: iso(-8, 9, 0), nota: 'Se llevó al taller del convenio' },
       'no-003': { vehiculoId: 've-def456', placa: 'DEF 456', tipo: 'llanta', fecha: iso(-15, 14, 0), km: 62500, descripcion: 'Pinchazo en la llanta trasera izquierda',
-        foto: FOTO, reporta: 'Oscar Farfán', reportaRol: 'conductor', costo: 45000, revisada: true, revisadaPor: 'Andrés Beltrán', revisadaEn: iso(-15, 16, 0), nota: 'Se despinchó en la vulcanizadora' }
+        foto: FOTO, reporta: 'Hernán Brito', reportaRol: 'conductor', costo: 45000, revisada: true, revisadaPor: 'Andrés Beltrán', revisadaEn: iso(-15, 16, 0), nota: 'Se despinchó en la vulcanizadora' }
     };
+    // Cada novedad, tanqueo y salida o llegada lleva el correo del conductor asignado al carro (copiado de él): así las reglas dejan que cada
+    // conductor lea solo lo de su carro.
+    const conCorreo = col => Object.values(col).forEach(x => { x.conductorCorreo = vehiculos[x.vehiculoId].conductorCorreo; });
+    conCorreo(novedades);
     const fotos5 = { frente: FOTO, atras: FOTO, izquierda: FOTO, derecha: FOTO, llantas: FOTO };
     const revisionOk = { luces: true, llantas: true, documentos: true, herramienta: true };
     const entregas = {
-      'en-001': { vehiculoId: 've-def456', placa: 'DEF 456', tipo: 'salida', fecha: iso(-4, 6, 30), km: 62700, combustible: '3/4', conductor: 'Oscar Farfán', con: 'Andrés Beltrán',
-        fotos: fotos5, revision: revisionOk, observaciones: '', por: 'Oscar Farfán', porRol: 'conductor', reunionId: '' },
-      'en-002': { vehiculoId: 've-def456', placa: 'DEF 456', tipo: 'llegada', fecha: iso(-4, 18, 10), km: 62800, combustible: '1/4', conductor: 'Oscar Farfán', con: 'Andrés Beltrán',
-        fotos: fotos5, revision: revisionOk, observaciones: 'Llegó con poco combustible', por: 'Oscar Farfán', porRol: 'conductor', reunionId: '' },
+      'en-001': { vehiculoId: 've-def456', placa: 'DEF 456', tipo: 'salida', fecha: iso(-4, 6, 30), km: 62700, combustible: '3/4', conductor: 'Hernán Brito', con: 'Andrés Beltrán',
+        fotos: fotos5, revision: revisionOk, observaciones: '', por: 'Hernán Brito', porRol: 'conductor', reunionId: '' },
+      'en-002': { vehiculoId: 've-def456', placa: 'DEF 456', tipo: 'llegada', fecha: iso(-4, 18, 10), km: 62800, combustible: '1/4', conductor: 'Hernán Brito', con: 'Andrés Beltrán',
+        fotos: fotos5, revision: revisionOk, observaciones: 'Llegó con poco combustible', por: 'Hernán Brito', porRol: 'conductor', reunionId: '' },
       'en-003': { vehiculoId: 've-abc123', placa: 'ABC 123', tipo: 'salida', fecha: iso(-1, 6, 40), km: 45180, combustible: 'lleno', conductor: 'Oscar Farfán', con: 'Wilson Muñoz',
+        fotos: fotos5, revision: revisionOk, observaciones: '', por: 'Oscar Farfán', porRol: 'conductor', reunionId: '' },
+      // La llegada de ayer: así el ABC 123 está disponible hoy y Oscar puede sacarlo con su reserva (rs-002).
+      'en-004': { vehiculoId: 've-abc123', placa: 'ABC 123', tipo: 'llegada', fecha: iso(-1, 17, 30), km: 45210, combustible: '1/2', conductor: 'Oscar Farfán', con: 'Wilson Muñoz',
         fotos: fotos5, revision: revisionOk, observaciones: '', por: 'Oscar Farfán', porRol: 'conductor', reunionId: '' }
     };
+    conCorreo(entregas);
 
     // Tanqueos de ejemplo (valores inventados): [días atrás, hora, km, galones, tanque lleno]. El valor sale del precio del galón de cada carro.
     // El ABC 123 trae un último tanqueo con consumo raro (rindió mucho menos que lo normal) para ver el aviso.
     const tanqueos = {};
+    // Cada tanqueo lo anota el conductor del carro (y cada cuarto lo anota Transporte); el GHI 789 no tiene conductor: todos son de Transporte.
     const tanqueosDe = (veh, placa, precio, lista) => lista.forEach(([haceDias, hora, km, galones, lleno], i) => {
+      const cond = vehiculos[veh].conductor, porCarros = !cond || i % 4 === 3;
       tanqueos['ta-' + veh.slice(3, 6) + '-' + (i + 1)] = { vehiculoId: veh, placa, fecha: iso(-haceDias, hora, 10), km, galones, valor: Math.round(galones * (precio + (i % 3) * 150) / 100) * 100, lleno: lleno !== false,
-        foto: FOTO, por: i % 4 === 3 ? 'Wilson Muñoz' : 'Oscar Farfán', porRol: i % 4 === 3 ? 'carros' : 'conductor' };
+        foto: FOTO, por: porCarros ? 'Wilson Muñoz' : cond, porRol: porCarros ? 'carros' : 'conductor', conductorCorreo: vehiculos[veh].conductorCorreo };
     });
     tanqueosDe('ve-abc123', 'ABC 123', 12900, [[52, 17, 43380, 18.0], [38, 16, 43900, 17.6], [24, 17, 44420, 17.4], [11, 17, 44930, 17.9], [1, 6, 45170, 15.0]]);
     tanqueosDe('ve-def456', 'DEF 456', 12950, [[48, 16, 61650, 20.5], [33, 17, 62100, 16.8], [26, 15, 62250, 8.0, false], [19, 17, 62430, 4.4], [4, 6, 62690, 9.8]]);
@@ -463,7 +477,7 @@
         vehiculos: [{ vehiculoId: 've-abc123', placa: 'ABC 123', conductor: 'Oscar Farfán' }, { vehiculoId: 've-jkl012', placa: 'JKL 012', conductor: 'Rafael Ospino' }],
         informes: [inf('carros', 'Wilson Muñoz', 'Están libres la ABC 123 y la DEF 456. Oscar puede manejar.', -2, 8)] }, hecho('Carolina Castillo', -2, 9))),
       'ne-002': nec('re-001', 'viaje', 'Llevar al equipo a la Comunidad Ejemplo Norte en el ABC 123', 1, 'conductor', 'pendiente', Object.assign({ conductor: 'Oscar Farfán', vehiculoId: 've-abc123', placa: 'ABC 123', carrosId: 'ne-001' }, deCond('Oscar Farfán'))),
-      'ne-025': nec('re-001', 'viaje', 'Llevar al equipo a la Comunidad Ejemplo Norte en el JKL 012', 1, 'conductor', 'listo', Object.assign({ conductor: 'Rafael Ospino', vehiculoId: 've-jkl012', placa: 'JKL 012', carrosId: 'ne-001' }, hecho('Oscar Farfán', -1, 18))),
+      'ne-025': nec('re-001', 'viaje', 'Llevar al equipo a la Comunidad Ejemplo Norte en el JKL 012', 1, 'conductor', 'listo', Object.assign({ conductor: 'Rafael Ospino', vehiculoId: 've-jkl012', placa: 'JKL 012', carrosId: 'ne-001', responsableCorreo: CORREO_RAFAEL, responsableNombre: 'Rafael Ospino' }, hecho('Rafael Ospino', -1, 18))),
       'ne-003': nec('re-001', 'refrigerios', 'Refrigerios para 30 personas', 30, 'jefe', 'pendiente', { informes: [inf('asistente', 'Andrés Beltrán', 'En bodega hay 12 refrigerios; faltan 18 por comprar.', -1, 10)] }),
       'ne-004': nec('re-001', 'almuerzo', 'Almuerzo para 30 personas', 30, 'jefe', 'pendiente'),
       'ne-005': nec('re-001', 'logistica', 'Alistar el salón para 30 personas', 30, 'logistica', 'pendiente', { items: items([1]) }),
@@ -481,8 +495,8 @@
       'ne-017': nec('re-003', 'asistencia', 'Confirmar si vas a la reunión', 0, 'profesional', 'listo', Object.assign(deProf('Margaret Pulido'), hecho('Margaret Pulido', -14, 9))),
       'ne-018': nec('re-003', 'acta', 'Registrar el acta y el formato diario', 0, 'administrativo', 'listo', Object.assign({
         acta: { asistentes: 14, inicio: '10:00', fin: '12:30', observaciones: 'Se presentó el proyecto. La comunidad pidió una segunda reunión para revisar el cronograma.', foto: '' } }, hecho('Paola Martínez', -10, 16))),
-      'ne-019': nec('re-004', 'carros', 'Una camioneta para el equipo', 1, 'jefe', 'autorizado', Object.assign({ conductor: 'Oscar Farfán', vehiculos: [{ vehiculoId: 've-def456', placa: 'DEF 456', conductor: 'Oscar Farfán' }] }, hecho('Carolina Castillo', -6, 9))),
-      'ne-020': nec('re-004', 'viaje', 'Llevar al equipo a la Comunidad Ejemplo Occidente en el DEF 456', 1, 'conductor', 'listo', Object.assign({ conductor: 'Oscar Farfán', vehiculoId: 've-def456', placa: 'DEF 456' }, deCond('Oscar Farfán'), hecho('Oscar Farfán', -5, 8))),
+      'ne-019': nec('re-004', 'carros', 'Una camioneta para el equipo', 1, 'jefe', 'autorizado', Object.assign({ conductor: 'Hernán Brito', vehiculos: [{ vehiculoId: 've-def456', placa: 'DEF 456', conductor: 'Hernán Brito' }] }, hecho('Carolina Castillo', -6, 9))),
+      'ne-020': nec('re-004', 'viaje', 'Llevar al equipo a la Comunidad Ejemplo Occidente en el DEF 456', 1, 'conductor', 'listo', Object.assign({ conductor: 'Hernán Brito', vehiculoId: 've-def456', placa: 'DEF 456', responsableCorreo: CORREO_HERNAN, responsableNombre: 'Hernán Brito' }, hecho('Hernán Brito', -5, 8))),
       'ne-021': nec('re-004', 'refrigerios', 'Refrigerios para 25 personas', 25, 'jefe', 'autorizado', hecho('Carolina Castillo', -6, 11)),
       'ne-022': nec('re-004', 'logistica', 'Alistar la cancha para 25 personas', 25, 'logistica', 'listo', Object.assign({ items: items([0, 1, 2, 3]) }, hecho('Elkin Bruno', -2, 15))),
       'ne-023': nec('re-004', 'asistencia', 'Confirmar si vas a la reunión', 0, 'profesional', 'listo', Object.assign(deProf('Margaret Pulido'), hecho('Margaret Pulido', -4, 9))),
@@ -508,8 +522,12 @@
       'av-006': aviso('asistente', 'Pedidos de material por entregar', 'Tienes 4 pedidos de material por entregar.', iso(-1, 17, 10), 'inventario')
     };
 
-    return { equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes };
+    // Disponibilidad: por cada artículo solo si HAY o NO HAY (sin cantidad, costo, mínimo ni máximo). Es lo único que ve quien solo pide material.
+    const disponibilidad = {};
+    Object.entries(articulos).forEach(([id, a]) => { disponibilidad[id] = { nombre: a.nombre, categoria: a.categoria, unidad: a.unidad, bodega: a.bodega, codigo: a.codigo || '', hay: a.cantidad > 0 }; });
+
+    return { equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad };
   }
 
-  window.DatosDemo = Object.freeze({ VERSION: 21, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
+  window.DatosDemo = Object.freeze({ VERSION: 23, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
 })();
