@@ -12,6 +12,12 @@
    Variables opcionales (tipo Text):
      MODELO           modelo de Gemini. Por defecto prueba 'gemini-3.1-flash-lite' y, si no existe, otros de la lista.
      PROYECTO         ID del proyecto de Firebase. Por defecto 'fir-app-control-d8494'.
+     ORIGENES         páginas que pueden usar el agente desde el navegador, separadas por coma y sin ruta
+                      (ejemplo: https://control.ejemplo.com). Si no existe, se usa la de la demo (GitHub Pages) y también «localhost».
+                      Con ORIGENES puesta, «localhost» ya no pasa, salvo que también pongas MODO_PRUEBAS = 1.
+     MODO_PRUEBAS     con valor 1 deja pasar «localhost» (solo para probar en un computador; en la app real no se pone).
+   Enlace opcional (Settings > Bindings > Add > Rate Limiting, con el nombre LIMITE): límite por minuto más estable que la memoria
+     del Worker. Si no existe, se usa el conteo en memoria de siempre. El conteo por día sigue en memoria (aproximado).
    Solo datos inventados: en el plan gratis, Google puede usar lo que se le manda para mejorar sus productos. */
 
 const PROYECTO_POR_DEFECTO = 'fir-app-control-d8494';
@@ -26,9 +32,21 @@ const MAX_CUERPO = 24 * 1024, MAX_CORREO = 8000, MAX_REUNIONES = 40;
 const TIPOS = ['nueva', 'faltantes', 'reprograma', 'cancela', 'otro'];
 const ITEMS = ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'];
 
-const origenPermitido = o => ORIGENES_FIJOS.includes(o) || ORIGEN_LOCAL.test(o);
+/** Páginas permitidas: las de la variable ORIGENES (separadas por coma) o, si no existe, las de la demo. «localhost» pasa si no hay
+    ORIGENES (como siempre) o si se pone MODO_PRUEBAS = 1. */
+const listaOrigenes = env => {
+  const v = env && typeof env.ORIGENES === 'string' ? env.ORIGENES.split(',').map(x => x.trim().replace(/\/+$/, '')).filter(Boolean) : [];
+  return v.length ? v : ORIGENES_FIJOS;
+};
+const origenPermitido = (o, env) => {
+  if (typeof o !== 'string' || !o || o === 'null') return false;
+  if (listaOrigenes(env).includes(o)) return true;
+  const sinLista = !(env && typeof env.ORIGENES === 'string' && env.ORIGENES.trim());
+  return ORIGEN_LOCAL.test(o) && (sinLista || (env && String(env.MODO_PRUEBAS) === '1'));
+};
+// X-Firebase-AppCheck: para cuando se active App Check (todavía no se exige: solo se deja pasar el encabezado).
 function cors(origen) {
-  return { 'Access-Control-Allow-Origin': origen, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
+  return { 'Access-Control-Allow-Origin': origen, 'Access-Control-Allow-Methods': 'GET, POST, OPTIONS', 'Access-Control-Allow-Headers': 'Content-Type, Authorization, X-Firebase-AppCheck', 'Access-Control-Max-Age': '86400', Vary: 'Origin' };
 }
 const json = (datos, estado, cab) => new Response(JSON.stringify(datos), { status: estado || 200, headers: Object.assign({ 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' }, cab || {}) });
 
@@ -83,11 +101,17 @@ async function esJefe(token, datos, proyecto) {
     return !!(f.rol && f.rol.stringValue === 'jefe' && f.activo && f.activo.booleanValue === true);
   } catch (e) { return false; }
 }
-/** Límite de llamadas por cuenta (en memoria de este Worker; Cloudflare puede tener varias copias, así que es aproximado). */
+/** Límite de llamadas por cuenta. Por minuto: el enlace LIMITE de Cloudflare (Rate Limiting) si existe; si no, la memoria de este Worker.
+    Por día: siempre en memoria (Cloudflare puede tener varias copias del Worker, así que es aproximado). */
 const usos = new Map();
-function pasaLimite(uid) {
+async function pasaLimite(uid, env) {
+  let porEnlace = false;
+  if (env && env.LIMITE && typeof env.LIMITE.limit === 'function') {
+    try { const r = await env.LIMITE.limit({ key: String(uid) }); if (r && r.success === false) return false; porEnlace = true; }
+    catch (e) { /* si el servicio de límites falla, por minuto se usa la memoria del Worker para no dejar a nadie sin límite */ }
+  }
   const t = Date.now(), lista = (usos.get(uid) || []).filter(x => t - x < 86400000);
-  if (lista.filter(x => t - x < 60000).length >= MAX_POR_MINUTO || lista.length >= MAX_POR_DIA) { usos.set(uid, lista); return false; }
+  if ((!porEnlace && lista.filter(x => t - x < 60000).length >= MAX_POR_MINUTO) || lista.length >= MAX_POR_DIA) { usos.set(uid, lista); return false; }
   lista.push(t); usos.set(uid, lista);
   if (usos.size > 500) usos.delete(usos.keys().next().value);
   return true;
@@ -203,18 +227,20 @@ async function preguntarGemini(env, prompt, correo) {
 export default {
   async fetch(req, env) {
     const origen = req.headers.get('Origin') || '';
-    const cab = origenPermitido(origen) ? cors(origen) : {};
-    if (req.method === 'OPTIONS') return origenPermitido(origen) ? new Response(null, { status: 204, headers: cab }) : new Response(null, { status: 403 });
+    const permitido = origenPermitido(origen, env);
+    const cab = permitido ? cors(origen) : {};
+    if (req.method === 'OPTIONS') return permitido ? new Response(null, { status: 204, headers: cab }) : new Response(null, { status: 403 });
     if (req.method === 'GET') return json({ ok: true, servicio: 'agente-demo', listo: !!env.GEMINI_API_KEY }, 200, cab);
     if (req.method !== 'POST') return json({ ok: false, error: 'metodo' }, 405, cab);
-    if (!origenPermitido(origen)) return json({ ok: false, error: 'origen' }, 403);
+    if (!permitido) return json({ ok: false, error: 'origen' }, 403);
     if (!env.GEMINI_API_KEY) return json({ ok: false, error: 'sin-clave', detalle: 'Falta el secreto GEMINI_API_KEY en Cloudflare' }, 500, cab);
     const token = /^Bearer\s+(.+)$/i.exec(req.headers.get('Authorization') || '');
     const proyecto = env.PROYECTO || PROYECTO_POR_DEFECTO;
     const datos = token ? await revisarToken(token[1], proyecto) : null;
     if (!datos) return json({ ok: false, error: 'sesion', detalle: 'Entra a la app otra vez' }, 401, cab);
+    // El límite va antes de leer la base: quien ya se pasó no cuesta lecturas de Firestore.
+    if (!(await pasaLimite(datos.sub, env))) return json({ ok: false, error: 'cupo', detalle: 'Muchas lecturas seguidas: espera un minuto' }, 429, cab);
     if (!(await esJefe(token[1], datos, proyecto))) return json({ ok: false, error: 'permiso', detalle: 'Solo la Jefe usa el agente' }, 403, cab);
-    if (!pasaLimite(datos.sub)) return json({ ok: false, error: 'cupo', detalle: 'Muchas lecturas seguidas: espera un minuto' }, 429, cab);
     const largo = Number(req.headers.get('Content-Length') || 0);
     if (largo > MAX_CUERPO) return json({ ok: false, error: 'grande' }, 413, cab);
     const crudo = await req.text();

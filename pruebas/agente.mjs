@@ -153,5 +153,39 @@ modoGemini = 'bien';
 { const { r } = await pedir({ cuerpo: '{no es json' }); t('cuerpo que no es JSON: 400', r.status === 400); }
 { const { r } = await pedir({ cuerpo: JSON.stringify({ correo: 'hola' }) }); t('correo vacío o muy corto: 400', r.status === 400); }
 
+console.log('4. Páginas permitidas (ORIGENES), límite por enlace y orden del límite');
+const CTRL = 'https://control.ejemplo.com';
+{ const { r } = await pedir({ origen: 'http://localhost:5173' }); t('sin ORIGENES (como la demo): localhost pasa', r.status === 200); }
+{ const { r } = await pedir({ origen: CTRL, entorno: { GEMINI_API_KEY: 'x', ORIGENES: CTRL } }); t('con ORIGENES: la página de la lista pasa (200)', r.status === 200); }
+{ const { r } = await pedir({ origen: ORIGEN, entorno: { GEMINI_API_KEY: 'x', ORIGENES: CTRL } }); t('con ORIGENES: la página de la demo (GitHub Pages) ya no pasa: 403', r.status === 403); }
+{ const { r } = await pedir({ origen: 'http://localhost:5173', entorno: { GEMINI_API_KEY: 'x', ORIGENES: CTRL } }); t('con ORIGENES: localhost ya no pasa: 403', r.status === 403); }
+{ const { r } = await pedir({ origen: 'http://localhost:5173', entorno: { GEMINI_API_KEY: 'x', ORIGENES: CTRL, MODO_PRUEBAS: '1' } }); t('con ORIGENES y MODO_PRUEBAS = 1: localhost pasa otra vez', r.status === 200); }
+{ const { r } = await pedir({ origen: CTRL, entorno: { GEMINI_API_KEY: 'x', ORIGENES: ' ' + CTRL + '/ , https://otra.ejemplo.com' } }); t('la lista tolera espacios, barra final y varias páginas', r.status === 200); }
+{ const { r } = await pedir({ origen: 'null' }); t('el origen «null» (archivo local o sandbox) no pasa: 403', r.status === 403); }
+{ const r = await W.fetch(new Request('https://x/', { method: 'OPTIONS', headers: { Origin: CTRL, 'Access-Control-Request-Headers': 'authorization, x-firebase-appcheck' } }), { GEMINI_API_KEY: 'x', ORIGENES: CTRL });
+  t('OPTIONS: deja pasar el encabezado de App Check y devuelve la página exacta (no «*»)', r.status === 204 && /X-Firebase-AppCheck/i.test(r.headers.get('Access-Control-Allow-Headers')) && r.headers.get('Access-Control-Allow-Origin') === CTRL && r.headers.get('Vary') === 'Origin'); }
+{ const { r } = await pedir({ origen: CTRL, entorno: { GEMINI_API_KEY: 'x', ORIGENES: CTRL }, metodo: 'GET' }); t('GET desde una página no permitida no trae permiso CORS', r.headers.get('Access-Control-Allow-Origin') === CTRL);
+  const { r: r2 } = await pedir({ origen: 'https://malo.ejemplo.com', entorno: { GEMINI_API_KEY: 'x', ORIGENES: CTRL }, metodo: 'GET' }); t('…y desde otra página sí se niega el permiso CORS', r2.headers.get('Access-Control-Allow-Origin') === null); }
+{
+  // Enlace de Rate Limiting de Cloudflare (falso): por minuto manda el enlace, no la memoria.
+  let n = 0; const LIMITE = { limit: async ({ key }) => ({ success: ++n <= 12 && key === 'uid-enlace' }) };
+  const tk = token({ sub: 'uid-enlace' }); const estados = [];
+  for (let k = 0; k < 13; k++) estados.push((await pedir({ tok: tk, entorno: { GEMINI_API_KEY: 'x', LIMITE } })).r.status);
+  t('con el enlace LIMITE: no vale el tope de 8 de la memoria (12 seguidas pasan) y la 13 da 429', estados.slice(0, 12).every(x => x === 200) && estados[12] === 429, estados.join(','));
+}
+{
+  // Si el enlace falla (cae el servicio), se vuelve al conteo en memoria.
+  const LIMITE = { limit: async () => { throw new Error('servicio caído'); } }; const tk = token({ sub: 'uid-enlace-roto' }); const estados = [];
+  for (let k = 0; k < 9; k++) estados.push((await pedir({ tok: tk, entorno: { GEMINI_API_KEY: 'x', LIMITE } })).r.status);
+  t('si el enlace falla: sigue el límite en memoria (la 9 da 429)', estados.slice(0, 8).every(x => x === 200) && estados[8] === 429, estados.join(','));
+}
+{
+  // El límite va antes de leer la base: la que ya se pasó no cuesta lecturas de Firestore.
+  const tk = token({ email: 'jefa.real@ejemplo.test', sub: 'uid-jefa-real-limite', email_verified: true });
+  for (let k = 0; k < 8; k++) await pedir({ tok: tk });
+  const antes = llamadasFS.length; const { r } = await pedir({ tok: tk });
+  t('la llamada que se pasa del límite (429) no hace ninguna lectura de Firestore', r.status === 429 && llamadasFS.length === antes, `${r.status} ${llamadasFS.length - antes} lecturas`);
+}
+
 console.log(`\n${ok} bien, ${mal} mal`);
 process.exit(mal ? 1 : 0);

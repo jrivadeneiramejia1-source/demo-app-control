@@ -16,7 +16,7 @@
     persona: null,
     vista: 'inicio',
     quien: '',
-    datos: { equipos: [], hojas: [], tareasEq: [], compras: [], articulos: [], movimientos: [], solicitudes: [], vehiculos: [], novedades: [], entregas: [], tanqueos: [], reservas: [], proveedores: [], reuniones: [], necesidades: [], avisos: [], usuarios: [], codigos: [], codigosDireccion: [], buzon: [], ajustesApp: [], invitaciones: [] },
+    datos: { equipos: [], hojas: [], tareasEq: [], compras: [], articulos: [], movimientos: [], solicitudes: [], vehiculos: [], novedades: [], entregas: [], tanqueos: [], reservas: [], proveedores: [], reuniones: [], necesidades: [], avisos: [], usuarios: [], codigos: [], codigosDireccion: [], buzon: [], ajustesApp: [], invitaciones: [], plantillasRol: [] },
     llegaron: new Set(),   // colecciones que ya respondieron al menos una vez
     suscritas: new Set(),  // colecciones a las que esta persona se suscribió (las demás no las puede leer y nunca «cargan»)
     oyentes: [],
@@ -250,8 +250,8 @@
   };
   const errorVisible = () => S.errorFijo || Object.values(S.erroresLectura || {})[0] || '';
   function escucharTodo() {
-    // Las personas, los códigos y las invitaciones solo los lee la Jefe con cuenta propia (panel «Personas y permisos»).
-    const p = S.persona, panel = p.real && p.rol === 'jefe' ? ['usuarios', 'codigos', 'invitaciones'] : [];
+    // Las personas, los códigos, las invitaciones y las plantillas de rol solo los lee la Jefe con cuenta propia (panel «Personas y permisos»).
+    const p = S.persona, panel = p.real && p.rol === 'jefe' ? ['usuarios', 'codigos', 'invitaciones', 'plantillasRol'] : [];
     // La bandeja de correos (Gmail de prueba) solo la leen la Jefe y la Administrativa encargada.
     if (p.rol === 'jefe' || (p.rol === 'administrativo' && tieneExtra('encargada'))) panel.push('buzon');
     S.errBuzon = '';
@@ -278,7 +278,7 @@
         S.llegaron.add(col);   // así la pantalla deja de mostrar «cargando» y dice qué pasó
         // La bandeja dice su error dentro de Correos (por ejemplo, si todavía no se pegaron las reglas nuevas).
         if (col === 'buzon') { S.errBuzon = nube.explicar(e); pintarTodo(); return; }
-        if (['usuarios', 'codigos', 'codigosDireccion', 'invitaciones', 'ajustesApp'].includes(col)) return;
+        if (['usuarios', 'codigos', 'codigosDireccion', 'invitaciones', 'plantillasRol', 'ajustesApp'].includes(col)) return;
         S.erroresLectura = S.erroresLectura || {}; S.erroresLectura[col] = nube.explicar(e);
         error(errorVisible()); pintarTodo();
       }, donde(col)));
@@ -565,7 +565,7 @@
     };
     $('btnSalir').onclick = salirConLimpieza;
     // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
-    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=12').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
+    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=13').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
     $('entradaModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modoEntrada = b.dataset.modo; $('entradaErr').hidden = true; pintarModoEntrada(); });
     $('ctCambiar').onclick = () => { modoCuenta = modoCuenta === 'crear' ? 'entrar' : 'crear'; $('ctErr').hidden = true; pintarModoEntrada(); };
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });

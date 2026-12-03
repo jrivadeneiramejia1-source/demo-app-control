@@ -29,6 +29,7 @@
       'auth/invalid-email': 'Ese correo no está bien escrito.',
       'auth/missing-password': 'Escribe la clave.',
       'auth/weak-password': 'La clave es muy débil. Usa 10 caracteres o más.',
+      'auth/password-does-not-meet-requirements': 'La clave no cumple lo que pide la empresa. Usa una frase larga (mínimo 12 caracteres) y vuelve a intentar.',
       'auth/popup-closed-by-user': 'Cerraste la ventana de Google antes de terminar. Toca el botón otra vez.',
       'auth/cancelled-popup-request': 'Ya hay una ventana de Google abierta. Termina ahí o ciérrala y vuelve a intentar.',
       'auth/popup-blocked': 'El navegador bloqueó la ventana de Google. Permítela y vuelve a intentar.',
@@ -225,6 +226,11 @@
       s => fn(s.docs.map(d => Object.assign({ id: d.id }, d.data()))),
       e => { if (fnError) fnError(e); });
   }
+  /** Lee una colección entera UNA sola vez (sin quedarse escuchando). Para listas que se miran de vez en cuando, como el historial de permisos. */
+  async function leer(col) {
+    const s = await FS.getDocs(FS.collection(db, col));
+    return s.docs.map(d => Object.assign({ id: d.id }, d.data()));
+  }
   const guardar = (col, id, datos) => FS.setDoc(FS.doc(db, col, id), datos);
   const mezclar = (col, id, datos) => FS.setDoc(FS.doc(db, col, id), datos, { merge: true });
   const borrar = (col, id) => FS.deleteDoc(FS.doc(db, col, id));
@@ -298,6 +304,6 @@
     }
   }
 
-  window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
+  window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, leer, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
     uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
 })();

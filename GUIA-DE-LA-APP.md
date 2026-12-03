@@ -57,6 +57,8 @@ Además hay una pestaña **Inicio** con un resumen de lo que le toca a cada pers
 | **Rol** | El «puesto» de la persona en la app (Jefe, Gerente, Bodega, Compras…). Hay 14 roles. El rol decide casi todo lo que ve y hace. |
 | **Nivel** | Lo que la persona puede hacer **en un módulo**. Cada rol trae un nivel por defecto en cada módulo, y la Jefe lo puede subir o bajar para una persona. Ejemplo: en Inventario, «Pide material», «Hace las compras», «Encargada de bodega». |
 | **Permiso extra** | Un permiso suelto que se le suma a un rol. Hay tres: «También hace y recibe compras» (Bodega), «También sigue las actas de entrega» (Soporte) y «Encargada de reuniones» (Administrativo). |
+| **Plantilla de rol** | Un paquete que crea la Jefe: un rol base, lo que se puede hacer en cada módulo y los permisos extra. Se aplica a varias personas de una vez (copia esos datos al perfil de cada una). |
+| **Historial de permisos** | La lista de quién le cambió el rol, los permisos o el acceso a quién, con cómo estaba y cómo quedó. Solo se agrega: nadie la edita ni la borra. |
 | **Invitación** | Un papelito digital que dice «este correo puede entrar con este rol». La crea la Jefe (con Excel). Sirve una sola vez. |
 | **Código** | Un texto como `LOG-7KQ4-M2XP` que alguien escribe al entrar para quedar con un rol. Hay dos clases: de rol (para roles normales) y de dirección (Gerente y Jefe). |
 | **Persona de prueba** | Una persona de la lista de la pantalla de entrada. Se entra tocándola, sin clave. Sirve para presentar la demo. **Su clave es pública**, por eso se apagan cuando se use con datos reales. |
@@ -165,7 +167,7 @@ La Jefe es la única que puede **hacer casi todo**. En cada módulo tiene el niv
 ### 4.4 La pantalla «Personas y permisos»
 **Dónde está:** toca tu nombre arriba (se abre el menú de persona) > **Personas y permisos**. Solo aparece si entraste con **tu cuenta propia** como Jefe. Si entras como «Carolina Castillo» de prueba, no aparece (a propósito: su clave es pública).
 
-Tiene **cuatro partes**, de arriba hacia abajo:
+Tiene **cinco partes**, de arriba hacia abajo:
 
 **A) Agregar personas con un Excel**
 1. Toca **Descargar plantilla**.
@@ -178,6 +180,17 @@ Los Gerentes y Jefes **no pueden ir en el Excel**: la app los rechaza.
 
 **B) Invitaciones esperando que la persona entre**
 Lista de invitaciones que nadie ha usado. Cada una tiene el botón **Borrar invitación**.
+
+**B2) Plantillas de rol**
+Una plantilla es un paquete: **un rol base, lo que puede hacer la persona en cada módulo y los permisos extra**. La creas una vez y la aplicas a varias personas.
+1. Toca **Nueva plantilla**, ponle nombre, escoge el rol base (nunca Gerente ni Jefe), sube o baja el nivel de cada módulo y marca los permisos extra que sirven.
+2. En la tarjeta de la plantilla toca **Aplicar a personas**: sale la lista de cuentas que puedes cambiar, con un buscador y casillas. Al aplicarla, a cada persona marcada se le **reemplaza** el rol, los niveles y los extras por los de la plantilla (la app te pide confirmar).
+3. **Editar** cambia la plantilla, pero **las personas que ya la usan no cambian solas**: hay que tocar **Aplicar a personas** otra vez (ya vienen marcadas las que la usan).
+4. Si después le cambias algo **a mano** a una persona, esa persona deja de contar como «usa la plantilla».
+5. **Borrar** quita la plantilla; las personas se quedan con lo que ya tenían.
+6. **Ver historial de cambios** muestra los 40 más recientes: quién cambió qué y a quién. Cada cambio de rol, nivel, extra, acceso o plantilla deja su línea.
+
+Las plantillas **no dan más permisos de los que ya existen**: usan los mismos niveles de siempre y las reglas de Firebase los revisan igual. Para ver esto en una presentación hay que entrar con una **cuenta propia de Jefe** (la persona de prueba «Carolina» no tiene este panel).
 
 **C) Personas registradas**
 Cada persona que ya entró tiene su tarjeta, con:
@@ -851,4 +864,11 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 4. **Separar las fotos** de los documentos (Firebase Storage) en vez de guardarlas dentro de cada documento, y crear una **copia privada** de la app con **otro proyecto de Firebase**.
 5. **Pegar las reglas nuevas** (`firestore.rules`): hay dos ajustes de esta etapa para pegar a mano en Firebase: (a) la baja directa de un equipo cuya solicitud fue rechazada, y (b) corregir un acta deja vacía la nota de revisión.
 6. Subir el SDK de Firebase (hoy 10.12.2), activar **App Check** y probar todo con el Firebase real (ver SEGURIDAD.md).
+7. **Política de contraseñas en Firebase** (la regla de «10 caracteres» hoy solo se revisa en la pantalla): Authentication > Configuración (Settings) > Política de contraseñas (Password policy): mínimo 12 caracteres y modo **Require** (obligatorio). Para las cuentas que ya existen con clave corta, el modo **Notify** (solo avisa). Para probarlo, intentar crear una cuenta con 9 caracteres: debe fallar. **Por confirmar con una prueba real:** el mensaje que devuelve Firebase (la app ya lo traduce si llega como `auth/password-does-not-meet-requirements`).
+8. **Variables de los Workers (avisos y agente)**: poner `ORIGENES` con la dirección de la app real (sin ruta, por ejemplo `https://control.ejemplo.com`; varias separadas por coma). Con eso se cierra a GitHub Pages y a «localhost». Sin `ORIGENES` los Workers siguen como en la demo. Solo para probar en un computador se pone además `MODO_PRUEBAS = 1`. **Volver a pegar los dos Workers** en Cloudflare después de esta etapa.
+9. **Límite de uso más estable (opcional):** en cada Worker, Settings > Bindings > Add > **Rate Limiting**, con el nombre `LIMITE`, para el límite por minuto. Si no se crea, se usa el conteo en memoria de siempre (aproximado).
+10. **Dominio propio** para la app real: no usar el `*.github.io` de la demo (todas las páginas de la cuenta comparten ese origen y el almacenamiento del navegador).
+11. **Gemini:** el plan gratis no sirve para correos con datos de personas (sus términos prohíben mandar información personal). Con datos reales hay que pagar el plan o no usar el agente. Necesita el «sí» de Jeiler.
+12. **Ley 1581 de 2012 (datos personales):** pendiente. La app todavía no tiene aviso de privacidad ni pide autorización. Se deja para el final y lo debe revisar el área jurídica.
+13. **Pegar las reglas nuevas** (`firestore.rules`): esta etapa agrega `plantillasRol` y `auditoriaPermisos` y el campo `plantillaId` en `usuarios`. Sin pegarlas, el panel de plantillas muestra el error de permisos.
 

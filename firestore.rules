@@ -714,12 +714,46 @@ service cloud.firestore {
       // (a ellos solo se les cambia algo desde la consola de Firebase). Nadie a sí mismo.
       allow update: if esCuentaDe(['jefe']) && request.auth.uid != uid
         && !esDireccion(antes().rol) && !esDireccion(nuevo().rol)
-        && soloCambia(['rol', 'activo', 'extras', 'permisos'])
+        && soloCambia(['rol', 'activo', 'extras', 'permisos', 'plantillaId'])
         && nuevo().rol in ROLES() && nuevo().activo is bool
+        && nuevo().get('plantillaId', '') is string && nuevo().get('plantillaId', '').size() <= 40
         && nuevo().get('extras', []) is list && nuevo().get('extras', []).size() <= 5
         && nuevo().get('extras', []).hasOnly(['compra', 'actas', 'encargada'])
         && permisosOk(nuevo().get('permisos', {}));
       allow delete: if false;
+    }
+
+    // Plantillas de rol: «paquetes» de rol base + niveles por módulo + permisos extra que la Jefe (cuenta propia) crea una vez y aplica a
+    // varias personas. Aplicar una plantilla COPIA rol, permisos y extras al perfil (usuarios/<uid>): las reglas siguen leyendo el perfil
+    // como siempre, sin llamadas nuevas a la base. Una plantilla nunca puede ser de Gerente ni de Jefe y sus niveles pasan por permisosOk().
+    function plantillaOk() {
+      return nuevo().keys().hasOnly(['nombre', 'rolBase', 'permisos', 'extras', 'descripcion', 'activa', 'por', 'uid', 'en', 'version'])
+        && nuevo().nombre is string && nuevo().nombre.size() >= 3 && nuevo().nombre.size() <= 60
+        && nuevo().rolBase in ROLES() && !esDireccion(nuevo().rolBase) && permisosOk(nuevo().get('permisos', {}))
+        && nuevo().get('extras', []) is list && nuevo().get('extras', []).size() <= 3 && nuevo().get('extras', []).hasOnly(['compra', 'actas', 'encargada'])
+        && nuevo().get('descripcion', '') is string && nuevo().get('descripcion', '').size() <= 160
+        && nuevo().activa is bool && nuevo().uid == request.auth.uid
+        && nuevo().por is string && nuevo().por.size() <= 60 && nuevo().en is string && nuevo().version is int && nuevo().version >= 1;
+    }
+    match /plantillasRol/{id} {
+      allow read: if esCuentaDe(['jefe']);
+      allow create, update: if esCuentaDe(['jefe']) && plantillaOk();
+      allow delete: if esCuentaDe(['jefe']);
+    }
+
+    // Auditoría de permisos: quién le dio a quién qué y cuándo. Solo se crea (nunca se cambia ni se borra) y la crea la Jefe con su propia
+    // cuenta (quien == su uid). La app la escribe en el mismo lote que el cambio del perfil; la regla NO obliga a que exista (eso gastaría
+    // llamadas a la base en cada persona del lote), así que quien llame a la API directo se la podría saltar. Por eso la Jefe lleva doble
+    // verificación (ver SEGURIDAD.md).
+    match /auditoriaPermisos/{id} {
+      allow read: if esCuentaDe(['jefe']);
+      allow create: if esCuentaDe(['jefe']) && request.auth.uid != nuevo().aQuien
+        && nuevo().keys().hasOnly(['quien', 'quienCorreo', 'aQuien', 'antes', 'despues', 'plantillaId', 'accion', 'en'])
+        && nuevo().quien == request.auth.uid && nuevo().aQuien is string && nuevo().aQuien.size() <= 128
+        && nuevo().quienCorreo is string && nuevo().quienCorreo.size() <= 120
+        && nuevo().accion in ['aplicar-plantilla', 'cambio-manual'] && nuevo().plantillaId is string && nuevo().plantillaId.size() <= 40
+        && nuevo().antes is map && nuevo().despues is map && nuevo().en is string && nuevo().en.size() <= 40;
+      allow update, delete: if false;
     }
 
     // Códigos de los roles de trabajo (no Gerente ni Jefe). Solo los ve la Jefe con cuenta propia.
