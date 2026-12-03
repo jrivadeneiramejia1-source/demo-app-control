@@ -16,7 +16,7 @@
     persona: null,
     vista: 'inicio',
     quien: '',
-    datos: { equipos: [], hojas: [], tareasEq: [], compras: [], articulos: [], movimientos: [], solicitudes: [], vehiculos: [], novedades: [], entregas: [], tanqueos: [], reservas: [], proveedores: [], reuniones: [], necesidades: [], avisos: [], usuarios: [], codigos: [], codigosDireccion: [], buzon: [], ajustesApp: [], invitaciones: [], plantillasRol: [] },
+    datos: { equipos: [], hojas: [], tareasEq: [], compras: [], articulos: [], disponibilidad: [], movimientos: [], solicitudes: [], vehiculos: [], novedades: [], entregas: [], tanqueos: [], reservas: [], proveedores: [], reuniones: [], necesidades: [], avisos: [], usuarios: [], codigos: [], codigosDireccion: [], buzon: [], ajustesApp: [], invitaciones: [], plantillasRol: [] },
     llegaron: new Set(),   // colecciones que ya respondieron al menos una vez
     suscritas: new Set(),  // colecciones a las que esta persona se suscribió (las demás no las puede leer y nunca «cargan»)
     oyentes: [],
@@ -198,7 +198,7 @@
     // Otra persona, cierre de sesión, acceso pausado o cambio de permisos: se cierran las hojas y se borran los datos restringidos en memoria.
     const quien = p ? String(p.correo || '').toLowerCase() : '';
     const bloqueada = !p || !!(p.sinPerfil || p.sinAcceso || p.sinConfirmar);
-    const claveAcceso = bloqueada ? '' : JSON.stringify([quien, p.rol, p.permisos || null, p.extras || null]);
+    const claveAcceso = bloqueada ? '' : JSON.stringify([quien, p.rol, p.permisos || null, p.extras || null, p.funciones || null]);
     if (quien !== S.quien || claveAcceso !== S.claveAcceso) {
       cerrarTodasLasHojas();
       Object.keys(S.datos).forEach(k => { S.datos[k] = []; });
@@ -257,19 +257,35 @@
     S.errBuzon = '';
     // Cada persona se suscribe solo a lo de los módulos que puede ver (las reglas de Firebase hacen lo mismo).
     const ve = m => permiso(m) !== 'no';
+    // Funciones sueltas: sin la de «ve cantidades» solo se lee «disponibilidad» (Hay / No hay); sin la de «ve todos los carros» solo se lee lo del carro asignado.
+    const soloHayInv = !window.DEMO.funcionDe(p, 'veCantidades'), soloSuyoVeh = !window.DEMO.funcionDe(p, 'veTodosCarros');
     const cols = ['avisos', 'ajustesApp']
-      .concat(ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', 'articulos', 'solicitudes'].concat(permiso('inventario') === 'pide' ? [] : ['movimientos'], ['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) ? ['proveedores'] : []) : [],
+      .concat(ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], ['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) ? ['proveedores'] : []) : [],
         ve('vehiculos') ? ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'] : [], ve('reuniones') ? ['reuniones', 'necesidades'] : [], panel);
     // Una cuenta real que solo pide material solo puede leer SUS pedidos y compras (las reglas lo exigen): se piden filtrados.
     const soloLoMio = p.real && permiso('inventario') === 'pide';
-    const donde = col => (soloLoMio && ['compras', 'solicitudes'].includes(col) ? ['pideUid', nube.uid()] : null);
+    // Quien solo reporta en Vehículos (el Conductor) lee SOLO lo de su carro (las reglas lo exigen, también para las personas de prueba): lo que lleva su correo.
+    // Las reservas son las que pidió él y las de su carro: dos listas que aquí se juntan en una.
+    const soloMiCarro = soloSuyoVeh, miCorreo = nube.correo();
+    const donde = col => (soloLoMio && ['compras', 'solicitudes'].includes(col) ? ['pideUid', nube.uid()]
+      : soloMiCarro && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col) ? ['conductorCorreo', miCorreo] : null);
+    const entradas = [];
     cols.forEach(col => {
+      if (soloMiCarro && col === 'reservas') entradas.push({ col, parte: 'pide', donde: ['pideCorreo', miCorreo] }, { col, parte: 'cond', donde: ['conductorCorreo', miCorreo] });
+      else entradas.push({ col, parte: '', donde: donde(col) });
+    });
+    const partes = {};   // col -> { parte: lista que llegó }: una colección con varias listas solo se da por llegada cuando respondieron todas
+    entradas.forEach(({ col, parte, donde: filtro }) => {
       S.suscritas.add(col);
+      const nPartes = entradas.filter(e => e.col === col).length;
       S.oyentes.push(nube.escuchar(col, lista => {
-        S.datos[col] = lista.map(LIMPIAR[col] || (x => x)); S.llegaron.add(col);
+        partes[col] = partes[col] || {}; partes[col][parte] = lista;
+        if (Object.keys(partes[col]).length < nPartes) return;
+        const todos = new Map(); Object.values(partes[col]).forEach(l => l.forEach(x => todos.set(x.id, x)));
+        S.datos[col] = Array.from(todos.values()).map(LIMPIAR[col] || (x => x)); S.llegaron.add(col);
         // «Faltan los datos de prueba» se quita cuando llegan artículos. Un error de permiso al cargar o al leer
         // (por ejemplo, reglas sin pegar) se queda a la vista hasta recargar.
-        if (S.errorFijo && S.errorFijoSeVa && col === 'articulos' && lista.length) S.errorFijo = '';
+        if (S.errorFijo && S.errorFijoSeVa && (col === 'articulos' || col === 'disponibilidad') && todos.size) S.errorFijo = '';
         if (S.erroresLectura) delete S.erroresLectura[col];
         if (col === 'buzon') S.errBuzon = '';
         if (col !== 'avisos' || !$('avisoError').hidden) error(errorVisible());
@@ -281,7 +297,7 @@
         if (['usuarios', 'codigos', 'codigosDireccion', 'invitaciones', 'plantillasRol', 'ajustesApp'].includes(col)) return;
         S.erroresLectura = S.erroresLectura || {}; S.erroresLectura[col] = nube.explicar(e);
         error(errorVisible()); pintarTodo();
-      }, donde(col)));
+      }, filtro));
     });
   }
 
@@ -310,6 +326,36 @@
     $('ajustesJefe').hidden = !(p.rol === 'jefe' && p.prueba);
     pintarAvisosTel();
     abrirHoja('shPersona');
+  }
+
+  /* ---------- ayuda de cada sección: qué hace, quién la ve y por qué (según la persona que tiene la sesión) ---------- */
+  function textoAyuda(mod) {
+    const p = S.persona, nv = permiso(mod), fn = id => window.DEMO.funcionDe(p, id), T = window.DEMO.PERMISO_TXT[nv] || nv;
+    const por = `Lo ves así porque tu nivel en este módulo es «${T}»${p.rolTxt ? ` (${p.rolTxt})` : ''}.`;
+    if (mod === 'vehiculos') {
+      const solo = !fn('veTodosCarros');
+      return [nv === 'reporta' ? 'Aquí manejas tu carro: reportas novedades con foto, registras tanqueos y la salida y la llegada, y miras tu resumen (sin costos en pesos).'
+          : ['autoriza', 'jefe'].includes(nv) ? 'Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro y asignas el conductor (cada conductor tiene un solo carro).'
+          : 'Aquí ves el estado de los carros, sus novedades, tanqueos y reportes, sin botones de trabajo.',
+        solo ? 'Solo ves lo del carro que tienes asignado (sus novedades, tanqueos y salidas) y, si no tienes carro, la lista queda vacía hasta que Transporte te lo asigne. Lo hace cumplir Firebase, no solo la pantalla.'
+          : 'Ves todos los carros y puedes agrupar la lista por carro (placa) o por conductor.',
+        solo ? `Solo ves tu carro porque ${nv === 'reporta' ? 'eres conductor' : 'la Jefe te quitó la función «Ve todos los carros»'}.` : por];
+    }
+    if (mod === 'inventario') {
+      const hay = !fn('veCantidades'), compras = fn('pideCompra');
+      return [nv === 'pide' ? 'Aquí pides material a la bodega y sigues tus pedidos.' : ['bodega', 'jefe'].includes(nv) ? 'Aquí manejas la bodega: entradas, salidas, traslados, conteos, entrega de pedidos y recibo de compras.' : 'Aquí ves la bodega, los pedidos y las compras según tu nivel.',
+        hay ? `De cada artículo ves solo «Hay» o «No hay». No ves cantidades porque tu nivel es «${T}»: las ven quienes manejan el inventario (o a quien la Jefe le dé la función «Ve las cantidades de la bodega»).`
+          : 'Ves las cantidades, los mínimos y los máximos de cada artículo.',
+        compras ? 'Puedes pedir compras; las autoriza la Coordinadora de compras (y el Gerente general si pasan del monto).' : 'Pides MATERIAL a la bodega. Las compras las piden la Jefe, los Gerentes, Bodega, Compras y la Coordinadora (o quien tenga la función «Puede pedir compras»).'];
+    }
+    if (mod === 'equipos') return ['Aquí se llevan los equipos (computadores, celulares): entregas y devoluciones con acta firmada, mantenimiento, backup, bajas y verificación.', por, ['encargado', 'jefe'].includes(nv) ? 'Puedes entregar, recibir y registrar mantenimientos.' : ['soporte'].includes(nv) ? 'Recibes los registros y sigues las entregas.' : 'Solo miras: no hay botones de trabajo.'];
+    return ['Aquí se ven las reuniones que llegan por correo y lo que cada rol tiene que hacer: comida, carros, logística, asistencia y acta.', por, nv === 'jefe' ? 'Como Jefe revisas, repartes y autorizas.' : 'Solo ves y haces lo que le toca a tu rol; lo demás es de otras personas.'];
+  }
+  function abrirAyuda(mod) {
+    if (!S.persona || !MODULOS.some(m => m.k === mod)) return;
+    $('shAyudaT').textContent = `Ayuda: ${MODULOS.find(m => m.k === mod).n}`;
+    $('ayudaCuerpo').innerHTML = textoAyuda(mod).map(t => `<p>${esH(t)}</p>`).join('');
+    abrirHoja('shAyuda');
   }
 
   /* ---------- avisos al teléfono ---------- */
@@ -409,7 +455,7 @@
       { mod: 'equipos', k: 'i-eta', n: n.eq.tareas, lbl: 'Mantenimientos y backups programados', icono: 'mantenimiento', tono: n.eq.atrasadas ? 'peligro' : 'listo', roles: () => ['encargado', 'soporte'].includes(permiso('equipos')) }
     ].filter(c => (typeof c.roles === 'function' ? c.roles() : c.roles.includes(p.rol)) && puedeVer(c.mod));
     const sum = $('sumInicio');
-    const algoCargando = ['equipos', 'compras', 'articulos', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
+    const algoCargando = ['equipos', 'compras', 'articulos', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
     sum.className = 'summary' + (todas.length === 2 || todas.length === 4 ? ' dos' : '');
     sum.innerHTML = algoCargando ? UI.esqueletoCifras(todas.length) : todas.map(c => UI.cifra({ k: c.k, n: c.n, lbl: c.lbl, icono: c.icono, tono: c.tono, filtro: c.mod, activo: false })).join('');
     UI.contar(sum);
@@ -417,7 +463,7 @@
       const ok = puedeVer(m.k);
       return `<button type="button" class="card modulo ${ok ? '' : 'bloqueado'}" data-ir="${m.k}" ${ok ? '' : 'aria-disabled="true"'}>
         <span class="ico">${ico(ok ? m.ico : 'candado')}</span><b>${esH(m.n)}</b>
-        <span class="meta">${ok ? esH(m.txt) : 'Sin permiso con esta persona'}</span>
+        <span class="meta">${ok ? esH(m.k === 'vehiculos' && permiso('vehiculos') === 'reporta' ? 'Tu carro: novedades, tanqueos, salida y llegada' : m.txt) : 'Sin permiso con esta persona'}</span>
         ${pill(window.DEMO.PERMISO_TXT[permiso(m.k)], ok ? 's-disco' : 'none')}
       </button>`;
     }).join(''));
@@ -425,7 +471,7 @@
 
   /** Tablero con filtro: al tocar una cifra filtra la lista; tocarla otra vez quita el filtro. */
   // Colecciones de las que sale cada tablero: mientras no lleguen, se muestran cuadritos fantasma y no un «0» falso.
-  const COLS_MOD = { equipos: ['equipos', 'hojas', 'tareasEq'], inventario: ['articulos', 'compras', 'solicitudes'], vehiculos: ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'], reuniones: ['reuniones', 'necesidades'] };
+  const COLS_MOD = { equipos: ['equipos', 'hojas', 'tareasEq'], inventario: ['articulos', 'disponibilidad', 'compras', 'solicitudes'], vehiculos: ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'], reuniones: ['reuniones', 'necesidades'] };
   function tablero(mod, cifras) {
     const el = $('sum' + mod[0].toUpperCase() + mod.slice(1));
     el.className = 'summary' + (cifras.length === 2 || cifras.length === 4 ? ' dos' : '');
@@ -556,6 +602,7 @@
       if (S.persona && S.persona.prueba && b.dataset.correo === S.persona.correo) { cerrarHoja('shPersona'); return; }
       entrarComo(b.dataset.correo, b);
     });
+    document.addEventListener('click', e => { const b = e.target.closest('[data-ayuda]'); if (b) abrirAyuda(b.dataset.ayuda); });
     $('btnPersona').onclick = abrirPersona;
     $('btnAvisos').onclick = abrirAvisos;
     const salirConLimpieza = async () => {
@@ -565,7 +612,7 @@
     };
     $('btnSalir').onclick = salirConLimpieza;
     // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
-    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=13').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
+    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=14').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
     $('entradaModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modoEntrada = b.dataset.modo; $('entradaErr').hidden = true; pintarModoEntrada(); });
     $('ctCambiar').onclick = () => { modoCuenta = modoCuenta === 'crear' ? 'entrar' : 'crear'; $('ctErr').hidden = true; pintarModoEntrada(); };
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });

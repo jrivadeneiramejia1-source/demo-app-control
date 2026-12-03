@@ -9,8 +9,8 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**284 pruebas**, última corrida) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
-| La app con navegador | Playwright (`pruebas/prueba.mjs`; 789 bien y 0 mal en la pasada final de las 3 bodegas) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**321 pruebas**, última corrida) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
+| La app con navegador | Playwright (`pruebas/prueba.mjs`; 867 bien y 0 mal en la última pasada) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló
 1. **Las reglas dejaban leer casi todo a cualquier persona con sesión** (Equipos, Vehículos, compras, reuniones), aunque la pantalla dijera «sin acceso». Ahora cada módulo se lee solo con su nivel.
@@ -90,6 +90,32 @@ Sale de la investigación de 7 términos (roles dinámicos, requerimientos, cump
 
 **7. Cumplimiento (Ley 1581): pendiente, a propósito**
 - Se deja para el final. Hoy la app no tiene aviso de privacidad ni autorización de datos y las actas guardan cédula y firma. Lo debe revisar el área jurídica.
+
+## Quinta revisión: carro asignado, «cada quien ve lo suyo», compras solo de quien las pide, Hay / No hay y funciones
+Cambios de `firestore.rules` (todos con pruebas en `pruebas/reglas.mjs`, 321 en total; las de ataque nuevas **se vieron fallar con las reglas anteriores** y pasan con las nuevas):
+1. **Carro asignado.** Cada carro lleva `conductor` (nombre) y `conductorCorreo` (el correo del conductor, el que Firebase lee en el token). Solo Transporte, Bodega y la Jefe lo cambian, **los dos juntos** y con forma de correo. El Conductor ya no puede cambiar `conductor` en su salida (antes sí) y solo registra salidas y llegadas de **su** carro.
+2. **Novedades, tanqueos y salidas o llegadas** guardan `conductorCorreo`, copiado del carro, y la regla exige que sea el del carro. Quien solo reporta (nivel «reporta») solo crea registros de su carro. Aprobar una reserva copia el correo del carro escogido.
+3. **El Conductor lee solo lo de su carro** (carros, novedades, tanqueos, salidas y llegadas) y de las reservas, las que pidió él o son de su carro. **Vale también para las personas de prueba.** La app pide cada lista con el filtro «conductorCorreo == mi correo» (o «pideCorreo» en reservas); una lista sin filtro la niega Firebase (prueba con `getDocs`). Transporte, Bodega, la Jefe, el Gerente y Consulta ven todo.
+4. **Compras solo de quien las puede pedir:** Jefe, Gerentes, Bodega, Compras y la Coordinadora. Quien solo pide material, y Financiero y Consulta, ya no crean compras (siguen pidiendo material).
+5. **Bodega «Hay / No hay».** Quien solo pide material ya **no lee `articulos`** (ahí están cantidad y costo); lee `disponibilidad/<id>` = `{ nombre, categoria, unidad, bodega, codigo, hay }`. Bodega o la Jefe la escriben **en el mismo lote** que cambia el artículo y la regla exige que `hay` sea cierto solo si el artículo queda con más de 0. Al borrar un artículo se borra su disponibilidad.
+6. **Funciones sueltas por persona** (`usuarios/<uid>.funciones` = `pideCompra`, `veCantidades`, `veTodosCarros`, cada una verdadero o falso): solo la Jefe (nunca a sí misma ni a un Gerente) las pone; la regla `fn()` usa la marca y, sin marca, lo del nivel. Las plantillas de rol también las llevan. Cada cambio deja su línea en `auditoriaPermisos`.
+
+**Límite de 1000 expresiones, antes y después.** Método para repetirlo (scripts en la carpeta temporal de la sesión, no en el repo): se copian las reglas, se agregan N «bloques de relleno» (cada uno, 10 comparaciones `1 == 1`, unas **52 expresiones**) al `return` de `creaCompra` (o a la rama de Bodega de `articulos update`) y se corren los casos pesados con **cuentas propias**: el Gerente general crea una compra autorizada de 5 líneas con 3 cotizaciones, y Bodega pide una compra igual y guarda un artículo. **K = el mayor N que todavía pasa.**
+| Regla | K antes | K después de la fase 4 | K después de la fase 5 |
+|---|---|---|---|
+| `creaCompra` | 7 | 7 | 7 |
+| `articulos update` (Bodega) | 10 | 10 | 10 |
+(Esta vez se midió con bloques de unas 52 expresiones, no de 20 como en la tercera revisión: los números no se comparan entre revisiones, pero el margen no bajó en ninguna fase. La compra del Gerente general sigue siendo la regla más justa.) Otra cosa que se midió: **un lote solo puede mirar 20 documentos**; por eso «Recalcular “Hay” y “No hay”» va por tandas de 15 artículos (una prueba lo comprueba: 20 de una sola vez se niegan).
+
+**Riesgos que quedan (dicho claro):**
+- **Un carro por conductor** solo lo cuida la app (al asignar, el otro carro de esa persona queda sin conductor en el mismo lote). Las reglas no pueden contar documentos.
+- **Disponibilidad desfasada:** la regla no obliga a que el lote del artículo traiga su disponibilidad; quien llame a la API directo podría dejarla vieja. Mitigación: botón «Recalcular» de la Jefe. Las rutas de la app que cambian un artículo (movimientos, entradas, compras, traslados, Excel, copiar y borrar) pasan todas por una sola función que la agrega.
+- **Historia vieja:** si un carro cambia de conductor, el nuevo ve lo que pase de ahí en adelante, no lo anterior.
+- **Lo que el Conductor aún ve de otros carros:** las placas y conductores de los viajes de Reuniones, y los avisos de la campana (pendiente por destinatario).
+- **Rafael Ospino y Hernán Brito** (conductores inventados) tienen correos que **no** llevan la forma «rol.nombre@example.com»: así nadie puede hacerse pasar por ellos aunque se registre en Firebase.
+- Con la demo pública, las funciones solo se pueden probar con una cuenta propia de Jefe (las personas de prueba usan siempre lo de su rol).
+
+**Publicar reglas y app juntas (importante).** Reglas nuevas con la app vieja = el Conductor y quien solo pide ven «sin permiso» (la app vieja pide las listas sin filtro) y no se crean novedades, tanqueos ni salidas (falta `conductorCorreo`). App nueva con reglas viejas = falla «disponibilidad» y las compras de quien ya no las puede pedir. Se pegan las reglas en Firebase justo antes de pasar la app a `main` y se entra una vez con cada nivel. **Al subir los datos de ejemplo a la versión 23, la primera vez que entre la Jefe de prueba a la demo publicada se borran y recargan** (avisar antes de la presentación).
 
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).

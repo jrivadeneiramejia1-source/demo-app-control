@@ -440,3 +440,25 @@ main:has(> #vInventario.ancha:not([hidden])) { max-width: min(1240px, 100%); }
 }
 /* Quien tiene la sesión (debajo del nombre) se lee bien sobre el encabezado */
 .persona-txt small { font-size: .74rem; color: var(--hero-ink); opacity: .92; }
+
+/* Vehículos: agrupar por carro o por conductor (chips de 40 px, grupos que se pliegan) */
+.chips.agrupar { align-items: center; margin: 4px 0 10px; }
+.chips.agrupar .agrupar-t { flex: none; }
+.chips.agrupar .chip { flex: none; }
+.grupo-veh { margin: 8px 0; }
+.grupo-veh > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; padding: 0 4px; }
+.grupo-veh > summary .n { background: var(--bg-sunk, rgba(0,0,0,.08)); border-radius: 999px; padding: 0 9px; font-size: .8rem; font-weight: 700; }
+.grupo-veh > summary .meta { margin-left: auto; }
+.grupo-veh > .list { margin-top: 6px; }
+@media (prefers-reduced-motion: reduce) { .grupo-veh, .grupo-veh > summary { transition: none; } }
+
+/* Personas y permisos: funciones sueltas (Como su rol · Sí · No) */
+.fn-fila { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
+.fn-fila .seg { flex-wrap: wrap; max-width: 100%; }
+.fn-fila .seg label span { display: block; min-height: 40px; padding: 10px 12px; font-weight: 700; font-size: .9rem; }
+.seg input[data-g="funcion"]:checked + span { background: var(--accent); color: var(--accent-ink); }
+
+/* Ayuda de cada sección */
+.vista-der { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.btn-ayuda { min-height: 40px; }
+.ayuda-cuerpo p { margin: 0 0 10px; line-height: 1.45; }

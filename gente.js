@@ -241,6 +241,20 @@
     if (!maneja) return tiene.length ? `<span class="meta">Permisos extra: ${esH(del.filter(e => tiene.includes(e.id)).map(e => e.txt).join(', '))}</span>` : '';
     return `<fieldset class="extras"><legend class="meta">Permisos extra</legend>${del.map(e => `<label class="marca-fila"><input type="checkbox" data-g="extra" data-id="${esH(u.id)}" data-x="${esH(e.id)}"${tiene.includes(e.id) ? ' checked' : ''}><span><b>${esH(e.txt)}</b><span class="meta">${esH(e.detalle)}</span></span></label>`).join('')}</fieldset>`;
   }
+  /** La persona como la ve la app (rol, niveles y funciones) para saber qué tiene de verdad cada función. */
+  const comoPersona = (u, funciones) => window.DEMO.armar(u.rol, u.nombre, u.correo, '', { real: true, permisos: u.permisos, funciones: funciones || u.funciones });
+  /** Funciones sueltas de una persona: «Como su rol», «Sí» o «No» para cada una, con lo que cambia dicho en simple. */
+  function htmlFunciones(u, maneja) {
+    const D = window.DEMO, ov = D.funcionesValidas(u.funciones), per = comoPersona(u, {});
+    const efectiva = f => D.funcionDe(comoPersona(u), f.id);
+    if (!maneja) return D.FUNCIONES.some(f => f.id in ov) ? `<span class="meta">Funciones: ${esH(D.FUNCIONES.filter(f => f.id in ov).map(f => `${f.txt.toLowerCase()}: ${ov[f.id] ? 'sí' : 'no'}`).join(' · '))}</span>` : '';
+    return `<fieldset class="extras" data-fn-u="${esH(u.id)}"><legend class="meta">Funciones (cosas sueltas que puede hacer, aparte de su rol)</legend>${D.FUNCIONES.map(f => {
+      const v = f.id in ov ? (ov[f.id] ? 'si' : 'no') : '', base = D.funcionDe(per, f.id), nm = `fn-${esH(u.id)}-${f.id}`;
+      const op = (val, t) => `<label><input type="radio" name="${nm}" value="${val}" data-g="funcion" data-id="${esH(u.id)}" data-f="${f.id}"${v === val ? ' checked' : ''}><span>${t}</span></label>`;
+      return `<div class="fn-fila"><span class="fn-t" id="${nm}-t"><b>${esH(f.txt)}</b></span><div class="seg" role="radiogroup" aria-labelledby="${nm}-t">${op('', `Como su rol (${base ? 'sí' : 'no'})`)}${op('si', 'Sí')}${op('no', 'No')}</div>
+        <span class="meta">${esH(efectiva(f) ? f.si : f.no)}</span></div>`;
+    }).join('')}<div class="row"><button class="btn small ghost" type="button" data-g="histpersona" data-id="${esH(u.id)}">Historial de esta persona</button></div></fieldset>`;
+  }
   function htmlGente() {
     const S = A().S, D = window.DEMO;
     const gente = S.datos.usuarios.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
@@ -254,7 +268,7 @@
         ${maneja ? `<div class="row"><label class="sr" for="gr-${esH(u.id)}">Rol de ${esH(u.nombre)}</label><select id="gr-${esH(u.id)}" data-g="rol" data-id="${esH(u.id)}">${opciones}</select>
           <button class="btn small ${u.activo === true ? 'ghost' : 'primary'}" type="button" data-g="${u.activo === true ? 'pausar' : 'devolver'}" data-id="${esH(u.id)}">${u.activo === true ? 'Pausar acceso' : 'Devolver acceso'}</button></div>`
           : `<span class="meta">${u.id === window.nube.uid() ? 'Eres tú.' : 'Gerente o Jefe: solo se cambia desde la consola de Firebase.'}</span>`}
-        ${htmlPermisos(u, maneja)}${htmlExtras(u, maneja)}
+        ${htmlPermisos(u, maneja)}${htmlExtras(u, maneja)}${htmlFunciones(u, maneja)}
       </div>`;
     }).join('')}</div>` : UI.vacio('persona', 'Todavía nadie se registró', 'Sube el Excel con las personas arriba. Cada una entra con su correo y queda con el rol que le diste.');
     return h;
@@ -282,7 +296,7 @@
   const TANDA = 200;   // personas por lote (cada una escribe su perfil y su línea de auditoría: 400 de las 500 escrituras que admite un lote)
   const plantillas = () => (A().S.datos.plantillasRol || []).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const usanPlantilla = id => A().S.datos.usuarios.filter(u => u.plantillaId === id);
-  const instantanea = u => ({ rol: u.rol, permisos: window.DEMO.permisosValidos(u.permisos), extras: window.DEMO.extrasDe(u.rol, u.extras), activo: u.activo === true });
+  const instantanea = u => ({ rol: u.rol, permisos: window.DEMO.permisosValidos(u.permisos), extras: window.DEMO.extrasDe(u.rol, u.extras), funciones: window.DEMO.funcionesValidas(u.funciones), activo: u.activo === true });
   /** Línea de auditoría: quién (la Jefe) le cambió qué a quién. Se escribe en el mismo lote que el cambio. Solo se crea: nadie la edita ni la borra. */
   const auditar = (u, despues, plantillaId, accion) => ['set', 'auditoriaPermisos', window.nube.idNuevo('au'), { quien: window.nube.uid(), quienCorreo: String(yo().correo || '').slice(0, 120),
     aQuien: u.id, antes: instantanea(u), despues, plantillaId: plantillaId || '', accion, en: new Date().toISOString() }];
@@ -303,7 +317,7 @@
     return h + `<div class="list">${lista.map(p => {
       const r = D.rolDe(p.rolBase), n = usanPlantilla(p.id).length, ex = D.EXTRAS.filter(e => D.extrasDe(p.rolBase, p.extras).includes(e.id)).map(e => e.txt).join(', ');
       return `<div class="card persona-reg"><span class="card-head"><span class="card-title">${esH(p.nombre)}</span>${A().pill(r ? esH(r.rolTxt) : esH(p.rolBase), 's-pend')}</span>
-        <span class="meta">${esH(resumenPermisos(D.permisosValidos(p.permisos), p.rolBase))}${ex ? ' · extra: ' + esH(ex) : ''}</span>
+        <span class="meta">${esH(resumenPermisos(D.permisosValidos(p.permisos), p.rolBase))}${ex ? ' · extra: ' + esH(ex) : ''}${Object.keys(D.funcionesValidas(p.funciones)).length ? ' · funciones: ' + esH(D.FUNCIONES.filter(x => x.id in D.funcionesValidas(p.funciones)).map(x => `${x.txt.toLowerCase()} (${p.funciones[x.id] ? 'sí' : 'no'})`).join(', ')) : ''}</span>
         ${p.descripcion ? `<span class="meta">${esH(p.descripcion)}</span>` : ''}
         <span class="meta">${n} ${n === 1 ? 'persona la usa' : 'personas la usan'}</span>
         <div class="row"><button class="btn small primary" type="button" data-g="plaplicar" data-id="${esH(p.id)}">Aplicar a personas</button><button class="btn small" type="button" data-g="pleditar" data-id="${esH(p.id)}">Editar</button><button class="btn small ghost" type="button" data-g="plborrar" data-id="${esH(p.id)}">Borrar</button></div></div>`;
@@ -334,6 +348,12 @@
     if (!del.length) return '';
     return `<fieldset class="extras"><legend class="meta">Permisos extra</legend>${del.map(e => `<label class="marca-fila"><input type="checkbox" data-pl="extra" data-x="${esH(e.id)}"${marcados.includes(e.id) ? ' checked' : ''}><span><b>${esH(e.txt)}</b><span class="meta">${esH(e.detalle)}</span></span></label>`).join('')}</fieldset>`;
   }
+  /** Las funciones de una plantilla: «Como el rol», «Sí» o «No» para cada una. */
+  function htmlFuncionesPlantilla(f) {
+    const D = window.DEMO, ov = D.funcionesValidas(f);
+    return `<fieldset class="extras"><legend class="meta">Funciones sueltas</legend><div class="perm-grid">${D.FUNCIONES.map(x => `<div class="field"><label for="plf-${x.id}">${esH(x.txt)}</label><select id="plf-${x.id}"><option value=""${x.id in ov ? '' : ' selected'}>Como el rol</option><option value="si"${ov[x.id] === true ? ' selected' : ''}>Sí</option><option value="no"${ov[x.id] === false ? ' selected' : ''}>No</option></select></div>`).join('')}</div></fieldset>`;
+  }
+  const leerFuncionesPlantilla = () => { const o = {}; window.DEMO.FUNCIONES.forEach(x => { const s = $('plf-' + x.id); if (s && s.value) o[x.id] = s.value === 'si'; }); return o; };
   const leerNivelesPlantilla = () => { const o = {}; MODULOS.forEach(([m]) => { const s = $('plm-' + m); if (s && s.value) o[m] = s.value; }); return window.DEMO.permisosValidos(o); };
   const leerExtrasPlantilla = rol => window.DEMO.extrasDe(rol, Array.from($('genteAccCampos').querySelectorAll('input[data-pl="extra"]:checked')).map(x => x.dataset.x));
   function abrirPlantilla(p) {
@@ -342,7 +362,7 @@
       sub: 'Escoge un rol base y, si hace falta, sube o baja lo que puede hacer en cada módulo. Nunca puede ser de Gerente ni de Jefe. Si editas una plantilla, las personas que ya la usan no cambian hasta que toques «Aplicar a personas».',
       campos: `<div class="field"><label for="plNombre">Nombre de la plantilla</label><input id="plNombre" type="text" maxlength="60" autocomplete="off" value="${esH(p ? p.nombre : '')}" placeholder="Ej: Almacenista de bodega"></div>
         <div class="field"><label for="plRol">Rol base</label><select id="plRol">${roles.map(x => `<option value="${esH(x.rol)}"${x.rol === rol ? ' selected' : ''}>${esH(x.rolTxt)}</option>`).join('')}</select></div>
-        <div id="plNiveles">${htmlNivelesPlantilla(rol, D.permisosValidos(p ? p.permisos : {}))}</div><div id="plExtras">${htmlExtrasPlantilla(rol, D.extrasDe(rol, p ? p.extras : []))}</div>
+        <div id="plNiveles">${htmlNivelesPlantilla(rol, D.permisosValidos(p ? p.permisos : {}))}</div><div id="plExtras">${htmlExtrasPlantilla(rol, D.extrasDe(rol, p ? p.extras : []))}</div>${htmlFuncionesPlantilla(p ? p.funciones : {})}
         <div class="field"><label for="plDesc">Para qué sirve (opcional)</label><input id="plDesc" type="text" maxlength="160" autocomplete="off" value="${esH(p ? p.descripcion : '')}" placeholder="Ej: Bodega de Guamal con vehículos en solo ver"></div>` });
   }
   async function guardarPlantilla() {
@@ -352,7 +372,7 @@
     if (!D.rolDe(rolBase) || esDireccion(rolBase)) return errAcc('Escoge un rol base de trabajo.');
     if (plantillas().some(x => x.id !== acc.id && normB(x.nombre) === normB(nombre))) return errAcc('Ya hay otra plantilla con ese nombre.');
     const previa_ = acc.id ? plantillas().find(x => x.id === acc.id) : null;
-    const datos = { nombre, rolBase, permisos: leerNivelesPlantilla(), extras: leerExtrasPlantilla(rolBase), descripcion: $('plDesc').value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160),
+    const datos = { nombre, rolBase, permisos: leerNivelesPlantilla(), extras: leerExtrasPlantilla(rolBase), funciones: D.funcionesValidas(leerFuncionesPlantilla()), descripcion: $('plDesc').value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 160),
       activa: true, por: String(yo().nombre || '').slice(0, 60), uid: window.nube.uid(), en: new Date().toISOString(), version: previa_ ? (Number(previa_.version) || 1) + 1 : 1 };
     const id = acc.id || window.nube.idNuevo('pl');
     try { await window.nube.guardar('plantillasRol', id, datos); cerrarAcc(); A().toast(`Listo: plantilla «${nombre}» guardada.`); }
@@ -382,14 +402,14 @@
     if (!gente.length) return errAcc('Marca al menos una persona.');
     const ok = await A().confirmar(`¿Aplicar «${p.nombre}» a ${gente.length} ${gente.length === 1 ? 'persona' : 'personas'}?`, 'Cambia su rol, lo que pueden hacer en cada módulo y sus permisos extra. Lo anterior se reemplaza y queda anotado en el historial.', 'Aplicar');
     if (!ok) return;
-    const permisos = D.permisosValidos(p.permisos), extras = D.extrasDe(p.rolBase, p.extras);
+    const permisos = D.permisosValidos(p.permisos), extras = D.extrasDe(p.rolBase, p.extras), funciones = D.funcionesValidas(p.funciones);
     let hechas = 0;
     $('genteAccOk').disabled = true;
     try {
       for (let i = 0; i < gente.length; i += TANDA) {
         const tanda = gente.slice(i, i + TANDA), ops = [];
-        tanda.forEach(u => { ops.push(['update', 'usuarios', u.id, { rol: p.rolBase, permisos, extras, plantillaId: p.id }]);
-          ops.push(auditar(u, { rol: p.rolBase, permisos, extras, activo: u.activo === true }, p.id, 'aplicar-plantilla')); });
+        tanda.forEach(u => { ops.push(['update', 'usuarios', u.id, { rol: p.rolBase, permisos, extras, funciones, plantillaId: p.id }]);
+          ops.push(auditar(u, { rol: p.rolBase, permisos, extras, funciones, activo: u.activo === true }, p.id, 'aplicar-plantilla')); });
         await window.nube.lote(ops); hechas += tanda.length;
       }
       cerrarAcc(); A().toast(`Listo: «${p.nombre}» aplicada a ${hechas} ${hechas === 1 ? 'persona' : 'personas'}.`);
@@ -398,20 +418,21 @@
       $('genteAccOk').disabled = false;
     }
   }
-  async function abrirHistorial() {
-    abrirAcc({ tipo: 'historial', titulo: 'Historial de cambios de permisos', sub: 'Quién le cambió qué a quién (los 40 más recientes). Esta lista solo se agrega: nadie la edita ni la borra.', campos: UI.esqueleto(3), cerrar: 'Cerrar' });
+  async function abrirHistorial(aQuien) {
+    abrirAcc({ tipo: 'historial', titulo: aQuien ? `Historial de ${(A().S.datos.usuarios.find(x => x.id === aQuien) || { nombre: 'esta persona' }).nombre}` : 'Historial de cambios de permisos', sub: 'Quién le cambió qué a quién (los 40 más recientes). Esta lista solo se agrega: nadie la edita ni la borra.', campos: UI.esqueleto(3), cerrar: 'Cerrar' });
     try {
-      const lista = (await window.nube.leer('auditoriaPermisos')).sort((a, b) => String(b.en).localeCompare(String(a.en))).slice(0, 40), D = window.DEMO, S = A().S;
+      const lista = (await window.nube.leer('auditoriaPermisos')).filter(a => !aQuien || a.aQuien === aQuien).sort((a, b) => String(b.en).localeCompare(String(a.en))).slice(0, 40), D = window.DEMO, S = A().S;
       if (!acc || acc.tipo !== 'historial') return;   // la Jefe ya cerró la hoja
       const nombre = id => { const u = S.datos.usuarios.find(x => x.id === id); return u ? u.nombre : 'una persona'; };
       const rolTxt = r => { const x = D.rolDe(r); return x ? x.rolTxt : String(r || ''); };
       $('genteAccCampos').innerHTML = lista.length ? `<div class="list">${lista.map(a => {
         const d = a.despues || {}, an = a.antes || {};
         const que = a.accion === 'aplicar-plantilla' ? `aplicó la plantilla «${esH((plantillas().find(x => x.id === a.plantillaId) || { nombre: 'borrada' }).nombre)}»` : 'cambió a mano';
-        const cambio = an.rol !== d.rol ? `${esH(rolTxt(an.rol))} → ${esH(rolTxt(d.rol))}` : (an.activo !== d.activo ? (d.activo ? 'acceso devuelto' : 'acceso pausado') : esH(resumenPermisos(d.permisos, d.rol)));
+        const fnTxt = f => { const m = D.funcionesValidas(f); return D.FUNCIONES.filter(x => x.id in m).map(x => `${x.txt.toLowerCase()}: ${m[x.id] ? 'sí' : 'no'}`).join(', ') || 'como su rol'; };
+        const cambio = an.rol !== d.rol ? `${esH(rolTxt(an.rol))} → ${esH(rolTxt(d.rol))}` : (an.activo !== d.activo ? (d.activo ? 'acceso devuelto' : 'acceso pausado') : JSON.stringify(D.funcionesValidas(an.funciones)) !== JSON.stringify(D.funcionesValidas(d.funciones)) ? `funciones: antes ${esH(fnTxt(an.funciones))}; ahora ${esH(fnTxt(d.funciones))}` : esH(resumenPermisos(d.permisos, d.rol)));
         return `<div class="card persona-reg"><span class="card-head"><span class="card-title">${esH(nombre(a.aQuien))}</span></span>
           <span class="meta">${esH(a.quienCorreo || 'la Jefe')} ${que} · ${esH(A().hace(a.en))}</span><span class="meta">${cambio}</span></div>`; }).join('')}</div>`
-        : '<p class="meta">Todavía no hay cambios anotados.</p>';
+        : `<p class="meta">${aQuien ? 'Todavía no hay cambios anotados de esta persona.' : 'Todavía no hay cambios anotados.'}</p>`;
     } catch (e) { if (acc && acc.tipo === 'historial') $('genteAccCampos').innerHTML = `<p class="meta err-txt">${esH(window.nube.explicar(e))}</p>`; }
   }
 
@@ -482,6 +503,7 @@
     }
     if (g === 'plnueva') return abrirPlantilla(null);
     if (g === 'historial') return abrirHistorial();
+    if (g === 'histpersona') return abrirHistorial(id);
     if (g === 'pleditar' || g === 'plaplicar' || g === 'plborrar') {
       const pl = plantillas().find(x => x.id === id); if (!pl) return;
       if (g === 'pleditar') return abrirPlantilla(pl);
@@ -517,6 +539,15 @@
       const ex = D.EXTRAS.find(v => v.id === x.dataset.x);
       return hacer(() => cambiarPerfil(u, { extras: D.extrasDe(u.rol, Array.from(new Set(extras))) }),
         `Listo: ${u.nombre} ${x.checked ? 'ya tiene' : 'ya no tiene'} el permiso «${ex ? ex.txt : 'extra'}».`);
+    }
+    const fr = e.target.closest('input[data-g="funcion"]');
+    if (fr) {
+      const u = usuario(fr.dataset.id); if (!manejable(u)) return;
+      const fs = {}; D.FUNCIONES.forEach(f => { const r = document.querySelector(`input[name="fn-${u.id}-${f.id}"]:checked`); if (r && r.value) fs[f.id] = r.value === 'si'; });
+      const f = D.FUNCIONES.find(v => v.id === fr.dataset.f), antes = D.funcionDe(comoPersona(u), f.id), despues = D.funcionDe(comoPersona(u, fs), f.id);
+      // Quitar algo que la persona hoy puede hacer: se avisa antes («Ya no podrá pedir compras»).
+      if (antes && !despues) { const ok = await A().confirmar(`¿Quitar «${f.txt}»?`, `${u.nombre}: ${f.no} Queda anotado en el historial.`, 'Quitar'); if (!ok) return pintar(); }
+      return hacer(() => cambiarPerfil(u, { funciones: D.funcionesValidas(fs) }), `Listo: ${u.nombre} ${despues ? 'ahora tiene' : 'ya no tiene'} «${f.txt.toLowerCase()}».`);
     }
     const p = e.target.closest('select[data-g="permiso"]');
     if (p) {

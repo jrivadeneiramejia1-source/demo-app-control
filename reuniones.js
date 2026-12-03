@@ -501,10 +501,15 @@
     (D().usuarios || []).filter(u => u.rol === 'profesional' && u.activo !== false).forEach(u => sumar(u.nombre, u.correo));
     return out;
   }
-  const correoDeConductor = nombre => {
+  /** El correo de un conductor: de la persona de prueba o la cuenta con ese nombre; si no, el del conductor asignado al carro (así también sale el de los que solo figuran como nombre). */
+  const correoDeConductor = (nombre, vehiculoId) => {
     const p = window.DEMO.PERSONAS.find(x => x.rol === 'conductor' && x.nombre === nombre) || (D().usuarios || []).find(u => u.rol === 'conductor' && u.nombre === nombre);
-    return p && p.correo ? String(p.correo).toLowerCase() : '';
+    if (p && p.correo) return String(p.correo).toLowerCase();
+    const v = vehiculoId ? (D().vehiculos || []).find(x => x.id === vehiculoId) : null;
+    return v && v.conductor === nombre && v.conductorCorreo ? String(v.conductorCorreo).toLowerCase() : '';
   };
+  /** El conductor que tiene asignado un carro (vacío si no tiene). */
+  const conductorDe = vehiculoId => { const v = (D().vehiculos || []).find(x => x.id === vehiculoId); return v && v.conductor ? v.conductor : ''; };
   /** Las escrituras de una reunión nueva: la reunión, una tarea por cada rol y los avisos. Las usan el correo (agente) y el Excel. */
   function opsReunionNueva(p) {
     const { com, fecha, hora, lugar, asis, carros, ref, alm, items, inv, invitados, correoTxt, correoId, fuente, historial } = p;
@@ -665,7 +670,9 @@
     const libres = yaSalio ? [] : libresDe(), condsLibres = conductores().filter(c => !kc.has(c)), faltan = mantenidos.length ? Math.max(0, pedidos - mantenidos.length) : pedidos;
     const cant = Math.min(faltan, libres.length, condsLibres.length);
     const opcVeh = libres.map(v => [v.id, `${v.placa} · ${v.marca} ${v.modelo}${v.estado === 'en-uso' ? ' (hoy en uso)' : ''}`]);
-    const filas = Array.from({ length: cant }, (_, k) => `<div class="fields cols">${campoSel('rcVeh' + k, `Camioneta ${cant > 1 ? k + 1 : ''}`.trim(), opcVeh, (opcVeh[k] || opcVeh[0] || [''])[0])}${campoSel('rcCond' + k, 'Conductor', condsLibres.map(x => [x, x]), condsLibres[k % condsLibres.length])}</div>`).join('');
+    // El conductor de cada camioneta sale solo del carro escogido (el que tiene asignado), si está libre; si no, el siguiente libre.
+    const condInicial = (id, k) => { const c = conductorDe(id); return c && condsLibres.includes(c) ? c : condsLibres[k % condsLibres.length]; };
+    const filas = Array.from({ length: cant }, (_, k) => { const idV = (opcVeh[k] || opcVeh[0] || [''])[0]; return `<div class="fields cols">${campoSel('rcVeh' + k, `Camioneta ${cant > 1 ? k + 1 : ''}`.trim(), opcVeh, idV)}${campoSel('rcCond' + k, 'Conductor', condsLibres.map(x => [x, x]), condInicial(idV, k))}</div>`; }).join('');
     abrir({ titulo: 'Autorizar carros y escoger conductor', sub: `${n.detalle}. ${r ? r.comunidad + ', ' + fechaTxt(r) : ''}`,
       campos: htmlInformes(n) + (mantenidos.length ? `<div class="note">Siguen vigentes: ${esH(mantenidos.map(x => `${x.placa} con ${x.conductor}`).join('; '))}. Solo falta${faltan === 1 ? '' : 'n'} ${faltan} ${faltan === 1 ? 'carro' : 'carros'}.</div>` : '') + (yaSalio ? '<div class="note">Un carro de esta reunión ya salió. Primero registren su llegada en Vehículos.</div>'
         : cant > 0 ? (cant < faltan ? `<div class="note">Faltan ${faltan} camionetas, pero ese día solo hay ${cant} con carro y conductor libres.</div>` : '') + filas + '<p class="meta">Solo salen los carros que no están en el taller, tienen el SOAT y la técnico-mecánica al día ese día y no van a otra reunión.</p>'
@@ -689,13 +696,19 @@
         vs.forEach(a => {
           ops.push(['set', 'necesidades', window.nube.idNuevo('ne'), { reunionId: n.reunionId, comunidad: n.comunidad, fechaReunion: n.fechaReunion, tipo: 'viaje', detalle: `Llevar al equipo a la ${n.comunidad} en el ${a.placa}`, cantidad: 1,
             responsableRol: 'conductor', estado: 'pendiente', por: '', en: '', motivo: '', conductor: a.conductor, items: [], acta: null, informes: [], vehiculoId: a.vehiculoId, placa: a.placa, carrosId: n.id,
-            ...(correoDeConductor(a.conductor) ? { responsableCorreo: correoDeConductor(a.conductor), responsableNombre: a.conductor } : {}) }]);
+            ...(correoDeConductor(a.conductor, a.vehiculoId) ? { responsableCorreo: correoDeConductor(a.conductor, a.vehiculoId), responsableNombre: a.conductor } : {}) }]);
         });
         ops.push(aviso('conductor', 'Tienes un viaje', `${n.comunidad}${r ? ', ' + fechaTxt(r) : ''}: ${vs.map(a => `${a.conductor} en el ${a.placa}`).join('; ')}. Confírmalo.`));
         ops.push(aviso('carros', 'Carros autorizados', `${n.comunidad}: ${vs.map(a => `${a.placa} con ${a.conductor}`).join('; ')}.`));
         ops.push(aviso('asistente', 'Carros autorizados', `${n.comunidad}: ${vs.map(a => `${a.placa} con ${a.conductor}`).join('; ')}.`));
         return ops;
       } });
+    // Al cambiar el carro de una camioneta, su conductor cambia solo al que tiene asignado ese carro (si está libre).
+    $('reCampos').onchange = e => {
+      const m = e.target && /^rcVeh(\d+)$/.exec(e.target.id); if (!m) return;
+      const sel = $('rcCond' + m[1]), c = conductorDe(e.target.value);
+      if (sel && c && condsLibres.includes(c)) sel.value = c;
+    };
   }
   function informar(n) {
     const r = reunionPorId(n.reunionId), carro = n.tipo === 'carros';
