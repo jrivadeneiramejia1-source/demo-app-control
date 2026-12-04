@@ -26,7 +26,7 @@
     { rol: 'coordcompras', area: 'Inventario', rolTxt: 'Coordinador de compras', cargo: 'Coordinador de compras', pref: 'CCO',
       permisos: { equipos: 'no', inventario: 'coordina', vehiculos: 'no', reuniones: 'no' } },
     { rol: 'asistente', area: 'Inventario', rolTxt: 'Bodega', cargo: 'Encargada de bodega', pref: 'BOD',
-      permisos: { equipos: 'no', inventario: 'bodega', vehiculos: 'autoriza', reuniones: 'informa' } },
+      permisos: { equipos: 'no', inventario: 'bodega', vehiculos: 'no', reuniones: 'informa' } },
     { rol: 'carros', area: 'Vehículos', rolTxt: 'Transporte', cargo: 'Coordinadora de transporte', pref: 'TRA',
       permisos: { equipos: 'no', inventario: 'pide', vehiculos: 'autoriza', reuniones: 'informa' } },
     { rol: 'conductor', area: 'Vehículos', rolTxt: 'Conductor', cargo: 'Conductor', pref: 'CON',
@@ -37,12 +37,12 @@
       permisos: { equipos: 'no', inventario: 'pide', vehiculos: 'no', reuniones: 'asiste' } },
     { rol: 'administrativo', area: 'Reuniones', rolTxt: 'Administrativo', cargo: 'Auxiliar administrativa', pref: 'ADM',
       permisos: { equipos: 'no', inventario: 'pide', vehiculos: 'no', reuniones: 'actas' } },
-    // Roles generales (para el resto de la empresa). Colaborador: pide material y compras y ve sus cosas. Financiero: ve todas las compras,
+    // Roles generales (para el resto de la empresa). Colaborador: pide material (no compras) y ve sus cosas. Financiero: ve todas las compras,
     // facturas y gastos (y también pide). Consulta: solo ve inventario y vehículos (revisoría fiscal, cumplimiento).
     { rol: 'colaborador', area: 'General', rolTxt: 'Colaborador', cargo: 'Colaborador', pref: 'COL',
-      permisos: { equipos: 'no', inventario: 'pide', vehiculos: 'no', reuniones: 'ver' } },
+      permisos: { equipos: 'no', inventario: 'pide', vehiculos: 'no', reuniones: 'no' } },
     { rol: 'financiero', area: 'General', rolTxt: 'Financiero', cargo: 'Gerencia financiera y contabilidad', pref: 'FIN',
-      permisos: { equipos: 'no', inventario: 'finanzas', vehiculos: 'no', reuniones: 'ver' } },
+      permisos: { equipos: 'no', inventario: 'finanzas', vehiculos: 'no', reuniones: 'no' } },
     { rol: 'consulta', area: 'General', rolTxt: 'Consulta', cargo: 'Solo consulta (revisoría y cumplimiento)', pref: 'CNS',
       permisos: { equipos: 'no', inventario: 'ver', vehiculos: 'ver', reuniones: 'no' } }
   ];
@@ -66,7 +66,13 @@
     { id: 'veCantidades', txt: 'Ve las cantidades de la bodega', modulo: 'inventario', porDefecto: p => p.inventario !== 'pide',
       si: 'Verá cuántas unidades hay de cada artículo (no solo «Hay» o «No hay»).', no: 'Solo verá «Hay» o «No hay», sin cantidades.', rol: 'Ven cantidades todos los que manejan inventario; quien solo pide material ve «Hay» o «No hay».' },
     { id: 'veTodosCarros', txt: 'Ve todos los carros', modulo: 'vehiculos', porDefecto: p => p.vehiculos !== 'reporta',
-      si: 'Verá todos los carros y lo de todos los conductores.', no: 'Solo verá el carro que tenga asignado.', rol: 'Ven todos los carros todos menos quien solo reporta (el Conductor).' }
+      si: 'Verá todos los carros y lo de todos los conductores.', no: 'Solo verá el carro que tenga asignado.', rol: 'Ven todos los carros todos menos quien solo reporta (el Conductor).' },
+    { id: 'registraSalidas', txt: 'Registra salidas y llegadas de cualquier carro', modulo: 'vehiculos', porDefecto: p => p.vehiculos === 'jefe',
+      si: 'Podrá registrar la salida y la llegada de cualquier carro (no solo la de su carro). Necesita un nivel de trabajo en Vehículos.', no: 'Solo registrará salidas y llegadas si es el conductor de ese carro.',
+      rol: 'Registran salidas y llegadas el Conductor (su carro) y la Jefe. Transporte aprueba pero no las registra.' },
+    { id: 'pideCarro', txt: 'Puede pedir un carro', modulo: 'vehiculos', porDefecto: p => ['jefe', 'autoriza', 'reporta'].includes(p.vehiculos),
+      si: 'Podrá pedir un carro para un viaje (lo aprueba Transporte o la Jefe, nunca quien lo pide). Necesita ver el módulo Vehículos.', no: 'No podrá pedir carros.',
+      rol: 'Piden carro la Jefe, Transporte y el Conductor.' }
   ];
   /** Deja solo las funciones válidas (mapa id -> verdadero o falso). */
   const funcionesValidas = f => { const o = {}; if (f && typeof f === 'object') FUNCIONES.forEach(x => { if (typeof f[x.id] === 'boolean') o[x.id] = f[x.id]; }); return o; };
@@ -111,7 +117,7 @@
   const sinTildes = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
   /** Correo inventado de una persona de prueba: «rol.nombre.apellido@example.com» (el rol va primero; lo leen las reglas). */
   const correoPrueba = (rol, nombre) => `${rol}.${sinTildes(nombre)}@example.com`;
-  const PERMISO_TXT = { no: 'Sin acceso', ver: 'Solo ver', pide: 'Pide material', edita: 'Edita', reporta: 'Reporta novedades', autoriza: 'Autoriza',
+  const PERMISO_TXT = { no: 'Sin acceso', ver: 'Solo ver', pide: 'Pide material', edita: 'Edita', reporta: 'Conductor: su carro', autoriza: 'Transporte: aprueba carros',
     coordina: 'Coordina y autoriza las compras', compra: 'Hace las compras', bodega: 'Encargada de bodega', finanzas: 'Ve compras y facturas', gerente: 'Ve todo a detalle', jefe: 'Ve y cambia todo',
     encargado: 'Mantenimiento y actas de entrega', soporte: 'Recibe los registros y sigue las entregas', logistica: 'Logística de la reunión', asiste: 'Asiste a reuniones', actas: 'Registra actas y formatos', informa: 'Informa lo que hay' };
 
@@ -119,8 +125,8 @@
   // Nunca «jefe» ni «gerente». Debe coincidir con firestore.rules (función permisosOk).
   const NIVELES = {
     equipos: [['ver', 'Solo ver'], ['encargado', 'Encargado: mantenimiento y entregas'], ['soporte', 'Soporte: recibe y revisa']],
-    inventario: [['ver', 'Solo ver'], ['coordina', 'Coordina las compras: autoriza hasta el monto del Gerente'], ['finanzas', 'Ve todas las compras y facturas, y también pide'], ['pide', 'Pide material y compras'], ['compra', 'Hace las compras'], ['bodega', 'Encargada de bodega']],
-    vehiculos: [['ver', 'Solo ver'], ['reporta', 'Reporta novedades y registra salidas'], ['autoriza', 'Revisa novedades y documentos']],
+    inventario: [['ver', 'Solo ver'], ['coordina', 'Coordina las compras: autoriza hasta el monto del Gerente'], ['finanzas', 'Ve todas las compras y facturas, y también pide'], ['pide', 'Pide material (ve «Hay» o «No hay»)'], ['compra', 'Hace las compras'], ['bodega', 'Encargada de bodega']],
+    vehiculos: [['ver', 'Solo ver'], ['reporta', 'Conductor: su carro, salidas, llegadas, novedades y tanqueos'], ['autoriza', 'Transporte: aprueba pedidos de carro, asigna conductor, documentos y novedades']],
     reuniones: [['ver', 'Solo ver']]   // en Reuniones cada rol hace su tarea: aquí solo se sube o se baja a «ver»
   };
   const MODULOS_PERM = Object.keys(NIVELES);

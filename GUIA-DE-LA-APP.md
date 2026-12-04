@@ -25,6 +25,7 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 15. [Cosas que faltan o se pueden mejorar](#15-cosas-que-faltan-o-se-pueden-mejorar)
 16. [Problemas comunes y qué hacer](#16-problemas-comunes-y-qué-hacer)
 17. [Tabla resumen: quién puede qué](#17-tabla-resumen-quién-puede-qué)
+18. [Quién hace qué (la matriz de roles)](#18-quién-hace-qué-la-matriz-de-roles)
 
 ---
 
@@ -65,7 +66,7 @@ Además hay una pestaña **Inicio** con un resumen de lo que le toca a cada pers
 | **Cuenta propia** | La cuenta real de una persona, con su correo y su clave (o con Google). |
 | **Correo confirmado** | Cuando una persona crea su cuenta con clave, le llega un correo con un enlace. Hasta que lo toca, no ve nada. Con Google no hace falta (Google ya lo confirmó). |
 | **Pausar** | La Jefe le quita el acceso a una persona sin borrarla. Se puede devolver. |
-| **Carro asignado** | Cada carro tiene **un conductor asignado** (su nombre y su correo) y cada conductor tiene **un solo carro**. Lo asigna Transporte, Bodega o la Jefe en la hoja de vida del carro («Cambiar conductor»). El conductor **solo ve lo de su carro**. «Carro» y «placa» son lo mismo. |
+| **Carro asignado** | Cada carro tiene **un conductor asignado** (su nombre y su correo) y cada conductor tiene **un solo carro**. Lo asigna Transporte o la Jefe en la hoja de vida del carro («Cambiar conductor»). El conductor **solo ve lo de su carro**. «Carro» y «placa» son lo mismo. |
 | **Disponibilidad** | Por cada artículo de la bodega, solo si **«Hay»** o **«No hay»** (sin cantidad ni precio). Es lo único que ve quien solo pide material. Se actualiza sola cada vez que Bodega cambia el artículo; la Jefe tiene el botón «Recalcular “Hay” y “No hay”». |
 | **Función** | Algo suelto que la Jefe le puede dar o quitar a **una persona**, aparte de su rol: «Puede pedir compras», «Ve las cantidades de la bodega» y «Ve todos los carros». Se pone con interruptores «Como su rol · Sí · No» y queda en el historial. |
 | **Ayuda** | El botón con el icono de información que hay arriba de cada módulo: explica en 2 o 3 frases qué hace esa sección, quién la ve y por qué (por ejemplo, «Solo ves tu carro porque eres conductor»). |
@@ -227,7 +228,7 @@ Un renglón por rol, con **Crear código**, **Copiar** y **Cambiar**.
 | **Reuniones** | Sin acceso · Solo ver (cada rol hace su tarea ahí, por eso solo se sube o baja a «ver») |
 
 **Ejemplos de uso:**
-- A un Bodega ponerle **Vehículos: Sin acceso**: la pestaña Vehículos desaparece.
+- A Bodega darle **Vehículos: Transporte (autoriza)**: Bodega ya NO tiene Vehículos de fábrica; con ese nivel la app avisa antes que mezcla aprobar carros con manejar la bodega, y queda en el historial.
 - A un Conductor ponerle **Inventario: Encargada de bodega**: ya puede mover la bodega.
 - A un Profesional ponerle **Inventario: Solo ver**: ya no puede pedir compras.
 
@@ -338,7 +339,7 @@ Es una hoja que sube desde abajo, con estas partes de arriba hacia abajo:
 **Inicio · Equipos · Inventario · Vehículos · Reuniones.** Cada persona ve **solo las que su rol permite** (por ejemplo, un Colaborador no ve Equipos ni Vehículos).
 
 ### 7.4 Inicio
-Un resumen de lo que le toca a la persona en cada módulo que puede ver: números de lo pendiente (compras por autorizar, pedidos por entregar, reuniones próximas, actas por registrar, etc.). Tocar un número lleva a esa lista.
+**Solo salen los módulos que la persona puede usar** (no hay tarjetas con candado ni avisos de «sin permiso»: lo que no puede usar no se muestra). Un resumen de lo que le toca en cada módulo que puede ver: números de lo pendiente (compras por autorizar, pedidos por entregar, reuniones próximas, actas por registrar, etc.). Tocar un número lleva a esa lista.
 
 ### 7.5 La campana y los avisos
 - **Campana (dentro de la app):** a cada rol le llegan los avisos de lo que le toca. Ejemplos: «Compra por autorizar», «Te autorizaron la compra», «Tienes un viaje», «Reunión nueva: ¿vas?».
@@ -363,9 +364,11 @@ En Equipos, Vehículos e Inventario, si escribiste algo (o tomaste una foto o di
 | **Gerente** | Los Gerentes | Resumen, Compras, Proveedores (solo ver), Existencias, Pedidos de material |
 | **Finanzas** | Financieros (3 personas) | Existencias, Movimientos, Pedidos, Compras, Proveedores (solo ver), Resumen |
 | **Ver** | Consulta | Existencias, Movimientos, Pedidos, Compras, Resumen (solo mirar) |
-| **Pide** | Casi todos los demás | **Lo mío**, Existencias (solo «Hay» o «No hay»), Pedidos de material, Compras (y solo ve **lo suyo**) |
+| **Pide** | Casi todos los demás | **Lo mío**, Existencias (solo «Hay» o «No hay») y Pedidos de material. **«Compras» solo sale** si puede pedir compras o tiene compras suyas de antes (y entonces solo las lee). Las cifras de arriba son «Lo que no hay» y «Tus pedidos en espera» |
 
 **Qué significa «Pide»:** la persona pide **material** a la bodega, pero **no ve los movimientos**, **no ve cantidades ni precios** (de cada artículo solo ve **«Hay»** o **«No hay»**, la «disponibilidad»), **no pide compras** y, con cuenta propia, **solo ve sus propios pedidos y compras**. Sin tabla de existencias, sin clase ABC y sin «bajo del mínimo».
+
+**El Gerente también pide material** (no solo compras). **Quien compra no recibe:** al registrar una compra queda su correo y esa persona no puede recibirla; la recibe otra persona de Bodega o la Jefe. **La Jefe no autoriza compras** (las autoriza la Coordinadora; si vale más del monto, el Gerente general); la Jefe puede dar el nivel «Coordina las compras» a una persona.
 
 **Quién pide COMPRAS:** la Jefe, los Gerentes, Bodega, Compras y la Coordinadora de compras (los demás solo piden material). **Quién ve cantidades y el resumen:** todos los que manejan inventario (Jefe, Gerentes, Bodega, Compras, Coordinadora, Financiero y Consulta). A una persona que solo pide, la Jefe le puede dar las funciones «Puede pedir compras» o «Ve las cantidades de la bodega». Lo cumple Firebase: quien solo pide no puede leer la colección de artículos (ahí están las cantidades), solo la de disponibilidad.
 
@@ -549,7 +552,8 @@ El **Encargado de equipos** puede tocar el botón de **códigos de barras** que 
 | Rol / nivel | Qué hace en Vehículos |
 |---|---|
 | **Conductor** (Oscar Farfán) — nivel «Reporta» · **solo ve SU carro** (el ABC 123: lo asignado a él), sus novedades, tanqueos, salidas y reservas; no ve los costos en pesos ni «Reportes». Los otros conductores de la demo (Rafael Ospino y Hernán Brito) son inventados y solo figuran como nombres en sus carros. | **Reporta novedades** (siempre con foto), **registra la salida y la llegada** del carro (con 5 fotos, kilometraje y combustible), **pide un carro** para un viaje y ve los viajes que le aprobaron. Confirma **su** viaje. |
-| **Transporte** (Wilson Muñoz) y **Bodega** (Andrés Beltrán) — nivel «Autoriza» | **Revisan las novedades** (le ponen costo y nota), actualizan los documentos, asignan conductor, llevan el **plan de mantenimiento** de cada carro, **aprueban o rechazan los pedidos de carro** y ven **Resumen y Reportes**. También pueden pedir un carro (lo decide otra persona). |
+| **Transporte** (Wilson Muñoz) — nivel «Autoriza» (**Bodega ya no tiene Vehículos**) | **Aprueba o rechaza los pedidos de carro** (nunca el suyo), **asigna el conductor**, revisa las novedades (costo y nota), actualiza los documentos, manda al taller, lleva el **plan de mantenimiento**, registra tanqueos y ve **Resumen y Reportes**. **NO registra salidas ni llegadas** (aprueba, no ejecuta): las registra el Conductor de ese carro o la Jefe, o quien la Jefe le dé la función **«Registra salidas y llegadas de cualquier carro»**. También puede pedir un carro (lo decide otra persona). |
+| **Consulta** (revisoría) — nivel «Solo ver» | **Resumen y Reportes** (con pesos), Carros, Novedades y Tanqueos, y baja el Excel del historial. Sin «Lo que me toca» ni botones de trabajo. |
 | **Jefe** | Todo. |
 | **Gerente** | Solo ver: Resumen, Reportes, Carros, Novedades, Tanqueos. |
 | **Consulta** y quien tenga «Solo ver» | Solo mirar. |
@@ -560,15 +564,15 @@ El **Encargado de equipos** puede tocar el botón de **códigos de barras** que 
 - **Lo que me toca**, **Carros**, **Novedades**, **Tanqueos**. En «Lo que me toca» de Transporte, Bodega y la Jefe sale **«Mantenimientos por hacer»**, y todos los que reportan tienen el botón **«Registrar tanqueo»**.
 - En **Carros** hay un **buscador** (placa, marca, modelo o conductor) y botones **Todos · Disponible · En uso · En taller · Documentos**, cada uno con cuántos hay. Se suman al buscador y a las cifras de arriba (tocar «En uso» arriba o en los botones es lo mismo). Si no hay resultados, sale **«Quitar filtro»**.
 - **Tanqueos** lista los últimos 40 (el más nuevo primero), cada uno con la foto del recibo, y avisa cuántos tienen consumo raro.
-- **Resumen** y **Reportes** (solo Transporte, Bodega, Jefe y, en su versión, el Gerente). El Resumen trae el **costo total de los carros este mes** y **el de cada carro**; Reportes lo trae por periodo (este mes, 3 meses o todo).
+- **Resumen** y **Reportes** (Transporte, Jefe, y solo ver para el Gerente y Consulta). El Resumen trae el **costo total de los carros este mes** y **el de cada carro**; Reportes lo trae por periodo (este mes, 3 meses o todo).
 
 ### 10.2.1 Pedir un carro (viajes que no son reuniones)
-Para un viaje que no es una reunión (por ejemplo, llevar documentos a Maicao o recoger material) se **pide un carro** desde **«Lo que me toca»** con el botón **«Pedir un carro»**. Lo pueden pedir quienes tienen **nivel de trabajo en Vehículos**: el Conductor, Transporte, Bodega y la Jefe. Quien solo ve (Gerente, Consulta) o no tiene Vehículos no lo pide; si hace falta, la Jefe le sube el nivel.
-1. **Se pide:** el día (desde hoy hasta 90 días), la hora, a dónde va y para qué. Al elegir el día la hoja dice **cuántos carros hay libres ese día**. Les llega el aviso a la Jefe, Transporte y Bodega.
-2. **Se aprueba:** en **«Carros por aprobar»** (Transporte, Bodega y la Jefe) se toca **«Aprobar y escoger carro»** y se escoge el **carro** y el **conductor**. Solo salen los carros **libres ese día**: que no estén en el taller, con el **SOAT y la técnico-mecánica al día ese día**, y sin otra reserva ni **reunión** (los carros que la Jefe autorizó para una reunión ese día no salen, y al revés: un carro reservado no sale para una reunión). Un pedido de una **fecha que ya pasó** no se aprueba (solo se rechaza). O se **rechaza** diciendo por qué.
+Para un viaje que no es una reunión (por ejemplo, llevar documentos a Maicao o recoger material) se **pide un carro** desde **«Lo que me toca»** con el botón **«Pedir un carro»**. Lo pueden pedir quienes tienen **nivel de trabajo en Vehículos**: el Conductor, Transporte y la Jefe. Quien solo ve (Gerente, Consulta) o no tiene Vehículos no lo pide; si hace falta, la Jefe le da el nivel «Conductor» o la función **«Puede pedir un carro»** (sirve si la persona ve Vehículos).
+1. **Se pide:** el día (desde hoy hasta 90 días), la hora, a dónde va y para qué. Al elegir el día la hoja dice **cuántos carros hay libres ese día**. Les llega el aviso a la Jefe y a Transporte.
+2. **Se aprueba:** en **«Carros por aprobar»** (Transporte y la Jefe) se toca **«Aprobar y escoger carro»** y se escoge el **carro** y el **conductor**. Solo salen los carros **libres ese día**: que no estén en el taller, con el **SOAT y la técnico-mecánica al día ese día**, y sin otra reserva ni **reunión** (los carros que la Jefe autorizó para una reunión ese día no salen, y al revés: un carro reservado no sale para una reunión). Un pedido de una **fecha que ya pasó** no se aprueba (solo se rechaza). O se **rechaza** diciendo por qué.
 3. **Nadie decide lo suyo:** quien pidió un carro no lo aprueba ni lo rechaza (lo hace otra persona); su pedido sale en **«Mis pedidos de carro»**, donde puede **cancelarlo** mientras espera respuesta.
 4. **El conductor** ve el viaje en **«Mis viajes con carro reservado»** (en «Lo que me toca»). El día del viaje aparece **«Registrar salida»** (si el carro está disponible) y, al salir, **«Registrar llegada»**. La **salida y la llegada quedan ligadas a la reserva**; al llegar, la reserva sale de la lista.
-5. **Cancelar:** quien pidió cancela su pedido mientras no lo han respondido; Transporte, Bodega y la Jefe cancelan también una **reserva aprobada** (el carro queda libre otra vez) mientras el carro no haya salido. Se avisa al conductor.
+5. **Cancelar:** quien pidió cancela su pedido mientras no lo han respondido; Transporte y la Jefe cancelan también una **reserva aprobada** (el carro queda libre otra vez) mientras el carro no haya salido. Se avisa al conductor.
 - **Lo que revisan las reglas de Firebase:** que quien pide tenga nivel de trabajo, que el pedido nazca «pedido» a su nombre y con su correo, que nadie decida lo suyo y que el carro exista, no esté en el taller y tenga los papeles vigentes ese día. Que **no haya dos reservas o reuniones con el mismo carro el mismo día** lo revisa la app (las reglas no pueden contar documentos): si dos personas aprueban al mismo tiempo, podrían chocar; la segunda verá el cambio al abrir de nuevo.
 - Lo reservado se cuenta por **día completo** (la hora es para avisar al conductor): igual que en las reuniones, un carro reservado un día no sale para otra cosa ese día.
 - El Excel de Vehículos no trae todavía una hoja de reservas.
@@ -586,17 +590,17 @@ La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Qu
   - La hoja de vida y el Excel de «Salidas y llegadas» dicen cómo salió y cómo llegó cada carro por grupo («Críticos: bien», «Otros: 2 mal (pito, botiquín)»). Las salidas viejas, que solo traían 4 casillas, se siguen leyendo.
   - La lista es la del plan: **no hay un formato oficial único** (el PESV de la Resolución 40595 de 2022 deja que cada empresa arme el suyo, y los extintores, botiquines, kit de carretera y llanta de repuesto salen del Código de Tránsito, sin confirmar con el texto de la ley). Si Transporte entrega su formato, se cambia la lista en `vehiculos.js` (`REV_CRITICOS` y `REV_OTROS`).
 - Un carro **solo sale** si no está en el taller y tiene el **SOAT y la técnico-mecánica al día**: la app y las reglas lo revisan también al registrar la salida (en una llegada no se bloquea).
-- **Avisos de documentos:** cuando un documento está por vencer o vencido, avisan la Jefe, Transporte y Bodega.
+- **Avisos de documentos:** cuando un documento está por vencer o vencido, avisan la Jefe y Transporte.
 - **Plan de mantenimiento de cada carro** (en su hoja de vida). Cada carro puede tener hasta **10 tareas** (cambio de aceite, alineación, pastillas de freno…). Cada tarea se pone **cada cuántos km, cada cuántos días, o las dos** (lo que llegue primero), con cuándo se hizo por última vez.
   - Cada tarea está **«Al día»**, **«Pronto»** (faltan 500 km o menos, o 15 días o menos) o **«Toca ya»** (ya se pasó el km o la fecha). Ejemplo: aceite cada 5.000 km, el último a los 40.000 km y el carro va en 44.700 → faltan 300 km: **Pronto**.
-  - **Quién lo maneja:** Transporte, Bodega y la Jefe agregan tareas, las marcan **«Hecho»** y las quitan. El Conductor y quien solo consulta lo **ven**, pero no lo cambian (las reglas de Firebase también lo impiden).
+  - **Quién lo maneja:** Transporte y la Jefe agregan tareas, las marcan **«Hecho»** y las quitan. El Conductor y quien solo consulta lo **ven**, pero no lo cambian (las reglas de Firebase también lo impiden).
   - **«Hecho»** pide el **kilometraje** (si es mayor que el del carro, el carro sube a ese kilometraje), la **fecha** (no puede ser de mañana), el **costo** y una nota; la tarea queda al día y el **historial** del carro guarda la línea («Mantenimiento hecho: Cambio de aceite (62.900 km, …, costó $ 210.000)»).
   - Lo que está por tocar o ya tocó aparece en **«Mantenimientos por hacer»** (los que ya tocan, primero), en la tarjeta del carro en **Carros** y en la cifra de arriba, que ahora se llama **«Documentos y mantenimientos»** (suma los documentos por vencer o vencidos y los mantenimientos por hacer). El botón **«Documentos y mantenimientos»** de Carros filtra los carros con algo de eso.
   - El Inicio sigue contando solo documentos (SOAT y técnico-mecánica).
 - **Tanqueos y costo por carro.** Cada vez que un carro echa combustible se registra un **tanqueo** (botón «Registrar tanqueo» en «Lo que me toca», en Tanqueos y en la hoja de vida): **carro, kilometraje, galones** (con decimales, por ejemplo 12,5), **lo que se pagó** en pesos, si **llenó el tanque** y la **foto del recibo** (obligatoria, JPEG pequeña). Lo registran el Conductor, Transporte, Bodega y la Jefe, siempre a su nombre; **no se editan ni se borran después** (solo la Jefe puede corregir). El Gerente y quien solo consulta lo ven.
   - **Revisiones del formulario:** el kilometraje no puede ser menor que el del último tanqueo de ese carro ni pasarse 3.000 km del que tiene el carro; el precio por galón que sale de dividir lo pagado entre los galones tiene que estar entre $ 5.000 y $ 40.000 (para atrapar un cero de más o de menos).
   - **Cuánto rinde:** se calcula **de un tanque lleno al siguiente**: los km recorridos entre los galones echados desde el primero. Si en medio hubo un tanqueo que no llenó el tanque, sus galones se suman al siguiente lleno. Si dos tanques llenos quedan con el **mismo kilometraje**, el segundo no cierra tramo y sus galones también se suman al siguiente. Por eso importa dejar la marca «Llené el tanque» bien puesta. Sale «Rindió 26,4 km por galón · el combustible costó $ 495 por km» en cada tanqueo que cierra un tramo, y el promedio en la hoja de vida del carro.
-  - **Consumo raro:** si un tramo rinde **más de 25 % menos** que el promedio de los tramos anteriores del mismo carro (hacen falta al menos 2 tramos anteriores), el tanqueo sale marcado y la app avisa a **Transporte, Bodega y la Jefe**. No prueba que haya robo: puede ser una ruta de subida, carga o un error al anotar el kilometraje; sirve para preguntar.
+  - **Consumo raro:** si un tramo rinde **más de 25 % menos** que el promedio de los tramos anteriores del mismo carro (hacen falta al menos 2 tramos anteriores), el tanqueo sale marcado y la app avisa a **Transporte y la Jefe**. No prueba que haya robo: puede ser una ruta de subida, carga o un error al anotar el kilometraje; sirve para preguntar.
   - **Costo total de un carro** = novedades revisadas con costo + mantenimientos «Hecho» con costo + combustible. Cada «Hecho» del plan guarda su costo (hasta 12 por tarea) para poder sumar cualquier periodo; los planes hechos antes de esta versión solo tienen el último.
   - El tanqueo **no sube el kilometraje del carro**: eso lo hacen las salidas y llegadas.
 - Las salidas y llegadas **no se cambian después**.
@@ -621,7 +625,7 @@ La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Qu
 | Tarea | Quién la hace |
 |---|---|
 | **Refrigerios / Almuerzo** | **Compras y Bodega informan** qué hay y qué falta. **La Jefe autoriza.** |
-| **Carros** | **Transporte y Bodega informan** qué carros hay libres. **La Jefe autoriza** y **escoge el conductor** de cada carro. |
+| **Carros** | **Transporte informa** qué carros hay libres (Bodega ya no). **La Jefe autoriza** y **escoge el conductor** de cada carro. |
 | **Viaje** (una por cada carro/conductor) | **Cada conductor confirma SU viaje**, o dice «no puedo» (y la Jefe escoge otro). |
 | **Logística** | **Logística** marca la lista: sonido y micrófono, sillas, mesas, refrigerios recibidos. |
 | **Asistencia** (una por cada profesional invitado) | **Cada profesional confirma SOLO la suya** («Voy» o «No puedo»). |
@@ -640,15 +644,15 @@ La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Qu
 |---|---|
 | **Jefe** | Todo: lee correos, reparte, autoriza comida y carros. |
 | **Compras** | Informa lo que hay de comida. |
-| **Bodega** | Informa lo que hay de comida, carros y logística. |
+| **Bodega** | Informa lo que hay de comida y de logística (los carros los informa Transporte). |
 | **Transporte** | Informa qué carros hay. |
 | **Conductor** | Confirma su viaje. |
 | **Logística** | Alista la reunión. |
 | **Profesional** | Confirma su asistencia. |
 | **Administrativo** | Registra el acta. |
 | **Administrativo con «Encargada de reuniones»** | Además ve **todas** las tareas y la bandeja de **Correos** (no autoriza nada). |
-| **Gerente, Colaborador, Financiero** | Solo ven las reuniones. |
-| **Equipos, Soporte, Consulta** | No ven Reuniones. |
+| **Gerente** | Solo ve las reuniones (sin «Lo que me toca»). |
+| **Equipos, Soporte, Consulta, Colaborador, Financiero** | No ven Reuniones (la Jefe se las da con «Solo ver» a quien las necesite). |
 
 ---
 
@@ -668,7 +672,7 @@ Los nombres y cargos son **los reales de tu organigrama (versión 18, febrero de
 
 ### SGI y HSE
 - **Margaret Pulido (Coordinador SGI), Milena Bermúdez, Jorge Alberto Pérez y Luis Humberto López — Profesionales.** Piden material y compras. En Reuniones confirman **su** asistencia.
-- **Yuliana Murcia (Asistente SGI) — Colaborador.** Pide y ve solo lo suyo. En Reuniones solo mira.
+- **Yuliana Murcia (Asistente SGI) — Colaborador.** Pide y ve solo lo suyo. No ve Reuniones.
 - **Elkin Bruno y Julio Flórez — Logística.** Piden. En Reuniones alistan lo de la reunión (sonido, sillas, lugar).
 
 ### Gerencia de Proyectos
@@ -680,7 +684,7 @@ Los nombres y cargos son **los reales de tu organigrama (versión 18, febrero de
 - **Mauricio Giraldo (Coord. Compras) y Fredy Torres (Auxiliar Compras) — Compras.** Registran las compras ya autorizadas (proveedor, valor, factura). Ven todo el inventario. En Reuniones informan lo que hay de comida.
 - **Wilson Muñoz (Coord. Transporte) — Transporte.** Revisa novedades y documentos de los carros. En Reuniones informa qué carros hay. Pide material y compras.
 - **Oscar Farfán — Conductor.** Reporta novedades, registra salidas y llegadas, confirma su viaje. Pide material y compras.
-- **Andrés Beltrán — Bodega (supuesto).** Recibe compras, entrega material, registra entradas, salidas y conteos, y crea y edita artículos. También revisa novedades de vehículos. Informa en Reuniones.
+- **Andrés Beltrán — Bodega (supuesto).** Recibe compras, entrega material, registra entradas, salidas y conteos, y crea y edita artículos. Ya no tiene Vehículos (la Jefe se lo puede dar). Informa la comida y la logística en Reuniones. **Quien registra una compra no la recibe**: otra persona de Bodega o la Jefe.
 - **Paola Martínez (Asistente Seguimiento y Control) — Administrativo.** Registra las actas de las reuniones.
 - **Solanyi Surquira (Asistente Administrativa) — Administrativo con «Encargada de reuniones».** Registra actas y además ve todas las tareas de reuniones y la bandeja de correos.
 - **Iveth Pardo (Recepcionista), Alexander Beltrán (Mensajero) y Giovanna Bohórquez (Servicios Generales) — Colaboradores.** Piden y ven solo lo suyo.
@@ -707,8 +711,8 @@ Piden **material** de la bodega y **compras** a su nombre, ven **sus** pedidos y
 | **Personas y permisos > Descargar plantilla** | La plantilla de personas | Solo la Jefe |
 | **Inventario > Resumen** | Existencias, Movimientos (con Bodega, Traslado: otra bodega, Pedido para y Motivo de la bodega), Compras (con Bodega destino), Proveedores (solo para quien ve esa parte), Pedidos de material (con Bodega pedida, Salió de y Motivo de la bodega) | Quien ve el Resumen |
 | **Inventario > un artículo > Kárdex** | El historial de ese artículo, con columna Bodega | Quien ve los movimientos |
-| **Vehículos > un carro > Bajar el historial en Excel** | Historial completo del carro y quién lo ha tenido | Jefe, Transporte, Bodega y Gerente |
-| **Vehículos > Reportes** | Carros (con costo de mantenimientos, combustible, total y km por galón), Salidas y llegadas, Novedades, Tanqueos, Por conductor | Transporte, Bodega, Jefe, Gerente |
+| **Vehículos > un carro > Bajar el historial en Excel** | Historial completo del carro y quién lo ha tenido | Jefe, Transporte, Gerente y Consulta |
+| **Vehículos > Reportes** | Carros (con costo de mantenimientos, combustible, total y km por galón), Salidas y llegadas, Novedades, Tanqueos, Por conductor | Transporte, Jefe, Gerente, Consulta |
 | **Equipos** (botón abajo) | Equipos (con verificación, compra, garantía y motivo de baja) y Actas de entrega (sin cédulas ni firmas) | Quien ve Equipos |
 | **Reuniones** (botón abajo) | Reuniones y Tareas | Quien ve Reuniones |
 
@@ -804,14 +808,14 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 | **Encargado de equipos** | **Entrega, recibe, mantenimiento** | Pide | No | No |
 | **Soporte** | **Recibe y revisa** | Pide | No | No |
 | **Compras** | No | **Hace las compras** | No | Informa |
-| **Bodega** | No | **Encargada de bodega** | **Revisa novedades y documentos** | Informa |
-| **Transporte** | No | Pide | **Revisa novedades y documentos** | Informa |
-| **Conductor** | No | Pide | **Reporta y registra salidas** | Confirma su viaje |
+| **Bodega** | No | **Encargada de bodega** | **Sin acceso** | Informa |
+| **Transporte** | No | Pide | **Aprueba carros, asigna conductor, documentos y novedades (no registra salidas)** | Informa |
+| **Conductor** | No | Pide | **Su carro: salidas, llegadas, novedades y tanqueos** | Confirma su viaje |
 | **Logística** | No | Pide | No | **Alista la reunión** |
 | **Profesional** | No | Pide | No | **Confirma su asistencia** |
 | **Administrativo** | No | Pide | No | **Registra actas** |
-| **Colaborador** | No | Pide (solo ve lo suyo) | No | Solo ver |
-| **Financiero** | No | **Ve todo y pide** (no autoriza ni compra) | No | Solo ver |
+| **Colaborador** | No | Pide (solo ve lo suyo) | No | **No** |
+| **Financiero** | No | **Ve todo y pide** (no autoriza ni compra) | No | **No** |
 | **Consulta** | No | Solo ver | Solo ver | No |
 
 **Quién autoriza una compra:**
@@ -882,3 +886,21 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 12. **Ley 1581 de 2012 (datos personales):** pendiente. La app todavía no tiene aviso de privacidad ni pide autorización. Se deja para el final y lo debe revisar el área jurídica.
 13. **Pegar las reglas nuevas** (`firestore.rules`): esta etapa agrega `plantillasRol` y `auditoriaPermisos` y el campo `plantillaId` en `usuarios`. Sin pegarlas, el panel de plantillas muestra el error de permisos.
 
+## 18. Quién hace qué (la matriz de roles)
+
+Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no ejecuta; solo la Jefe puede todo; lo demás lo da o quita la Jefe** desde «Personas y permisos». La pantalla **oculta** lo que la persona no puede usar y las **reglas de Firebase lo bloquean** de verdad (aunque alguien llame a la base directo). La tabla de pruebas está en `pruebas/matriz.mjs`.
+
+| Módulo | Jefe | Gerente | Coord. compras | Compras | Bodega | Transporte | Conductor | Encargado eq. | Soporte | Logística, Profesional, Administrativo | Colaborador | Financiero | Consulta |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Equipos | Todo | Ver | no | no | no | no | no | Hace | Hace | no | no | no | no |
+| Inventario | Todo | Ver + pide material y compras | Autoriza compras | Compra | Bodega | Pide material | Pide material | Pide material | Pide material | Pide material | Pide material | Ve todo | Ver |
+| Vehículos | Todo | Ver | no | no | **no** | **Aprueba y asigna (no registra salidas)** | **Su carro: salida, llegada, novedades, tanqueos** | no | no | no | no | no | **Ver con Resumen y Reportes** |
+| Reuniones | Todo | Ver | no | Informa comida | Informa comida y logística | Informa carros | Su viaje | no | no | Su tarea | **no** | **no** | no |
+
+**Quién registra la salida y la llegada de un carro:** el **Conductor** de ese carro (desde su teléfono, con las 5 fotos y la revisión), la **Jefe**, o quien la Jefe marque con la función **«Registra salidas y llegadas de cualquier carro»**. Transporte aprueba el pedido, asigna el conductor y entrega las llaves, pero no la registra.
+
+**Funciones sueltas que da la Jefe (aparte del rol):** Puede pedir compras · Ve las cantidades de la bodega · Ve todos los carros · **Registra salidas y llegadas de cualquier carro** · **Puede pedir un carro**. En la ficha de cada persona salen **solo las funciones de los módulos que tiene**, agrupadas por módulo; arriba hay **un resumen en una línea** («Bodega · Inventario: encargada de bodega · Vehículos: sin acceso · …») y, si un cambio junta aprobar con hacer (por ejemplo darle a Bodega «Vehículos: Transporte»), la app **avisa antes** y deja el cambio en el historial. Las personas de prueba (clave pública) no tienen perfil: para mostrar el cambio en vivo hay que usar una cuenta propia de Jefe y una cuenta propia de prueba.
+
+**Gastos de los carros (Resumen y Reportes):** todo sale de una sola cuenta: del 1 al último día del mes (en Reportes, del periodo elegido), sin lo de otros meses. **Las novedades sin carro se muestran aparte** y no entran en el total. **«Por conductor»** reparte el combustible y las novedades por el conductor que llevaba cada registro (un carro que cambió de conductor reparte bien; lo viejo sin conductor anotado va en «Sin conductor anotado»). **Los mantenimientos no son del conductor:** salen aparte, por carro, y los conductores más los mantenimientos suman el total.
+
+**Publicar reglas y app JUNTAS.** Reglas nuevas con la app vieja: Bodega ve «sin permiso», Transporte ve un botón de salida que falla y quien solo pide no carga sus pedidos. App nueva con reglas viejas: fallan los pedidos filtrados y «recibir» no deja la marca de quién compró.

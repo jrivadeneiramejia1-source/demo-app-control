@@ -28,6 +28,15 @@
   - **Aviso:** los datos de ejemplo suben a la versión 23: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación). Los Workers de Cloudflare no cambiaron.
   - Sin probar con servicios reales: las reglas en Firebase real, dos personas asignando el mismo conductor a la vez, «Recalcular» con cientos de artículos, los interruptores de funciones con cuenta propia, y el Conductor sin señal.
 
+- **Matriz de roles y gastos (plan `.planes/plan-matriz-de-roles.md`):**
+  - **Bodega ya no tiene Vehículos**; Transporte aprueba y asigna pero **no registra salidas ni llegadas** (las registra el Conductor de ese carro, la Jefe o quien tenga la función nueva «Registra salidas y llegadas de cualquier carro»). Colaborador y Financiero ya no ven Reuniones. El Conductor ya no ve «Compras» ni tarjetas con candado: lo que no puede usar no se muestra.
+  - **Quien solo pide material lee solo lo suyo**, también las personas de prueba. **El Gerente pide material.** **Quien compra no recibe** (lo recibe otra persona de Bodega o la Jefe). La Jefe no autoriza compras.
+  - **Panel «Personas y permisos»:** resumen en una línea por persona, funciones solo de los módulos que tiene, aviso antes de juntar aprobar con hacer, y funciones nuevas «Registra salidas…» y «Puede pedir un carro».
+  - **Gastos de carros:** totales que cuadran (mismo rango del mes), novedades sin carro aparte, reparto por el conductor que llevaba cada registro y mantenimientos fuera del subtotal del conductor.
+  - **Reglas y app se publican JUNTAS.** Orden: 1) pegar `firestore.rules` en Firebase (Firestore Database > Rules > Publish); 2) pasar `desarrollo` a `main` solo con el «sí» de Jeiler; 3) entrar una vez con cada nivel (Conductor, Transporte, Bodega, Jefe). Los Workers de Cloudflare **no cambian**.
+  - **Aviso:** los datos de ejemplo suben a la **versión 24**: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación).
+  - Pruebas: 351 de reglas, más las de pantalla (ver el informe de la entrega). Sin probar con servicios reales: las reglas en Firebase real, las funciones con cuentas propias reales, y los gastos con meses de verdad.
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.

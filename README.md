@@ -94,14 +94,14 @@ Las 46 personas de la demo son las del organigrama (versión 18, febrero de 2023
 | Encargado de equipos | Fabián Barbosa (Auxiliar TI) | Mantenimiento y entregas | Pide | No | No |
 | Soporte | Ángel Ortiz (Asistente TI; permiso extra: revisa actas) | Recibe y revisa | Pide | No | No |
 | Compras | Mauricio Giraldo (Coord. Compras), Fredy Torres | No | Hace las compras | No | Informa |
-| Bodega | Andrés Beltrán (**supuesto**: el organigrama no trae bodega) | No | Encargado de bodega | Revisa novedades | Informa |
-| Transporte | Wilson Muñoz (Coord. Transporte) | No | Pide | Revisa novedades y documentos | Informa |
-| Conductor | Oscar Farfán | No | Pide | Reporta y registra salidas | Confirma el viaje |
+| Bodega | Andrés Beltrán (**supuesto**: el organigrama no trae bodega) | No | Encargado de bodega | Sin acceso | Informa |
+| Transporte | Wilson Muñoz (Coord. Transporte) | No | Pide | Aprueba carros y asigna conductor (no registra salidas) | Informa |
+| Conductor | Oscar Farfán | No | Pide | Su carro: salidas, llegadas, novedades y tanqueos | Confirma el viaje |
 | Logística | Elkin Bruno, Julio Flórez (Logístico HSE) | No | Pide | No | Logística |
 | Profesional | 13 personas: SGI, Contratos, Control de Gestión, Licitaciones | No | Pide | No | Asiste |
 | Administrativo | Paola Martínez; Solanyi Surquira (permiso extra: encargada de reuniones) | No | Pide | No | Registra actas |
-| **Colaborador** (nuevo) | 13 personas: recepción, mensajería, servicios generales, Gestión Humana, Gerencia Administrativa, Asistente SGI y el apoyo de contabilidad (Asist. Contable, Auxiliar Contable, Asist. Nómina, Asist. Reembolsables: solo ven lo suyo) | No | Pide | No | Solo ver |
-| **Financiero** (nuevo) | 3 personas: Gerente Financiera, Contador y Profesional Contable (los únicos que ven todo el inventario y las compras) | No | Ve todas las compras, facturas y movimientos, y también pide | No | Solo ver |
+| **Colaborador** (nuevo) | 13 personas: recepción, mensajería, servicios generales, Gestión Humana, Gerencia Administrativa, Asistente SGI y el apoyo de contabilidad (Asist. Contable, Auxiliar Contable, Asist. Nómina, Asist. Reembolsables: solo ven lo suyo) | No | Pide | No | No |
+| **Financiero** (nuevo) | 3 personas: Gerente Financiera, Contador y Profesional Contable (los únicos que ven todo el inventario y las compras) | No | Ve todas las compras, facturas y movimientos, y también pide | No | No |
 | **Consulta** (nuevo) | Revisor Fiscal y Oficial de Cumplimiento (el organigrama no trae persona) | No | Solo ver | Solo ver | No |
 
 En Equipos, el **Encargado** hace el mantenimiento y entrega los equipos con el acta (nombre, firma y computador); **Soporte** recibe esos registros y está pendiente de las entregas.

@@ -9,7 +9,7 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**321 pruebas**, última corrida) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**351 pruebas**, última corrida) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
 | La app con navegador | Playwright (`pruebas/prueba.mjs`; 867 bien y 0 mal en la última pasada) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló
@@ -116,6 +116,36 @@ Cambios de `firestore.rules` (todos con pruebas en `pruebas/reglas.mjs`, 321 en 
 - Con la demo pública, las funciones solo se pueden probar con una cuenta propia de Jefe (las personas de prueba usan siempre lo de su rol).
 
 **Publicar reglas y app juntas (importante).** Reglas nuevas con la app vieja = el Conductor y quien solo pide ven «sin permiso» (la app vieja pide las listas sin filtro) y no se crean novedades, tanqueos ni salidas (falta `conductorCorreo`). App nueva con reglas viejas = falla «disponibilidad» y las compras de quien ya no las puede pedir. Se pegan las reglas en Firebase justo antes de pasar la app a `main` y se entra una vez con cada nivel. **Al subir los datos de ejemplo a la versión 23, la primera vez que entre la Jefe de prueba a la demo publicada se borran y recargan** (avisar antes de la presentación).
+
+## Sexta revisión: matriz de roles (cada quien solo lo suyo)
+Plan en `.planes/plan-matriz-de-roles.md`. Todo lo siguiente lo **cumplen las reglas de Firebase**, no solo la pantalla; las pruebas de ataque **se vieron fallar con las reglas anteriores** (en `pruebas/reglas.mjs`, secciones «Matriz, fase 2 a 6»; hoy **351 pruebas de reglas bien**).
+1. **Bodega fuera de Vehículos.** El rol Bodega pasa a «Vehículos: sin acceso» (no lee, no aprueba, no revisa novedades, no registra salidas). En Reuniones ya no informa qué carros hay (solo Transporte). Si hace falta, la Jefe le da el nivel a una persona (cuenta propia). Colaborador y Financiero pasan a «Reuniones: sin acceso».
+2. **Aprobar no es ejecutar.** Transporte (nivel «autoriza») aprueba pedidos de carro, asigna conductor, revisa novedades, cambia documentos y manda al taller, pero **no crea salidas ni llegadas** y no puede poner un carro «en uso» (el estado solo pasa entre disponible y en taller, o se queda igual). La salida y la llegada las registra el Conductor **de ese carro**, la Jefe, o quien tenga la función `registraSalidas` (la da solo la Jefe; por defecto nadie).
+3. **Funciones nuevas** (`usuarios/<uid>.funciones`, solo las pone la Jefe): `registraSalidas` y `pideCarro` («Puede pedir un carro»; sirve si la persona ve Vehículos).
+4. **Quien solo pide material lee solo lo suyo, también las personas de prueba.** Se quitó la excepción `esPrueba()` de `veLoSuyo()`: compras y pedidos se leen por `pideCorreo` (o `pideUid`, lo viejo). Una lista sin filtro la niega Firebase. Los pedidos nuevos guardan `pideCorreo` (igual al del token).
+5. **El Gerente sí pide material** (decisión de Jeiler): las reglas ya lo permitían; se ajustó la pantalla.
+6. **Quien compra no recibe.** Al registrar la compra queda `compradaPorCorreo` (igual al del token) y esa persona no puede pasarla a «recibido»; la Jefe sí puede todo. Las compras viejas, sin ese campo, las recibe cualquier Bodega.
+7. **La Jefe no autoriza compras** (ya era así; las autoriza la Coordinadora y el Gerente general). Se deja como estaba y con sus pruebas.
+8. **Pantalla:** Inicio muestra solo los módulos que la persona puede usar (sin candados); quien solo pide no ve «Compras» si no puede pedirlas ni tiene compras suyas, y sus cifras son «Lo que no hay» y «Tus pedidos en espera»; Consulta ve Resumen y Reportes de carros (solo ver).
+
+**Límite de 1000 expresiones, antes y después** (mismo método de siempre: bloques de relleno de unas 52 expresiones; K = el mayor número de bloques que todavía pasa; script en la carpeta temporal de la sesión, no en el repo; casos pesados con cuentas propias):
+| Regla | K antes | K después |
+|---|---|---|
+| `creaCompra` | 7 | 7 |
+| `actualizaCompra` (el paso más justo es comprar) | 12 | 12 |
+| `entregas create` (salida del Conductor con reserva) | 4 | **6** |
+| `vehiculos update` (salida del Conductor) | 3 | **7** |
+| `vehiculos update` (Transporte cambia documentos o conductor) | 6 | **8** |
+Los de vehículos **subieron** porque `esDemo()` se evalúa una sola vez al principio de `vehiculos update` y se quitó la lista de niveles repetida en `entregas create` (`sacaCarro()` ya la implica). Con la función `registraSalidas` la salida de Transporte también cabe (probado). La compra del Gerente general sigue siendo la regla más justa.
+
+**Publicar reglas y app JUNTAS (importante).** Reglas nuevas con la app vieja = Bodega verá «sin permiso» en Vehículos, Transporte verá un botón de salida que falla, quien solo pide no cargará sus pedidos (la app vieja pide las listas sin filtro por correo) y «recibir» no dejará pasar la marca de quién compró. App nueva con reglas viejas = fallan los pedidos filtrados por correo y no se guarda quién compró. Se pegan las reglas en Firebase justo antes de pasar la app a `main` y se entra una vez con cada nivel. **Los datos de ejemplo suben a la versión 24: la primera vez que entre la Jefe de prueba a la demo publicada se borran y recargan** (avisar antes de la presentación).
+
+**Riesgos que quedan (dicho claro):**
+- La Jefe **de prueba** (clave pública) puede escribir casi todo, también compras en cualquier estado: hace falta para cargar y reiniciar los datos de ejemplo. En la app real se apagan las personas de prueba.
+- Los avisos de la campana siguen leyéndose por todos (F13 del plan, queda pendiente).
+- El Conductor aún ve las placas y conductores de los viajes de Reuniones.
+- Los gastos por mes cortan por la fecha en hora universal (`AAAA-MM-DD` del texto ISO): un registro de las 7 p. m. del último día del mes en Colombia puede caer en el mes siguiente.
+- Las reglas no pueden contar documentos: «un carro por conductor» y «que el carro no esté ya reservado» los cuida solo la app.
 
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).

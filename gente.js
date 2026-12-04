@@ -248,12 +248,31 @@
     const D = window.DEMO, ov = D.funcionesValidas(u.funciones), per = comoPersona(u, {});
     const efectiva = f => D.funcionDe(comoPersona(u), f.id);
     if (!maneja) return D.FUNCIONES.some(f => f.id in ov) ? `<span class="meta">Funciones: ${esH(D.FUNCIONES.filter(f => f.id in ov).map(f => `${f.txt.toLowerCase()}: ${ov[f.id] ? 'sí' : 'no'}`).join(' · '))}</span>` : '';
-    return `<fieldset class="extras" data-fn-u="${esH(u.id)}"><legend class="meta">Funciones (cosas sueltas que puede hacer, aparte de su rol)</legend>${D.FUNCIONES.map(f => {
+    // Solo se ofrecen las funciones de los módulos a los que la persona tiene acceso (a alguien sin Vehículos no se le ofrece «Ve todos los carros»), agrupadas por módulo.
+    const MOD_N = { inventario: 'Inventario', vehiculos: 'Vehículos', equipos: 'Equipos', reuniones: 'Reuniones' };
+    const lista = D.FUNCIONES.filter(f => per.permisos[f.modulo] && per.permisos[f.modulo] !== 'no');
+    if (!lista.length) return '';
+    const fila = f => {
       const v = f.id in ov ? (ov[f.id] ? 'si' : 'no') : '', base = D.funcionDe(per, f.id), nm = `fn-${esH(u.id)}-${f.id}`;
       const op = (val, t) => `<label><input type="radio" name="${nm}" value="${val}" data-g="funcion" data-id="${esH(u.id)}" data-f="${f.id}"${v === val ? ' checked' : ''}><span>${t}</span></label>`;
       return `<div class="fn-fila"><span class="fn-t" id="${nm}-t"><b>${esH(f.txt)}</b></span><div class="seg" role="radiogroup" aria-labelledby="${nm}-t">${op('', `Como su rol (${base ? 'sí' : 'no'})`)}${op('si', 'Sí')}${op('no', 'No')}</div>
         <span class="meta">${esH(efectiva(f) ? f.si : f.no)}</span></div>`;
-    }).join('')}<div class="row"><button class="btn small ghost" type="button" data-g="histpersona" data-id="${esH(u.id)}">Historial de esta persona</button></div></fieldset>`;
+    };
+    const grupos = Object.keys(MOD_N).filter(m => lista.some(f => f.modulo === m)).map(m => `<span class="meta fn-modulo">${esH(MOD_N[m])}</span>${lista.filter(f => f.modulo === m).map(fila).join('')}`).join('');
+    return `<fieldset class="extras" data-fn-u="${esH(u.id)}"><legend class="meta">Funciones (cosas sueltas que puede hacer, aparte de su rol)</legend>${grupos}<div class="row"><button class="btn small ghost" type="button" data-g="histpersona" data-id="${esH(u.id)}">Historial de esta persona</button></div></fieldset>`;
+  }
+  /** Resumen de una línea de lo que tiene la persona: «Bodega · Inventario: Encargada de bodega · Vehículos: sin acceso · Reuniones: informa». */
+  function lineaResumen(u) {
+    const D = window.DEMO, per = comoPersona(u, {}), r = D.rolDe(u.rol);
+    const t = m => (per.permisos[m] === 'no' ? 'sin acceso' : (D.PERMISO_TXT[per.permisos[m]] || per.permisos[m]).toLowerCase());
+    return `${r ? r.rolTxt : u.rol} · Equipos: ${t('equipos')} · Inventario: ${t('inventario')} · Vehículos: ${t('vehiculos')} · Reuniones: ${t('reuniones')}`;
+  }
+  /** Avisos de «mezcla»: cuando los niveles que tendría la persona juntan quien aprueba con quien hace (hay que confirmar antes de guardar). */
+  function mezclaDe(permisos, funciones) {
+    const out = [];
+    if (permisos.vehiculos === 'autoriza' && ['bodega', 'compra', 'coordina'].includes(permisos.inventario)) out.push('podrá aprobar pedidos de carro además de manejar ' + (permisos.inventario === 'bodega' ? 'la bodega' : permisos.inventario === 'compra' ? 'las compras' : 'la autorización de compras'));
+    if (permisos.vehiculos === 'autoriza' && funciones.registraSalidas) out.push('podrá aprobar pedidos de carro y también sacar los carros (registrar sus salidas y llegadas)');
+    return out;
   }
   function htmlGente() {
     const S = A().S, D = window.DEMO;
@@ -265,6 +284,7 @@
       return `<div class="card persona-reg${u.activo === true ? '' : ' pausada'}">
         <span class="card-head"><span class="card-title">${esH(u.nombre)}</span>${A().pill(u.activo === true ? (r ? r.rolTxt : u.rol) : 'Acceso pausado', u.activo === true ? 's-disco' : 's-peligro')}</span>
         <span class="meta">${esH(u.correo)}${u.en ? ' · se registró ' + esH(A().hace(u.en)) : ''}</span>
+        <span class="meta resumen-persona"><b>${esH(lineaResumen(u))}</b></span>
         ${maneja ? `<div class="row"><label class="sr" for="gr-${esH(u.id)}">Rol de ${esH(u.nombre)}</label><select id="gr-${esH(u.id)}" data-g="rol" data-id="${esH(u.id)}">${opciones}</select>
           <button class="btn small ${u.activo === true ? 'ghost' : 'primary'}" type="button" data-g="${u.activo === true ? 'pausar' : 'devolver'}" data-id="${esH(u.id)}">${u.activo === true ? 'Pausar acceso' : 'Devolver acceso'}</button></div>`
           : `<span class="meta">${u.id === window.nube.uid() ? 'Eres tú.' : 'Gerente o Jefe: solo se cambia desde la consola de Firebase.'}</span>`}
@@ -545,6 +565,9 @@
       const u = usuario(fr.dataset.id); if (!manejable(u)) return;
       const fs = {}; D.FUNCIONES.forEach(f => { const r = document.querySelector(`input[name="fn-${u.id}-${f.id}"]:checked`); if (r && r.value) fs[f.id] = r.value === 'si'; });
       const f = D.FUNCIONES.find(v => v.id === fr.dataset.f), antes = D.funcionDe(comoPersona(u), f.id), despues = D.funcionDe(comoPersona(u, fs), f.id);
+      // Dar algo que mezcla aprobar con hacer: se avisa antes y queda igual en el historial.
+      const mezcla = despues && !antes ? mezclaDe(comoPersona(u).permisos, Object.assign({}, D.funcionesValidas(fs), { [f.id]: true })).filter(m => f.id === 'registraSalidas' && /sacar los carros/.test(m)) : [];
+      if (mezcla.length) { const ok = await A().confirmar('Esta persona juntaría dos funciones', `${u.nombre} ${mezcla.join(' y ')}. ¿Seguro?`, 'Sí, dárselo'); if (!ok) return pintar(); }
       // Quitar algo que la persona hoy puede hacer: se avisa antes («Ya no podrá pedir compras»).
       if (antes && !despues) { const ok = await A().confirmar(`¿Quitar «${f.txt}»?`, `${u.nombre}: ${f.no} Queda anotado en el historial.`, 'Quitar'); if (!ok) return pintar(); }
       return hacer(() => cambiarPerfil(u, { funciones: D.funcionesValidas(fs) }), `Listo: ${u.nombre} ${despues ? 'ahora tiene' : 'ya no tiene'} «${f.txt.toLowerCase()}».`);
@@ -555,6 +578,9 @@
       // Se arma el mapa completo con lo que marcan los cuatro módulos de esa persona (vacío = como su rol).
       const permisos = {};
       ['equipos', 'inventario', 'vehiculos', 'reuniones'].forEach(m => { const s = $(`pm-${u.id}-${m}`); if (s && s.value) permisos[m] = s.value; });
+      const nuevos = comoPersona(Object.assign({}, u, { permisos })).permisos, viejos = comoPersona(u).permisos;
+      const dichas = mezclaDe(nuevos, D.funcionesValidas(u.funciones)).filter(m => !mezclaDe(viejos, D.funcionesValidas(u.funciones)).includes(m));
+      if (dichas.length) { const ok = await A().confirmar('Esta persona juntaría dos funciones', `${u.nombre} ${dichas.join(' y ')}. ¿Seguro?`, 'Sí, dárselo'); if (!ok) return pintar(); }
       return hacer(() => cambiarPerfil(u, { permisos: D.permisosValidos(permisos) }), `Listo: cambió lo que ${u.nombre} puede hacer.`);
     }
     const s = e.target.closest('select[data-g="rol"]'); if (!s) return;

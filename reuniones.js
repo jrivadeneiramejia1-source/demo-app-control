@@ -2,7 +2,7 @@
    Un correo llega (en la demo, la Jefe toca «Llegó este correo») → el agente (Worker agente-demo con Gemini) lo lee
    → la Jefe revisa lo que entendió y confirma → se reparten las tareas, cada una en «necesidades»:
      refrigerios y almuerzo -> Compras y Bodega informan lo que hay; la Jefe autoriza
-     carros -> Transporte y Bodega informan qué carros hay; la Jefe autoriza y escoge el conductor
+     carros -> Transporte informa qué carros hay; la Jefe autoriza y escoge el conductor
      viaje -> el Conductor confirma                      logistica -> Logística marca lo alistado
      asistencia -> el Profesional confirma si va         acta -> Administrativo registra el acta (el día de la reunión o después)
    Si el agente no está conectado o falla, se usa la respuesta de respaldo del correo (correos-demo.js).
@@ -17,7 +17,6 @@
   const miRol = () => (persona() ? persona().rol : '');
   const perm = () => A().permiso('reuniones');
   const esJefe = () => perm() === 'jefe';
-  const esGerente = () => miRol() === 'gerente';
   // La asistencia y el viaje son POR PERSONA: llevan el correo de a quién le toca (responsableCorreo) y solo esa persona los decide.
   // Las tareas viejas sin correo las decide cualquiera de ese rol.
   const correoMio = () => (persona() ? String(persona().correo || '').toLowerCase() : '');
@@ -50,7 +49,7 @@
   const EST_NE = { pendiente: ['Pendiente', 's-org'], autorizado: ['Autorizado', 's-disco'], listo: ['Listo', 's-disco'], rechazado: ['Rechazado', 's-peligro'], 'no-va': ['No puede', 's-peligro'], cancelado: ['Cancelado', 'none'] };
   const HECHO = ['autorizado', 'listo', 'cancelado'];
   // Quiénes informan lo que hay en cada tarea (la Jefe decide con esa información). Debe coincidir con firestore.rules.
-  const INFORMAN = { refrigerios: ['compras', 'asistente'], almuerzo: ['compras', 'asistente'], carros: ['carros', 'asistente'], logistica: ['asistente'] };
+  const INFORMAN = { refrigerios: ['compras', 'asistente'], almuerzo: ['compras', 'asistente'], carros: ['carros'], logistica: ['asistente'] };
   let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotoActa = '';
 
   /* ---------- datos derivados ---------- */
@@ -94,7 +93,7 @@
 
   /* ---------- pintar ---------- */
   function secciones() {
-    if (esGerente()) return [['resumen', 'Resumen'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']];
+    if (soloVer()) return [['resumen', 'Resumen'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']];
     const s = [['hacer', 'Lo que me toca'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']];
     if (esJefe() || esEncargada()) s.splice(1, 0, ['correos', 'Correos']), s.push(['resumen', 'Resumen']);
     return s;
@@ -122,7 +121,7 @@
     if (rolPintado !== S.persona.rol) { rolPintado = S.persona.rol; seccion = secciones()[0][0]; }
     const f = S.filtro.reuniones;
     if (f === 'proximas' || f === 'realizada') seccion = f === 'proximas' ? 'proximas' : 'pasadas';
-    if (f === 'pendiente' || f === 'actas') seccion = esGerente() ? 'resumen' : 'hacer';
+    if (f === 'pendiente' || f === 'actas') seccion = soloVer() ? 'resumen' : 'hacer';
     if (!secciones().some(x => x[0] === seccion)) seccion = secciones()[0][0];
     const rs = D().reuniones, n = resumen();
     App.tablero('reuniones', [
@@ -531,7 +530,7 @@
     const comidaTxt = [ref && 'refrigerio', alm && 'almuerzo'].filter(Boolean).join(' y ');
     if (ref || alm) ops.push(aviso('compras', 'Reunión nueva: informa lo que hay de comida', `${com}, ${cuandoTxt}: ${comidaTxt} para ${quienes}. Cuéntale a la Jefe qué hay y qué falta.`));
     if (carros) ops.push(aviso('carros', 'Reunión nueva: informa qué carros hay', `${com}, ${cuandoTxt}: piden ${plural(carros, 'camioneta', 'camionetas')}. Cuéntale a la Jefe cuáles están libres.`));
-    ops.push(aviso('asistente', 'Reunión nueva: informa lo que hay en bodega', `${com}, ${cuandoTxt}: ${[comidaTxt && comidaTxt + ' para ' + quienes, carros && plural(carros, 'camioneta', 'camionetas'), items.length && items.join(', ').toLowerCase()].filter(Boolean).join('; ')}.`));
+    ops.push(aviso('asistente', 'Reunión nueva: informa lo que hay en bodega', `${com}, ${cuandoTxt}: ${[comidaTxt && comidaTxt + ' para ' + quienes, items.length && items.join(', ').toLowerCase()].filter(Boolean).join('; ')}.`));
     ops.push(aviso('logistica', 'Reunión nueva: hay que alistar', `${com}, ${cuandoTxt}${lugar ? ' en ' + lugar : ' (falta el lugar)'}.`));
     if (!inv.length || invitados.length) ops.push(aviso('profesional', 'Reunión nueva: ¿vas?', `${com}, ${cuandoTxt}. Confirma si vas.`));
     ops.push(aviso('administrativo', 'Reunión nueva', `${com}, ${cuandoTxt}. Ese día registras el acta y el formato diario.`));
@@ -700,7 +699,6 @@
         });
         ops.push(aviso('conductor', 'Tienes un viaje', `${n.comunidad}${r ? ', ' + fechaTxt(r) : ''}: ${vs.map(a => `${a.conductor} en el ${a.placa}`).join('; ')}. Confírmalo.`));
         ops.push(aviso('carros', 'Carros autorizados', `${n.comunidad}: ${vs.map(a => `${a.placa} con ${a.conductor}`).join('; ')}.`));
-        ops.push(aviso('asistente', 'Carros autorizados', `${n.comunidad}: ${vs.map(a => `${a.placa} con ${a.conductor}`).join('; ')}.`));
         return ops;
       } });
     // Al cambiar el carro de una camioneta, su conductor cambia solo al que tiene asignado ese carro (si está libre).

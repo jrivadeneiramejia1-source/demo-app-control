@@ -15,17 +15,18 @@ rules_version = '2';
 //   Las cuentas propias necesitan el correo confirmado. Las personas de prueba se pueden apagar (ajustesApp/seguridad).
 //   Compras: registra la compra autorizada (proveedor, valor, factura) y las compras hechas sin autorización.
 //   Bodega: entradas, salidas, conteos, entregas y recibe lo comprado.
-//   Reuniones: la Jefe confirma lo que entendió el agente y reparte; Compras, Transporte y Bodega informan lo que hay y la Jefe
-//   autoriza la comida y los carros (escoge el conductor);
+//   Reuniones: la Jefe confirma lo que entendió el agente y reparte; Compras y Bodega informan la comida, Bodega la logística y Transporte los carros
+//   que hay, y la Jefe autoriza la comida y los carros (escoge el conductor);
 //   el Conductor confirma el viaje, Logística alista, el Profesional confirma si va y Administrativo registra el acta.
 //   Equipos: el Encargado pide la baja de un equipo y solo la Jefe la aprueba; Soporte y la Jefe verifican (escanean) los equipos.
-//   Vehículos: el Conductor reporta novedades con foto y registra salidas y llegadas; Transporte y Bodega revisan, asignan y
-//   actualizan documentos. Los tanqueos (combustible, con la foto del recibo) los crea quien tenga nivel en Vehículos (menos «solo ver»)
+//   Vehículos: el Conductor reporta novedades con foto y registra las salidas y llegadas de SU carro; Transporte (nivel «autoriza») aprueba los pedidos de carro,
+//   asigna el conductor, revisa novedades y actualiza documentos, pero NO registra salidas ni llegadas (eso es del Conductor, de la Jefe o de quien la Jefe le dé la
+//   función «registraSalidas»). Bodega ya no tiene Vehículos (la Jefe se lo puede dar a una persona). Los tanqueos (combustible, con la foto del recibo) los crea quien tenga nivel en Vehículos (menos «solo ver»)
 //   a su nombre; no se cambian después (solo la Jefe).
 //   Proveedores: los ven Compras, la Coordinadora, Bodega, Financiero, Gerente y la Jefe; los crean y editan Compras, la Jefe y Bodega con el
 //   extra «compra». Solo la Jefe los borra (la app no deja borrar uno que ya tiene compras).
-//   Reservas de carro (viajes que no son reuniones): las pide quien tenga nivel de trabajo en Vehículos (Conductor, Transporte, Bodega y la Jefe)
-//   a su nombre; Transporte, Bodega o la Jefe las aprueban (escogen un carro con los papeles al día y que no esté en el taller, y el conductor)
+//   Reservas de carro (viajes que no son reuniones): las pide quien tenga nivel de trabajo en Vehículos (Conductor, Transporte y la Jefe)
+//   a su nombre; Transporte o la Jefe las aprueban (escogen un carro con los papeles al día y que no esté en el taller, y el conductor)
 //   o las rechazan; nadie aprueba ni rechaza lo suyo. La salida del carro queda ligada a la reserva.
 //   Todos: piden material y piden compras a su nombre, y marcan sus avisos como leídos.
 service cloud.firestore {
@@ -65,7 +66,7 @@ service cloud.firestore {
     // Quiénes informan lo que hay en cada tarea de reunión (la comida y los carros los autoriza la Jefe).
     function informanEn(tipo) {
       return tipo in ['refrigerios', 'almuerzo'] ? ['compras', 'asistente']
-        : tipo == 'carros' ? ['carros', 'asistente']
+        : tipo == 'carros' ? ['carros']
         : tipo == 'logistica' ? ['asistente'] : [];
     }
     function rutaNec(id) { return /databases/$(database)/documents/necesidades/$(id); }
@@ -96,14 +97,14 @@ service cloud.firestore {
         : r == 'soporte' ? { 'equipos': 'soporte', 'inventario': 'pide', 'vehiculos': 'no', 'reuniones': 'no' }
         : r == 'compras' ? { 'equipos': 'no', 'inventario': 'compra', 'vehiculos': 'no', 'reuniones': 'informa' }
         : r == 'coordcompras' ? { 'equipos': 'no', 'inventario': 'coordina', 'vehiculos': 'no', 'reuniones': 'no' }
-        : r == 'asistente' ? { 'equipos': 'no', 'inventario': 'bodega', 'vehiculos': 'autoriza', 'reuniones': 'informa' }
+        : r == 'asistente' ? { 'equipos': 'no', 'inventario': 'bodega', 'vehiculos': 'no', 'reuniones': 'informa' }
         : r == 'carros' ? { 'equipos': 'no', 'inventario': 'pide', 'vehiculos': 'autoriza', 'reuniones': 'informa' }
         : r == 'conductor' ? { 'equipos': 'no', 'inventario': 'pide', 'vehiculos': 'reporta', 'reuniones': 'asiste' }
         : r == 'logistica' ? { 'equipos': 'no', 'inventario': 'pide', 'vehiculos': 'no', 'reuniones': 'logistica' }
         : r == 'profesional' ? { 'equipos': 'no', 'inventario': 'pide', 'vehiculos': 'no', 'reuniones': 'asiste' }
         : r == 'administrativo' ? { 'equipos': 'no', 'inventario': 'pide', 'vehiculos': 'no', 'reuniones': 'actas' }
-        : r == 'colaborador' ? { 'equipos': 'no', 'inventario': 'pide', 'vehiculos': 'no', 'reuniones': 'ver' }
-        : r == 'financiero' ? { 'equipos': 'no', 'inventario': 'finanzas', 'vehiculos': 'no', 'reuniones': 'ver' }
+        : r == 'colaborador' ? { 'equipos': 'no', 'inventario': 'pide', 'vehiculos': 'no', 'reuniones': 'no' }
+        : r == 'financiero' ? { 'equipos': 'no', 'inventario': 'finanzas', 'vehiculos': 'no', 'reuniones': 'no' }
         : r == 'consulta' ? { 'equipos': 'no', 'inventario': 'ver', 'vehiculos': 'ver', 'reuniones': 'no' }
         : {};
     }
@@ -116,7 +117,7 @@ service cloud.firestore {
         ? baseDe(request.auth.token.email.split('[.]')[0])[m]
         : perfil().get('permisos', {}).get(m, baseDe(perfil().rol)[m]);
     }
-    // Funciones sueltas por persona (usuarios/<uid>.funciones = { pideCompra, veCantidades, veTodosCarros }, cada una verdadero o falso): si la Jefe marcó una, vale su marca;
+    // Funciones sueltas por persona (usuarios/<uid>.funciones = { pideCompra, veCantidades, veTodosCarros, registraSalidas, pideCarro }, cada una verdadero o falso): si la Jefe marcó una, vale su marca;
     // si no, vale `porDefecto` (lo de su nivel en el módulo). Las personas de prueba no tienen perfil: usan siempre lo de su nivel.
     function fn(id, porDefecto) { return correoDePrueba() ? porDefecto : perfil().get('funciones', {}).get(id, porDefecto); }
     function esJefe() { return esDemo() && rol() == 'jefe'; }
@@ -142,10 +143,10 @@ service cloud.firestore {
     // Puede pedir material y compras a su nombre (con «solo ver» o «sin acceso» no).
     function puedePedir() { return esDemo() && nivel('inventario') in ['pide', 'finanzas', 'coordina', 'compra', 'bodega', 'gerente', 'jefe']; }
     function veInventario() { return esDemo() && nivel('inventario') != 'no'; }
-    // Quien solo pide material (nivel «pide») no ve los movimientos de la bodega, y en una cuenta real solo ve SUS pedidos y compras
-    // (los que llevan su pideUid). Las personas de prueba (demo) ven todo.
+    // Quien solo pide material (nivel «pide») no ve los movimientos de la bodega y solo ve SUS pedidos y compras (los que llevan su correo, pideCorreo, o su pideUid, en lo viejo).
+    // Vale igual para las personas de prueba: la app pide las listas con ese filtro y una lista sin filtro la niega Firebase.
     function veMovimientos() { return veInventario() && nivel('inventario') != 'pide'; }
-    function veLoSuyo() { return veInventario() && (nivel('inventario') != 'pide' || esPrueba() || antes().get('pideUid', '') == request.auth.uid); }
+    function veLoSuyo() { return veInventario() && (nivel('inventario') != 'pide' || antes().get('pideCorreo', '') == request.auth.token.email || antes().get('pideUid', '') == request.auth.uid); }
     // Lo que la persona pone al pedir: marca de su propia cuenta, máximo 5 líneas y 3 cotizaciones.
     // Cada línea de la compra trae su valor total (un número de 0 en adelante: un texto da error y niega); el valor de la compra no puede ser
     // menor que la suma (máximo 5 líneas). Las listas se leen una sola vez y se pasan a cada función: así se gastan menos expresiones.
@@ -171,7 +172,7 @@ service cloud.firestore {
     function veVehiculos() { return esDemo() && nivel('vehiculos') != 'no'; }
     // (la función «veTodosCarros» se la puede dar la Jefe a un Conductor, o quitar a quien solo mira)
     // Quien solo reporta en Vehículos (nivel «reporta»: el Conductor) lee SOLO lo de su carro: lo que lleva su correo (conductorCorreo). Los demás niveles con acceso
-    // (Transporte, Bodega, la Jefe, el Gerente y quien solo consulta) ven todos los carros. La app pide la lista con el filtro «conductorCorreo == mi correo»:
+    // (Transporte, la Jefe, el Gerente y quien solo consulta) ven todos los carros. La app pide la lista con el filtro «conductorCorreo == mi correo»:
     // una lista sin filtro la niega Firebase. Vale igual para las personas de prueba.
     function veTodoVeh() { return veVehiculos() && fn('veTodosCarros', nivel('vehiculos') != 'reporta'); }
     function suyoVeh() { return veVehiculos() && antes().get('conductorCorreo', '') == request.auth.token.email; }
@@ -290,10 +291,10 @@ service cloud.firestore {
         && soloCambia(['estado', 'hechaPor', 'hechaEn', 'resultado']));
     }
 
-    // Vehículos: hoja de vida de cada carro. Transporte y Bodega asignan, actualizan documentos y estado;
+    // Vehículos: hoja de vida de cada carro. Transporte asigna, actualiza documentos y manda al taller;
     // el Conductor solo cambia estado (salida/llegada), kilometraje (nunca hacia atrás) y conductor, con una línea de historial.
     // El plan de mantenimiento de un carro (`mttos`) es una lista de hasta 10 tareas: { id, tarea, cadaKm, cadaDias, ultimoKm, ultimaFecha, ultimoCosto }.
-    // Lo cambian Transporte y Bodega (siempre con una línea nueva de historial) y la Jefe; el Conductor no.
+    // Lo cambian Transporte (siempre con una línea nueva de historial) y la Jefe; el Conductor no.
     // Cada tarea trae sus «cada cuántos km / días» como números de 0 en adelante (se mira una por una, hasta 10). Comparar un texto con un número da error
     // en las reglas, y un error aquí niega la escritura: por eso basta con «>= 0» (y gasta menos de las 1000 expresiones que permite Firebase).
     function mttoOk(l, i) { return l.size() <= i || (l[i].cadaKm >= 0 && l[i].cadaDias >= 0); }
@@ -302,27 +303,36 @@ service cloud.firestore {
       return l is list && l.size() <= 10 && mttoOk(l, 0) && mttoOk(l, 1) && mttoOk(l, 2) && mttoOk(l, 3) && mttoOk(l, 4) && mttoOk(l, 5) && mttoOk(l, 6) && mttoOk(l, 7) && mttoOk(l, 8) && mttoOk(l, 9);
     }
     // Cada carro tiene UN conductor asignado: su nombre (conductor, para mostrar) y su correo (conductorCorreo, el del token de esa persona).
-    // Solo Transporte, Bodega y la Jefe lo cambian y siempre los dos juntos (la Jefe de prueba también al cargar los datos de ejemplo). El correo es vacío
+    // Solo Transporte y la Jefe lo cambian y siempre los dos juntos (la Jefe de prueba también al cargar los datos de ejemplo). El correo es vacío
     // (sin conductor) o con forma de correo, de hasta 120 letras.
     function conductorCorreoOk() { let c = nuevo().get('conductorCorreo', ''); return c is string && c.size() <= 120 && (c == '' || c.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$')); }
     function conductorJunto() { let k = nuevo().diff(antes()).affectedKeys(); return k.hasAll(['conductor', 'conductorCorreo']) || !k.hasAny(['conductor', 'conductorCorreo']); }
+    // Transporte (nivel «autoriza») APRUEBA, asigna, cambia documentos y manda al taller, pero no saca ni recibe carros: su estado solo pasa entre «disponible» y
+    // «en taller» (o se queda como está, por ejemplo con el carro en uso mientras actualiza un documento). «en uso» solo lo pone una salida y solo se quita con una llegada.
+    function tallerOk() { return nuevo().estado == antes().estado || (antes().estado in ['disponible', 'en-taller'] && nuevo().estado in ['disponible', 'en-taller']); }
+    // Registran la salida y la llegada de un carro: el Conductor, solo las de SU carro; la Jefe, las de cualquiera; y quien tenga nivel de trabajo en Vehículos y la función
+    // «registraSalidas» (la Jefe se la da a una persona; por defecto nadie), las de cualquiera. Transporte, sin esa función, no.
+    function sacaCarro(v) {
+      let n = nivel('vehiculos');
+      return n == 'jefe' || (n == 'reporta' && v.get('conductorCorreo', '') == request.auth.token.email) || (n in ['reporta', 'autoriza'] && fn('registraSalidas', false));
+    }
     match /vehiculos/{id} {
       allow read: if veTodoVeh() || suyoVeh();
       allow create, delete: if esJefe();
-      allow update: if (esJefe() && mttosOk() && conductorCorreoOk())
-        || (esDemo() && nivel('vehiculos') == 'autoriza' && soloCambia(['conductor', 'conductorCorreo', 'soat', 'tecno', 'estado', 'km', 'historial', 'ultimaEntrega', 'mttos'])
-            && nuevo().km is number && nuevo().km >= antes().km && nuevo().estado in ['disponible', 'en-uso', 'en-taller']
+      // (esDemo() una sola vez al principio: así cada rama gasta menos de las 1000 expresiones que permite Firebase.)
+      allow update: if esDemo() && ((rol() == 'jefe' && mttosOk() && conductorCorreoOk())
+        || (nivel('vehiculos') == 'autoriza' && soloCambia(['conductor', 'conductorCorreo', 'soat', 'tecno', 'estado', 'km', 'historial', 'mttos'])
+            && nuevo().km is number && nuevo().km >= antes().km && tallerOk()
             && esFecha(nuevo().soat) && esFecha(nuevo().tecno) && historialSigue() && mttosOk() && conductorCorreoOk() && conductorJunto())
-        // El Conductor solo pasa SU carro (el que tiene asignado) de disponible a en uso (o al revés) junto con la salida o llegada que registra en ese mismo
-        // momento. No cambia quién lo tiene asignado.
-        || (esDemo() && nivel('vehiculos') == 'reporta' && soloCambia(['estado', 'km', 'historial', 'ultimaEntrega'])
-            && antes().get('conductorCorreo', '') == request.auth.token.email
+        // La salida o llegada: solo junto con la entrega que se registra en ese mismo momento (el estado pasa de disponible a en uso o al revés). La hace quien «saca el carro» (ver arriba):
+        // el Conductor con SU carro (el que tiene asignado), o quien tenga la función «registraSalidas». No cambia quién lo tiene asignado.
+        || (soloCambia(['estado', 'km', 'historial', 'ultimaEntrega']) && sacaCarro(antes())
             && antes().estado in ['disponible', 'en-uso'] && nuevo().estado in ['disponible', 'en-uso'] && nuevo().estado != antes().estado
             && nuevo().km is number && nuevo().km >= antes().km && nuevo().km <= antes().km + 3000 && historialSigue()
             && nuevo().ultimaEntrega is string && !exists(rutaEnt(nuevo().ultimaEntrega))
             && getAfter(rutaEnt(nuevo().ultimaEntrega)).data.vehiculoId == id
             && getAfter(rutaEnt(nuevo().ultimaEntrega)).data.km == nuevo().km
-            && getAfter(rutaEnt(nuevo().ultimaEntrega)).data.tipo == (nuevo().estado == 'en-uso' ? 'salida' : 'llegada'));
+            && getAfter(rutaEnt(nuevo().ultimaEntrega)).data.tipo == (nuevo().estado == 'en-uso' ? 'salida' : 'llegada')));
     }
 
     // Cada novedad, tanqueo y salida o llegada trae el correo del conductor asignado a su carro (conductorCorreo), copiado del carro en ese momento: así se sabe de
@@ -331,7 +341,7 @@ service cloud.firestore {
       let v = get(rutaVeh(nuevo().vehiculoId)).data;
       return nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '') && (nivel('vehiculos') != 'reporta' || v.get('conductorCorreo', '') == request.auth.token.email);
     }
-    // Novedades de un carro: siempre con foto, sin revisar al nacer. Las revisan Transporte, Bodega o la Jefe.
+    // Novedades de un carro: siempre con foto, sin revisar al nacer. Las revisan Transporte o la Jefe.
     match /novedades/{id} {
       allow read: if veTodoVeh() || suyoVeh();
       // La Jefe de prueba las crea al cargar los datos de ejemplo.
@@ -364,15 +374,15 @@ service cloud.firestore {
     function vigente(f) {
       return request.time < timestamp.date(int(f.split('-')[0]), int(f.split('-')[1]), int(f.split('-')[2])) + duration.value(29, 'h');
     }
-    // Además, la salida o llegada lleva el correo del conductor del carro, y quien solo reporta (el Conductor) solo la registra en SU carro.
+    // Además, la salida o llegada lleva el correo del conductor del carro, y solo la registra quien «saca el carro» (el Conductor, en SU carro; la Jefe; o quien tenga la función «registraSalidas»).
     function papelesParaSalir() {
       let v = get(rutaVeh(nuevo().vehiculoId)).data;
-      return nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '') && (nivel('vehiculos') != 'reporta' || v.get('conductorCorreo', '') == request.auth.token.email)
+      return nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '') && sacaCarro(v)
         && (nuevo().tipo == 'llegada' || (vigente(v.soat) && vigente(v.tecno)));
     }
     match /entregas/{id} {
       allow read: if veTodoVeh() || suyoVeh();
-      allow create: if (esPrueba() && esJefe()) || (esDemo() && nivel('vehiculos') in ['reporta', 'autoriza', 'jefe']
+      allow create: if (esPrueba() && esJefe()) || (esDemo()
         && nuevo().porRol == rol() && nuevo().tipo in ['salida', 'llegada'] && salidaOk() && papelesParaSalir() && reservaDeEntregaOk()
         && nuevo().fotos.keys().hasOnly(['frente', 'atras', 'izquierda', 'derecha', 'llantas'])
         && nuevo().fotos.keys().hasAll(['frente', 'atras', 'izquierda', 'derecha', 'llantas'])
@@ -384,7 +394,7 @@ service cloud.firestore {
       allow update, delete: if esJefe();
     }
 
-    // Tanqueos: cada vez que un carro echa combustible, con la foto del recibo (JPEG pequeña). Los crean el Conductor, Transporte, Bodega y
+    // Tanqueos: cada vez que un carro echa combustible, con la foto del recibo (JPEG pequeña). Los crean el Conductor, Transporte y
     // la Jefe a su nombre, para un carro que existe (con la placa de ese carro y la fecha como la de la app: AAAA-MM-DD o con hora). No se cambian ni se borran después (solo la Jefe). Con ellos se calcula cuántos km
     // rinde cada carro y cuánto cuesta. La Jefe de prueba los carga y reinicia con los datos de ejemplo.
     function tanqueoCarroOk() {
@@ -404,10 +414,11 @@ service cloud.firestore {
     }
 
     // Reservas de carro para un viaje que no es una reunión. Pasos: pedida -> aprobada (con el carro y el conductor) o rechazada; una pedida o aprobada se puede cancelar.
-    //   Las pide quien tenga nivel de trabajo en Vehículos, a su nombre y con su correo (el del token). Las aprueban o rechazan Transporte, Bodega o la Jefe, nunca quien la pidió.
+    //   Las pide quien tenga nivel de trabajo en Vehículos, a su nombre y con su correo (el del token). Las aprueban o rechazan Transporte o la Jefe, nunca quien la pidió.
     //   Al aprobar, el carro tiene que existir, no estar en el taller y tener el SOAT y la técnico-mecánica vigentes ese día. (Que no haya otra reserva ni reunión con ese carro
     //   el mismo día lo revisa la app: las reglas no pueden contar documentos.) La Jefe de prueba las carga y reinicia con los datos de ejemplo.
-    function pideVeh() { return esDemo() && nivel('vehiculos') in ['reporta', 'autoriza', 'jefe']; }
+    // (la función «pideCarro» la da o quita la Jefe: sin marca vale lo del nivel; quien solo ve también puede pedir si se la dan, y quien no tiene acceso a Vehículos no)
+    function pideVeh() { return veVehiculos() && fn('pideCarro', nivel('vehiculos') in ['reporta', 'autoriza', 'jefe']); }
     function adminVeh() { return esJefe() || (esDemo() && nivel('vehiculos') == 'autoriza'); }
     function rutaVeh(v) { return /databases/$(database)/documents/vehiculos/$(v); }
     function rutaRes(r) { return /databases/$(database)/documents/reservas/$(r); }
@@ -495,7 +506,7 @@ service cloud.firestore {
             && soloCambia(['estado', 'por', 'en', 'motivo', 'conductor', 'items', 'acta'])
             && nuevo().estado in estadosDe(antes().tipo)
             && (antes().tipo != 'acta' || yaFue(antes().fechaReunion)))
-        // Compras, Transporte y Bodega agregan lo que hay (un informe a la vez, sin tocar los de los demás) para que la Jefe decida.
+        // Compras y Bodega (comida y logística) y Transporte (carros) agregan lo que hay (un informe a la vez, sin tocar los de los demás) para que la Jefe decida.
         || (r in informanEn(antes().tipo) && antes().estado == 'pendiente' && soloCambia(['informes'])
             && nuevo().informes is list && nuevo().informes.size() == antes().get('informes', []).size() + 1 && nuevo().informes.size() <= 20
             && nuevo().informes == antes().get('informes', []).concat([nuevo().informes[nuevo().informes.size() - 1]])
@@ -604,7 +615,7 @@ service cloud.firestore {
     match /solicitudes/{id} {
       allow read: if veLoSuyo();
       allow create: if puedePedir() && (nuevo().pideRol == rol() || esJefe()) && (nuevo().estado == 'pendiente' || esJefe())
-        && nuevo().get('pideUid', request.auth.uid) == request.auth.uid
+        && nuevo().get('pideUid', request.auth.uid) == request.auth.uid && (nuevo().get('pideCorreo', request.auth.token.email) == request.auth.token.email || (esPrueba() && esJefe()))
         && enBodegas(nuevo().get('bodega', ''));
       allow update: if (esPrueba() && esJefe())
         || (antes().estado == 'pendiente' && nuevo().estado in ['entregada', 'rechazada']
@@ -642,7 +653,8 @@ service cloud.firestore {
     //   Lo que pide la Coordinadora lo decide siempre el Gerente general. Lo que pide el Gerente general nace autorizado.
     //   El Gerente general también puede decidir cualquier pedido (acceso total), menos uno suyo. Los demás Gerentes y la Jefe NO autorizan.
     //   Cada compra guarda el correo de quien la pidió y la hora del servidor (pideCorreo, creadoEn): no se pueden inventar.
-    //   Cada paso revisa primero el estado (lo barato) para no pasarse del límite de expresiones de las reglas.
+    //   Quien registra la compra deja su correo (compradaPorCorreo) y NO puede recibirla él mismo (compra uno, recibe otro; la Jefe sí puede todo).
+//   Cada paso revisa primero el estado (lo barato) para no pasarse del límite de expresiones de las reglas.
     function rutaMonto() { return /databases/$(database)/documents/ajustesApp/compras; }
     function montoGerente() { return exists(rutaMonto()) ? get(rutaMonto()).data.get('montoGerente', 5000000) : 5000000; }
     // Quien decide deja su correo (el del token): el nombre que escribe no se puede usar para hacerse pasar por otra persona.
@@ -673,9 +685,9 @@ service cloud.firestore {
               : (n == 'coordina' && (e1 == 'rechazado' || e1 == (antes().valorAprox > montoGerente() ? 'por-gerente' : 'autorizado')))
                 || (r == 'gerente' && tieneExtraDe(p, r, 'general') && e1 in ['autorizado', 'rechazado'])))
           : e0 == 'por-gerente' ? (e1 in ['autorizado', 'rechazado'] && decideCampos() && nuevo().get('autorizaJefe', '') == antes().get('autorizaJefe', '') && r == 'gerente' && tieneExtraDe(p, r, 'general'))
-          : e0 == 'autorizado' ? (e1 == 'comprado' && soloCambia(['estado', 'proveedor', 'proveedorId', 'valorReal', 'fechaCompra', 'factura', 'historial']) && historialSigue() && proveedorIdOk()
+          : e0 == 'autorizado' ? (e1 == 'comprado' && soloCambia(['estado', 'proveedor', 'proveedorId', 'valorReal', 'fechaCompra', 'factura', 'compradaPorCorreo', 'historial']) && nuevo().get('compradaPorCorreo', '') == request.auth.token.email && historialSigue() && proveedorIdOk()
               && nuevo().valorReal is number && nuevo().valorReal >= 0 && nuevo().valorReal <= (antes().valorAprox > 0 ? antes().valorAprox * 1.5 : montoGerente()) && (n in ['compra', 'jefe'] || (n == 'bodega' && tieneExtraDe(p, r, 'compra'))))
-          : e0 == 'comprado' ? (e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial']) && historialSigue() && n in ['bodega', 'jefe'])
+          : e0 == 'comprado' ? (e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial']) && historialSigue() && n in ['bodega', 'jefe'] && (n == 'jefe' || antes().get('compradaPorCorreo', '') != request.auth.token.email))
           : e0 == 'sin-autorizar' ? (antes().revisada == false && nuevo().revisada == true && soloCambia(['revisada', 'revisadaPorCorreo', 'historial']) && nuevo().revisadaPorCorreo == request.auth.token.email && historialSigue() && (n == 'coordina' || (r == 'gerente' && tieneExtraDe(p, r, 'general'))))
           : false));
     }
@@ -725,9 +737,9 @@ service cloud.firestore {
         && p.get('vehiculos', 'ver') in ['no', 'ver', 'reporta', 'autoriza']
         && p.get('reuniones', 'ver') in ['no', 'ver'];
     }
-    // Funciones sueltas que la Jefe puede dar o quitar: un mapa con solo estas tres claves y cada valor verdadero o falso.
+    // Funciones sueltas que la Jefe puede dar o quitar: un mapa con solo estas claves y cada valor verdadero o falso.
     function funcionesOk(f) {
-      return f is map && f.keys().hasOnly(['pideCompra', 'veCantidades', 'veTodosCarros']) && f.get('pideCompra', true) is bool && f.get('veCantidades', true) is bool && f.get('veTodosCarros', true) is bool;
+      return f is map && f.keys().hasOnly(['pideCompra', 'veCantidades', 'veTodosCarros', 'registraSalidas', 'pideCarro']) && f.get('pideCompra', true) is bool && f.get('veCantidades', true) is bool && f.get('veTodosCarros', true) is bool && f.get('registraSalidas', true) is bool && f.get('pideCarro', true) is bool;
     }
     function porCodigo() {
       return request.auth.token.email_verified == true && nuevo().keys().hasOnly(['nombre', 'correo', 'rol', 'codigo', 'activo', 'en'])
