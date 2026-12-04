@@ -26,6 +26,7 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 16. [Problemas comunes y qué hacer](#16-problemas-comunes-y-qué-hacer)
 17. [Tabla resumen: quién puede qué](#17-tabla-resumen-quién-puede-qué)
 18. [Quién hace qué (la matriz de roles)](#18-quién-hace-qué-la-matriz-de-roles)
+19. [Datos de ejemplo con historia (versión 25)](#19-datos-de-ejemplo-con-historia-versión-25)
 
 ---
 
@@ -767,7 +768,7 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 - **El servidor de avisos nuevo** se probó con piezas falsas. Con Cloudflare real hay que crear el KV `AVISOS`, volver a pegar el Worker y volver a activar los avisos en cada teléfono.
 - **Los avisos de la campana** todavía los puede **leer** cualquiera con sesión (no los puede crear a nombre de otro). Falta cerrarlo por destinatario.
 - **Las 3 bodegas, sin probar de verdad:** las reglas nuevas con el Firebase real, los Excel nuevos abiertos en Excel o LibreOffice reales, imprimir la orden de compra en un celular real, el historial con cientos de registros reales y los avisos al teléfono con textos nuevos.
-- **Reglas y app se publican juntas:** reglas nuevas con la app vieja = no se crean pedidos ni movimientos; app nueva con reglas viejas = falla «Entregar» desde otra bodega. Además, los **datos de ejemplo versión 20** se recargan la primera vez que entre la Jefe de prueba (se pierde lo cambiado en la demo).
+- **Reglas y app se publican juntas:** reglas nuevas con la app vieja = no se crean pedidos ni movimientos; app nueva con reglas viejas = falla «Entregar» desde otra bodega. Además, los **datos de ejemplo versión 25** se recargan la primera vez que entre la Jefe de prueba (se pierde lo cambiado en la demo).
 - **Pedidos de material con varias líneas** y **préstamo de herramientas** (que queden «por devolver»): no se hicieron.
 - **Reuniones:** la Jefe solo puede subir o bajar a «solo ver» o «sin acceso». Logística y acta siguen **por rol** (no por persona).
 - **Bodega** es un supuesto mío (Andrés Beltrán).
@@ -904,3 +905,29 @@ Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no
 **Gastos de los carros (Resumen y Reportes):** todo sale de una sola cuenta: del 1 al último día del mes (en Reportes, del periodo elegido), sin lo de otros meses. **Las novedades sin carro se muestran aparte** y no entran en el total. **«Por conductor»** reparte el combustible y las novedades por el conductor que llevaba cada registro (un carro que cambió de conductor reparte bien; lo viejo sin conductor anotado va en «Sin conductor anotado»). **Los mantenimientos no son del conductor:** salen aparte, por carro, y los conductores más los mantenimientos suman el total.
 
 **Publicar reglas y app JUNTAS.** Reglas nuevas con la app vieja: Bodega ve «sin permiso», Transporte ve un botón de salida que falla y quien solo pide no carga sus pedidos. App nueva con reglas viejas: fallan los pedidos filtrados y «recibir» no deja la marca de quién compró.
+
+---
+
+## 19. Datos de ejemplo con historia (versión 25)
+
+Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas relativas a hoy, repartidas en meses distintos). Todo deja su rastro como lo deja la app cuando una persona lo hace, y lo registra el rol que de verdad puede hacerlo.
+
+| Qué | Cuánto se agregó | Quién lo registra |
+|---|---|---|
+| Tanqueos | 32 (hoy 49), con 3 de consumo raro | El Conductor de ese carro; cada cuarto, Transporte |
+| Salidas y llegadas | 15 viajes más (30 registros; hoy son 34) | El Conductor de ese carro (uno lo registró la Jefe). Transporte solo entrega las llaves |
+| Novedades | 14 (hoy 17): unas revisadas con costo, 4 sin revisar | Las reporta el Conductor (o Transporte); las revisa Transporte o la Jefe, nunca quien reportó |
+| Mantenimientos «Hecho» | 10, con costo (el plan de cada carro) | Transporte |
+| Equipos | 10 más (hoy 23), con entregas, devoluciones, reparaciones y 1 baja | Encargado (Fabián); Soporte revisa las actas; la Jefe aprueba la baja |
+| Pedidos de material | 25 más (hoy 32): entregados, 1 parcial, rechazados («no había») y 2 pendientes | Piden las personas de la empresa; entrega Bodega o la Jefe |
+| Compras | 8 más (hoy 22): pedida, autorizada, comprada, recibida y rechazada | Pide quien puede pedir compras; autoriza la Coordinadora; compra Fredy; recibe Bodega o la Jefe |
+| Movimientos de bodega | 38 más (hoy 54): entradas por compra, salidas por entrega, un daño y un conteo | Bodega o la Jefe |
+| Reuniones | 7 más (6 hechas con su acta y 1 cancelada), cada una con su carro, su conductor y su gente | Como en Reuniones: Jefe autoriza, Conductor confirma, Profesional confirma, Administrativo hace el acta |
+
+**Lo que se cuida:** los kilómetros de cada carro solo suben; cada registro lleva el conductor que tenía el carro ese día (el **GHI 789** lo llevó Rafael Ospino hasta hace 46 días, cuando pasó al **JKL 012** y el GHI quedó sin conductor); cada conductor tiene un solo carro; las existencias de cada artículo son la suma de sus movimientos; los ids no se repiten.
+
+**Para presentar:** en Reportes de Vehículos escoge **«Últimos 3 meses»** o **«Todo»** (el «Este mes» solo tiene los días que van del mes). Con tantos registros se ven las listas largas: el historial del ABC 123 trae 46 pasos de 30 en 30 («Ver más») y Movimientos muestra 50 y «Ver más».
+
+**Se recarga solo:** los datos suben a la **versión 25**; la primera vez que entre la Jefe de prueba se borran y se vuelven a cargar (se pierde lo que se haya cambiado en la demo). Avisa antes de la presentación.
+
+**Cambios que se notan:** la clase ABC ahora sale 6 A, 6 B y 8 C, «Te toca contar hoy» trae 7 artículos y la próxima acta de entrega es la AC-0018.

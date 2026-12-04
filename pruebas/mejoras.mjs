@@ -178,7 +178,7 @@ try {
   // --- 7. Equipos asignados: todos tienen su acta de entrega abierta ---
   const d7 = await fb();
   const asig = Object.values(d7.equipos).filter(e => e.estado === 'asignado' && e.asignadoA !== 'Rosa Firma Prueba');
-  log('los equipos asignados de los datos de ejemplo tienen todos su acta de entrega (DEMO-0002, 0003 y 0006 ya no quedan sin acta)', asig.length === 6 && asig.every(e => Object.values(d7.hojas).some(h => h.persona === e.asignadoA && h.equipos.some(x => x.id === Object.keys(d7.equipos).find(k => d7.equipos[k] === e)))));
+  log('los equipos asignados de los datos de ejemplo tienen todos su acta de entrega (los 11 asignados, también DEMO-0002, 0003 y 0006)', asig.length === 11 && asig.every(e => Object.values(d7.hojas).some(h => h.persona === e.asignadoA && h.equipos.some(x => x.id === Object.keys(d7.equipos).find(k => d7.equipos[k] === e)))));
   const dev = await page.evaluate(() => { const h = document.getElementById('eqContenido'); return !!h; });
   log('la pantalla de Equipos sigue abierta', dev);
 

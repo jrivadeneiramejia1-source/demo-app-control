@@ -37,6 +37,10 @@
   - **Aviso:** los datos de ejemplo suben a la **versión 24**: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación).
   - Pruebas: 351 de reglas, más las de pantalla (ver el informe de la entrega). Sin probar con servicios reales: las reglas en Firebase real, las funciones con cuentas propias reales, y los gastos con meses de verdad.
 
+- **Datos de ejemplo con historia (versión 25):** casi 6 meses inventados de carros (tanqueos, salidas y llegadas, novedades, mantenimientos con costo, un carro que cambió de conductor), 10 equipos más con su historial, 25 pedidos de material, 8 compras y 38 movimientos de bodega que cuadran con las existencias, y 7 reuniones con su carro y su gente. Todo lo registra el rol que de verdad puede hacerlo. Detalle en `GUIA-DE-LA-APP.md` (sección 19).
+  - **Aviso:** los datos de ejemplo suben a la **versión 25**: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación). Para ver gastos, usar Reportes en «Últimos 3 meses» o «Todo». No cambian reglas ni Workers.
+  - Sin probar con servicios reales: la carga de los 405 documentos en el Firebase real (en el emulador sí pasa) y cómo se ve con el teléfono de cada persona.
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.
