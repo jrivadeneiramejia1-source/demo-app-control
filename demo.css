@@ -456,6 +456,8 @@ main:has(> #vInventario.ancha:not([hidden])) { max-width: min(1240px, 100%); }
 .fn-fila { display: flex; flex-direction: column; gap: 6px; padding: 8px 0; }
 .fn-fila .seg { flex-wrap: wrap; max-width: 100%; }
 .fn-fila .seg label span { display: block; min-height: 40px; padding: 10px 12px; font-weight: 700; font-size: .9rem; }
+.fn-modulo { display: block; margin-top: 10px; font-weight: 800; color: inherit; }
+.resumen-persona { display: block; }
 .seg input[data-g="funcion"]:checked + span { background: var(--accent); color: var(--accent-ink); }
 
 /* Ayuda de cada sección */

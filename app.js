@@ -262,16 +262,17 @@
     const cols = ['avisos', 'ajustesApp']
       .concat(ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], ['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) ? ['proveedores'] : []) : [],
         ve('vehiculos') ? ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'] : [], ve('reuniones') ? ['reuniones', 'necesidades'] : [], panel);
-    // Una cuenta real que solo pide material solo puede leer SUS pedidos y compras (las reglas lo exigen): se piden filtrados.
-    const soloLoMio = p.real && permiso('inventario') === 'pide';
+    // Quien solo pide material (cuenta propia o persona de prueba) solo puede leer SUS pedidos y compras (las reglas lo exigen): se piden filtrados por su correo
+    // y, en una cuenta propia, también por su id de cuenta (lo que se pidió antes de que los pedidos llevaran el correo).
+    const soloLoMio = permiso('inventario') === 'pide';
     // Quien solo reporta en Vehículos (el Conductor) lee SOLO lo de su carro (las reglas lo exigen, también para las personas de prueba): lo que lleva su correo.
     // Las reservas son las que pidió él y las de su carro: dos listas que aquí se juntan en una.
     const soloMiCarro = soloSuyoVeh, miCorreo = nube.correo();
-    const donde = col => (soloLoMio && ['compras', 'solicitudes'].includes(col) ? ['pideUid', nube.uid()]
-      : soloMiCarro && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col) ? ['conductorCorreo', miCorreo] : null);
+    const donde = col => (soloMiCarro && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col) ? ['conductorCorreo', miCorreo] : null);
     const entradas = [];
     cols.forEach(col => {
       if (soloMiCarro && col === 'reservas') entradas.push({ col, parte: 'pide', donde: ['pideCorreo', miCorreo] }, { col, parte: 'cond', donde: ['conductorCorreo', miCorreo] });
+      else if (soloLoMio && ['compras', 'solicitudes'].includes(col)) { entradas.push({ col, parte: 'correo', donde: ['pideCorreo', miCorreo] }); if (p.real) entradas.push({ col, parte: 'uid', donde: ['pideUid', nube.uid()] }); }
       else entradas.push({ col, parte: '', donde: donde(col) });
     });
     const partes = {};   // col -> { parte: lista que llegó }: una colección con varias listas solo se da por llegada cuando respondieron todas
@@ -335,7 +336,8 @@
     if (mod === 'vehiculos') {
       const solo = !fn('veTodosCarros');
       return [nv === 'reporta' ? 'Aquí manejas tu carro: reportas novedades con foto, registras tanqueos y la salida y la llegada, y miras tu resumen (sin costos en pesos).'
-          : ['autoriza', 'jefe'].includes(nv) ? 'Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro y asignas el conductor (cada conductor tiene un solo carro).'
+          : nv === 'autoriza' ? `Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro y asignas el conductor (cada conductor tiene un solo carro). ${fn('registraSalidas') ? 'La Jefe te dio la función de registrar salidas y llegadas de cualquier carro.' : 'La salida y la llegada las registra el Conductor de ese carro (Transporte aprueba y no las registra).'}`
+          : nv === 'jefe' ? 'Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro, asignas el conductor y puedes registrar la salida y la llegada de cualquier carro.'
           : 'Aquí ves el estado de los carros, sus novedades, tanqueos y reportes, sin botones de trabajo.',
         solo ? 'Solo ves lo del carro que tienes asignado (sus novedades, tanqueos y salidas) y, si no tienes carro, la lista queda vacía hasta que Transporte te lo asigne. Lo hace cumplir Firebase, no solo la pantalla.'
           : 'Ves todos los carros y puedes agrupar la lista por carro (placa) o por conductor.',
@@ -459,14 +461,12 @@
     sum.className = 'summary' + (todas.length === 2 || todas.length === 4 ? ' dos' : '');
     sum.innerHTML = algoCargando ? UI.esqueletoCifras(todas.length) : todas.map(c => UI.cifra({ k: c.k, n: c.n, lbl: c.lbl, icono: c.icono, tono: c.tono, filtro: c.mod, activo: false })).join('');
     UI.contar(sum);
-    UI.poner($('modulosLista'), MODULOS.map(m => {
-      const ok = puedeVer(m.k);
-      return `<button type="button" class="card modulo ${ok ? '' : 'bloqueado'}" data-ir="${m.k}" ${ok ? '' : 'aria-disabled="true"'}>
-        <span class="ico">${ico(ok ? m.ico : 'candado')}</span><b>${esH(m.n)}</b>
-        <span class="meta">${ok ? esH(m.k === 'vehiculos' && permiso('vehiculos') === 'reporta' ? 'Tu carro: novedades, tanqueos, salida y llegada' : m.txt) : 'Sin permiso con esta persona'}</span>
-        ${pill(window.DEMO.PERMISO_TXT[permiso(m.k)], ok ? 's-disco' : 'none')}
-      </button>`;
-    }).join(''));
+    // En Inicio salen SOLO los módulos que la persona puede usar (lo que no puede usar no se muestra: ni tarjeta con candado ni aviso de «sin permiso»).
+    UI.poner($('modulosLista'), MODULOS.filter(m => puedeVer(m.k)).map(m => `<button type="button" class="card modulo" data-ir="${m.k}">
+        <span class="ico">${ico(m.ico)}</span><b>${esH(m.n)}</b>
+        <span class="meta">${esH(m.k === 'vehiculos' && permiso('vehiculos') === 'reporta' ? 'Tu carro: novedades, tanqueos, salida y llegada' : m.txt)}</span>
+        ${pill(window.DEMO.PERMISO_TXT[permiso(m.k)], 's-disco')}
+      </button>`).join(''));
   }
 
   /** Tablero con filtro: al tocar una cifra filtra la lista; tocarla otra vez quita el filtro. */
@@ -612,7 +612,7 @@
     };
     $('btnSalir').onclick = salirConLimpieza;
     // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
-    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=14').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
+    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=15').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
     $('entradaModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modoEntrada = b.dataset.modo; $('entradaErr').hidden = true; pintarModoEntrada(); });
     $('ctCambiar').onclick = () => { modoCuenta = modoCuenta === 'crear' ? 'entrar' : 'crear'; $('ctErr').hidden = true; pintarModoEntrada(); };
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });
@@ -659,8 +659,7 @@
     document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('.tab[data-vista]'); if (t) irA(t.dataset.vista); });
     $('modulosLista').addEventListener('click', e => {
       const b = e.target.closest('[data-ir]'); if (!b) return;
-      if (b.getAttribute('aria-disabled') === 'true') { toast(`${S.persona.nombre} no tiene permiso para este módulo. Cambia de persona para verlo.`); return; }
-      irA(b.dataset.ir);
+      irA(b.dataset.ir);   // (irA no deja entrar a un módulo sin permiso: solo pasa si alguien llega por un enlace)
     });
     // Cifras del tablero: en Inicio llevan al módulo; en los módulos filtran la lista.
     document.addEventListener('click', e => {

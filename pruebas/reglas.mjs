@@ -66,7 +66,7 @@ await prueba('Compras no compra algo que nadie autorizó', () => assertFails(upd
 await prueba('la Coordinadora de compras autoriza la compra de otro', () => assertSucceeds(updateDoc(doc(prueba_('coordcompras'), 'compras', 'co-1'), { autorizaCorreo: CORREOS.coordcompras, estado: 'autorizado', autoriza: 'Ana Pérez', historial: H1 })));
 await prueba('Compras: lo pagado no pasa de 1,5 veces lo autorizado; más que eso necesita otra autorización', async () => {
   await sembrar(async db => { for (const i of [1, 2, 3, 4]) await setDoc(doc(db, 'compras', 'co-vr' + i), compra({ estado: 'autorizado', valorAprox: 1000000 })); });
-  const cmp = await cuenta('vrCom', 'compras'), paga = v => ({ estado: 'comprado', proveedor: 'X', valorReal: v, fechaCompra: '2026-11-25', factura: '', historial: H1 });
+  const cmp = await cuenta('vrCom', 'compras'), paga = v => ({ estado: 'comprado', proveedor: 'X', valorReal: v, fechaCompra: '2026-11-25', factura: '', compradaPorCorreo: correoCuenta('vrCom'), historial: H1 });
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr1'), paga(50000000)));
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr1'), paga(1500001)));
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr1'), paga(-100)));
@@ -79,7 +79,7 @@ await prueba('Compras: cada línea del pedido lleva un valor que es número de 0
   await assertFails(setDoc(doc(db, 'compras', 'ln-1'), nueva(correoCuenta('lnNeg'), { pideRol: 'asistente', pideUid: 'lnNeg', valorAprox: 1000, lineas: [l(10000000), l(-9999000)] })));
   await assertFails(setDoc(doc(db, 'compras', 'ln-2'), nueva(correoCuenta('lnNeg'), { pideRol: 'asistente', pideUid: 'lnNeg', valorAprox: 1000, lineas: [l('mil')] })));
   await assertSucceeds(setDoc(doc(db, 'compras', 'ln-3'), nueva(correoCuenta('lnNeg'), { pideRol: 'asistente', pideUid: 'lnNeg', valorAprox: 1000, lineas: [l(400), l(600)] }))); });
-await prueba('Compras compra lo autorizado', () => assertSucceeds(updateDoc(doc(prueba_('compras'), 'compras', 'co-1'), { estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-20', factura: '', historial: H2 })));
+await prueba('Compras compra lo autorizado', () => assertSucceeds(updateDoc(doc(prueba_('compras'), 'compras', 'co-1'), { estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-20', factura: '', compradaPorCorreo: CORREOS.compras, historial: H2 })));
 await prueba('Compras no cambia lo autorizado (la cantidad)', async () => { await sembrar(db => setDoc(doc(db, 'compras', 'co-3'), compra({ estado: 'autorizado' })));
   await assertFails(updateDoc(doc(prueba_('compras'), 'compras', 'co-3'), { estado: 'comprado', cantidad: 99, proveedor: 'X', valorReal: 1, fechaCompra: '2026-11-20', factura: '', historial: H1 })); });
 await prueba('Bodega recibe lo comprado', () => assertSucceeds(updateDoc(doc(prueba_('asistente'), 'compras', 'co-1'), { estado: 'recibido', entregadoA: 'Sofía', historial: H3 })));
@@ -270,6 +270,16 @@ await prueba('los niveles de las reglas coinciden con personas.js', async () => 
   // Los permisos extra fijos de las personas de prueba están en las reglas (y solo esas tres personas los tienen).
   for (const p of D.PERSONAS) for (const x of p.extras) if (!txt.includes(`'${p.correo}' ? ['${x}']`)) throw new Error('falta en las reglas el permiso extra «' + x + '» de ' + p.nombre);
   if (D.PERSONAS.filter(p => p.extras.length).length !== 3) throw new Error('las reglas solo conocen 3 personas de prueba con permisos extra'); });
+await prueba('la matriz de roles (pruebas/matriz.mjs, plan sección 3) coincide con personas.js y con las reglas: Bodega sin Vehículos; Colaborador y Financiero sin Reuniones', async () => {
+  globalThis.window = globalThis.window || {}; if (!globalThis.window.DEMO) await import('../personas.js');
+  const D = globalThis.window.DEMO, { MATRIZ } = await import('./matriz.mjs'), txt = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+  if (Object.keys(MATRIZ).sort().join() !== D.ROLES.map(r => r.rol).sort().join()) throw new Error('la matriz no tiene los mismos roles que personas.js');
+  for (const [rol, m] of Object.entries(MATRIZ)) {
+    for (const mod of ['equipos', 'inventario', 'vehiculos', 'reuniones']) if (D.rolDe(rol).permisos[mod] !== m.nivel[mod]) throw new Error(`${rol}/${mod}: la matriz dice «${m.nivel[mod]}» y personas.js «${D.rolDe(rol).permisos[mod]}»`);
+    const visibles = ['equipos', 'inventario', 'vehiculos', 'reuniones'].filter(mod => m.nivel[mod] !== 'no');
+    if (visibles.join() !== m.modulos.join()) throw new Error(`${rol}: módulos de la matriz ${m.modulos} y de sus niveles ${visibles}`);
+    if (!txt.includes(`r == '${rol}' ? { 'equipos': '${m.nivel.equipos}', 'inventario': '${m.nivel.inventario}', 'vehiculos': '${m.nivel.vehiculos}', 'reuniones': '${m.nivel.reuniones}' }`)) throw new Error(`${rol}: las reglas (baseDe) no dicen lo que dice la matriz`);
+  } });
 
 
 console.log('Inventario: cada nivel lee solo lo suyo (B6)');
@@ -318,9 +328,9 @@ await prueba('Financiero ya no pide compras (solo material) y tampoco las autori
 await prueba('Consulta lee inventario y vehículos y no cambia nada ni lee Equipos', async () => { const db = prueba_('consulta');
   await assertSucceeds(getDoc(doc(db, 'compras', 'cp-z'))); await assertSucceeds(getDoc(doc(db, 'vehiculos', 've-9'))); await assertFails(getDoc(doc(db, 'equipos', 'eq-9')));
   await assertFails(setDoc(doc(db, 'compras', 'cp-c1'), nueva('consulta', { pideRol: 'consulta' }))); await assertFails(setDoc(doc(db, 'articulos', 'ar-c'), { nombre: 'X', cantidad: 1 })); });
-await prueba('Colaborador no pide compras, ve las reuniones solo para leer y no ve Equipos, Vehículos ni movimientos', async () => { const db = prueba_('colaborador');
+await prueba('Colaborador no pide compras y no ve Reuniones, Equipos, Vehículos ni movimientos', async () => { const db = prueba_('colaborador');
   await assertFails(setDoc(doc(db, 'compras', 'cp-o1'), nueva('colaborador', { pideRol: 'colaborador' })));
-  await assertSucceeds(getDoc(doc(db, 'reuniones', 're-9'))); await assertFails(getDoc(doc(db, 'equipos', 'eq-9'))); await assertFails(getDoc(doc(db, 'vehiculos', 've-9')));
+  await assertFails(getDoc(doc(db, 'reuniones', 're-9'))); await assertFails(getDoc(doc(db, 'equipos', 'eq-9'))); await assertFails(getDoc(doc(db, 'vehiculos', 've-9')));
   await assertFails(getDoc(doc(db, 'movimientos', 'mo-9'))); });
 await prueba('la Jefe le da a un Colaborador el nivel «finanzas» y ahora lee todas las compras', async () => {
   const j = await cuenta('jefN', 'jefe'); await cuenta('colN', 'colaborador');
@@ -390,7 +400,7 @@ await prueba('no hay «respaldo de 2 días»: un Gerente que no es general no se
 await prueba('con cuentas propias cada paso cabe en el límite de expresiones: Compras compra y Bodega recibe', async () => {
   const cmp = await cuenta('cmpL', 'compras'), bod = await cuenta('bodL', 'asistente');
   await sembrar(db => setDoc(doc(db, 'compras', 'lm-1'), compra({ estado: 'autorizado' })));
-  await assertSucceeds(updateDoc(doc(cmp, 'compras', 'lm-1'), { estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-20', factura: '', historial: H1 }));
+  await assertSucceeds(updateDoc(doc(cmp, 'compras', 'lm-1'), { estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-20', factura: '', compradaPorCorreo: correoCuenta('cmpL'), historial: H1 }));
   await assertSucceeds(updateDoc(doc(bod, 'compras', 'lm-1'), { estado: 'recibido', entregadoA: 'Persona', historial: H2 })); });
 await prueba('con cuentas propias: la Coordinadora revisa lo «sin autorizar» (la Jefe ya no) y el Gerente general autoriza lo que le pasó la Coordinadora', async () => {
   await sembrar(async db => { await setDoc(doc(db, 'compras', 'lm-2'), compra({ estado: 'sin-autorizar' })); await setDoc(doc(db, 'compras', 'lm-3'), compra({ estado: 'por-gerente', valorAprox: 6000000 })); await setDoc(doc(db, 'compras', 'lm-4'), compra({ estado: 'por-gerente', valorAprox: 6000000 })); });
@@ -406,7 +416,7 @@ const lineaH = { fecha: '2026-11-20T12:00:00Z', texto: 'Paso nuevo', por: 'Algui
 const cambiada = [Object.assign({}, H1[0], { texto: 'Lo borré y puse otra cosa' }), lineaH];
 const pasos4 = [
   ['decidir (la Coordinadora autoriza)', () => coordH, { estado: 'pedido' }, { estado: 'autorizado', autoriza: 'Coordinadora', autorizaCorreo: correoCuenta('coordH') }],
-  ['comprar (Compras)', () => prueba_('compras'), { estado: 'autorizado' }, { estado: 'comprado', proveedor: 'X', valorReal: 1, fechaCompra: '2026-11-20', factura: '' }],
+  ['comprar (Compras)', () => prueba_('compras'), { estado: 'autorizado' }, { estado: 'comprado', proveedor: 'X', valorReal: 1, fechaCompra: '2026-11-20', factura: '', compradaPorCorreo: CORREOS.compras }],
   ['recibir (Bodega)', () => prueba_('asistente'), { estado: 'comprado' }, { estado: 'recibido', entregadoA: 'Persona' }],
   ['marcar revisada (la Coordinadora)', () => coordH, { estado: 'sin-autorizar' }, { revisada: true, revisadaPorCorreo: correoCuenta('coordH') }]
 ];
@@ -858,8 +868,8 @@ console.log('Fase 9: plan de mantenimiento de cada carro (mttos)');
 await limpiar();
 const MT = (i, extra) => Object.assign({ id: 'mt' + i, tarea: 'Cambio de aceite ' + i, cadaKm: 5000, cadaDias: 180, ultimoKm: 40000, ultimaFecha: '2026-05-01', ultimoCosto: 0 }, extra);
 const VE9 = { placa: 'AAA111', estado: 'disponible', km: 44700, conductor: '', historial: H1, soat: '2027-01-01', tecno: '2027-01-01' };
-await prueba('Plan de mantenimiento: Transporte y Bodega ponen y cambian el plan de un carro con una línea nueva de historial', async () => {
-  const tra = await cuenta('mtTra', 'carros'), bod = await cuenta('mtBod', 'asistente');
+await prueba('Plan de mantenimiento: Transporte (y una Bodega a la que la Jefe le dio ese nivel) ponen y cambian el plan de un carro con una línea nueva de historial', async () => {
+  const tra = await cuenta('mtTra', 'carros'), bod = await cuenta('mtBod', 'asistente', { permisos: { vehiculos: 'autoriza' } });   // Bodega ya no tiene Vehículos; con el nivel que le da la Jefe, sí
   await sembrar(d => setDoc(doc(d, 'vehiculos', 've-m1'), VE9));
   await assertSucceeds(updateDoc(doc(tra, 'vehiculos', 've-m1'), { mttos: [MT(1)], historial: H2 }));
   await assertSucceeds(updateDoc(doc(bod, 'vehiculos', 've-m1'), { mttos: [MT(1, { ultimoKm: 44700, ultimaFecha: '2026-11-25', ultimoCosto: 180000 })], km: 44700, historial: H3 })); });
@@ -905,11 +915,12 @@ await limpiar();
 // El carro ve-t1 es de un conductor (por defecto la cuenta «tqCon»; las demás pruebas de conductor de este bloque usan esa misma cuenta) y cada tanqueo lleva el correo de ese conductor.
 const TQ = extra => Object.assign({ vehiculoId: 've-t1', placa: 'AAA111', fecha: '2026-11-25T10:00:00Z', km: 45500, galones: 12.5, valor: 160000, lleno: true, foto: JPG, por: 'Persona', porRol: 'conductor', conductorCorreo: correoCuenta('tqCon') }, extra);
 const sembrarT = (dueno = correoCuenta('tqCon')) => sembrar(d => setDoc(doc(d, 'vehiculos', 've-t1'), { placa: 'AAA111', estado: 'disponible', km: 45210, conductor: 'Persona', conductorCorreo: dueno, historial: H1, soat: '2027-01-01', tecno: '2027-01-01' }));
-await prueba('Tanqueos: el Conductor, Transporte, Bodega y la Jefe (cuentas propias) crean un tanqueo a su nombre', async () => {
+await prueba('Tanqueos: el Conductor, Transporte, la Jefe (y una Bodega con el nivel que le dé la Jefe) crean un tanqueo a su nombre; Bodega sin ese nivel no', async () => {
   await sembrarT();
   await assertSucceeds(setDoc(doc(await cuenta('tqCon', 'conductor'), 'tanqueos', 'ta-1'), TQ({ porRol: 'conductor' })));
   await assertSucceeds(setDoc(doc(await cuenta('tqTra', 'carros'), 'tanqueos', 'ta-2'), TQ({ porRol: 'carros' })));
-  await assertSucceeds(setDoc(doc(await cuenta('tqBod', 'asistente'), 'tanqueos', 'ta-3'), TQ({ porRol: 'asistente' })));
+  await assertFails(setDoc(doc(await cuenta('tqBod0', 'asistente'), 'tanqueos', 'ta-3x'), TQ({ porRol: 'asistente' })));   // Bodega ya no tiene Vehículos
+  await assertSucceeds(setDoc(doc(await cuenta('tqBod', 'asistente', { permisos: { vehiculos: 'autoriza' } }), 'tanqueos', 'ta-3'), TQ({ porRol: 'asistente' })));
   await assertSucceeds(setDoc(doc(await cuenta('tqJef', 'jefe'), 'tanqueos', 'ta-4'), TQ({ porRol: 'jefe' }))); });
 await prueba('Tanqueos: las personas de prueba (Conductor y Transporte) también', async () => {
   await sembrarT(CORREOS.conductor);
@@ -1238,7 +1249,7 @@ await prueba('Proveedores: la Jefe de prueba carga los datos de ejemplo sin pasa
   await assertSucceeds(setDoc(doc(prueba_('jefe'), 'proveedores', 'pv-elfaro2'), { nombre: 'Ferretería El Faro', nit: '900000001-2', contacto: 'Marta Ejemplo', telefono: '300 000 0001', correo: 'ventas.elfaro@example.com', nota: '', por: 'Fredy Torres', porRol: 'compras', en: '2026-08-07' })); });
 await prueba('Compra con proveedor: Compras registra la compra con el id de un proveedor que ya existe', async () => {
   await sembrar(async d => { await setDoc(doc(d, 'proveedores', 'pv-existe'), PV('compras')); await setDoc(doc(d, 'compras', 'co-pv1'), compra({ estado: 'autorizado' })); });
-  await assertSucceeds(updateDoc(doc(await cuenta('pvC1', 'compras'), 'compras', 'co-pv1'), { estado: 'comprado', proveedor: 'Ferretería El Faro', proveedorId: 'pv-existe', valorReal: 100000, fechaCompra: '2026-11-25', factura: '', historial: H1 })); });
+  await assertSucceeds(updateDoc(doc(await cuenta('pvC1', 'compras'), 'compras', 'co-pv1'), { estado: 'comprado', proveedor: 'Ferretería El Faro', proveedorId: 'pv-existe', valorReal: 100000, fechaCompra: '2026-11-25', factura: '', compradaPorCorreo: correoCuenta('pvC1'), historial: H1 })); });
 await prueba('Compra con proveedor: con un id que no existe, o que no es pv-…, no pasa', async () => {
   await sembrar(async d => { await setDoc(doc(d, 'compras', 'co-pv2'), compra({ estado: 'autorizado' })); await setDoc(doc(d, 'compras', 'co-pv3'), compra({ estado: 'autorizado' })); });
   const com = await cuenta('pvC2', 'compras');
@@ -1248,7 +1259,7 @@ await prueba('Compra con proveedor nuevo: se crea el proveedor y se registra la 
   await sembrar(d => setDoc(doc(d, 'compras', 'co-pv4'), compra({ estado: 'autorizado' })));
   const com = await cuenta('pvC3', 'compras');
   await assertSucceeds(lote(com, b => { b.set(doc(com, 'proveedores', 'pv-nuevo1'), { nombre: 'Almacén Nuevo', nit: '', contacto: '', telefono: '', correo: '', nota: '', por: 'Persona de prueba', porRol: 'compras', en: '2026-11-25' });
-    b.update(doc(com, 'compras', 'co-pv4'), { estado: 'comprado', proveedor: 'Almacén Nuevo', proveedorId: 'pv-nuevo1', valorReal: 100000, fechaCompra: '2026-11-25', factura: '', historial: H1 }); })); });
+    b.update(doc(com, 'compras', 'co-pv4'), { estado: 'comprado', proveedor: 'Almacén Nuevo', proveedorId: 'pv-nuevo1', valorReal: 100000, fechaCompra: '2026-11-25', factura: '', compradaPorCorreo: correoCuenta('pvC3'), historial: H1 }); })); });
 await prueba('Compra con proveedor nuevo: si el proveedor no se crea (o se crea mal), la compra tampoco pasa', async () => {
   await sembrar(d => setDoc(doc(d, 'compras', 'co-pv5'), compra({ estado: 'autorizado' })));
   const com = await cuenta('pvC4', 'compras');
@@ -1275,8 +1286,10 @@ const RS = (uid, rol, o = {}) => Object.assign({ fecha: '2026-12-05', hora: '08:
 const APRUEBA = (uid, o = {}) => Object.assign({ estado: 'aprobada', vehiculoId: 've-r1', placa: 'ABC123', conductor: 'Oscar Farfán', conductorCorreo: CC14, decidePor: 'Persona ' + uid, decideCorreo: correoCuenta(uid), decideEn: '2026-11-25' }, o);
 const RECHAZA = (uid, o = {}) => Object.assign({ estado: 'rechazada', motivoRechazo: 'Ese día no hay carro libre', decidePor: 'Persona ' + uid, decideCorreo: correoCuenta(uid), decideEn: '2026-11-25' }, o);
 const sembrarRs = (id, rol, quien, o = {}) => sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-r1'), VE14()); await setDoc(doc(d, 'reservas', id), RS(quien, rol, o)); });
-await prueba('Reservas: el Conductor, Transporte, Bodega y la Jefe piden un carro a su nombre', async () => {
-  for (const [uid, rol] of [['rsCon1', 'conductor'], ['rsTra1', 'carros'], ['rsBod1', 'asistente'], ['rsJef1', 'jefe']]) await assertSucceeds(setDoc(doc(await cuenta(uid, rol), 'reservas', 'rs-' + uid.toLowerCase()), RS(uid, rol))); });
+await prueba('Reservas: el Conductor, Transporte y la Jefe piden un carro a su nombre (Bodega solo si la Jefe le da nivel)', async () => {
+  for (const [uid, rol] of [['rsCon1', 'conductor'], ['rsTra1', 'carros'], ['rsJef1', 'jefe']]) await assertSucceeds(setDoc(doc(await cuenta(uid, rol), 'reservas', 'rs-' + uid.toLowerCase()), RS(uid, rol)));
+  await assertFails(setDoc(doc(await cuenta('rsBod0', 'asistente'), 'reservas', 'rs-xrsbod0'), RS('rsBod0', 'asistente')));   // Bodega ya no tiene Vehículos
+  await assertSucceeds(setDoc(doc(await cuenta('rsBod1', 'asistente', { permisos: { vehiculos: 'reporta' } }), 'reservas', 'rs-rsbod1'), RS('rsBod1', 'asistente'))); });
 await prueba('Reservas: el Colaborador, el Gerente, el Financiero y Consulta (sin nivel de trabajo en Vehículos) no piden carro', async () => {
   for (const [uid, rol] of [['rsCol', 'colaborador'], ['rsGer', 'gerente'], ['rsFin', 'financiero'], ['rsCns', 'consulta']]) await assertFails(setDoc(doc(await cuenta(uid, rol), 'reservas', 'rs-x' + uid.toLowerCase()), RS(uid, rol)));
   await assertFails(setDoc(doc(await cuenta('rsCon9', 'conductor', { permisos: { vehiculos: 'ver' } }), 'reservas', 'rs-xcon9'), RS('rsCon9', 'conductor'))); });
@@ -1292,17 +1305,17 @@ await prueba('Reservas: nacen «pedida», con hora HH:MM, destino y motivo de la
   await assertSucceeds(setDoc(doc(con, 'reservas', 'rs-buena2'), RS('rsCon2', 'conductor', { hora: '23:59', destino: 'abc', motivo: 'xyz' }))); });
 await prueba('Reservas: las ven quienes ven todos los carros (también «solo ver»); el Conductor solo las suyas; no quien no tiene Vehículos', async () => {
   await sembrarRs('rs-lee1', 'conductor', 'rsLee0');
-  for (const [uid, rol] of [['rsL2', 'carros'], ['rsL3', 'asistente'], ['rsL4', 'jefe'], ['rsL5', 'gerente'], ['rsL6', 'consulta']]) await assertSucceeds(getDoc(doc(await cuenta(uid, rol), 'reservas', 'rs-lee1')));
+  for (const [uid, rol] of [['rsL2', 'carros'], ['rsL4', 'jefe'], ['rsL5', 'gerente'], ['rsL6', 'consulta']]) await assertSucceeds(getDoc(doc(await cuenta(uid, rol), 'reservas', 'rs-lee1')));
   await assertFails(getDoc(doc(await cuenta('rsL1', 'conductor'), 'reservas', 'rs-lee1')));   // la pidió otra persona y no es de su carro
   await assertSucceeds(getDoc(doc(await cuenta('rsLee0', 'conductor'), 'reservas', 'rs-lee1')));   // la pidió él
   for (const [uid, rol] of [['rsN1', 'colaborador'], ['rsN2', 'logistica'], ['rsN3', 'financiero']]) await assertFails(getDoc(doc(await cuenta(uid, rol), 'reservas', 'rs-lee1')));
   await assertFails(getDoc(doc(anonimo(), 'reservas', 'rs-lee1'))); });
-await prueba('Reservas: Transporte, Bodega y la Jefe aprueban la reserva de otro con un carro libre y un conductor', async () => {
-  for (const [i, [uid, rol]] of [['rsAp1', 'carros'], ['rsAp2', 'asistente'], ['rsAp3', 'jefe']].entries()) {
+await prueba('Reservas: Transporte y la Jefe aprueban la reserva de otro con un carro libre y un conductor', async () => {
+  for (const [i, [uid, rol]] of [['rsAp1', 'carros'], ['rsAp3', 'jefe']].entries()) {
     await sembrarRs('rs-ap' + i, 'conductor', 'rsPide');
     await assertSucceeds(updateDoc(doc(await cuenta(uid, rol), 'reservas', 'rs-ap' + i), APRUEBA(uid))); } });
 await prueba('Reservas: nadie aprueba ni rechaza la suya (ni siendo Transporte, Bodega o la Jefe)', async () => {
-  for (const [i, [uid, rol]] of [['rsYo1', 'carros'], ['rsYo2', 'asistente'], ['rsYo3', 'jefe']].entries()) {
+  for (const [i, [uid, rol]] of [['rsYo1', 'carros'], ['rsYo3', 'jefe']].entries()) {
     await sembrarRs('rs-yo' + i, rol, uid);
     const db = await cuenta(uid, rol);
     await assertFails(updateDoc(doc(db, 'reservas', 'rs-yo' + i), APRUEBA(uid)));
@@ -1338,7 +1351,7 @@ await prueba('Reservas: Transporte rechaza con un motivo; sin motivo o con uno d
   await assertFails(updateDoc(doc(tra, 'reservas', 'rs-re1'), RECHAZA('rsRe1', { motivoRechazo: 'x'.repeat(141) })));
   await assertFails(updateDoc(doc(tra, 'reservas', 'rs-re1'), RECHAZA('rsRe1', { vehiculoId: 've-r1' })));
   await assertSucceeds(updateDoc(doc(tra, 'reservas', 'rs-re1'), RECHAZA('rsRe1')));
-  await assertSucceeds(updateDoc(doc(await cuenta('rsRe2', 'asistente'), 'reservas', 'rs-re2'), RECHAZA('rsRe2')));
+  await assertSucceeds(updateDoc(doc(await cuenta('rsRe2', 'jefe'), 'reservas', 'rs-re2'), RECHAZA('rsRe2')));
   await assertSucceeds(updateDoc(doc(await cuenta('rsRe3', 'jefe'), 'reservas', 'rs-re3'), RECHAZA('rsRe3'))); });
 await prueba('Reservas: quien pidió cancela la suya mientras está pedida; no la de otro ni una ya aprobada', async () => {
   await sembrarRs('rs-ca1', 'conductor', 'rsCa1'); await sembrarRs('rs-ca2', 'conductor', 'rsCa1'); await sembrarRs('rs-ca3', 'conductor', 'rsCa1', { estado: 'aprobada', vehiculoId: 've-r1', placa: 'ABC123', conductor: 'Oscar Farfán' });
@@ -1395,8 +1408,8 @@ const sembrarCA = (id, o) => sembrar(d => setDoc(doc(d, 'vehiculos', id), CA(o))
 const NOV = o => Object.assign({ vehiculoId: 've-ca1', placa: 'ABC123', tipo: 'rayon', fecha: '2026-11-25T10:00:00Z', km: 1000, descripcion: 'Rayón en la puerta', foto: JPG, reporta: 'Persona', reportaRol: 'conductor', costo: 0, revisada: false, revisadaPor: '', revisadaEn: '', nota: '', conductorCorreo: correoCuenta('caUno') }, o);
 const ENT = o => { const r = Object.assign({ vehiculoId: 've-ca1', km: 1100, tipo: 'salida', porRol: 'conductor', fotos: { frente: JPG, atras: JPG, izquierda: JPG, derecha: JPG, llantas: JPG }, revision: REV_OK, conductorCorreo: correoCuenta('caUno') }, o);
   if (o && 'conductorCorreo' in o && o.conductorCorreo === undefined) delete r.conductorCorreo; return r; };   // «conductorCorreo: undefined» = sin ese campo
-await prueba('Carro asignado: Transporte, Bodega y la Jefe asignan el conductor (nombre y correo juntos, con una línea de historial)', async () => {
-  for (const [uid, rol] of [['caTra', 'carros'], ['caBod', 'asistente'], ['caJef', 'jefe']]) { await sembrarCA('ve-as-' + uid);
+await prueba('Carro asignado: Transporte y la Jefe asignan el conductor (nombre y correo juntos, con una línea de historial)', async () => {
+  for (const [uid, rol] of [['caTra', 'carros'], ['caJef', 'jefe']]) { await sembrarCA('ve-as-' + uid);
     await assertSucceeds(updateDoc(doc(await cuenta(uid, rol), 'vehiculos', 've-as-' + uid), { conductor: 'Persona Dos', conductorCorreo: correoCuenta('caDos'), historial: H2 })); } });
 await prueba('Carro asignado: el Conductor no asigna ni cambia quién tiene el carro (ni el suyo)', async () => {
   await sembrarCA('ve-as-con'); const con = await cuenta('caUno', 'conductor');
@@ -1434,8 +1447,8 @@ await prueba('Salida y llegada: el Conductor solo registra las de SU carro (con 
   await assertFails(sale('ve-ca1', 'en-ca1c', {}, { conductorCorreo: correoCuenta('caUno'), conductor: 'Otro' }));
   await assertFails(sale('ve-ca1', 'en-ca1d', {}, { conductor: 'Persona Dos' }));
   await assertSucceeds(sale('ve-ca1', 'en-ca1', {})); });
-await prueba('Salida y llegada: Transporte registra la de cualquier carro, con el correo del conductor de ese carro (no con otro)', async () => {
-  await sembrarCA('ve-ca4'); await sembrarCA('ve-ca5'); const tra = await cuenta('caTra4', 'carros');
+await prueba('Salida y llegada: quien tiene la función «registraSalidas» (aquí Transporte) la registra en cualquier carro, con el correo del conductor de ese carro (no con otro)', async () => {
+  await sembrarCA('ve-ca4'); await sembrarCA('ve-ca5'); const tra = await cuenta('caTra4', 'carros', { funciones: { registraSalidas: true } });
   const sale = (id, ent, correo) => lote(tra, b => { b.update(doc(tra, 'vehiculos', id), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: ent }); b.set(doc(tra, 'entregas', ent), ENT({ vehiculoId: id, porRol: 'carros', conductorCorreo: correo })); });
   await assertFails(sale('ve-ca4', 'en-ca4', ''));
   await assertFails(sale('ve-ca4', 'en-ca4b', correoCuenta('caDos')));
@@ -1518,12 +1531,12 @@ await prueba('Persona de prueba (Oscar, Conductor): lo mismo, por su correo; nad
   await assertSucceeds(getDoc(doc(db, 'vehiculos', 've-os1'))); await assertFails(getDoc(doc(db, 'vehiculos', 've-os2')));
   await assertSucceeds(getDocs(query(collection(db, 'tanqueos'), where('conductorCorreo', '==', CORREOS.conductor)))); await assertFails(getDocs(collection(db, 'tanqueos')));
   await assertFails(getDocs(query(collection(db, 'tanqueos'), where('conductorCorreo', '==', 'rafael.ospino@example.com')))); });
-await prueba('Transporte, Bodega, la Jefe, el Gerente y Consulta (cuentas propias) y sus personas de prueba leen todos los carros y todo lo de ellos', async () => {
-  for (const [uid, rol] of [['lcTra', 'carros'], ['lcBod', 'asistente'], ['lcJef', 'jefe'], ['lcGer', 'gerente'], ['lcCns', 'consulta']]) { const db = await cuenta(uid, rol);
+await prueba('Transporte, la Jefe, el Gerente y Consulta (cuentas propias) y sus personas de prueba leen todos los carros y todo lo de ellos', async () => {
+  for (const [uid, rol] of [['lcTra', 'carros'], ['lcJef', 'jefe'], ['lcGer', 'gerente'], ['lcCns', 'consulta']]) { const db = await cuenta(uid, rol);
     for (const [col, pre] of COLS_LC) { await assertSucceeds(getDoc(doc(db, col, pre + '2'))); const l = await assertSucceeds(getDocs(collection(db, col))); if (l.size < 3) throw new Error(rol + ' ' + col + ': solo llegaron ' + l.size); }
     await assertSucceeds(getDocs(collection(db, 'reservas'))); }
-  for (const rol of ['carros', 'asistente', 'jefe', 'gerente', 'consulta']) { const db = prueba_(rol); await assertSucceeds(getDocs(collection(db, 'vehiculos'))); await assertSucceeds(getDocs(collection(db, 'tanqueos'))); await assertSucceeds(getDocs(collection(db, 'reservas'))); } });
-await prueba('Un Conductor al que la Jefe le sube el nivel (a «Revisa novedades y documentos» o «Solo ver») ve todos los carros; con «Sin acceso» no ve ni el suyo', async () => {
+  for (const rol of ['carros', 'jefe', 'gerente', 'consulta']) { const db = prueba_(rol); await assertSucceeds(getDocs(collection(db, 'vehiculos'))); await assertSucceeds(getDocs(collection(db, 'tanqueos'))); await assertSucceeds(getDocs(collection(db, 'reservas'))); } });
+await prueba('Un Conductor al que la Jefe le sube el nivel (a «Transporte (autoriza)» o «Solo ver») ve todos los carros; con «Sin acceso» no ve ni el suyo', async () => {
   for (const [uid, nivelV] of [['lcSube1', 'autoriza'], ['lcSube2', 'ver']]) { const db = await cuenta(uid, 'conductor', { permisos: { vehiculos: nivelV } });
     await assertSucceeds(getDocs(collection(db, 'vehiculos'))); await assertSucceeds(getDoc(doc(db, 'vehiculos', 've-lc2'))); }
   const sin = await cuenta('lcUno', 'conductor', { permisos: { vehiculos: 'no' } }); await assertFails(getDoc(doc(sin, 'vehiculos', 've-lc1'))); await assertFails(getDocs(query(collection(sin, 'vehiculos'), where('conductorCorreo', '==', CORREO_UNO)))); });
@@ -1730,6 +1743,180 @@ await prueba('aplicar una plantilla a 200 personas en un solo lote (400 escritur
   await assertSucceeds(lote(jefPl, b => { for (let i = 0; i < 200; i++) {
     b.update(doc(jefPl, 'usuarios', 'masa' + i), { rol: 'asistente', permisos: { vehiculos: 'ver' }, extras: ['compra'], plantillaId: 'pl-1' });
     b.set(doc(jefPl, 'auditoriaPermisos', 'au-masa' + i), AU({ aQuien: 'masa' + i })); } })); });
+
+console.log('Matriz, fase 2: Bodega fuera de Vehículos; Colaborador y Financiero fuera de Reuniones (pruebas de ataque)');
+await limpiar();
+await sembrar(async d => {
+  await setDoc(doc(d, 'vehiculos', 've-m2'), CA({})); await setDoc(doc(d, 'reservas', 'rs-m2'), RS('m2Pide', 'conductor'));
+  await setDoc(doc(d, 'novedades', 'no-m2'), NOV({ vehiculoId: 've-m2' })); await setDoc(doc(d, 'entregas', 'en-m2'), ENT({ vehiculoId: 've-m2' }));
+  await setDoc(doc(d, 'tanqueos', 'ta-m2'), { vehiculoId: 've-m2', placa: 'ABC123', fecha: '2026-11-25T10:00:00Z', km: 1000, galones: 10, valor: 100000, lleno: true, foto: JPG, por: 'P', porRol: 'conductor', conductorCorreo: correoCuenta('caUno') });
+  await setDoc(doc(d, 'reuniones', 're-m2'), { comunidad: 'X', fecha: '2026-12-05', estado: 'programada', historial: [] });
+  await setDoc(doc(d, 'necesidades', 'ne-m2a'), { reunionId: 're-m2', tipo: 'carros', responsableRol: 'jefe', estado: 'pendiente', informes: [] });
+  await setDoc(doc(d, 'necesidades', 'ne-m2b'), { reunionId: 're-m2', tipo: 'refrigerios', responsableRol: 'jefe', estado: 'pendiente', informes: [] }); });
+const INFORME = o => ({ informes: [Object.assign({ rol: 'asistente', texto: 'Hay 3 camionetas', por: 'Persona', fecha: '2026-11-25T10:00:00Z' }, o)] });
+await prueba('Andrés (Bodega de prueba) no lee Vehículos, novedades, tanqueos, salidas ni reservas', async () => {
+  const db = prueba_('asistente');
+  for (const [col, id] of [['vehiculos', 've-m2'], ['novedades', 'no-m2'], ['tanqueos', 'ta-m2'], ['entregas', 'en-m2'], ['reservas', 'rs-m2']]) await assertFails(getDoc(doc(db, col, id)));
+  await assertFails(getDocs(collection(db, 'vehiculos'))); });
+await prueba('Andrés no aprueba ni rechaza una reserva de carro', async () => {
+  const db = prueba_('asistente');
+  await assertFails(updateDoc(doc(db, 'reservas', 'rs-m2'), APRUEBA('asistente', { vehiculoId: 've-m2', decideCorreo: CORREOS.asistente })));
+  await assertFails(updateDoc(doc(db, 'reservas', 'rs-m2'), RECHAZA('asistente', { decideCorreo: CORREOS.asistente }))); });
+await prueba('Andrés no pide un carro, no asigna conductor, no cambia documentos ni manda un carro al taller', async () => {
+  const db = prueba_('asistente');
+  await assertFails(setDoc(doc(db, 'reservas', 'rs-m2x'), RS('asistente', 'asistente', { pideCorreo: CORREOS.asistente })));
+  await assertFails(updateDoc(doc(db, 'vehiculos', 've-m2'), { conductor: 'Otra', conductorCorreo: correoCuenta('caDos'), historial: H2 }));
+  await assertFails(updateDoc(doc(db, 'vehiculos', 've-m2'), { soat: '2027-06-30', historial: H2 }));
+  await assertFails(updateDoc(doc(db, 'vehiculos', 've-m2'), { estado: 'en-taller', historial: H2 })); });
+await prueba('Andrés no crea una salida ni una llegada, ni una novedad, ni un tanqueo', async () => {
+  const db = prueba_('asistente');
+  await assertFails(lote(db, b => { b.update(doc(db, 'vehiculos', 've-m2'), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: 'en-m2x' });
+    b.set(doc(db, 'entregas', 'en-m2x'), ENT({ vehiculoId: 've-m2', porRol: 'asistente' })); }));
+  await assertFails(setDoc(doc(db, 'novedades', 'no-m2x'), NOV({ vehiculoId: 've-m2', reportaRol: 'asistente' })));
+  await assertFails(setDoc(doc(db, 'tanqueos', 'ta-m2x'), { vehiculoId: 've-m2', placa: 'ABC123', fecha: '2026-11-25T10:00:00Z', km: 1100, galones: 10, valor: 100000, lleno: true, foto: JPG, por: 'P', porRol: 'asistente', conductorCorreo: correoCuenta('caUno') })); });
+await prueba('Andrés no revisa una novedad de un carro', () => assertFails(updateDoc(doc(prueba_('asistente'), 'novedades', 'no-m2'), { costo: 1000, nota: 'ok', revisada: true, revisadaPor: 'Andrés', revisadaEn: '2026-11-26' })));
+await prueba('Andrés no informa qué carros hay en una reunión (es de Transporte); la comida sí la sigue informando Bodega', async () => {
+  await assertFails(updateDoc(doc(prueba_('asistente'), 'necesidades', 'ne-m2a'), INFORME()));
+  await assertSucceeds(updateDoc(doc(prueba_('carros'), 'necesidades', 'ne-m2a'), INFORME({ rol: 'carros' })));
+  await assertSucceeds(updateDoc(doc(prueba_('asistente'), 'necesidades', 'ne-m2b'), INFORME({ texto: 'Hay 12 refrigerios' }))); });
+await prueba('Bodega con cuenta propia a la que la Jefe le puso «Vehículos: Transporte (autoriza)» sí aprueba una reserva (el nivel que da la Jefe sí vale)', async () => {
+  const db = await cuenta('m2Bod', 'asistente', { permisos: { vehiculos: 'autoriza' } });
+  await assertSucceeds(updateDoc(doc(db, 'reservas', 'rs-m2'), APRUEBA('m2Bod', { vehiculoId: 've-m2', conductorCorreo: correoCuenta('caUno') }))); });
+await prueba('Transporte (de prueba) sí aprueba una reserva de otro con un carro libre y un conductor', async () => {
+  await sembrar(db => setDoc(doc(db, 'reservas', 'rs-m2t'), RS('m2Pide', 'conductor')));
+  await assertSucceeds(updateDoc(doc(prueba_('carros'), 'reservas', 'rs-m2t'), APRUEBA('carros', { vehiculoId: 've-m2', conductorCorreo: correoCuenta('caUno'), decideCorreo: CORREOS.carros }))); });
+await prueba('Colaborador y Financiero (de prueba) ya no leen Reuniones; con «Reuniones: Solo ver» que les dé la Jefe, sí', async () => {
+  for (const rol of ['colaborador', 'financiero']) { await assertFails(getDoc(doc(prueba_(rol), 'reuniones', 're-m2'))); await assertFails(getDoc(doc(prueba_(rol), 'necesidades', 'ne-m2b'))); }
+  const col = await cuenta('m2Col', 'colaborador', { permisos: { reuniones: 'ver' } });
+  await assertSucceeds(getDoc(doc(col, 'reuniones', 're-m2'))); await assertFails(updateDoc(doc(col, 'necesidades', 'ne-m2b'), INFORME({ rol: 'colaborador' }))); });
+
+console.log('Matriz, fase 3: aprobar no es ejecutar (Transporte aprueba y no registra salidas ni llegadas; las registra el Conductor de ese carro, la Jefe o quien tenga la función «registraSalidas»)');
+await limpiar();
+const SALE = (db, vId, entId, o = {}) => lote(db, b => { b.update(doc(db, 'vehiculos', vId), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: entId });
+  b.set(doc(db, 'entregas', entId), ENT(Object.assign({ vehiculoId: vId }, o))); });
+const LLEGA = (db, vId, entId, o = {}) => lote(db, b => { b.update(doc(db, 'vehiculos', vId), { estado: 'disponible', km: 1200, historial: H3, ultimaEntrega: entId });
+  b.set(doc(db, 'entregas', entId), ENT(Object.assign({ vehiculoId: vId, tipo: 'llegada', km: 1200 }, o))); });
+await prueba('Transporte (cuenta propia y de prueba) no crea una salida ni una llegada de un carro', async () => {
+  const tra = await cuenta('f3Tra', 'carros');
+  await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-f3a'), CA({})); await setDoc(doc(d, 'vehiculos', 've-f3b'), CA({ estado: 'en-uso' })); await setDoc(doc(d, 'vehiculos', 've-f3c'), CA({})); });
+  await assertFails(SALE(tra, 've-f3a', 'en-f3a', { porRol: 'carros' }));
+  await assertFails(LLEGA(tra, 've-f3b', 'en-f3b', { porRol: 'carros' }));
+  await assertFails(SALE(prueba_('carros'), 've-f3c', 'en-f3c', { porRol: 'carros', conductorCorreo: correoCuenta('caUno') })); });
+await prueba('Transporte no pasa un carro a «en uso» ni lo saca de «en uso» sin una entrega, ni con una entrega suelta', async () => {
+  const tra = await cuenta('f3Tra2', 'carros');
+  await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-f3d'), CA({})); await setDoc(doc(d, 'vehiculos', 've-f3e'), CA({ estado: 'en-uso' })); });
+  await assertFails(updateDoc(doc(tra, 'vehiculos', 've-f3d'), { estado: 'en-uso', historial: H2 }));
+  await assertFails(updateDoc(doc(tra, 'vehiculos', 've-f3e'), { estado: 'disponible', historial: H2 }));
+  await assertFails(updateDoc(doc(tra, 'vehiculos', 've-f3d'), { ultimaEntrega: 'en-x', historial: H2 })); });
+await prueba('Transporte sí manda un carro al taller y lo saca, y sí cambia documentos y asigna conductor aunque el carro esté en uso', async () => {
+  const tra = await cuenta('f3Tra3', 'carros');
+  await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-f3f'), CA({})); await setDoc(doc(d, 'vehiculos', 've-f3g'), CA({ estado: 'en-uso' })); });
+  await assertSucceeds(updateDoc(doc(tra, 'vehiculos', 've-f3f'), { estado: 'en-taller', historial: H2 }));
+  await assertSucceeds(updateDoc(doc(tra, 'vehiculos', 've-f3f'), { estado: 'disponible', historial: H3 }));
+  await assertSucceeds(updateDoc(doc(tra, 'vehiculos', 've-f3g'), { soat: '2027-06-30', historial: H2 }));
+  await assertSucceeds(updateDoc(doc(tra, 'vehiculos', 've-f3g'), { conductor: 'Persona Dos', conductorCorreo: correoCuenta('caDos'), historial: H3 })); });
+await prueba('el Conductor registra la salida y la llegada de SU carro (con su entrega); la de otro carro no', async () => {
+  const con = await cuenta('caUno', 'conductor');
+  await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-f3h'), CA({})); await setDoc(doc(d, 'vehiculos', 've-f3i'), CA({ conductorCorreo: correoCuenta('caDos'), conductor: 'Persona Dos' })); });
+  await assertFails(SALE(con, 've-f3i', 'en-f3i', { conductorCorreo: correoCuenta('caDos') }));
+  await assertSucceeds(SALE(con, 've-f3h', 'en-f3h'));
+  await assertSucceeds(LLEGA(con, 've-f3h', 'en-f3h2')); });
+await prueba('la Jefe (cuenta propia) registra la salida de cualquier carro', async () => {
+  await sembrar(d => setDoc(doc(d, 'vehiculos', 've-f3j'), CA({})));
+  await assertSucceeds(SALE(await cuenta('f3Jef', 'jefe'), 've-f3j', 'en-f3j', { porRol: 'jefe' })); });
+await prueba('«registraSalidas»: Transporte con esa función (que da la Jefe) registra la salida y la llegada de cualquier carro; sin ella no; el Conductor con ella saca un carro ajeno', async () => {
+  const sin = await cuenta('f3TraSin', 'carros'), con = await cuenta('f3TraCon', 'carros', { funciones: { registraSalidas: true } }), no = await cuenta('f3TraNo', 'carros', { funciones: { registraSalidas: false } });
+  const cond = await cuenta('f3Cond', 'conductor'), condFn = await cuenta('f3CondFn', 'conductor', { funciones: { registraSalidas: true } });
+  await sembrar(async d => { for (const id of ['k', 'l', 'm', 'n', 'o']) await setDoc(doc(d, 'vehiculos', 've-f3' + id), CA({})); });
+  await assertFails(SALE(sin, 've-f3k', 'en-f3k', { porRol: 'carros' }));
+  await assertFails(SALE(no, 've-f3k', 'en-f3k', { porRol: 'carros' }));
+  await assertSucceeds(SALE(con, 've-f3k', 'en-f3k', { porRol: 'carros' }));
+  await assertSucceeds(LLEGA(con, 've-f3k', 'en-f3k2', { porRol: 'carros' }));
+  await assertFails(SALE(cond, 've-f3l', 'en-f3l', { porRol: 'conductor' }));
+  await assertSucceeds(SALE(condFn, 've-f3l', 'en-f3l', { porRol: 'conductor' })); });
+await prueba('«registraSalidas» no la tiene quien no trabaja en Vehículos: Consulta, Gerente (solo ver) y Colaborador no sacan un carro aunque se la den', async () => {
+  await sembrar(async d => { for (const id of ['p', 'q', 'r']) await setDoc(doc(d, 'vehiculos', 've-f3' + id), CA({})); });
+  for (const [uid, rol, id] of [['f3Cns', 'consulta', 'p'], ['f3Ger', 'gerente', 'q'], ['f3Col', 'colaborador', 'r']]) await assertFails(SALE(await cuenta(uid, rol, { funciones: { registraSalidas: true } }), 've-f3' + id, 'en-f3' + id, { porRol: rol })); });
+await prueba('solo la Jefe da la función «registraSalidas» (y la plantilla de rol también la puede llevar); Bodega no se la da a nadie', async () => {
+  await cuenta('f3Obj', 'carros'); const jef = await cuenta('f3Jef2', 'jefe');
+  await assertSucceeds(updateDoc(doc(jef, 'usuarios', 'f3Obj'), { funciones: { registraSalidas: true } }));
+  await assertSucceeds(updateDoc(doc(jef, 'usuarios', 'f3Obj'), { funciones: { registraSalidas: false, pideCompra: true } }));
+  await assertFails(updateDoc(doc(jef, 'usuarios', 'f3Obj'), { funciones: { registraSalidas: 'si' } }));
+  await assertFails(updateDoc(doc(await cuenta('f3Bod', 'asistente'), 'usuarios', 'f3Obj'), { funciones: { registraSalidas: true } })); });
+
+console.log('Matriz, fase 4: quien solo pide material lee solo lo suyo, también las personas de prueba (y el Gerente sí pide material)');
+await limpiar();
+const SO = (o = {}) => Object.assign({ articulo: 'Guantes', cantidad: 1, pide: 'Persona', pideRol: 'conductor', estado: 'pendiente', bodega: 'Riohacha', pideCorreo: CORREOS.conductor }, o);
+await sembrar(async d => {
+  await setDoc(doc(d, 'compras', 'co-f4a'), compra({ pideCorreo: CORREOS.conductor, pideRol: 'conductor' })); await setDoc(doc(d, 'compras', 'co-f4b'), compra({ pideCorreo: CORREOS.profesional, pideRol: 'profesional' }));
+  await setDoc(doc(d, 'solicitudes', 'so-f4a'), SO()); await setDoc(doc(d, 'solicitudes', 'so-f4b'), SO({ pideCorreo: CORREOS.profesional, pideRol: 'profesional' })); });
+await prueba('el Conductor (de prueba) no lista todas las compras ni todos los pedidos de material: sin filtro Firebase lo niega', async () => {
+  const db = prueba_('conductor');
+  await assertFails(getDocs(collection(db, 'compras'))); await assertFails(getDocs(collection(db, 'solicitudes'))); });
+await prueba('el Conductor (de prueba) no lee la compra ni el pedido de otra persona, y sí los suyos (con el filtro por su correo)', async () => {
+  const db = prueba_('conductor');
+  await assertFails(getDoc(doc(db, 'compras', 'co-f4b'))); await assertFails(getDoc(doc(db, 'solicitudes', 'so-f4b')));
+  await assertSucceeds(getDoc(doc(db, 'compras', 'co-f4a'))); await assertSucceeds(getDoc(doc(db, 'solicitudes', 'so-f4a')));
+  const q = col => getDocs(query(collection(db, col), where('pideCorreo', '==', CORREOS.conductor)));
+  const c = await assertSucceeds(q('compras')), so = await assertSucceeds(q('solicitudes'));
+  if (c.size !== 1 || so.size !== 1) throw new Error(`llegaron ${c.size} compras y ${so.size} pedidos`);
+  await assertFails(getDocs(query(collection(db, 'solicitudes'), where('pideCorreo', '==', CORREOS.profesional)))); });
+await prueba('quien maneja inventario (Bodega, Jefe, Gerente, Coordinadora) de prueba sigue leyendo todo', async () => {
+  for (const rol of ['asistente', 'jefe', 'gerente', 'coordcompras', 'compras']) { const db = prueba_(rol); await assertSucceeds(getDocs(collection(db, 'compras'))); await assertSucceeds(getDocs(collection(db, 'solicitudes'))); } });
+await prueba('un pedido de material nuevo: con su propio correo pasa, sin correo pasa (app vieja) y con el correo de otra persona no', async () => {
+  const db = await cuenta('f4Col', 'colaborador');
+  await assertSucceeds(setDoc(doc(db, 'solicitudes', 'so-f4c'), SO({ pideCorreo: correoCuenta('f4Col'), pideUid: 'f4Col', pideRol: 'colaborador' })));
+  const vieja = SO({ pideUid: 'f4Col', pideRol: 'colaborador' }); delete vieja.pideCorreo;
+  await assertSucceeds(setDoc(doc(db, 'solicitudes', 'so-f4d'), vieja));
+  await assertFails(setDoc(doc(db, 'solicitudes', 'so-f4e'), SO({ pideCorreo: CORREOS.profesional, pideUid: 'f4Col', pideRol: 'colaborador' }))); });
+await prueba('el Gerente (de prueba y con cuenta propia) SÍ crea un pedido de material (las reglas lo dejan y la pantalla ahora también)', async () => {
+  await assertSucceeds(setDoc(doc(prueba_('gerente'), 'solicitudes', 'so-f4g'), SO({ pideRol: 'gerente', pideCorreo: CORREOS.gerente })));
+  const db = await cuenta('f4Ger', 'gerente'); await assertSucceeds(setDoc(doc(db, 'solicitudes', 'so-f4h'), SO({ pideRol: 'gerente', pideCorreo: correoCuenta('f4Ger'), pideUid: 'f4Ger' }))); });
+await prueba('una cuenta propia que solo pide sigue leyendo lo suyo por su pideUid (pedidos viejos sin correo) y no lo de otros', async () => {
+  const db = await cuenta('f4Viejo', 'profesional');
+  await sembrar(d => setDoc(doc(d, 'solicitudes', 'so-f4v'), { articulo: 'Guantes', cantidad: 1, pideUid: 'f4Viejo', pideRol: 'profesional', estado: 'pendiente', bodega: 'Riohacha' }));
+  await assertSucceeds(getDocs(query(collection(db, 'solicitudes'), where('pideUid', '==', 'f4Viejo')))); await assertFails(getDocs(collection(db, 'solicitudes'))); await assertFails(getDoc(doc(db, 'solicitudes', 'so-f4b'))); });
+
+console.log('Matriz, fase 5: quien compra no recibe lo que compró (compra uno, recibe otro)');
+await limpiar();
+await prueba('Bodega con el extra «compra» registra una compra y NO puede recibirla él mismo; otra persona de Bodega o la Jefe sí', async () => {
+  const comp = await cuenta('f5Comp', 'asistente', { extras: ['compra'] }), otra = await cuenta('f5Otra', 'asistente'), jef = await cuenta('f5Jef', 'jefe');
+  await sembrar(async d => { for (const i of [1, 2, 3]) await setDoc(doc(d, 'compras', 'co-f5' + i), compra({ estado: 'autorizado', historial: H1 })); });
+  const compra5 = (uid, h) => ({ estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-25', factura: '', compradaPorCorreo: correoCuenta(uid), historial: h });
+  for (const i of [1, 2, 3]) await assertSucceeds(updateDoc(doc(comp, 'compras', 'co-f5' + i), compra5('f5Comp', H2)));
+  await assertFails(updateDoc(doc(comp, 'compras', 'co-f51'), { estado: 'recibido', entregadoA: 'Sofía', historial: H3 }));
+  await assertSucceeds(updateDoc(doc(otra, 'compras', 'co-f51'), { estado: 'recibido', entregadoA: 'Sofía', historial: H3 }));
+  await assertSucceeds(updateDoc(doc(jef, 'compras', 'co-f52'), { estado: 'recibido', entregadoA: 'Sofía', historial: H3 })); });
+await prueba('al comprar hay que dejar quién compró (compradaPorCorreo), y ese correo es el de quien compra: no el de otra persona ni vacío', async () => {
+  const comp = await cuenta('f5Comp2', 'compras');
+  await sembrar(async d => { for (const i of [4, 5, 6]) await setDoc(doc(d, 'compras', 'co-f5' + i), compra({ estado: 'autorizado', historial: H1 })); });
+  const base = { estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-25', factura: '', historial: H2 };
+  await assertFails(updateDoc(doc(comp, 'compras', 'co-f54'), base));
+  await assertFails(updateDoc(doc(comp, 'compras', 'co-f55'), Object.assign({ compradaPorCorreo: correoCuenta('otraPersona') }, base)));
+  await assertFails(updateDoc(doc(comp, 'compras', 'co-f56'), Object.assign({ compradaPorCorreo: '' }, base)));
+  await assertSucceeds(updateDoc(doc(comp, 'compras', 'co-f54'), Object.assign({ compradaPorCorreo: correoCuenta('f5Comp2') }, base))); });
+await prueba('una compra vieja (sin quién compró) la sigue recibiendo Bodega', async () => {
+  await sembrar(d => setDoc(doc(d, 'compras', 'co-f57'), compra({ estado: 'comprado', historial: H2 })));
+  await assertSucceeds(updateDoc(doc(await cuenta('f5Bod', 'asistente'), 'compras', 'co-f57'), { estado: 'recibido', entregadoA: 'Sofía', historial: H3 })); });
+
+console.log('Matriz, fase 6: la función «pideCarro» («Puede pedir un carro») que da la Jefe');
+await limpiar();
+await prueba('«pideCarro»: con «Sí» una persona con acceso a Vehículos (aunque sea «solo ver») pide un carro; con «No» el Conductor ya no; sin marca todo sigue como antes', async () => {
+  const cns = await cuenta('f6Cns', 'consulta', { funciones: { pideCarro: true } }), cns0 = await cuenta('f6Cns0', 'consulta'), con = await cuenta('f6Con', 'conductor', { funciones: { pideCarro: false } }), con0 = await cuenta('f6Con0', 'conductor');
+  await assertSucceeds(setDoc(doc(cns, 'reservas', 'rs-f6aaa'), RS('f6Cns', 'consulta')));
+  await assertFails(setDoc(doc(cns0, 'reservas', 'rs-f6bbb'), RS('f6Cns0', 'consulta')));
+  await assertFails(setDoc(doc(con, 'reservas', 'rs-f6ccc'), RS('f6Con', 'conductor')));
+  await assertSucceeds(setDoc(doc(con0, 'reservas', 'rs-f6ddd'), RS('f6Con0', 'conductor'))); });
+await prueba('«pideCarro» no sirve sin acceso a Vehículos (Colaborador, Bodega) y quien la tiene cancela su pedido mientras está pedida', async () => {
+  await assertFails(setDoc(doc(await cuenta('f6Col', 'colaborador', { funciones: { pideCarro: true } }), 'reservas', 'rs-f6eee'), RS('f6Col', 'colaborador')));
+  await assertFails(setDoc(doc(await cuenta('f6Bod', 'asistente', { funciones: { pideCarro: true } }), 'reservas', 'rs-f6fff'), RS('f6Bod', 'asistente')));
+  const cns = await cuenta('f6Cns', 'consulta', { funciones: { pideCarro: true } });
+  await assertSucceeds(updateDoc(doc(cns, 'reservas', 'rs-f6aaa'), { estado: 'cancelada', canceladaPor: 'Persona', canceladaEn: '2026-11-26' })); });
+await prueba('solo la Jefe da o quita «pideCarro» (con valor verdadero o falso)', async () => {
+  await cuenta('f6Obj', 'profesional'); const jef = await cuenta('f6Jef', 'jefe');
+  await assertSucceeds(updateDoc(doc(jef, 'usuarios', 'f6Obj'), { funciones: { pideCarro: true, registraSalidas: false } }));
+  await assertFails(updateDoc(doc(jef, 'usuarios', 'f6Obj'), { funciones: { pideCarro: 'si' } }));
+  await assertFails(updateDoc(doc(await cuenta('f6Bod2', 'asistente'), 'usuarios', 'f6Obj'), { funciones: { pideCarro: true } })); });
 
 await env.cleanup();
 console.log(`\n${ok} pruebas bien, ${fallas.length} con falla.`);
