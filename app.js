@@ -33,7 +33,21 @@
   /** Días desde hoy hasta la fecha (negativo si ya pasó). */
   const diasHasta = s => { const f = aFecha(s); if (!f) return null; const h = aFecha(hoyISO()); return Math.round((f - h) / 86400000); };
   const MESES = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sept', 'oct', 'nov', 'dic'];
-  const fechaCorta = s => { const f = aFecha(s); if (!f) return ''; const y = f.getFullYear() !== new Date().getFullYear() ? ' ' + f.getFullYear() : ''; return `${f.getDate()} ${MESES[f.getMonth()]}${y}`; };
+  /** true si el texto trae hora (los ISO como 2026-12-03T20:30:00.000Z traen una «T»; las fechas AAAA-MM-DD no). */
+  const tieneHora = s => typeof s === 'string' && s.includes('T');
+  /** Fecha ISO (hora universal) pasada a hora de Colombia: 5 h menos. Colombia no cambia de hora en todo el año.
+      Devuelve una Date que se debe leer SOLO con getUTC* (getUTCDate, getUTCHours...); null si no es una fecha válida. */
+  const enColombia = iso => { const t = Date.parse(iso); return Number.isFinite(t) ? new Date(t - 5 * 3600000) : null; };
+  /** «8:30 p. m.» a partir de una fecha ya pasada por enColombia (sin Intl, con espacio normal). */
+  const horaCorta = c => { const h = c.getUTCHours(); return `${h % 12 || 12}:${String(c.getUTCMinutes()).padStart(2, '0')} ${h < 12 ? 'a. m.' : 'p. m.'}`; };
+  /** «3 dic» (con año si no es el actual). Si la fecha trae hora, usa el día de Colombia, no el de la hora universal. */
+  const fechaCorta = s => {
+    const c = tieneHora(s) ? enColombia(s) : null;
+    if (c) { const y = c.getUTCFullYear() !== enColombia(new Date().toISOString()).getUTCFullYear() ? ' ' + c.getUTCFullYear() : ''; return `${c.getUTCDate()} ${MESES[c.getUTCMonth()]}${y}`; }
+    const f = aFecha(s); if (!f) return ''; const y = f.getFullYear() !== new Date().getFullYear() ? ' ' + f.getFullYear() : ''; return `${f.getDate()} ${MESES[f.getMonth()]}${y}`;
+  };
+  /** «3 dic, 8:30 p. m.» (hora de Colombia). Si la fecha es solo AAAA-MM-DD no trae hora: muestra solo el día, sin inventarla. */
+  const fechaHora = s => { const c = tieneHora(s) ? enColombia(s) : null; return c ? `${fechaCorta(s)}, ${horaCorta(c)}` : fechaCorta(s); };
   const hace = iso => {
     const t = Date.parse(iso); if (!Number.isFinite(t)) return '';
     const m = Math.round((Date.now() - t) / 60000);
@@ -714,7 +728,7 @@
     const lista = (Array.isArray(pasos) ? pasos : []).filter(Boolean).map((p, i) => ({ p, i, t: msPaso(p.fecha) }));
     lista.sort((a, b) => (a.t == null) - (b.t == null) || (a.t == null ? 0 : orden === 'viejo' ? a.t - b.t : b.t - a.t) || a.i - b.i);
     const filas = lista.map(({ p, t }) => {
-      const meta = [p.quien, t == null ? '' : [fechaCorta(typeof p.fecha === 'string' ? p.fecha : new Date(t).toISOString()), haceCorto(p.fecha, t)].filter(Boolean).join(' · '), p.detalle]
+      const meta = [p.quien, t == null ? '' : [fechaHora(typeof p.fecha === 'string' ? p.fecha : new Date(t).toISOString()), haceCorto(p.fecha, t)].filter(Boolean).join(' · '), p.detalle]
         .filter(x => x != null && String(x).trim() !== '').map(esH).join(' · ');
       return `<li><b>${esH(p.titulo)}</b>${meta ? `<span class="meta">${meta}</span>` : ''}</li>`;
     });
@@ -730,7 +744,7 @@
 
   /* ---------- ayudas para inventario.js ---------- */
   window.App = Object.freeze({
-    S, $, esH, pill, cop, hace, fechaCorta, hoyISO, toast, permiso, tieneExtra, tablero, cargando, iniciales, montoGerente,
+    S, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, tablero, cargando, iniciales, montoGerente,
     abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, diasHasta, lineaTiempo
   });
 

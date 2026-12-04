@@ -40,6 +40,16 @@
   const ahora = () => new Date().toISOString();
   const num = v => Number(v) || 0;
   const km = v => `${num(v).toLocaleString('es-CO')} km`;
+  /** «3 dic, 8:30 p. m. · hace 2 días». Si el registro es viejo y solo trae el día, queda «3 dic · ...»; si no hay fecha, queda vacío. */
+  const cuandoFue = f => [A().fechaHora(f), A().hace(f)].filter(Boolean).join(' · ');
+  /** Para el Excel: «2026-12-03 20:30» en hora de Colombia (5 h menos que la hora universal); si solo trae el día, queda el día. */
+  const fechaExcel = f => {
+    const s = f instanceof Date ? f.toISOString() : String(f == null ? '' : f).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const t = s ? Date.parse(s) : NaN; if (!Number.isFinite(t)) return '';
+    const c = new Date(t - 5 * 3600000).toISOString();
+    return c.slice(0, 10) + ' ' + c.slice(11, 16);
+  };
   const ACTIVA = ['programada', 'reprogramada'];
   const RES_EST = { pedida: ['Por aprobar', 's-org', 'org'], aprobada: ['Aprobada', 's-listo', 'listo'], rechazada: ['Rechazada', 's-peligro', 'peligro'], cancelada: ['Cancelada', 'none', 'pend'] };
   const RES_MAX_DIAS = 90;
@@ -253,7 +263,7 @@
     const vencidas = reservas().filter(r => r.estado === 'pedida' && String(r.fecha) < A().hoyISO());
     const firma = vencidas.map(r => r.id).join('|'); if (!firma || firma === zombisFirma) return;
     zombisFirma = firma;
-    window.nube.lote(vencidas.map(r => ['mezclar', 'reservas', r.id, { estado: 'cancelada', canceladaPor: 'La app (la fecha ya pasó sin respuesta)', canceladaEn: A().hoyISO() }])).catch(() => { zombisFirma = ''; });
+    window.nube.lote(vencidas.map(r => ['mezclar', 'reservas', r.id, { estado: 'cancelada', canceladaPor: 'La app (la fecha ya pasó sin respuesta)', canceladaEn: new Date().toISOString() }])).catch(() => { zombisFirma = ''; });
   }
 
   /* ---------- avisos de vencimiento (dentro de la app) ---------- */
@@ -434,7 +444,7 @@
     return `<div class="card tarea st-${n.revisada ? 'disco' : 'org'}">
       <div class="nov-fila">${f ? `<img class="nov-foto" src="${esH(f)}" alt="Foto de la novedad del ${esH(n.placa)}">` : ''}
         <div class="tarea-t"><b>${esH(TIPO_NOV[n.tipo] || 'Novedad')}: <span class="placa">${esH(n.placa)}</span></b><span class="meta">${esH(n.descripcion)}</span>
-        <span class="meta">${esH(n.reporta)} · ${esH(A().hace(n.fecha))} · ${esH(km(n.km))}${n.revisada ? ` · revisó ${esH(n.revisadaPor)}${verPesos() && num(n.costo) ? ' · ' + esH(A().cop(n.costo)) : ''}` : ''}</span>${n.nota ? `<span class="meta">Nota: ${esH(n.nota)}</span>` : ''}</div></div>
+        <span class="meta">${esH(n.reporta)} · ${esH(cuandoFue(n.fecha))} · ${esH(km(n.km))}${n.revisada ? ` · revisó ${esH(n.revisadaPor)}${verPesos() && num(n.costo) ? ' · ' + esH(A().cop(n.costo)) : ''}` : ''}</span>${n.nota ? `<span class="meta">Nota: ${esH(n.nota)}</span>` : ''}</div></div>
       <div class="tarea-pie">${!n.revisada && esAdmin() ? boton('revisar', 'Revisar', 'check', n.id, 'primary small') : n.revisada ? A().pill('Revisada', 's-disco', 'check') : A().pill('Sin revisar', 's-org')}${boton('ver', 'Hoja de vida', '', n.vehiculoId, 'ghost small')}</div>
     </div>`;
   }
@@ -511,7 +521,7 @@
     return `<div class="card tarea st-${x && x.raro ? 'peligro' : 'disco'}">
       <div class="nov-fila">${f ? `<img class="nov-foto" src="${esH(f)}" alt="Recibo del tanqueo del ${esH(t.placa)}">` : ''}
         <div class="tarea-t"><b><span class="placa">${esH(t.placa)}</span> ${verPesos() ? esH(A().cop(t.valor)) : esH(nGal(t.galones)) + ' galones'}</b>
-        <span class="meta">${esH(nGal(t.galones))} galones${t.lleno === false ? ' (no llenó el tanque)' : ''} · ${esH(km(t.km))} · ${esH(t.por)} · ${esH(A().hace(t.fecha))}</span>
+        <span class="meta">${esH(nGal(t.galones))} galones${t.lleno === false ? ' (no llenó el tanque)' : ''} · ${esH(km(t.km))} · ${esH(t.por)} · ${esH(cuandoFue(t.fecha))}</span>
         ${x ? `<span class="meta">Rindió ${esH(nKmGal(x.kmGal))} km por galón${x.raro ? ` (lo normal: ${esH(nKmGal(x.prom))})` : ''}${verPesos() ? ` · el combustible costó ${esH(A().cop(Math.round(x.costoKm)))} por km` : ''}</span>` : ''}</div></div>
       ${x && x.raro ? `<span class="docs">${A().pill(`Consumo raro: ${Math.round((1 - x.kmGal / x.prom) * 100)} % menos de lo normal`, 's-peligro', 'aviso')}</span>` : ''}
       ${x && x.muyAlto ? `<span class="docs">${A().pill('Rindió demasiado: ¿falta anotar un tanqueo?', 's-org', 'aviso')}</span>` : ''}
@@ -1018,7 +1028,7 @@
           || D().necesidades.find(n => n.tipo === 'viaje' && n.conductor === cond && n.fechaReunion === act.fecha && ['pendiente', 'listo'].includes(n.estado) && n.vehiculoId);
         if (otro) return fallar(`${cond} ya tiene otro viaje ese día${otro.destino ? ' (' + otro.destino + ')' : otro.comunidad ? ' (a la ' + otro.comunidad + ')' : ''}. Escoge otro carro (con otro conductor).`, 'vrVeh');
         const txt = `${veh.placa} para el ${A().fechaCorta(act.fecha)} a las ${act.hora} (${act.destino}). Conductor: ${cond}.`;
-        return [['mezclar', 'reservas', act.id, { estado: 'aprobada', vehiculoId: veh.id, placa: veh.placa, conductor: cond, conductorCorreo: veh.conductorCorreo, decidePor: persona().nombre, decideCorreo: miCorreo(), decideEn: A().hoyISO() }]]
+        return [['mezclar', 'reservas', act.id, { estado: 'aprobada', vehiculoId: veh.id, placa: veh.placa, conductor: cond, conductorCorreo: veh.conductorCorreo, decidePor: persona().nombre, decideCorreo: miCorreo(), decideEn: new Date().toISOString() }]]
           .concat(Array.from(new Set([act.porRol, 'conductor'])).map(rol => aviso(rol, rol === 'conductor' && act.porRol !== 'conductor' ? 'Te tocó un viaje' : 'Te aprobaron el carro', txt)));
       } });
     // Al cambiar de carro, el conductor cambia solo (es el que tiene asignado ese carro).
@@ -1033,7 +1043,7 @@
         if (!act || act.estado !== 'pedida') return fallar('Este pedido ya cambió. Ciérralo y revisa la lista.');
         if (esMiaRes(act)) return fallar('Nadie rechaza lo suyo: si ya no lo necesitas, cancélalo.');
         if (mot.length < 3) return fallar('Cuenta por qué no se puede.', 'vrMotivo');
-        return [['mezclar', 'reservas', act.id, { estado: 'rechazada', motivoRechazo: mot, decidePor: persona().nombre, decideCorreo: miCorreo(), decideEn: A().hoyISO() }],
+        return [['mezclar', 'reservas', act.id, { estado: 'rechazada', motivoRechazo: mot, decidePor: persona().nombre, decideCorreo: miCorreo(), decideEn: new Date().toISOString() }],
           aviso(act.porRol, 'Rechazaron tu pedido de carro', `${act.destino}, ${A().fechaCorta(act.fecha)}: ${mot}`)];
       } });
   }
@@ -1046,7 +1056,7 @@
         const act = resPorId(r.id);
         if (!act || !['pedida', 'aprobada'].includes(act.estado) || !cancelable(act)) return fallar('Esto ya cambió (por ejemplo, el carro ya salió). Ciérralo y revisa la lista.');
         const quien = esMiaRes(act) ? '' : `${persona().nombre} canceló ${act.estado === 'aprobada' ? 'la reserva' : 'el pedido'} de carro para el ${A().fechaCorta(act.fecha)} (${act.destino}).`;
-        return [['mezclar', 'reservas', act.id, { estado: 'cancelada', canceladaPor: persona().nombre, canceladaEn: A().hoyISO() }]]
+        return [['mezclar', 'reservas', act.id, { estado: 'cancelada', canceladaPor: persona().nombre, canceladaEn: new Date().toISOString() }]]
           .concat(quien ? Array.from(new Set([act.porRol].concat(act.estado === 'aprobada' ? ['conductor'] : []))).map(rol => aviso(rol, 'Cancelaron un carro', quien)) : []);
       } });
   }
@@ -1199,7 +1209,7 @@
     const chip = (acc, k, txt, n, on) => `<button type="button" class="chip" data-accion="${acc}" data-id="${esH(k)}" data-veh="${esH(v.id)}" aria-pressed="${on}">${esH(txt)}${n == null ? '' : ` <span class="n">${n}</span>`}</button>`;
     const cuantos = k => k === 'todo' ? pasos.length : pasos.filter(p => p.tipos.includes(k)).length;
     return `<div class="section-label">Quién lo ha tenido</div>` + (quien.length ? `<div class="list">${quien.map(x => `<div class="card"><span class="card-head"><span class="card-title">${esH(x.c)}</span>${x.ahora ? App.pill('Lo tiene ahora', 's-listo', 'listo') : ''}</span>
-        <span class="facts"><span>${x.veces} ${x.veces === 1 ? 'vez' : 'veces'}</span><span>${x.km ? esH(km(x.km)) + ' recorridos' : 'sin llegada todavía'}</span><span>última vez ${esH(App.hace(x.ultima))}</span></span></div>`).join('')}</div>` : '<p class="meta">Todavía nadie ha salido con este carro.</p>')
+        <span class="facts"><span>${x.veces} ${x.veces === 1 ? 'vez' : 'veces'}</span><span>${x.km ? esH(km(x.km)) + ' recorridos' : 'sin llegada todavía'}</span><span>última vez ${esH(cuandoFue(x.ultima))}</span></span></div>`).join('')}</div>` : '<p class="meta">Todavía nadie ha salido con este carro.</p>')
       + `<div class="section-label">Historial completo</div>
         <div class="chips sub" role="group" aria-label="Filtrar el historial">${LINEA_FILTROS.map(([k, t]) => chip('lineafiltro', k, t, cuantos(k), lineaFiltro === k)).join('')}</div>
         <div class="chips sub" role="group" aria-label="Orden del historial">${chip('lineaorden', 'nuevo', 'Lo más nuevo primero', null, lineaOrden === 'nuevo')}${chip('lineaorden', 'viejo', 'Desde el comienzo', null, lineaOrden === 'viejo')}</div>
@@ -1211,10 +1221,10 @@
   async function excelHistorial(v, b) {
     b.disabled = true;
     try {
-      const f = window.UI.fechaLocal, gen = `Generado el ${A().hoyISO()}.`;
+      const gen = `Generado el ${A().hoyISO()}.`;
       const filas = pasosDe(v).sort((a, c) => msFecha(c.fecha) - msFecha(a.fecha))
-        .map(p => ({ Fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(p.fecha)) ? p.fecha : f(p.fecha, true), Tipo: p.tipos.map(k => LINEA_TIPO[k]).join(', '), Qué: p.titulo, Quién: p.quien || '', Detalle: p.detalle || '' }));
-      const quien = quienLoHaTenido(v).map(x => ({ Conductor: x.c, Veces: x.veces, 'Km recorridos': x.km, 'Última vez': /^\d{4}-\d{2}-\d{2}$/.test(String(x.ultima)) ? x.ultima : f(x.ultima, true), 'Lo tiene ahora': x.ahora ? 'Sí' : 'No' }));
+        .map(p => ({ Fecha: fechaExcel(p.fecha), Tipo: p.tipos.map(k => LINEA_TIPO[k]).join(', '), Qué: p.titulo, Quién: p.quien || '', Detalle: p.detalle || '' }));
+      const quien = quienLoHaTenido(v).map(x => ({ Conductor: x.c, Veces: x.veces, 'Km recorridos': x.km, 'Última vez': fechaExcel(x.ultima), 'Lo tiene ahora': x.ahora ? 'Sí' : 'No' }));
       await window.Excel.descargar({ archivo: `Historial ${v.placa} ${A().hoyISO()}`, hojas: [
         window.Excel.deObjetos('Historial', `Historial del ${v.placa}`, `Todo lo que ha pasado con el carro, de lo más nuevo a lo más viejo. ${gen}`, filas),
         window.Excel.deObjetos('Quién lo ha tenido', `Quién ha tenido el ${v.placa}`, `Cada conductor con sus salidas. ${gen}`, quien)] });
@@ -1266,7 +1276,7 @@
         <dl class="datos"><dt>Rinde</dt><dd>${trs.length ? esH(nKmGal(rd.kmGal)) + ' km por galón' : 'Falta calcularlo'}</dd>${verPesos() ? `<dt>Combustible</dt><dd>${trs.length ? esH(App.cop(Math.round(rd.costoKm))) + ' por km' : 'Con dos tanques llenos seguidos se calcula'}</dd><dt>Costo este mes</dt><dd>${esH(App.cop(cm.total))} <span class="meta">(novedades ${esH(App.cop(cm.nov))}, mantenimientos ${esH(App.cop(cm.mtt))}, combustible ${esH(App.cop(cm.comb))})</span></dd>` : ''}</dl>
         ${tans.length ? `<div class="list">${tans.slice(0, 4).map(t => tarjetaTanqueo(t, trs.find(x => x.t.id === t.id))).join('')}</div>${tans.length > 4 ? `<p class="meta">Los últimos 4 de ${tans.length}. Todos están en Tanqueos.</p>` : ''}` : '<p class="meta">Todavía no hay tanqueos de este carro.</p>'}
         <div class="section-label">Novedades (${ns.length})</div>${ns.length ? `<div class="list">${ns.map(tarjetaNovedad).join('')}</div>` : '<p class="meta">Sin novedades.</p>'}
-        <div class="section-label">Salidas y llegadas</div>${es.length ? `<ul class="necesidades-l">${es.map(e => `<li><span class="nf-cab"><span class="nf-t"><b>${e.tipo === 'salida' ? 'Salida' : 'Llegada'} · ${esH(km(e.km))}</b><span class="meta">${esH(e.conductor)} · ${e.tipo === 'salida' ? 'entregó' : 'recibió'} ${esH(e.con)} · ${esH(App.hace(e.fecha))} · combustible ${esH(e.combustible)}</span>${e.observaciones ? `<span class="meta">${esH(e.observaciones)}</span>` : ''}</span>${Object.values(e.revision || {}).every(Boolean) ? App.pill('Revisión bien', 's-disco', 'check') : App.pill('Con problemas', 's-peligro', 'aviso')}</span><span class="meta rev-res">Críticos: ${esH(textoRevision(e.revision).criticos)} · Otros: ${esH(textoRevision(e.revision).otros)}</span><div class="fotos-fila">${fotosDe(e)}</div></li>`).join('')}</ul>` : '<p class="meta">Todavía no hay salidas registradas.</p>'}
+        <div class="section-label">Salidas y llegadas</div>${es.length ? `<ul class="necesidades-l">${es.map(e => `<li><span class="nf-cab"><span class="nf-t"><b>${e.tipo === 'salida' ? 'Salida' : 'Llegada'} · ${esH(km(e.km))}</b><span class="meta">${esH(e.conductor)} · ${e.tipo === 'salida' ? 'entregó' : 'recibió'} ${esH(e.con)} · ${esH(cuandoFue(e.fecha))} · combustible ${esH(e.combustible)}</span>${e.observaciones ? `<span class="meta">${esH(e.observaciones)}</span>` : ''}</span>${Object.values(e.revision || {}).every(Boolean) ? App.pill('Revisión bien', 's-disco', 'check') : App.pill('Con problemas', 's-peligro', 'aviso')}</span><span class="meta rev-res">Críticos: ${esH(textoRevision(e.revision).criticos)} · Otros: ${esH(textoRevision(e.revision).otros)}</span><div class="fotos-fila">${fotosDe(e)}</div></li>`).join('')}</ul>` : '<p class="meta">Todavía no hay salidas registradas.</p>'}
         ${htmlHistorialCarro(v)}` });
     accion.volverA = v.id;
   }

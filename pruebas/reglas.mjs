@@ -1328,11 +1328,13 @@ await prueba('Reservas: no se aprueba con un carro en el taller, con el SOAT o l
   const tra = await cuenta('rsAp4', 'carros');
   const casos = [['taller', VE14({ estado: 'en-taller' }), APRUEBA('rsAp4')], ['soat vencido ese día', VE14({ soat: '2026-12-01' }), APRUEBA('rsAp4')], ['técnico vencida ese día', VE14({ tecno: '2026-12-04' }), APRUEBA('rsAp4')],
     ['otra placa', VE14(), APRUEBA('rsAp4', { placa: 'ZZZ999' })], ['carro que no existe', VE14(), APRUEBA('rsAp4', { vehiculoId: 've-no-existe' })], ['sin conductor', VE14(), APRUEBA('rsAp4', { conductor: '' })],
-    ['correo de quien decide ajeno', VE14(), APRUEBA('rsAp4', { decideCorreo: correoCuenta('otra') })], ['fecha de decisión mala', VE14(), APRUEBA('rsAp4', { decideEn: 'hoy' })]];
+    ['correo de quien decide ajeno', VE14(), APRUEBA('rsAp4', { decideCorreo: correoCuenta('otra') })], ['fecha de decisión mala', VE14(), APRUEBA('rsAp4', { decideEn: 'hoy' })], ['hora de decisión con basura', VE14(), APRUEBA('rsAp4', { decideEn: '2026-11-25T20:30:00.000Z<script>' })], ['hora de decisión sin Z', VE14(), APRUEBA('rsAp4', { decideEn: '2026-11-25T20:30:00' })]];
   for (const [i, [, ve, datos]] of casos.entries()) { await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-r1'), ve); await setDoc(doc(d, 'reservas', 'rs-mal' + i), RS('rsPide3', 'conductor')); });
     await assertFails(updateDoc(doc(tra, 'reservas', 'rs-mal' + i), datos)); }
   await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-r1'), VE14({ soat: '2026-12-05', tecno: '2026-12-05' })); await setDoc(doc(d, 'reservas', 'rs-vig'), RS('rsPide3', 'conductor')); });
-  await assertSucceeds(updateDoc(doc(tra, 'reservas', 'rs-vig'), APRUEBA('rsAp4'))); });
+  await assertSucceeds(updateDoc(doc(tra, 'reservas', 'rs-vig'), APRUEBA('rsAp4')));
+  await sembrar(async d => { await setDoc(doc(d, 'reservas', 'rs-vig2'), RS('rsPide3', 'conductor')); });
+  await assertSucceeds(updateDoc(doc(tra, 'reservas', 'rs-vig2'), APRUEBA('rsAp4', { decideEn: '2026-11-25T20:30:00.000Z' }))); });
 await prueba('Reservas: al aprobar no se cambia nada más (ni la fecha, ni el destino, ni quién la pidió) y no se aprueba una ya decidida', async () => {
   const tra = await cuenta('rsAp5', 'carros');
   await sembrarRs('rs-mas1', 'conductor', 'rsPide4');
@@ -1350,7 +1352,7 @@ await prueba('Reservas: Transporte rechaza con un motivo; sin motivo o con uno d
   await assertFails(updateDoc(doc(tra, 'reservas', 'rs-re1'), RECHAZA('rsRe1', { motivoRechazo: 'no' })));
   await assertFails(updateDoc(doc(tra, 'reservas', 'rs-re1'), RECHAZA('rsRe1', { motivoRechazo: 'x'.repeat(141) })));
   await assertFails(updateDoc(doc(tra, 'reservas', 'rs-re1'), RECHAZA('rsRe1', { vehiculoId: 've-r1' })));
-  await assertSucceeds(updateDoc(doc(tra, 'reservas', 'rs-re1'), RECHAZA('rsRe1')));
+  await assertSucceeds(updateDoc(doc(tra, 'reservas', 'rs-re1'), RECHAZA('rsRe1', { decideEn: '2026-11-25T20:30:00.000Z' })));
   await assertSucceeds(updateDoc(doc(await cuenta('rsRe2', 'jefe'), 'reservas', 'rs-re2'), RECHAZA('rsRe2')));
   await assertSucceeds(updateDoc(doc(await cuenta('rsRe3', 'jefe'), 'reservas', 'rs-re3'), RECHAZA('rsRe3'))); });
 await prueba('Reservas: quien pidió cancela la suya mientras está pedida; no la de otro ni una ya aprobada', async () => {
@@ -1359,8 +1361,9 @@ await prueba('Reservas: quien pidió cancela la suya mientras está pedida; no l
   await assertFails(updateDoc(doc(otro, 'reservas', 'rs-ca1'), CAN('rsCa2')));
   await assertFails(updateDoc(doc(dueno, 'reservas', 'rs-ca3'), CAN('rsCa1')));
   await assertFails(updateDoc(doc(dueno, 'reservas', 'rs-ca1'), CAN('rsCa1', { canceladaEn: 'hoy' })));
+  await assertFails(updateDoc(doc(dueno, 'reservas', 'rs-ca1'), CAN('rsCa1', { canceladaEn: '2026-11-25T20:30 y algo raro' })));
   await assertFails(updateDoc(doc(dueno, 'reservas', 'rs-ca1'), CAN('rsCa1', { fecha: '2027-01-01' })));
-  await assertSucceeds(updateDoc(doc(dueno, 'reservas', 'rs-ca1'), CAN('rsCa1')));
+  await assertSucceeds(updateDoc(doc(dueno, 'reservas', 'rs-ca1'), CAN('rsCa1', { canceladaEn: '2026-11-25T20:30:00.000Z' })));
   await assertFails(updateDoc(doc(dueno, 'reservas', 'rs-ca1'), APRUEBA('rsCa1')));
   await assertSucceeds(updateDoc(doc(await cuenta('rsCa3', 'carros'), 'reservas', 'rs-ca3'), CAN('rsCa3')));
   await assertSucceeds(updateDoc(doc(await cuenta('rsCa4', 'jefe'), 'reservas', 'rs-ca2'), CAN('rsCa4'))); });
