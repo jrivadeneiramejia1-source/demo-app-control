@@ -318,27 +318,33 @@
       const f = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
       return conHora ? `${f} ${dos(d.getHours())}:${dos(d.getMinutes())}` : f;
     },
+    /** Convierte un dibujo (canvas) en JPEG (texto base64) que quepa en `maximo` caracteres: baja la calidad y, si hace falta, el tamaño.
+        `lado` es el largo máximo en puntos (por omisión 1280). Devuelve el texto de la foto o lanza Error('grande') si no cabe. */
+    comprimir: (canvas, maximo, lado) => {
+      const L = lado || 1280, M = maximo || 450000;
+      let esc = Math.min(1, L / Math.max(canvas.width, canvas.height)), dato = '';
+      for (let vuelta = 0; vuelta < 5; vuelta++) {
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(canvas.width * esc)); cv.height = Math.max(1, Math.round(canvas.height * esc));
+        cv.getContext('2d').drawImage(canvas, 0, 0, cv.width, cv.height);
+        let q = 0.62; dato = cv.toDataURL('image/jpeg', q);
+        while (dato.length > M && q > 0.25) { q -= 0.08; dato = cv.toDataURL('image/jpeg', q); }
+        if (dato.length <= M) break;
+        esc *= 0.75;
+      }
+      if (dato.length > M) throw new Error('grande');
+      return dato;
+    },
     /** Achica una foto en el teléfono (JPEG) hasta que quepa en `maximo` caracteres base64. */
     leerFoto: (archivo, lado, maximo) => {
-      const L = lado || 1280, M = maximo || 450000;
       return new Promise((res, rej) => {
         if (!archivo || !/^image\//.test(archivo.type) || /svg/i.test(archivo.type)) { rej(new Error('tipo')); return; }
         const url = URL.createObjectURL(archivo), img = new Image();
         img.onload = () => {
           try {
-            let esc = Math.min(1, L / Math.max(img.width, img.height)), dato = '';
-            for (let vuelta = 0; vuelta < 5; vuelta++) {
-              const cv = document.createElement('canvas');
-              cv.width = Math.max(1, Math.round(img.width * esc)); cv.height = Math.max(1, Math.round(img.height * esc));
-              cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-              let q = 0.62; dato = cv.toDataURL('image/jpeg', q);
-              while (dato.length > M && q > 0.25) { q -= 0.08; dato = cv.toDataURL('image/jpeg', q); }
-              if (dato.length <= M) break;
-              esc *= 0.75;
-            }
-            URL.revokeObjectURL(url);
-            if (dato.length > M) rej(new Error('grande')); else res(dato);
-          } catch (e) { URL.revokeObjectURL(url); rej(new Error('tipo')); }
+            const dato = UI.comprimir(img, maximo, lado);
+            URL.revokeObjectURL(url); res(dato);
+          } catch (e) { URL.revokeObjectURL(url); rej(new Error(e && e.message === 'grande' ? 'grande' : 'tipo')); }
         };
         img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('tipo')); };
         img.src = url;
