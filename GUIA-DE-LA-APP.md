@@ -26,7 +26,7 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 16. [Problemas comunes y qué hacer](#16-problemas-comunes-y-qué-hacer)
 17. [Tabla resumen: quién puede qué](#17-tabla-resumen-quién-puede-qué)
 18. [Quién hace qué (la matriz de roles)](#18-quién-hace-qué-la-matriz-de-roles)
-19. [Datos de ejemplo con historia (versión 25)](#19-datos-de-ejemplo-con-historia-versión-25)
+19. [Datos de ejemplo con historia (versión 26)](#19-datos-de-ejemplo-con-historia-versión-26)
 
 ---
 
@@ -407,7 +407,7 @@ Quien decide deja su **correo** en la compra (para que nadie se haga pasar por o
 
 **Paso 3. Comprar.**
 - Quién: **Compras** (y Bodega si tiene el permiso extra «También hace y recibe compras»; y la Jefe).
-- Cómo: sobre la compra autorizada, **«Registrar compra»**: proveedor, **valor pagado** y **foto de la factura**.
+- Cómo: sobre la compra autorizada, **«Registrar compra»**: proveedor, **valor pagado** y **foto de la factura** (con la cámara de la app, o «Escoger de la galería», que queda marcada «No se tomó en la app»).
 - Si pagan **más del 10 %** de lo autorizado, queda dicho en el historial y **le avisa a la Jefe** (y al Gerente si él la había autorizado).
 
 **Compra sin autorización:** si Compras compró algo sin pedir permiso, se registra como «**Sin autorizar**» y la Coordinadora o el Gerente general la **marcan como revisada** (con una nota).
@@ -582,8 +582,8 @@ Para un viaje que no es una reunión (por ejemplo, llevar documentos a Maicao o 
 La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Quién lo ha tenido»** (por conductor: veces, km recorridos y última vez; «Lo tiene ahora» si lo tiene) y el **«Historial completo»**: historial del carro, cada salida y llegada («Salió con Oscar Farfán»), novedades reportadas y revisadas, tanqueos y reservas aprobadas o canceladas. Filtros: **Todo · Viajes · Mantenimiento y llantas · Novedades · Combustible · Papeles y taller · Reservas**. Orden: **«Lo más nuevo primero»** o **«Desde el comienzo»**; dice «N registros desde el …» y va de 30 en 30 («Ver más»). El botón **«Bajar el historial en Excel»** (Jefe, Transporte, Bodega y Gerente) baja todo sin filtro. **Se arma en pantalla con datos que ya existen: no escribe nada nuevo**, así que las reglas de Vehículos no cambiaron. No salen las reservas rechazadas o canceladas antes de aprobarse (no tenían carro). El mismo estilo de historial ya está en Equipos e Inventario.
 
 ### 10.3 Reglas que se cumplen
-- **Novedad:** siempre con **foto**. Tipos: llanta, choque, rayón, mantenimiento, otro. El conductor **no puede poner costo**; lo pone quien la revisa.
-- **Salida y llegada:** 5 fotos (frente, atrás, izquierda, derecha, llantas). El **kilometraje nunca baja** (y no puede subir más de 3.000 km de una vez).
+- **Novedad:** siempre con **foto** (tomada con la cámara de la app, ver 10.4). Tipos: llanta, choque, rayón, mantenimiento, otro. El conductor **no puede poner costo**; lo pone quien la revisa.
+- **Salida y llegada:** 5 fotos (frente, atrás, izquierda, derecha, llantas), que se pueden tomar **seguidas** con «Tomar las 5 fotos seguidas». El **kilometraje nunca baja** (y no puede subir más de 3.000 km de una vez).
 - **Revisión antes de salir (preoperacional).** Son **15 puntos** y cada uno se marca **«Bien» o «Mal»** (empiezan sin marcar, para que nadie pase de largo): **lo más importante** (frenos, llantas, luces, dirección) y **lo demás** (nivel de aceite, nivel de agua, líquido de frenos, cinturones, pito, espejos, limpiabrisas, extintor vigente, botiquín, kit de carretera, llanta de repuesto). Sin marcar todos no se puede registrar la salida.
   - Si **algo de lo más importante está «Mal»**, sale el aviso **«Este carro no debe salir»** y el botón pasa a **«Reportar y no salir»**: se cuenta qué falla, se toma **una foto** del problema y queda una **novedad** sin revisar; se avisa a la Jefe, Transporte, Bodega y Gerente. El carro **no sale** (no hacen falta el kilometraje ni las 5 fotos).
   - Si es algo de **lo demás** (por ejemplo, el pito), la salida se puede registrar, pero hay que **contarlo en observaciones** y se avisa a la Jefe y al Gerente.
@@ -609,6 +609,17 @@ La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Qu
 
 ---
 
+### 10.4 Fotos con la cámara de la app (fecha, hora y lugar)
+Desde la versión de la Fase 2 las fotos de **novedades, recibos de tanqueo, salidas y llegadas, la foto del problema, la factura de una compra y la lista firmada de un acta** se toman con una **cámara propia de la app**, no con la del teléfono:
+- Toca **«Tomar foto»**: se abre la cámara a pantalla completa. Arriba un **«Cancelar»**; abajo **«Tomar foto»**, y al tomarla **«Otra vez»** o **«Usar foto»**.
+- La foto sale con una **franja oscura abajo** que dice la **fecha y la hora de Colombia**, las **coordenadas del GPS** (con su precisión en metros) y de qué es (por ejemplo «ABC 123 · Novedad»). Ese texto queda **dibujado en la imagen**: no se puede quitar sin dañarla. La app **no busca el nombre del lugar**, solo guarda las coordenadas.
+- **El GPS es opcional.** La píldora de la cámara dice «GPS buscando…», «GPS ±15 m» (verde), o por qué falta (sin permiso, sin señal, el equipo no tiene GPS). Si tarda, aparece **«Tomar sin GPS»**. La foto **nunca se bloquea** por el GPS: se guarda y queda anotado por qué no hubo ubicación.
+- **Salida y llegada:** el botón **«Tomar las 5 fotos seguidas»** pide frente, atrás, izquierda, derecha y llantas una tras otra, con una sola cámara y un solo GPS («1 de 5: Frente»). Cada foto también se puede tomar o repetir sola. Si sales con fotos ya tomadas, la cámara avisa que se perderían.
+- **Si la cámara no abre** (sin permiso, sin https, dentro de WhatsApp…), la pantalla explica por qué y cómo arreglarlo, y ofrece **«Usar la cámara del teléfono»**: esa foto también se sella, pero con **«No se tomó en la app»** y sin ubicación. En la factura también hay **«Escoger de la galería»**, marcada igual.
+- **Qué se ve después:** bajo la foto de una novedad, un tanqueo o una salida o llegada aparece una píldora **«GPS ±12 m»** (o **«Sin GPS»**, o **«No se tomó en la app»**) y el enlace **«Ver en el mapa»**, que abre OpenStreetMap en otra pestaña **solo cuando alguien lo toca**. Si la foto se guardó **más de 10 minutos después** de tomada (sin señal o con la hora del teléfono mal puesta), sale el aviso «Se guardó 3 horas después de tomada…». Las fotos viejas, sin estos datos, no muestran nada nuevo.
+- **Qué se guarda:** junto a la foto, `fotoInfo` (cuándo, latitud, longitud, precisión, por qué no hay GPS y si se tomó en la app) y `servidorEn` (la **hora del servidor** de Firebase, que nadie puede inventar desde el teléfono). Las reglas de Firebase revisan los dos. Las fotos siguen guardándose dentro de cada documento (todavía no hay Firebase Storage).
+- En la demo todas las coordenadas de los datos de ejemplo son **inventadas** (cerca de 11,5 y -72,9).
+
 ## 11. Reuniones
 
 **Para qué sirve:** organizar las reuniones con comunidades. Llegan por **correo**, un **agente** las lee, la **Jefe** revisa y reparte, y **cada persona hace su parte**.
@@ -630,7 +641,7 @@ La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Qu
 | **Viaje** (una por cada carro/conductor) | **Cada conductor confirma SU viaje**, o dice «no puedo» (y la Jefe escoge otro). |
 | **Logística** | **Logística** marca la lista: sonido y micrófono, sillas, mesas, refrigerios recibidos. |
 | **Asistencia** (una por cada profesional invitado) | **Cada profesional confirma SOLO la suya** («Voy» o «No puedo»). |
-| **Acta y formato diario** | **Administrativo** la registra el día de la reunión o después: asistentes, hora de inicio y cierre, observaciones y foto de la lista. Al guardarla, la reunión queda **«Realizada»**. |
+| **Acta y formato diario** | **Administrativo** la registra el día de la reunión o después: asistentes, hora de inicio y cierre, observaciones y foto de la lista firmada (con la cámara de la app). Al guardarla, la reunión queda **«Realizada»**. |
 
 **Importante:** la asistencia y el viaje son **por persona**: un profesional no puede decidir la asistencia de otro, y un conductor no puede devolver el viaje de otro. Cada tarea lleva el correo de a quién le toca.
 
@@ -795,6 +806,7 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 | La app no muestra lo nuevo | Refrescar fuerte: `Ctrl + Shift + R`. |
 | Una compra no se puede autorizar | Puede que la hayas pedido tú (no puedes autorizar lo tuyo) o que le toque a otro (por ejemplo, al Gerente por el monto). |
 | Una persona de prueba no puede entrar | Revisa si apagaste las personas de prueba. |
+| La cámara de la app no abre | Lee lo que dice la pantalla: casi siempre falta el permiso de cámara (candado junto a la dirección → Permisos → Cámara), la app está dentro de WhatsApp o Facebook (ábrela en Chrome o Safari) o otra app usa la cámara. Se puede seguir con «Usar la cámara del teléfono»; la foto queda marcada «No se tomó en la app». |
 
 ---
 
@@ -882,7 +894,8 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 7. **Política de contraseñas en Firebase** (la regla de «10 caracteres» hoy solo se revisa en la pantalla): Authentication > Configuración (Settings) > Política de contraseñas (Password policy): mínimo 12 caracteres y modo **Require** (obligatorio). Para las cuentas que ya existen con clave corta, el modo **Notify** (solo avisa). Para probarlo, intentar crear una cuenta con 9 caracteres: debe fallar. **Por confirmar con una prueba real:** el mensaje que devuelve Firebase (la app ya lo traduce si llega como `auth/password-does-not-meet-requirements`).
 8. **Variables de los Workers (avisos y agente)**: poner `ORIGENES` con la dirección de la app real (sin ruta, por ejemplo `https://control.ejemplo.com`; varias separadas por coma). Con eso se cierra a GitHub Pages y a «localhost». Sin `ORIGENES` los Workers siguen como en la demo. Solo para probar en un computador se pone además `MODO_PRUEBAS = 1`. **Volver a pegar los dos Workers** en Cloudflare después de esta etapa.
 9. **Límite de uso más estable (opcional):** en cada Worker, Settings > Bindings > Add > **Rate Limiting**, con el nombre `LIMITE`, para el límite por minuto. Si no se crea, se usa el conteo en memoria de siempre (aproximado).
-10. **Dominio propio** para la app real: no usar el `*.github.io` de la demo (todas las páginas de la cuenta comparten ese origen y el almacenamiento del navegador).
+10. **Pegar las reglas nuevas de las fotos con cámara** (`firestore.rules`): `fotoInfo` y `servidorEn` son campos nuevos (opcionales) de novedades, tanqueos, salidas y llegadas, compras y reuniones.
+11. **Dominio propio** para la app real: no usar el `*.github.io` de la demo (todas las páginas de la cuenta comparten ese origen y el almacenamiento del navegador).
 11. **Gemini:** el plan gratis no sirve para correos con datos de personas (sus términos prohíben mandar información personal). Con datos reales hay que pagar el plan o no usar el agente. Necesita el «sí» de Jeiler.
 12. **Ley 1581 de 2012 (datos personales):** pendiente. La app todavía no tiene aviso de privacidad ni pide autorización. Se deja para el final y lo debe revisar el área jurídica.
 13. **Pegar las reglas nuevas** (`firestore.rules`): esta etapa agrega `plantillasRol` y `auditoriaPermisos` y el campo `plantillaId` en `usuarios`. Sin pegarlas, el panel de plantillas muestra el error de permisos.
@@ -908,7 +921,7 @@ Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no
 
 ---
 
-## 19. Datos de ejemplo con historia (versión 25)
+## 19. Datos de ejemplo con historia (versión 26)
 
 Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas relativas a hoy, repartidas en meses distintos). Todo deja su rastro como lo deja la app cuando una persona lo hace, y lo registra el rol que de verdad puede hacerlo.
 
@@ -928,6 +941,6 @@ Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas rela
 
 **Para presentar:** en Reportes de Vehículos escoge **«Últimos 3 meses»** o **«Todo»** (el «Este mes» solo tiene los días que van del mes). Con tantos registros se ven las listas largas: el historial del ABC 123 trae 46 pasos de 30 en 30 («Ver más») y Movimientos muestra 50 y «Ver más».
 
-**Se recarga solo:** los datos suben a la **versión 25**; la primera vez que entre la Jefe de prueba se borran y se vuelven a cargar (se pierde lo que se haya cambiado en la demo). Avisa antes de la presentación.
+**Se recarga solo:** los datos suben a la **versión 26** (la 26 agrega, a 3 novedades de ejemplo, los datos de la foto con coordenadas inventadas: «GPS ±12 m», «No se tomó en la app» y un aviso de «se guardó 3 horas después»); la primera vez que entre la Jefe de prueba se borran y se vuelven a cargar (se pierde lo que se haya cambiado en la demo). Avisa antes de la presentación.
 
 **Cambios que se notan:** la clase ABC ahora sale 6 A, 6 B y 8 C, «Te toca contar hoy» trae 7 artículos y la próxima acta de entrega es la AC-0018.
