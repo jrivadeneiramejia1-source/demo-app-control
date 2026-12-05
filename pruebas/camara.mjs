@@ -106,7 +106,7 @@ const hayCamara = page => page.evaluate(() => !!document.querySelector('.cam'));
 const pistasVivas = page => page.evaluate(() => window.__streams.flatMap(s => s.getTracks()).filter(t => t.readyState === 'live').length);
 const dosDig = n => String(n).padStart(2, '0');
 // Hora de Colombia calculada aparte (con la fecha UTC) para comparar con lo que escribió el sello.
-const colombia = iso => { const d = new Date(Date.parse(iso) - 5 * 3600000); return `${dosDig(d.getUTCDate())}/${dosDig(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${dosDig(d.getUTCHours())}:${dosDig(d.getUTCMinutes())}:${dosDig(d.getUTCSeconds())}`; };
+const colombia = iso => { const d = new Date(Date.parse(iso) - 5 * 3600000); return `${dosDig(d.getUTCDate())}/${dosDig(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${d.getUTCHours() % 12 || 12}:${dosDig(d.getUTCMinutes())}:${dosDig(d.getUTCSeconds())} ${d.getUTCHours() < 12 ? 'a. m.' : 'p. m.'}`; };
 // Lee los píxeles de la foto entregada: qué tan oscura es la franja de abajo, cuántos píxeles casi blancos tiene (el texto) y qué tan clara es la parte de arriba.
 const medir = (page, dato) => page.evaluate(async d => {
   const img = new Image(); img.src = d; await img.decode();
@@ -166,7 +166,7 @@ try {
     log('entrega { foto, info } con JPEG', !!r && /^data:image\/jpeg;base64,/.test(r.foto) && !!i, JSON.stringify(r).slice(0, 200));
     log('info.gps es «ok», con lat, lon y precisión de la ubicación de prueba', i.gps === 'ok' && i.lat === 11.5 && i.lon === -72.9 && i.precision === 15 && i.origen === 'camara', JSON.stringify(i));
     log('el sello trae fecha y hora de Colombia, «±15 m» y el contexto', Array.isArray(i.sello) && i.sello[0].startsWith(colombia(i.tomadaEn)) && /Colombia/.test(i.sello[0]) && /±15 m/.test(i.sello[1]) && /11\.50000/.test(i.sello[1]) && /-72\.90000/.test(i.sello[1]) && i.sello[2] === 'ABC 123 · Novedad', JSON.stringify(i.sello));
-    const hora = await page.evaluate(iso => { const d = new Date(iso); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }, i.tomadaEn);
+    const hora = await page.evaluate(iso => { const d = new Date(iso); return `${d.getHours() % 12 || 12}:${String(d.getMinutes()).padStart(2, '0')}`; }, i.tomadaEn);
     log('la hora del sello coincide con la hora local de Bogotá del navegador', i.sello[0].includes(' ' + hora + ':'), `${i.sello[0]} vs ${hora}`);
     const m = await medir(page, r.foto);
     log('la franja de abajo es oscura, trae texto blanco y es más oscura que la imagen', m.franja.prom < 70 && m.franja.blancos > 40 && m.franja.prom < m.arriba.prom, JSON.stringify(m));
@@ -244,7 +244,7 @@ try {
     }, buf.toString('base64'));
     await botonListo(page, 'usar'); await page.click('.cam [data-a=usar]');
     const i = (await resultado(page)).info;
-    log('la fecha del sello es la del archivo (20/11/2026 10:30:00 hora de Colombia)', i.sello[0].startsWith('20/11/2026 10:30:00') && i.tomadaEn === '2026-11-20T15:30:00.000Z', JSON.stringify(i));
+    log('la fecha del sello es la del archivo (20/11/2026 10:30:00 a. m. hora de Colombia)', i.sello[0].startsWith('20/11/2026 10:30:00 a. m.') && i.tomadaEn === '2026-11-20T15:30:00.000Z', JSON.stringify(i));
     await ctx.close();
   }
   {
