@@ -31,8 +31,8 @@ const log = (n, t, x) => { t ? ok++ : mal++; console.log((t ? 'OK   ' : 'FALLA')
 const esp = ms => new Promise(r => setTimeout(r, ms));
 
 const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
-async function telefono({ conConfig = true, ancho = 412, oscuro = false } = {}) {
-  const ctx = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: oscuro ? 'dark' : 'light', locale: 'es-CO' });
+async function telefono({ conConfig = true, ancho = 412, oscuro = false, zona } = {}) {
+  const ctx = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: oscuro ? 'dark' : 'light', locale: 'es-CO', ...(zona ? { timezoneId: zona } : {}) });
   const errores = [];
   // Siempre se reemplaza config.js: con datos de prueba, o con el texto de ejemplo para probar la pantalla "Falta conectar Firebase".
   await ctx.route(/\/config\.js/, r => r.fulfill({ body: conConfig ? CONFIG : SIN_CONFIG, contentType: 'text/javascript' }));
@@ -1303,7 +1303,7 @@ try {
   log('al aprobar solo ofrece carros libres ese día (ABC 123 y JKL 012) y pone como conductor al que tiene asignado el carro (Oscar en el ABC 123)', await t.page.evaluate(() => { const o = [...document.querySelectorAll('#vrVeh option')].map(x => x.value).sort(); const c = document.getElementById('vrCond'); return o.join() === 've-abc123,ve-jkl012' && c.value === 'Oscar Farfán' && c.options.length === 1; }));
   log('y si cambia de carro, el conductor cambia solo (Rafael en el JKL 012) y vuelve a Oscar con el ABC 123', await (async () => { await t.page.selectOption('#vrVeh', 've-jkl012'); const a = await t.page.evaluate(() => document.getElementById('vrCond').value); await t.page.selectOption('#vrVeh', 've-abc123'); const b = await t.page.evaluate(() => document.getElementById('vrCond').value); return a === 'Rafael Ospino' && b === 'Oscar Farfán'; })());
   await t.page.selectOption('#vrVeh', 've-abc123');
-  log('Transporte aprueba el pedido de Maicao con el ABC 123', await guardarVeh() && await (async () => { const r = (await dat()).reservas['rs-001']; return r.estado === 'aprobada' && r.vehiculoId === 've-abc123' && r.placa === 'ABC 123' && r.conductor === 'Oscar Farfán' && r.conductorCorreo === 'conductor.oscar.farfan@example.com' && r.decidePor === 'Wilson Muñoz' && r.decideCorreo === 'carros.wilson.munoz@example.com' && r.decideEn === hoyV; })());
+  log('Transporte aprueba el pedido de Maicao con el ABC 123', await guardarVeh() && await (async () => { const r = (await dat()).reservas['rs-001']; return r.estado === 'aprobada' && r.vehiculoId === 've-abc123' && r.placa === 'ABC 123' && r.conductor === 'Oscar Farfán' && r.conductorCorreo === 'conductor.oscar.farfan@example.com' && r.decidePor === 'Wilson Muñoz' && r.decideCorreo === 'carros.wilson.munoz@example.com' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(r.decideEn); })());
   log('el Conductor recibe el aviso de que le aprobaron el carro', await (async () => Object.values((await dat()).avisos).some(a => a.para === 'conductor' && /Te aprobaron el carro/.test(a.titulo) && /ABC 123/.test(a.texto)))());
   log('con esa reserva, el ABC 123 ya no está libre mañana para una reunión (libresPara, el que usa Reuniones), pero sí para la misma reserva', await t.page.evaluate(f => { const sin = window.Vehiculos.libresPara(f, '', '').map(v => v.id), con = window.Vehiculos.libresPara(f, '', 'rs-001').map(v => v.id); return !sin.includes('ve-abc123') && sin.includes('ve-jkl012') && con.includes('ve-abc123'); }, masDiasV(hoyV, 1)));
   await t.page.click('#vehContenido [data-accion="aprobares"]'); await abiertaVeh();
@@ -1831,6 +1831,10 @@ try {
     const todosH = async () => { for (let i = 0; i < 10 && await t.page.$('#veCampos .ver-mas'); i++) { await t.page.click('#veCampos .ver-mas'); await esp(200); } return titulosH(); };
     const t30 = await titulosH();
     log('el historial completo del ABC 123 empieza con los 30 más nuevos y trae «Ver más» y «46 registros»', t30.length === 30 && !!(await t.page.$('#veCampos .ver-mas')) && /46 registros/.test(await texto(t.page, '#veCampos')), JSON.stringify(t30.length));
+    // La hora ya se guardaba; ahora se ve: salidas, llegadas y tanqueos traen «a. m.» o «p. m.» además del día
+    const conHora = await t.page.evaluate(() => [...document.querySelectorAll('#veCampos ol.linea li')].filter(li => /^(Salió|Llegó) con |^Tanqueo: /.test(li.querySelector('b').textContent)).map(li => (li.querySelector('.meta') || {}).textContent || ''));
+    log('las salidas, llegadas y tanqueos del historial traen la hora («8:30 p. m.»)', conHora.length > 0 && conHora.every(m => /\d{1,2}:\d{2} [ap]\. m\./.test(m)), JSON.stringify(conHora.filter(m => !/\d{1,2}:\d{2} [ap]\. m\./.test(m))));
+    log('«Quién lo ha tenido» dice «última vez» con día, hora y «hace…» (sin inventar hora si no la hay)', /última vez \d{1,2} \S+(?: \d{4})?, \d{1,2}:\d{2} [ap]\. m\. · /.test(await texto(t.page, '#veCampos')), (await texto(t.page, '#veCampos')).match(/última vez[^\n]*/g)?.join(' | '));
     const t0 = await todosH(), hist0 = (await datosApp()).vehiculos['ve-abc123'].historial.length;
     log('con «Ver más» sale todo (46): las 8 salidas (cada una una sola vez), las novedades, los 14 tanqueos y los mantenimientos', t0.length === 46 && t0.filter(x => x === 'Salió con Oscar Farfán').length === 8 && t0.filter(x => x === 'Llegó con Oscar Farfán').length === 8 && t0.filter(x => /^Novedad: /.test(x)).length === 5 && t0.filter(x => /^Tanqueo: /.test(x)).length === 14 && t0.filter(x => /^Mantenimiento hecho/.test(x)).length === 5, JSON.stringify(t0));
     await t.page.click('#veCampos [data-accion="lineafiltro"][data-id="combustible"]'); await esp(250);
@@ -1877,6 +1881,27 @@ try {
     log('el Gerente ve el historial completo y «Quién lo ha tenido», sin botones de acción (solo filtros y Excel)', gB.hist && gB.acc.length === 0, JSON.stringify(gB));
     await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
     log('cambia a Carolina Castillo (Jefe) otra vez', await cambiar(t.page, 'jefe'));
+  }
+  console.log('4e-5. Hora de Colombia aunque el teléfono esté en otra zona (Tokio, 14 h adelante)');
+  {
+    const z = await telefono({ zona: 'Asia/Tokyo' });
+    // 8:30 p. m. del 3 de diciembre en Colombia = 01:30 del 4 de diciembre en hora universal = 10:30 del 4 en Tokio
+    await z.page.clock.setFixedTime(new Date('2026-12-04T01:30:00.000Z'));
+    await z.page.goto(URL);
+    log('arranca la app con el reloj fijado', await hasta(z.page, () => !!window.App && typeof window.App.fechaHora === 'function'));
+    const r = await z.page.evaluate(() => {
+      const A = window.App, ahora = new Date().toISOString();
+      return { tokio: new Date().getDate(), hora: A.fechaHora(ahora), dia: A.fechaCorta(ahora), soloDia: A.fechaHora('2026-12-03'), vacio: [A.fechaHora(''), A.fechaHora(undefined), A.fechaHora(null), A.fechaHora('basura'), A.fechaCorta('')],
+        medianoche: A.fechaHora('2026-12-04T05:00:00.000Z'), mediodia: A.fechaHora('2026-12-04T17:05:00.000Z'), otroAnio: A.fechaHora('2025-01-02T13:07:00.000Z'),
+        linea: A.lineaTiempo('zona-prueba', [{ fecha: ahora, titulo: 'Tanqueo' }, { fecha: '2026-12-01', titulo: 'Viejo' }], { reiniciar: true }).html };
+    });
+    log('en Tokio ya es 4 de diciembre, pero la app muestra el día de Colombia: «3 dic, 8:30 p. m.»', r.tokio === 4 && r.hora === '3 dic, 8:30 p. m.' && r.dia === '3 dic', JSON.stringify(r));
+    log('una fecha solo con día (registro viejo) muestra solo el día, sin inventar hora', r.soloDia === '3 dic', r.soloDia);
+    log('fecha vacía, nula, undefined o rara no rompe nada y queda vacía', r.vacio.every(x => x === ''), JSON.stringify(r.vacio));
+    log('las 12 de la noche («12:00 a. m.»), el mediodía («12:05 p. m.») y otro año («2 ene 2025, 8:07 a. m.») se escriben bien', r.medianoche === '4 dic, 12:00 a. m.' && r.mediodia === '4 dic, 12:05 p. m.' && r.otroAnio === '2 ene 2025, 8:07 a. m.', JSON.stringify([r.medianoche, r.mediodia, r.otroAnio]));
+    log('la línea de tiempo muestra la hora y deja el registro viejo solo con día', /3 dic, 8:30 p\. m\./.test(r.linea) && /1 dic(?! ,)(?!, )/.test(r.linea) && !/1 dic, /.test(r.linea), r.linea);
+    log('sin errores de consola en la prueba de zona horaria', z.errores.length === 0, z.errores.join(' | '));
+    await z.ctx.close();
   }
   // Se devuelven los datos de ejemplo para que lo que sigue empiece limpio
   await t.page.click('#btnPersona'); await t.page.waitForSelector('#shPersona:not([hidden])');

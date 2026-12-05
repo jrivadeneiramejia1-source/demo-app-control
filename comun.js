@@ -239,8 +239,55 @@
     const quitar = () => { campo.removeAttribute('aria-invalid'); campo.removeAttribute('data-err-marcado'); if (campo.dataset.errDesc) { campo.removeAttribute('aria-describedby'); delete campo.dataset.errDesc; } campo.removeEventListener('input', quitar); campo.removeEventListener('change', quitar); };
     campo.addEventListener('input', quitar); campo.addEventListener('change', quitar);
   }
+  /* ---- datos de las fotos hechas con la cámara de la app (camara.js): qué se guarda y cómo se muestra ---- */
+  const GPS_OK = ['ok', 'negado', 'sin-senal', 'no-hay'];
+  const numONulo = v => (typeof v === 'number' && isFinite(v) ? v : null);
+  // Una hora guardada puede venir como Timestamp de Firebase, como texto ISO o como número (milisegundos).
+  const enMs = v => (v && typeof v.toMillis === 'function' ? v.toMillis() : typeof v === 'number' ? v : typeof v === 'string' ? Date.parse(v) : NaN);
+  const duracion = ms => {
+    const m = Math.round(ms / 60000);
+    if (m < 60) return m + (m === 1 ? ' minuto' : ' minutos');
+    const h = Math.round(m / 60);
+    if (h < 48) return h + (h === 1 ? ' hora' : ' horas');
+    const d = Math.round(h / 24); return d + ' días';
+  };
+  /** Deja de `info` (lo que entrega Camara.tomar) solo lo que se guarda: cuándo, dónde, por qué no hay GPS y si se tomó en la app (sin el texto del sello). */
+  const infoFoto = info => (info && typeof info === 'object' ? {
+    tomadaEn: String(info.tomadaEn || new Date().toISOString()).slice(0, 40), lat: numONulo(info.lat), lon: numONulo(info.lon), precision: numONulo(info.precision),
+    gps: GPS_OK.includes(info.gps) ? info.gps : 'no-hay', origen: info.origen === 'archivo' ? 'archivo' : 'camara' } : null);
+  /** Info de una foto que NO se tomó en la app (un archivo de la galería o del respaldo): sin lugar y marcada como «archivo». */
+  const infoArchivo = f => infoFoto({ tomadaEn: new Date(f && f.lastModified > 0 ? f.lastModified : Date.now()).toISOString(), lat: null, lon: null, precision: null, gps: 'no-hay', origen: 'archivo' });
+  /** Campos para guardar junto a la foto: `fotoInfo` y `servidorEn` (la hora del servidor, que nadie puede inventar). Sin info, no agrega nada.
+      Se usa como `{ ...otrosCampos, ...UI.datosFoto(info) }`; el serverTimestamp va como campo suelto del documento, nunca dentro de una lista. */
+  const datosFoto = info => {
+    const i = infoFoto(info); if (!i) return {};
+    const out = { fotoInfo: i };
+    if (window.nube && window.nube.ahoraServidor) out.servidorEn = window.nube.ahoraServidor();
+    return out;
+  };
+  /** Lo que se ve bajo una foto guardada: píldora del GPS («GPS ±12 m» o «Sin GPS»), «No se tomó en la app», enlace al mapa y aviso si se guardó mucho después.
+      Una foto vieja (sin fotoInfo) no muestra nada. El enlace solo abre el mapa cuando alguien lo toca. */
+  const notaFoto = (info, servidorEn) => {
+    if (!info || typeof info !== 'object') return '';
+    const pildora = (t, c) => `<span class="pill ${c}">${esH(t)}</span>`, partes = [];
+    const lat = numONulo(info.lat), lon = numONulo(info.lon), prec = numONulo(info.precision);
+    if (info.origen === 'archivo') partes.push(pildora('No se tomó en la app', 's-warn'));
+    else if (info.gps === 'ok' && lat != null && lon != null) partes.push(pildora(prec != null ? `GPS ±${Math.round(prec)} m` : 'GPS', 's-disco'));
+    else partes.push(pildora('Sin GPS', 's-warn'));
+    if (info.origen !== 'archivo' && info.gps === 'ok' && lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
+      const a = lat.toFixed(5), o = lon.toFixed(5);
+      partes.push(`<a class="foto-mapa" href="https://www.openstreetmap.org/?mlat=${a}&amp;mlon=${o}#map=18/${a}/${o}" target="_blank" rel="noopener">Ver en el mapa</a>`);
+    }
+    const t = enMs(info.tomadaEn), g = enMs(servidorEn), dif = g - t;
+    if (isFinite(dif) && Math.abs(dif) > 10 * 60000) {
+      partes.push(dif > 0
+        ? `<span class="foto-aviso">Se guardó ${esH(duracion(dif))} después de tomada (sin señal o la hora del teléfono estaba mal)</span>`
+        : `<span class="foto-aviso">La hora de la foto va ${esH(duracion(-dif))} adelantada a la del servidor (la hora del teléfono estaba mal)</span>`);
+    }
+    return `<div class="foto-nota">${partes.join('')}</div>`;
+  };
   window.UI = Object.freeze({
-    contar, marcarInvalido, indice, agrupar,
+    contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto,
     /** Una cifra del tablero. Con filtro, es un botón que filtra la lista al tocarlo. */
     cifra: ({ k, n, lbl, icono, tono, filtro, activo }) => {
       const dentro = `<span class="sum-ico" aria-hidden="true">${ico(icono)}</span><span class="num" data-k="${esH(k)}">${Number(n) || 0}</span><span class="sum-lbl">${esH(lbl)}</span>`;
@@ -318,27 +365,33 @@
       const f = `${d.getFullYear()}-${dos(d.getMonth() + 1)}-${dos(d.getDate())}`;
       return conHora ? `${f} ${dos(d.getHours())}:${dos(d.getMinutes())}` : f;
     },
+    /** Convierte un dibujo (canvas) en JPEG (texto base64) que quepa en `maximo` caracteres: baja la calidad y, si hace falta, el tamaño.
+        `lado` es el largo máximo en puntos (por omisión 1280). Devuelve el texto de la foto o lanza Error('grande') si no cabe. */
+    comprimir: (canvas, maximo, lado) => {
+      const L = lado || 1280, M = maximo || 450000;
+      let esc = Math.min(1, L / Math.max(canvas.width, canvas.height)), dato = '';
+      for (let vuelta = 0; vuelta < 5; vuelta++) {
+        const cv = document.createElement('canvas');
+        cv.width = Math.max(1, Math.round(canvas.width * esc)); cv.height = Math.max(1, Math.round(canvas.height * esc));
+        cv.getContext('2d').drawImage(canvas, 0, 0, cv.width, cv.height);
+        let q = 0.62; dato = cv.toDataURL('image/jpeg', q);
+        while (dato.length > M && q > 0.25) { q -= 0.08; dato = cv.toDataURL('image/jpeg', q); }
+        if (dato.length <= M) break;
+        esc *= 0.75;
+      }
+      if (dato.length > M) throw new Error('grande');
+      return dato;
+    },
     /** Achica una foto en el teléfono (JPEG) hasta que quepa en `maximo` caracteres base64. */
     leerFoto: (archivo, lado, maximo) => {
-      const L = lado || 1280, M = maximo || 450000;
       return new Promise((res, rej) => {
         if (!archivo || !/^image\//.test(archivo.type) || /svg/i.test(archivo.type)) { rej(new Error('tipo')); return; }
         const url = URL.createObjectURL(archivo), img = new Image();
         img.onload = () => {
           try {
-            let esc = Math.min(1, L / Math.max(img.width, img.height)), dato = '';
-            for (let vuelta = 0; vuelta < 5; vuelta++) {
-              const cv = document.createElement('canvas');
-              cv.width = Math.max(1, Math.round(img.width * esc)); cv.height = Math.max(1, Math.round(img.height * esc));
-              cv.getContext('2d').drawImage(img, 0, 0, cv.width, cv.height);
-              let q = 0.62; dato = cv.toDataURL('image/jpeg', q);
-              while (dato.length > M && q > 0.25) { q -= 0.08; dato = cv.toDataURL('image/jpeg', q); }
-              if (dato.length <= M) break;
-              esc *= 0.75;
-            }
-            URL.revokeObjectURL(url);
-            if (dato.length > M) rej(new Error('grande')); else res(dato);
-          } catch (e) { URL.revokeObjectURL(url); rej(new Error('tipo')); }
+            const dato = UI.comprimir(img, maximo, lado);
+            URL.revokeObjectURL(url); res(dato);
+          } catch (e) { URL.revokeObjectURL(url); rej(new Error(e && e.message === 'grande' ? 'grande' : 'tipo')); }
         };
         img.onerror = () => { URL.revokeObjectURL(url); rej(new Error('tipo')); };
         img.src = url;

@@ -250,6 +250,10 @@ button.card .card-title { text-align: left; }
 .foto-campo .btn { width: 100%; }
 .fotos-fila { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
 .ent-foto { width: 56px; height: 56px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line); }
+/* Datos de la foto tomada con la cámara de la app: píldora del GPS, enlace al mapa y aviso de hora */
+.foto-nota { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 6px; font-size: .85rem; }
+.foto-nota .foto-aviso { flex-basis: 100%; color: var(--warn); font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
+.foto-mapa { color: var(--accent-txt); font-weight: 700; text-decoration: underline; display: inline-flex; align-items: center; min-height: 32px; }
 .barra-botones { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 8px; }
 
 /* Permisos extra en «Personas y códigos» */
@@ -435,7 +439,7 @@ main:has(> #vInventario.ancha:not([hidden])) { max-width: min(1240px, 100%); }
 .tabla-inv input, .tabla-inv select, .lineas-tabla input, .lineas-tabla select, td input, td select, .otro-fila input, .otros input, .conteo-f input, .linea-extra input, .linea-extra select { font-size: 16px; }
 /* Con pantalla táctil, lo que se toca mide al menos 44 px */
 @media (pointer: coarse) {
-  .btn.small, .chip, .btn-scan, .btn-x, .th-orden, .fila-nombre, .check, .tabs .tab { min-height: 44px; }
+  .btn.small, .chip, .btn-scan, .btn-x, .th-orden, .fila-nombre, .check, .tabs .tab, .foto-mapa { min-height: 44px; }
   .btn.small, .btn-x, .btn-scan { min-width: 44px; }
 }
 /* Quien tiene la sesión (debajo del nombre) se lee bien sobre el encabezado */

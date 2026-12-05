@@ -40,6 +40,16 @@
   const ahora = () => new Date().toISOString();
   const num = v => Number(v) || 0;
   const km = v => `${num(v).toLocaleString('es-CO')} km`;
+  /** «3 dic, 8:30 p. m. · hace 2 días». Si el registro es viejo y solo trae el día, queda «3 dic · ...»; si no hay fecha, queda vacío. */
+  const cuandoFue = f => [A().fechaHora(f), A().hace(f)].filter(Boolean).join(' · ');
+  /** Para el Excel: «2026-12-03 20:30» en hora de Colombia (5 h menos que la hora universal); si solo trae el día, queda el día. */
+  const fechaExcel = f => {
+    const s = f instanceof Date ? f.toISOString() : String(f == null ? '' : f).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return s;
+    const t = s ? Date.parse(s) : NaN; if (!Number.isFinite(t)) return '';
+    const c = new Date(t - 5 * 3600000).toISOString();
+    return c.slice(0, 10) + ' ' + c.slice(11, 16);
+  };
   const ACTIVA = ['programada', 'reprogramada'];
   const RES_EST = { pedida: ['Por aprobar', 's-org', 'org'], aprobada: ['Aprobada', 's-listo', 'listo'], rechazada: ['Rechazada', 's-peligro', 'peligro'], cancelada: ['Cancelada', 'none', 'pend'] };
   const RES_MAX_DIAS = 90;
@@ -82,7 +92,7 @@
   /** Solo los nombres de los conductores. */
   const listaConductores = () => conductoresConCorreo().map(c => c.nombre);
   const QUIEN_ENTREGA = ['Wilson Muñoz'];   // Transporte entrega las llaves; el Conductor registra la salida de su carro
-  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotos = {}, fotoNov = '', fotoTan = '', periodo = 'mes', buscar = '';
+  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotos = {}, fotoInfos = {}, fotoNov = '', fotoTan = '', periodo = 'mes', buscar = '';
   // Historial completo de la hoja de vida: filtro, orden y el carro al que pertenecen (se reinician al abrir otro carro).
   let lineaFiltro = 'todo', lineaOrden = 'nuevo', lineaVeh = '';
 
@@ -253,7 +263,7 @@
     const vencidas = reservas().filter(r => r.estado === 'pedida' && String(r.fecha) < A().hoyISO());
     const firma = vencidas.map(r => r.id).join('|'); if (!firma || firma === zombisFirma) return;
     zombisFirma = firma;
-    window.nube.lote(vencidas.map(r => ['mezclar', 'reservas', r.id, { estado: 'cancelada', canceladaPor: 'La app (la fecha ya pasó sin respuesta)', canceladaEn: A().hoyISO() }])).catch(() => { zombisFirma = ''; });
+    window.nube.lote(vencidas.map(r => ['mezclar', 'reservas', r.id, { estado: 'cancelada', canceladaPor: 'La app (la fecha ya pasó sin respuesta)', canceladaEn: new Date().toISOString() }])).catch(() => { zombisFirma = ''; });
   }
 
   /* ---------- avisos de vencimiento (dentro de la app) ---------- */
@@ -434,7 +444,7 @@
     return `<div class="card tarea st-${n.revisada ? 'disco' : 'org'}">
       <div class="nov-fila">${f ? `<img class="nov-foto" src="${esH(f)}" alt="Foto de la novedad del ${esH(n.placa)}">` : ''}
         <div class="tarea-t"><b>${esH(TIPO_NOV[n.tipo] || 'Novedad')}: <span class="placa">${esH(n.placa)}</span></b><span class="meta">${esH(n.descripcion)}</span>
-        <span class="meta">${esH(n.reporta)} · ${esH(A().hace(n.fecha))} · ${esH(km(n.km))}${n.revisada ? ` · revisó ${esH(n.revisadaPor)}${verPesos() && num(n.costo) ? ' · ' + esH(A().cop(n.costo)) : ''}` : ''}</span>${n.nota ? `<span class="meta">Nota: ${esH(n.nota)}</span>` : ''}</div></div>
+        <span class="meta">${esH(n.reporta)} · ${esH(cuandoFue(n.fecha))} · ${esH(km(n.km))}${n.revisada ? ` · revisó ${esH(n.revisadaPor)}${verPesos() && num(n.costo) ? ' · ' + esH(A().cop(n.costo)) : ''}` : ''}</span>${n.nota ? `<span class="meta">Nota: ${esH(n.nota)}</span>` : ''}${window.UI.notaFoto(n.fotoInfo, n.servidorEn)}</div></div>
       <div class="tarea-pie">${!n.revisada && esAdmin() ? boton('revisar', 'Revisar', 'check', n.id, 'primary small') : n.revisada ? A().pill('Revisada', 's-disco', 'check') : A().pill('Sin revisar', 's-org')}${boton('ver', 'Hoja de vida', '', n.vehiculoId, 'ghost small')}</div>
     </div>`;
   }
@@ -511,8 +521,8 @@
     return `<div class="card tarea st-${x && x.raro ? 'peligro' : 'disco'}">
       <div class="nov-fila">${f ? `<img class="nov-foto" src="${esH(f)}" alt="Recibo del tanqueo del ${esH(t.placa)}">` : ''}
         <div class="tarea-t"><b><span class="placa">${esH(t.placa)}</span> ${verPesos() ? esH(A().cop(t.valor)) : esH(nGal(t.galones)) + ' galones'}</b>
-        <span class="meta">${esH(nGal(t.galones))} galones${t.lleno === false ? ' (no llenó el tanque)' : ''} · ${esH(km(t.km))} · ${esH(t.por)} · ${esH(A().hace(t.fecha))}</span>
-        ${x ? `<span class="meta">Rindió ${esH(nKmGal(x.kmGal))} km por galón${x.raro ? ` (lo normal: ${esH(nKmGal(x.prom))})` : ''}${verPesos() ? ` · el combustible costó ${esH(A().cop(Math.round(x.costoKm)))} por km` : ''}</span>` : ''}</div></div>
+        <span class="meta">${esH(nGal(t.galones))} galones${t.lleno === false ? ' (no llenó el tanque)' : ''} · ${esH(km(t.km))} · ${esH(t.por)} · ${esH(cuandoFue(t.fecha))}</span>
+        ${x ? `<span class="meta">Rindió ${esH(nKmGal(x.kmGal))} km por galón${x.raro ? ` (lo normal: ${esH(nKmGal(x.prom))})` : ''}${verPesos() ? ` · el combustible costó ${esH(A().cop(Math.round(x.costoKm)))} por km` : ''}</span>` : ''}${window.UI.notaFoto(t.fotoInfo, t.servidorEn)}</div></div>
       ${x && x.raro ? `<span class="docs">${A().pill(`Consumo raro: ${Math.round((1 - x.kmGal / x.prom) * 100)} % menos de lo normal`, 's-peligro', 'aviso')}</span>` : ''}
       ${x && x.muyAlto ? `<span class="docs">${A().pill('Rindió demasiado: ¿falta anotar un tanqueo?', 's-org', 'aviso')}</span>` : ''}
       ${esJefe() ? `<div class="tarea-pie">${boton('edtan', 'Corregir', 'lapiz', t.id, 'ghost small')}${boton('bortan', 'Borrar', 'borrar', t.id, 'ghost small')}</div>` : ''}
@@ -695,7 +705,8 @@
     if (al) al.innerHTML = mal.length ? `<div class="aviso peligro" role="alert"><span><b>Este carro no debe salir:</b> ${esH(mal.join(', '))} ${mal.length === 1 ? 'está mal' : 'están mal'}. Cuenta qué falla en observaciones y toma una foto del problema: se le avisa a Transporte y la Jefe.</span></div>` : '';
     pri.innerHTML = mal.length ? window.ico('aviso') + 'Reportar y no salir' : (accion.icono ? window.ico(accion.icono) : '') + esH(accion.primario);
   }
-  const campoFoto = (id, lbl) => `<div class="field foto-campo"><span class="lbl">${esH(lbl)}</span><label class="btn foto-btn"><span data-ico="camara"></span><span id="${id}Txt">Tomar foto</span><input id="${id}" class="archivo-oculto" type="file" accept="image/*" capture="environment" data-foto="${id}"></label><img id="${id}Ver" class="nov-foto" alt="${esH(lbl)}" hidden></div>`;
+  // Cada foto se toma con la cámara de la app (sello de fecha, hora y GPS). El campo de archivo queda oculto: solo es el respaldo si la cámara no abre.
+  const campoFoto = (id, lbl) => `<div class="field foto-campo"><span class="lbl">${esH(lbl)}</span><button type="button" class="btn foto-btn" data-tomar="${id}"><span data-ico="camara"></span><span id="${id}Txt">Tomar foto</span></button><input id="${id}" class="archivo-oculto" type="file" accept="image/*" capture="environment" data-foto="${id}" tabindex="-1" aria-hidden="true"><img id="${id}Ver" class="nov-foto" alt="${esH(lbl)}" hidden></div>`;
   const valor = id => ($(id) ? $(id).value.trim() : '');
   const entero = id => { const v = valor(id); return /^\d+$/.test(v) ? Number(v) : NaN; };
   /** Pesos escritos por una persona: vacío = 0; acepta «150000», «150.000» o «$ 150.000»; cualquier otra cosa da NaN (no se guarda en silencio como $ 0). */
@@ -758,26 +769,65 @@
     if (!window.Push || !envios.length) return;
     envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { titulo: e.titulo, texto: e.texto, url: './#vehiculos', etiqueta: window.Push.etiqueta('vehiculos', e.titulo, e.texto) })).catch(() => {}));
   }
-  // Fotos: cada input con data-foto se achica y se guarda en «fotos» (o en fotoNov para la novedad).
+  // Fotos: la cámara (o, si no abre, el campo de archivo de respaldo) deja la foto en «fotos» (en fotoNov la de la novedad, en fotoTan la del recibo)
+  // y sus datos (fotoInfos) para guardarlos con el registro.
   let preparando = 0;   // fotos que todavía se están achicando: mientras tanto no se guarda (si no, se guardaría sin la foto)
+  const esGrande = id => id === 'vnFoto' || id === 'vqFoto';   // la novedad y el recibo llevan una sola foto más grande; las 5 de la salida, pequeñas
+  const placaForm = idSel => { const v = vehPorId(valor(idSel)); return v ? v.placa : ''; };
+  const contextoFoto = id => {
+    const placa = id === 'vnFoto' ? placaForm('vnVeh') : id === 'vqFoto' ? placaForm('vqVeh') : accion && accion.placa || '';
+    const que = id === 'vnFoto' ? 'Novedad' : id === 'vqFoto' ? 'Recibo de tanqueo' : id === 'vf_problema' ? 'Problema' : accion && accion.esSalida ? 'Salida' : 'Llegada';
+    return [placa, que].filter(Boolean).join(' · ');
+  };
+  function ponerFoto(id, dato, info) {
+    if (id === 'vnFoto') fotoNov = dato; else if (id === 'vqFoto') fotoTan = dato; else fotos[id] = dato;
+    fotoInfos[id] = window.UI.infoFoto(info);
+    const ver = $(id + 'Ver'), txt = $(id + 'Txt');
+    if (ver) { ver.src = dato; ver.hidden = false; }
+    if (txt) txt.textContent = 'Cambiar';
+    $('veErr').hidden = true;
+  }
+  /** Abre la cámara de la app: una foto, o las 5 de la salida o llegada una tras otra (id = 'serie'). */
+  async function tomarFoto(id) {
+    if (preparando) return;
+    const serie = id === 'serie';
+    const primero = serie ? 'vf_' + LADOS[0][0] : id;
+    if (!$(primero)) return;
+    const opc = serie
+      ? { titulo: `Fotos de la ${accion && accion.esSalida ? 'salida' : 'llegada'}`, contexto: contextoFoto(primero), serie: LADOS.map(([k, t]) => ['vf_' + k, t]), lado: 720, maximo: 100000, respaldo: $(primero) }
+      : { titulo: id === 'vnFoto' ? 'Foto de la novedad' : id === 'vqFoto' ? 'Foto del recibo' : (LADOS.find(([k]) => 'vf_' + k === id) || [0, 'Foto del problema'])[1], contexto: contextoFoto(id),
+        lado: esGrande(id) ? 1280 : 720, maximo: esGrande(id) ? 300000 : 100000, respaldo: $(id) };
+    let r;
+    try { r = await window.Camara.tomar(opc); }
+    catch (er) { return fallar('No se pudo abrir la cámara. Intenta otra vez.'); }
+    if (!r || !$('veCampos').isConnected || !accion) return;   // canceló, o la hoja ya se cerró
+    if (serie) LADOS.forEach(([k]) => { const c = 'vf_' + k; if (r.fotos && r.fotos[c]) ponerFoto(c, r.fotos[c], Object.assign({}, r.info, { tomadaEn: (r.info.tomadas && r.info.tomadas[c]) || r.info.tomadaEn })); });
+    else ponerFoto(id, r.foto, r.info);
+  }
+  // Salida o llegada: una sola info para el registro. Se toma la de la primera foto; si alguna no se tomó en la app, todo el registro queda marcado así.
+  function infoEntrega() {
+    const l = LADOS.map(([k]) => fotoInfos['vf_' + k]).filter(Boolean);
+    if (!l.length) return null;
+    const base = l.slice().sort((a, b) => String(a.tomadaEn).localeCompare(String(b.tomadaEn)))[0];
+    return l.some(x => x.origen === 'archivo') ? Object.assign({}, base, { origen: 'archivo', gps: 'no-hay', lat: null, lon: null, precision: null }) : base;
+  }
+  // Respaldo: una foto que llega por el campo de archivo sin que la cámara esté abierta (queda marcada «No se tomó en la app»).
   async function alEscogerFoto(e) {
     const inp = e.target.closest('input[data-foto]'); if (!inp) return;
     const f = inp.files && inp.files[0], id = inp.dataset.foto; inp.value = ''; if (!f) return;
-    const txt = $(id + 'Txt'), ver = $(id + 'Ver');
+    const txt = $(id + 'Txt');
     txt.textContent = 'Preparando…';
     preparando++; if ($('vePrimario')) $('vePrimario').disabled = true;
     try {
-      const grande = id === 'vnFoto' || id === 'vqFoto';   // la novedad y el recibo llevan una sola foto más grande; las 5 de la salida, pequeñas
-      const dato = await window.UI.leerFoto(f, grande ? 1280 : 720, grande ? 300000 : 100000);
-      if (id === 'vnFoto') fotoNov = dato; else if (id === 'vqFoto') fotoTan = dato; else fotos[id] = dato;
-      ver.src = dato; ver.hidden = false; txt.textContent = 'Cambiar'; $('veErr').hidden = true;
-    } catch (er) { txt.textContent = 'Tomar foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto.'); }
+      const dato = await window.UI.leerFoto(f, esGrande(id) ? 1280 : 720, esGrande(id) ? 300000 : 100000);
+      ponerFoto(id, dato, window.UI.infoArchivo(f));
+    } catch (er) { txt.textContent = (id === 'vnFoto' ? fotoNov : id === 'vqFoto' ? fotoTan : fotos[id]) ? 'Cambiar' : 'Tomar foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto.'); }
     finally { preparando = Math.max(0, preparando - 1); if (!preparando && $('vePrimario') && !guardando) $('vePrimario').disabled = false; }
   }
 
   /* ---------- acciones ---------- */
   function novedad(v) {
-    fotoNov = '';
+    fotoNov = ''; fotoInfos = {};
     const opciones = D().vehiculos.slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa))).map(x => [x.id, `${x.placa} · ${x.marca} ${x.modelo}`]);
     abrir({ titulo: 'Reportar una novedad', sub: 'La foto es obligatoria. Transporte y la Jefe reciben el aviso.',
       campos: campoSel('vnVeh', 'Carro', opciones, v ? v.id : (D().vehiculos.find(esMiCarro) || D().vehiculos[0] || {}).id) +
@@ -797,7 +847,7 @@
         if (!fotoNov) return fallar('Falta la foto de la novedad.');
         const tipo = valor('vnTipo');
         return [['set', 'novedades', window.nube.idNuevo('no'), { vehiculoId: veh.id, placa: veh.placa, tipo, fecha: ahora(), km: kmv, descripcion: desc, foto: fotoNov,
-          reporta: persona().nombre, reportaRol: miRol(), costo, revisada: false, revisadaPor: '', revisadaEn: '', nota: '', conductorCorreo: veh.conductorCorreo || '' }]]
+          reporta: persona().nombre, reportaRol: miRol(), costo, revisada: false, revisadaPor: '', revisadaEn: '', nota: '', conductorCorreo: veh.conductorCorreo || '', ...window.UI.datosFoto(fotoInfos.vnFoto) }]]
           .concat(['jefe', 'carros', 'gerente'].map(rol => aviso(rol, 'Novedad en un carro', `${persona().nombre} reportó ${(TIPO_NOV[tipo] || 'una novedad').toLowerCase()} en el ${veh.placa}: ${desc.slice(0, 100)}`)));
       } });
   }
@@ -833,7 +883,7 @@
   }
   /** Un tanqueo: kilometraje, galones, lo pagado y la foto del recibo. Si rinde mucho menos de lo normal del carro, avisa a Transporte y la Jefe. */
   function tanqueo(v) {
-    fotoTan = '';
+    fotoTan = ''; fotoInfos = {};
     const opciones = D().vehiculos.slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa))).map(x => [x.id, `${x.placa} · ${x.marca} ${x.modelo}`]);
     abrir({ titulo: 'Registrar un tanqueo', sub: 'La foto del recibo es obligatoria. Con dos tanques llenos seguidos se calcula cuántos km rinde el carro.',
       campos: campoSel('vqVeh', 'Carro', opciones, v ? v.id : (D().vehiculos.find(esMiCarro) || D().vehiculos[0] || {}).id) +
@@ -856,7 +906,7 @@
         if (precio < TAN_PRECIO_MIN || precio > TAN_PRECIO_MAX) return fallar(`Eso da ${A().cop(Math.round(precio))} por galón. Revisa los galones y lo que se pagó.`, 'vqValor');
         if (!fotoTan) return fallar('Falta la foto del recibo.');
         const id = window.nube.idNuevo('ta');
-        const nuevo = { vehiculoId: veh.id, placa: veh.placa, fecha: ahora(), km: kmv, galones: g, valor: pagado, lleno, foto: fotoTan, por: persona().nombre, porRol: miRol(), conductorCorreo: veh.conductorCorreo || '' };
+        const nuevo = { vehiculoId: veh.id, placa: veh.placa, fecha: ahora(), km: kmv, galones: g, valor: pagado, lleno, foto: fotoTan, por: persona().nombre, porRol: miRol(), conductorCorreo: veh.conductorCorreo || '', ...window.UI.datosFoto(fotoInfos.vqFoto) };
         const x = tramosDe(tanDe(veh.id).concat([Object.assign({ id }, nuevo)])).find(y => y.t.id === id);
         const ops = [['set', 'tanqueos', id, nuevo]];
         if (x && x.muyAlto) A().toast(`Ojo: el ${veh.placa} rindió ${nKmGal(x.kmGal)} km por galón, mucho más de lo normal (${nKmGal(x.prom)}). Puede que falte anotar un tanqueo.`);
@@ -1018,7 +1068,7 @@
           || D().necesidades.find(n => n.tipo === 'viaje' && n.conductor === cond && n.fechaReunion === act.fecha && ['pendiente', 'listo'].includes(n.estado) && n.vehiculoId);
         if (otro) return fallar(`${cond} ya tiene otro viaje ese día${otro.destino ? ' (' + otro.destino + ')' : otro.comunidad ? ' (a la ' + otro.comunidad + ')' : ''}. Escoge otro carro (con otro conductor).`, 'vrVeh');
         const txt = `${veh.placa} para el ${A().fechaCorta(act.fecha)} a las ${act.hora} (${act.destino}). Conductor: ${cond}.`;
-        return [['mezclar', 'reservas', act.id, { estado: 'aprobada', vehiculoId: veh.id, placa: veh.placa, conductor: cond, conductorCorreo: veh.conductorCorreo, decidePor: persona().nombre, decideCorreo: miCorreo(), decideEn: A().hoyISO() }]]
+        return [['mezclar', 'reservas', act.id, { estado: 'aprobada', vehiculoId: veh.id, placa: veh.placa, conductor: cond, conductorCorreo: veh.conductorCorreo, decidePor: persona().nombre, decideCorreo: miCorreo(), decideEn: new Date().toISOString() }]]
           .concat(Array.from(new Set([act.porRol, 'conductor'])).map(rol => aviso(rol, rol === 'conductor' && act.porRol !== 'conductor' ? 'Te tocó un viaje' : 'Te aprobaron el carro', txt)));
       } });
     // Al cambiar de carro, el conductor cambia solo (es el que tiene asignado ese carro).
@@ -1033,7 +1083,7 @@
         if (!act || act.estado !== 'pedida') return fallar('Este pedido ya cambió. Ciérralo y revisa la lista.');
         if (esMiaRes(act)) return fallar('Nadie rechaza lo suyo: si ya no lo necesitas, cancélalo.');
         if (mot.length < 3) return fallar('Cuenta por qué no se puede.', 'vrMotivo');
-        return [['mezclar', 'reservas', act.id, { estado: 'rechazada', motivoRechazo: mot, decidePor: persona().nombre, decideCorreo: miCorreo(), decideEn: A().hoyISO() }],
+        return [['mezclar', 'reservas', act.id, { estado: 'rechazada', motivoRechazo: mot, decidePor: persona().nombre, decideCorreo: miCorreo(), decideEn: new Date().toISOString() }],
           aviso(act.porRol, 'Rechazaron tu pedido de carro', `${act.destino}, ${A().fechaCorta(act.fecha)}: ${mot}`)];
       } });
   }
@@ -1046,13 +1096,13 @@
         const act = resPorId(r.id);
         if (!act || !['pedida', 'aprobada'].includes(act.estado) || !cancelable(act)) return fallar('Esto ya cambió (por ejemplo, el carro ya salió). Ciérralo y revisa la lista.');
         const quien = esMiaRes(act) ? '' : `${persona().nombre} canceló ${act.estado === 'aprobada' ? 'la reserva' : 'el pedido'} de carro para el ${A().fechaCorta(act.fecha)} (${act.destino}).`;
-        return [['mezclar', 'reservas', act.id, { estado: 'cancelada', canceladaPor: persona().nombre, canceladaEn: A().hoyISO() }]]
+        return [['mezclar', 'reservas', act.id, { estado: 'cancelada', canceladaPor: persona().nombre, canceladaEn: new Date().toISOString() }]]
           .concat(quien ? Array.from(new Set([act.porRol].concat(act.estado === 'aprobada' ? ['conductor'] : []))).map(rol => aviso(rol, 'Cancelaron un carro', quien)) : []);
       } });
   }
   /** Salida o llegada del carro (con las 5 fotos y la revisión). */
   function entrega(v, tipo, viajeId, reservaId) {
-    fotos = {};
+    fotos = {}; fotoInfos = {};
     const salida = tipo === 'salida';
     // Si sale desde la hoja de vida y el carro tiene un viaje hoy, la salida queda ligada a ese viaje.
     const viaje = viajeId ? D().necesidades.find(n => n.id === viajeId) : salida ? viajes().find(n => n.vehiculoId === v.id && n.fechaReunion === A().hoyISO() && !salioEn(n)) || null : null;
@@ -1066,14 +1116,14 @@
       campos: (esConductor() && salida ? '' : campoSel('vsCond', 'Conductor', conductores.map(x => [x, x]), condDefecto)) +
         `<div class="fields cols">${campoNum('vsKm', 'Kilometraje', '', 0, 2000000)}${campoSel('vsComb', 'Combustible', COMBUSTIBLE, salida ? 'lleno' : '1/2')}</div>` +
         `<div class="field"><label for="vsCon">${salida ? 'Quién entrega el carro' : 'Quién recibe el carro'}</label><input id="vsCon" list="vsConLista" maxlength="60" autocomplete="off" value="${esH(miRol() === 'conductor' ? QUIEN_ENTREGA[0] : persona().nombre)}"><datalist id="vsConLista">${QUIEN_ENTREGA.map(x => `<option value="${esH(x)}">`).join('')}</datalist></div>` +
-        `<div class="field"><span class="lbl">Fotos (todas obligatorias)</span><div class="fotos-grid">${LADOS.map(([k, t]) => campoFoto('vf_' + k, t)).join('')}</div></div>` +
+        `<div class="field"><span class="lbl">Fotos (todas obligatorias)</span><button type="button" class="btn foto-btn" data-tomar="serie"><span data-ico="camara"></span><span>Tomar las 5 fotos seguidas</span></button><p class="meta">O toca cada foto para tomar solo esa.</p><div class="fotos-grid">${LADOS.map(([k, t]) => campoFoto('vf_' + k, t)).join('')}</div></div>` +
         (salida ? '' : '<p class="meta">Revisión al llegar: marca solo lo que notes (los puntos que no marques no se cuentan).</p>') +
         `<div class="field"><span class="lbl">${salida ? 'Revisión antes de salir: lo más importante' : 'Revisión: lo más importante'}</span>${REV_CRITICOS.map(filaRev).join('')}</div>` +
         `<div class="field"><span class="lbl">${salida ? 'Revisión antes de salir: lo demás' : 'Revisión: lo demás'}</span>${REV_OTROS.map(filaRev).join('')}</div><div id="vsAlerta"></div>` +
         (salida ? `<div id="vsFalta" role="status"></div><div id="vsFotoProbBox" hidden>${campoFoto('vf_problema', 'Foto del problema (obligatoria si el carro no sale)')}</div>` : '') +
         `<div class="field"><label for="vsObs">Observaciones</label><textarea id="vsObs" rows="2" maxlength="300" placeholder="Ej: llegó con poco combustible"></textarea></div>`,
       primario: salida ? 'Registrar salida' : 'Registrar llegada', icono: 'llave', listo: salida ? 'Listo: salida registrada. Transporte ya sabe.' : 'Listo: llegada registrada. El carro quedó disponible.',
-      base: Object.assign({}, v), esSalida: salida,
+      base: Object.assign({}, v), esSalida: salida, placa: v.placa,
       ops: () => {
         // Salida con un punto crítico mal: no sale. Se reporta el problema (con una foto) y se avisa; no hacen falta el kilometraje ni las 5 fotos.
         if (salida) {
@@ -1085,7 +1135,7 @@
             const desc = `${PREFIJO_REV} ${criticos.join(', ').toLowerCase()} mal. ${obs0}`.slice(0, 300);
             accion.listo = 'Listo: problema reportado. El carro no salió y ya les llegó el aviso.';
             return [['set', 'novedades', window.nube.idNuevo('no'), { vehiculoId: v.id, placa: v.placa, tipo: 'mantenimiento', fecha: ahora(), km: num(v.km), descripcion: desc, foto: f0,
-              reporta: persona().nombre, reportaRol: miRol(), costo: 0, revisada: false, revisadaPor: '', revisadaEn: '', nota: '', conductorCorreo: v.conductorCorreo || '' }]]
+              reporta: persona().nombre, reportaRol: miRol(), costo: 0, revisada: false, revisadaPor: '', revisadaEn: '', nota: '', conductorCorreo: v.conductorCorreo || '', ...window.UI.datosFoto(fotoInfos.vf_problema) }]]
               .concat(['jefe', 'carros', 'gerente'].map(rol => aviso(rol, 'Un carro no debe salir', `${persona().nombre} no sacó el ${v.placa}: ${desc.slice(0, 120)}`)));
           }
         }
@@ -1108,7 +1158,7 @@
         if (malos.length && obs.length < 5) return fallar(`Marcaste un problema (${malos.join(', ')}): cuéntalo en observaciones.`, 'vsObs');
         const ent = { vehiculoId: v.id, placa: v.placa, tipo, fecha: ahora(), km: kmv, combustible: valor('vsComb'), conductor: cond, con,
           fotos: { frente: fotos.vf_frente, atras: fotos.vf_atras, izquierda: fotos.vf_izquierda, derecha: fotos.vf_derecha, llantas: fotos.vf_llantas },
-          revision, observaciones: obs, por: persona().nombre, porRol: miRol(), reunionId: viaje ? viaje.reunionId : (!salida && ultima ? ultima.reunionId || '' : ''), reservaId: ligada ? ligada.id : '', conductorCorreo: v.conductorCorreo || '' };
+          revision, observaciones: obs, por: persona().nombre, porRol: miRol(), reunionId: viaje ? viaje.reunionId : (!salida && ultima ? ultima.reunionId || '' : ''), reservaId: ligada ? ligada.id : '', conductorCorreo: v.conductorCorreo || '', ...window.UI.datosFoto(infoEntrega()) };
         const entId = window.nube.idNuevo('en');
         const ops = [['set', 'entregas', entId, ent],
           ['mezclar', 'vehiculos', v.id, { estado: salida ? 'en-uso' : 'disponible', km: kmv, ultimaEntrega: entId, historial: paso(v, `${salida ? 'Salió con' : 'Llegó con'} ${cond} (${km(kmv)})${viaje ? ' · viaje a la ' + viaje.comunidad : ligada ? ' · viaje a ' + ligada.destino : ''}`) }]];
@@ -1199,7 +1249,7 @@
     const chip = (acc, k, txt, n, on) => `<button type="button" class="chip" data-accion="${acc}" data-id="${esH(k)}" data-veh="${esH(v.id)}" aria-pressed="${on}">${esH(txt)}${n == null ? '' : ` <span class="n">${n}</span>`}</button>`;
     const cuantos = k => k === 'todo' ? pasos.length : pasos.filter(p => p.tipos.includes(k)).length;
     return `<div class="section-label">Quién lo ha tenido</div>` + (quien.length ? `<div class="list">${quien.map(x => `<div class="card"><span class="card-head"><span class="card-title">${esH(x.c)}</span>${x.ahora ? App.pill('Lo tiene ahora', 's-listo', 'listo') : ''}</span>
-        <span class="facts"><span>${x.veces} ${x.veces === 1 ? 'vez' : 'veces'}</span><span>${x.km ? esH(km(x.km)) + ' recorridos' : 'sin llegada todavía'}</span><span>última vez ${esH(App.hace(x.ultima))}</span></span></div>`).join('')}</div>` : '<p class="meta">Todavía nadie ha salido con este carro.</p>')
+        <span class="facts"><span>${x.veces} ${x.veces === 1 ? 'vez' : 'veces'}</span><span>${x.km ? esH(km(x.km)) + ' recorridos' : 'sin llegada todavía'}</span><span>última vez ${esH(cuandoFue(x.ultima))}</span></span></div>`).join('')}</div>` : '<p class="meta">Todavía nadie ha salido con este carro.</p>')
       + `<div class="section-label">Historial completo</div>
         <div class="chips sub" role="group" aria-label="Filtrar el historial">${LINEA_FILTROS.map(([k, t]) => chip('lineafiltro', k, t, cuantos(k), lineaFiltro === k)).join('')}</div>
         <div class="chips sub" role="group" aria-label="Orden del historial">${chip('lineaorden', 'nuevo', 'Lo más nuevo primero', null, lineaOrden === 'nuevo')}${chip('lineaorden', 'viejo', 'Desde el comienzo', null, lineaOrden === 'viejo')}</div>
@@ -1211,10 +1261,10 @@
   async function excelHistorial(v, b) {
     b.disabled = true;
     try {
-      const f = window.UI.fechaLocal, gen = `Generado el ${A().hoyISO()}.`;
+      const gen = `Generado el ${A().hoyISO()}.`;
       const filas = pasosDe(v).sort((a, c) => msFecha(c.fecha) - msFecha(a.fecha))
-        .map(p => ({ Fecha: /^\d{4}-\d{2}-\d{2}$/.test(String(p.fecha)) ? p.fecha : f(p.fecha, true), Tipo: p.tipos.map(k => LINEA_TIPO[k]).join(', '), Qué: p.titulo, Quién: p.quien || '', Detalle: p.detalle || '' }));
-      const quien = quienLoHaTenido(v).map(x => ({ Conductor: x.c, Veces: x.veces, 'Km recorridos': x.km, 'Última vez': /^\d{4}-\d{2}-\d{2}$/.test(String(x.ultima)) ? x.ultima : f(x.ultima, true), 'Lo tiene ahora': x.ahora ? 'Sí' : 'No' }));
+        .map(p => ({ Fecha: fechaExcel(p.fecha), Tipo: p.tipos.map(k => LINEA_TIPO[k]).join(', '), Qué: p.titulo, Quién: p.quien || '', Detalle: p.detalle || '' }));
+      const quien = quienLoHaTenido(v).map(x => ({ Conductor: x.c, Veces: x.veces, 'Km recorridos': x.km, 'Última vez': fechaExcel(x.ultima), 'Lo tiene ahora': x.ahora ? 'Sí' : 'No' }));
       await window.Excel.descargar({ archivo: `Historial ${v.placa} ${A().hoyISO()}`, hojas: [
         window.Excel.deObjetos('Historial', `Historial del ${v.placa}`, `Todo lo que ha pasado con el carro, de lo más nuevo a lo más viejo. ${gen}`, filas),
         window.Excel.deObjetos('Quién lo ha tenido', `Quién ha tenido el ${v.placa}`, `Cada conductor con sus salidas. ${gen}`, quien)] });
@@ -1266,7 +1316,7 @@
         <dl class="datos"><dt>Rinde</dt><dd>${trs.length ? esH(nKmGal(rd.kmGal)) + ' km por galón' : 'Falta calcularlo'}</dd>${verPesos() ? `<dt>Combustible</dt><dd>${trs.length ? esH(App.cop(Math.round(rd.costoKm))) + ' por km' : 'Con dos tanques llenos seguidos se calcula'}</dd><dt>Costo este mes</dt><dd>${esH(App.cop(cm.total))} <span class="meta">(novedades ${esH(App.cop(cm.nov))}, mantenimientos ${esH(App.cop(cm.mtt))}, combustible ${esH(App.cop(cm.comb))})</span></dd>` : ''}</dl>
         ${tans.length ? `<div class="list">${tans.slice(0, 4).map(t => tarjetaTanqueo(t, trs.find(x => x.t.id === t.id))).join('')}</div>${tans.length > 4 ? `<p class="meta">Los últimos 4 de ${tans.length}. Todos están en Tanqueos.</p>` : ''}` : '<p class="meta">Todavía no hay tanqueos de este carro.</p>'}
         <div class="section-label">Novedades (${ns.length})</div>${ns.length ? `<div class="list">${ns.map(tarjetaNovedad).join('')}</div>` : '<p class="meta">Sin novedades.</p>'}
-        <div class="section-label">Salidas y llegadas</div>${es.length ? `<ul class="necesidades-l">${es.map(e => `<li><span class="nf-cab"><span class="nf-t"><b>${e.tipo === 'salida' ? 'Salida' : 'Llegada'} · ${esH(km(e.km))}</b><span class="meta">${esH(e.conductor)} · ${e.tipo === 'salida' ? 'entregó' : 'recibió'} ${esH(e.con)} · ${esH(App.hace(e.fecha))} · combustible ${esH(e.combustible)}</span>${e.observaciones ? `<span class="meta">${esH(e.observaciones)}</span>` : ''}</span>${Object.values(e.revision || {}).every(Boolean) ? App.pill('Revisión bien', 's-disco', 'check') : App.pill('Con problemas', 's-peligro', 'aviso')}</span><span class="meta rev-res">Críticos: ${esH(textoRevision(e.revision).criticos)} · Otros: ${esH(textoRevision(e.revision).otros)}</span><div class="fotos-fila">${fotosDe(e)}</div></li>`).join('')}</ul>` : '<p class="meta">Todavía no hay salidas registradas.</p>'}
+        <div class="section-label">Salidas y llegadas</div>${es.length ? `<ul class="necesidades-l">${es.map(e => `<li><span class="nf-cab"><span class="nf-t"><b>${e.tipo === 'salida' ? 'Salida' : 'Llegada'} · ${esH(km(e.km))}</b><span class="meta">${esH(e.conductor)} · ${e.tipo === 'salida' ? 'entregó' : 'recibió'} ${esH(e.con)} · ${esH(cuandoFue(e.fecha))} · combustible ${esH(e.combustible)}</span>${e.observaciones ? `<span class="meta">${esH(e.observaciones)}</span>` : ''}</span>${Object.values(e.revision || {}).every(Boolean) ? App.pill('Revisión bien', 's-disco', 'check') : App.pill('Con problemas', 's-peligro', 'aviso')}</span><span class="meta rev-res">Críticos: ${esH(textoRevision(e.revision).criticos)} · Otros: ${esH(textoRevision(e.revision).otros)}</span><div class="fotos-fila">${fotosDe(e)}</div>${window.UI.notaFoto(e.fotoInfo, e.servidorEn)}</li>`).join('')}</ul>` : '<p class="meta">Todavía no hay salidas registradas.</p>'}
         ${htmlHistorialCarro(v)}` });
     accion.volverA = v.id;
   }
@@ -1357,6 +1407,7 @@
   $('veCampos').addEventListener('click', alTocarFoto);
   $('vehContenido').addEventListener('click', alTocar);
   $('veCampos').addEventListener('click', e => { if (e.target.closest('[data-accion]')) alTocar(e); });
+  $('veCampos').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tomar]'); if (b) tomarFoto(b.dataset.tomar); });
   $('veCampos').addEventListener('change', alEscogerFoto);
   $('veCampos').addEventListener('change', e => { if (e.target.matches && e.target.matches('input[type="radio"][name^="vr_"]')) alCambiarRevision(); });
   // El buscador repinta 300 ms después de la última tecla y deja el cursor donde estaba.

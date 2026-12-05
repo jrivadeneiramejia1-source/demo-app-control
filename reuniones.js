@@ -50,7 +50,7 @@
   const HECHO = ['autorizado', 'listo', 'cancelado'];
   // Quiénes informan lo que hay en cada tarea (la Jefe decide con esa información). Debe coincidir con firestore.rules.
   const INFORMAN = { refrigerios: ['compras', 'asistente'], almuerzo: ['compras', 'asistente'], carros: ['carros'], logistica: ['asistente'] };
-  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotoActa = '';
+  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotoActa = '', fotoActaInfo = null;
 
   /* ---------- datos derivados ---------- */
   const reunionPorId = id => window.UI.indice(D().reuniones).get(id) || null;
@@ -764,12 +764,12 @@
   function acta(n) {
     const r = reunionPorId(n.reunionId);
     if (!r) return null;
-    fotoActa = '';
+    fotoActa = ''; fotoActaInfo = null;
     abrir({ titulo: 'Registrar el acta y el formato diario', sub: `${r.comunidad}, ${fechaTxt(r)}.`,
       campos: `<div class="fields cols">${campoNum('rcAsis', 'Asistentes', '', 0, 5000)}<div></div></div>` +
         `<div class="fields cols">${campoTxt('rcIni', 'Hora de inicio', r.hora, '', 5, 'time')}${campoTxt('rcFin', 'Hora de cierre', '', '', 5, 'time')}</div>` +
         `<div class="field"><label for="rcObs">Observaciones y compromisos</label><textarea id="rcObs" rows="3" maxlength="600" placeholder="Ej: la comunidad pidió una segunda reunión"></textarea></div>` +
-        `<div class="field"><span class="lbl">Foto de la lista firmada</span><label class="btn foto-btn"><span data-ico="camara"></span><span id="rcFotoTxt">Tomar o escoger foto</span><input id="rcFoto" class="archivo-oculto" type="file" accept="image/*" capture="environment"></label><img id="rcFotoVer" class="factura-mini" alt="Foto de la lista firmada" hidden></div>`,
+        `<div class="field"><span class="lbl">Foto de la lista firmada</span><button type="button" class="btn foto-btn" id="rcTomar"><span data-ico="camara"></span><span id="rcFotoTxt">Tomar foto</span></button><input id="rcFoto" class="archivo-oculto" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true"><img id="rcFotoVer" class="factura-mini" alt="Foto de la lista firmada" hidden></div>`,
       primario: 'Guardar acta', icono: 'check', listo: 'Listo: acta registrada. La reunión quedó como realizada.',
       ops: () => {
         const asis = entero('rcAsis'), ini = valor('rcIni'), fin = valor('rcFin'), obs = valor('rcObs');
@@ -777,17 +777,24 @@
         if (!/^\d{2}:\d{2}$/.test(ini)) return fallar('Escribe la hora de inicio.', 'rcIni');
         if (!/^\d{2}:\d{2}$/.test(fin) || fin <= ini) return fallar('La hora de cierre debe ser después de la de inicio.', 'rcFin');
         if (obs.length < 5) return fallar('Escribe las observaciones de la reunión.', 'rcObs');
-        return [['mezclar', 'necesidades', n.id, hecho({ estado: 'listo', acta: { asistentes: asis, inicio: ini, fin, observaciones: obs, foto: fotoActa } })],
+        return [['mezclar', 'necesidades', n.id, hecho({ estado: 'listo', acta: { asistentes: asis, inicio: ini, fin, observaciones: obs, foto: fotoActa }, ...window.UI.datosFoto(fotoActaInfo) })],
           ['mezclar', 'reuniones', r.id, { estado: 'realizada', actaId: n.id, historial: paso(r, `Acta registrada: ${plural(asis, 'asistente', 'asistentes')}`) }],
           aviso('jefe', 'Acta registrada', `${r.comunidad}: ${plural(asis, 'asistente', 'asistentes')}. ${obs.slice(0, 120)}`)];
       } });
+    // La foto llega de la cámara de la app (con sello) o, de respaldo, del campo de archivo (queda marcada «No se tomó en la app»).
+    const verActa = (dato, info) => { fotoActa = dato; fotoActaInfo = window.UI.infoFoto(info); const v = $('rcFotoVer'); v.src = dato; v.hidden = false; $('rcFotoTxt').textContent = 'Cambiar foto'; $('reErr').hidden = true; };
     $('rcFoto').addEventListener('change', async e => {
       const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
       $('rcFotoTxt').textContent = 'Preparando la foto…';
       preparandoFoto++; $('rePrimario').disabled = true;
-      try { fotoActa = await window.UI.leerFoto(f); const v = $('rcFotoVer'); v.src = fotoActa; v.hidden = false; $('rcFotoTxt').textContent = 'Cambiar foto'; $('reErr').hidden = true; }
-      catch (er) { fotoActa = ''; $('rcFotoTxt').textContent = 'Tomar o escoger foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge una imagen.'); }
+      try { verActa(await window.UI.leerFoto(f), window.UI.infoArchivo(f)); }
+      catch (er) { $('rcFotoTxt').textContent = fotoActa ? 'Cambiar foto' : 'Tomar foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge una imagen.'); }
       finally { preparandoFoto = Math.max(0, preparandoFoto - 1); if (!preparandoFoto && !guardando && $('rePrimario')) $('rePrimario').disabled = false; }
+    });
+    $('rcTomar').addEventListener('click', async () => {
+      if (preparandoFoto) return;
+      let res; try { res = await window.Camara.tomar({ titulo: 'Foto de la lista firmada', contexto: 'Acta · ' + String(r.comunidad || '').slice(0, 40), lado: 1280, maximo: 450000, respaldo: $('rcFoto') }); } catch (er) { return fallar('No se pudo abrir la cámara. Intenta otra vez.'); }
+      if (res && $('rcFotoVer') && $('rcFotoVer').isConnected) verActa(res.foto, res.info);
     });
     return true;
   }

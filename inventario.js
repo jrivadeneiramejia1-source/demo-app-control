@@ -1280,7 +1280,7 @@
   }
 
   // Foto de la factura: se achica en el teléfono (máximo 1280 px, JPEG) y se guarda con la compra.
-  let fotoFactura = '';
+  let fotoFactura = '', fotoFacturaInfo = null;   // la foto de la factura y sus datos (cuándo, dónde, si se tomó en la app)
   const leerFoto = (...a) => window.UI.leerFoto(...a);
   /** ¿Esta compra fue autorizada por el Gerente general (en dos pasos, pedida por la Coordinadora o directamente por él)? */
   const autorizoGerente = c => Boolean(c && c.autoriza && (
@@ -1294,14 +1294,14 @@
   ));
   function registrarCompra(c, sinAutorizacion) {
     const a = c && c.articuloId ? artPorId(c.articuloId) : null;
-    fotoFactura = '';
+    fotoFactura = ''; fotoFacturaInfo = null;
     abrirAccion({
       titulo: sinAutorizacion ? 'Registrar compra hecha sin autorización' : 'Registrar compra',
       sub: sinAutorizacion ? 'Para que quede el registro: el Coordinador de compras recibe el aviso y la compra se ve en rojo en el resumen.' : `${c.que}: ${cantTxt(c.cantidad, c.unidad)}, autorizada por ${c.autoriza || 'la Coordinadora'}.`,
       campos: (sinAutorizacion ? campoTxt('acQue', 'Qué se compró', '', 'Ej: garrafones de agua', 100) + `<div class="fields cols">${campoNum('acCant', 'Cantidad', 1, 1, 99999)}${campoSel('acUni', 'Unidad', UNIDADES.map(u => [u, u]), 'unidades')}</div>` + campoSel('acCat', 'Categoría', CATEGORIAS.map(x => [x, x]), 'Otro') + campoTxt('acPara', 'Para qué', '', 'Ej: para la reunión de hoy', 140) + campoTxt('acQuien', 'Quién compró', '', 'Nombre', 60) : '') +
         campoProv('acProv', 'Proveedor', (c && (c.proveedor || c.proveedorSug)) || (a && a.proveedor) || '', 'Escribe o escoge de la lista', 80, 'Si no está en la lista, se agrega solo a Proveedores.') +
         campoNum('acValor', 'Valor pagado (pesos)', c ? c.valorAprox : '', 0, null, c ? `Autorizado: aprox. ${A().cop(c.valorAprox)}.` : '') +
-        `<div class="field"><span class="lbl">Foto de la factura</span><label class="btn foto-btn"><span data-ico="camara"></span><span id="acFotoTxt">Tomar o escoger foto</span><input id="acFoto" class="archivo-oculto" type="file" accept="image/*" capture="environment"></label><img id="acFotoVer" class="factura-mini" alt="Foto de la factura" hidden></div>`,
+        `<div class="field"><span class="lbl">Foto de la factura</span><button type="button" class="btn foto-btn" id="acTomar"><span data-ico="camara"></span><span id="acFotoTxt">Tomar foto</span></button><button type="button" class="btn ghost small" id="acGaleriaBtn">Escoger de la galería</button><p class="meta">Una foto de la galería queda marcada «No se tomó en la app».</p><input id="acFoto" class="archivo-oculto" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true"><input id="acGaleria" class="archivo-oculto" type="file" accept="image/*" tabindex="-1" aria-hidden="true"><img id="acFotoVer" class="factura-mini" alt="Foto de la factura" hidden></div>`,
       primario: 'Guardar compra', icono: 'check',
       listo: sinAutorizacion ? 'Listo: compra registrada. Quedó marcada sin autorización.' : `Listo: compra registrada. Le llegó el aviso a ${nombreRol('asistente')} para recibirla.`,
       ops: () => {
@@ -1317,7 +1317,7 @@
         if (sinAutorizacion) {
           return [...opsProv, ['set', 'compras', window.nube.idNuevo('co'), { que: valor('acQue'), cantidad: entero('acCant'), unidad: valor('acUni'), categoria: valor('acCat'), valorAprox: v, paraQue: valor('acPara') || 'Sin dato',
             pide: valor('acQuien'), pideRol: persona().rol, autoriza: '', estado: 'sin-autorizar', proveedor: provNom, proveedorId: provId, valorReal: v, fechaPedido: A().hoyISO(), fechaCompra: A().hoyISO(), entregadoA: '', motivoRechazo: '', articuloId: '',
-            factura: fotoFactura, revisada: false, historial: [{ fecha: ahora(), texto: `Registró una compra de ${valor('acQuien')} hecha sin autorización en ${provNom}`, por: persona().nombre }], ...misMarcas() }],
+            factura: fotoFactura, ...window.UI.datosFoto(fotoFacturaInfo), revisada: false, historial: [{ fecha: ahora(), texto: `Registró una compra de ${valor('acQuien')} hecha sin autorización en ${provNom}`, por: persona().nombre }], ...misMarcas() }],
             aviso('coordcompras', 'Compra sin autorización', `${valor('acQuien')} compró ${valor('acQue')} en ${provNom} (${A().cop(v)}) sin autorización.`),
             aviso('compras', 'Compra sin autorización', `${valor('acQuien')} compró ${valor('acQue')} (${A().cop(v)}) sin autorización.`)];
         }
@@ -1325,7 +1325,7 @@
         if (v > tope) return fallar(`Eso pasa mucho de lo autorizado (${A().cop(c.valorAprox)}; lo más que se puede pagar son ${A().cop(Math.round(tope))}). Pide una autorización nueva.`, 'acValor');
         // Más del 10 % sobre lo autorizado: queda dicho en el historial y le avisa a la Coordinadora (y al Gerente general si él la había autorizado).
         const sobre = num(c.valorAprox) > 0 && v > num(c.valorAprox) * 1.1, pct = Math.round((v / Math.max(1, num(c.valorAprox)) - 1) * 100);
-        return [...opsProv, ['mezclar', 'compras', c.id, { estado: 'comprado', proveedor: provNom, proveedorId: provId, valorReal: v, fechaCompra: A().hoyISO(), factura: fotoFactura || c.factura || '', compradaPorCorreo: persona().correo, historial: paso(c, `Compró en ${provNom} por ${A().cop(v)}${sobre ? ` (${pct} % más de lo autorizado)` : ''}`) }],
+        return [...opsProv, ['mezclar', 'compras', c.id, { estado: 'comprado', proveedor: provNom, proveedorId: provId, valorReal: v, fechaCompra: A().hoyISO(), factura: fotoFactura || c.factura || '', ...(fotoFactura ? window.UI.datosFoto(fotoFacturaInfo) : {}), compradaPorCorreo: persona().correo, historial: paso(c, `Compró en ${provNom} por ${A().cop(v)}${sobre ? ` (${pct} % más de lo autorizado)` : ''}`) }],
           aviso('asistente', 'Compra en camino: hay que recibirla', `${persona().nombre} compró ${cantTxt(c.cantidad, c.unidad)} de ${c.que} en ${provNom}. ${a || lineasDe(c).some(esNueva) ? 'Recíbela en bodega cuando llegue.' : `Cuando llegue, entrégala a ${c.pide}.`}`),
           c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Ya se compró', `Se compró ${c.que} en ${provNom}.`) : null,
           sobre ? aviso('coordcompras', 'Pagaron más de lo autorizado', `${c.que}: autorizado ${A().cop(c.valorAprox)}, pagado ${A().cop(v)} (${pct} % más).`) : null,
@@ -1336,16 +1336,24 @@
     const avisoProv = () => { const t = valor('acProv'), ay = $('acProvAy'); if (!ay) return; const k = provPorNombre(t); ay.textContent = t.length < 2 ? 'Si no está en la lista, se agrega solo a Proveedores.' : k ? `Es «${k.nombre}»${k.nit ? ', NIT ' + k.nit : ''}.` : `«${t}» es nuevo: se agrega a Proveedores al guardar.`; };
     $('acCampos').oninput = e => { if (e.target && e.target.id === 'acProv') avisoProv(); };
     avisoProv();
-    $('acFoto').addEventListener('change', async e => {
+    // La foto llega de la cámara de la app (con sello) o, de respaldo, de un campo de archivo (la galería): esas quedan marcadas «No se tomó en la app».
+    const verFactura = (dato, info) => { fotoFactura = dato; fotoFacturaInfo = window.UI.infoFoto(info); const ver = $('acFotoVer'); ver.src = dato; ver.hidden = false; $('acFotoTxt').textContent = 'Cambiar foto'; $('acErr').hidden = true; };
+    const deArchivo = async e => {
       const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
       $('acFotoTxt').textContent = 'Preparando la foto…';
       preparando++; if ($('acPrimario')) $('acPrimario').disabled = true;
-      try {
-        fotoFactura = await leerFoto(f, 1280, 250000);
-        const ver = $('acFotoVer'); ver.src = fotoFactura; ver.hidden = false; $('acFotoTxt').textContent = 'Cambiar foto';
-        $('acErr').hidden = true;
-      } catch (er) { fotoFactura = ''; $('acFotoTxt').textContent = 'Tomar o escoger foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge una imagen.'); }
+      try { verFactura(await leerFoto(f, 1280, 250000), window.UI.infoArchivo(f)); }
+      catch (er) { $('acFotoTxt').textContent = fotoFactura ? 'Cambiar foto' : 'Tomar foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge una imagen.'); }
       finally { preparando = Math.max(0, preparando - 1); if (!preparando && !guardando && $('acPrimario')) $('acPrimario').disabled = false; }
+    };
+    $('acFoto').addEventListener('change', deArchivo);
+    $('acGaleria').addEventListener('change', deArchivo);
+    $('acGaleriaBtn').addEventListener('click', () => $('acGaleria').click());
+    $('acTomar').addEventListener('click', async () => {
+      if (preparando) return;
+      const que = String((c && c.que) || valor('acQue') || 'sin autorización').slice(0, 40);
+      let r; try { r = await window.Camara.tomar({ titulo: 'Foto de la factura', contexto: 'Factura · ' + que, lado: 1280, maximo: 250000, respaldo: $('acFoto') }); } catch (er) { return fallar('No se pudo abrir la cámara. Intenta otra vez.'); }
+      if (r && $('acFotoVer') && $('acFotoVer').isConnected) verFactura(r.foto, r.info);
     });
   }
 
@@ -2129,7 +2137,7 @@
   }
   const ETIQ_EX = { nombre: 'Nombre', codigo: 'Código', categoria: 'Categoría', unidad: 'Unidad', minimo: 'Mínimo', maximo: 'Máximo', ubicacion: 'Ubicación', costo: 'Precio', proveedor: 'Proveedor' };
   window.addEventListener('app:persona-cambio', () => {
-    filtroGerente = {}; previaEx = null; errorEx = ''; accion = null; cotizaciones = []; fotoFactura = ''; conteoEst = null; vistos = {}; preparando = 0;
+    filtroGerente = {}; previaEx = null; errorEx = ''; accion = null; cotizaciones = []; fotoFactura = ''; fotoFacturaInfo = null; conteoEst = null; vistos = {}; preparando = 0;
     Object.assign(sub, { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas' });
     const q = $('qInventario'); if (q) q.value = '';
   });
