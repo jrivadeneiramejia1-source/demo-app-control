@@ -22,7 +22,8 @@
   // Colombia no tiene horario de verano: siempre es UTC-5. Se calcula a mano (sin Intl) para que salga igual en cualquier teléfono.
   const fechaColombia = ms => {
     const d = new Date(ms - 5 * 3600000);
-    return `${dos(d.getUTCDate())}/${dos(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${dos(d.getUTCHours())}:${dos(d.getUTCMinutes())}:${dos(d.getUTCSeconds())}`;
+    const h = d.getUTCHours();   // hora de 12 con «a. m.» / «p. m.», como en el resto de la app
+    return `${dos(d.getUTCDate())}/${dos(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ${h % 12 || 12}:${dos(d.getUTCMinutes())}:${dos(d.getUTCSeconds())} ${h < 12 ? 'a. m.' : 'p. m.'}`;
   };
 
   const ESPERA_BOTON_SIN_GPS = 8000;   // si todavía no hay ubicación, aparece «Tomar sin GPS»
