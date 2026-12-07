@@ -854,8 +854,6 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 
 ---
 
----
-
 ## Mejoras de la etapa de pruebas (plan de 5 fases)
 Estas mejoras no cambian cómo se entra ni la seguridad (siguen las personas de prueba y los códigos de rol); solo quitan fallos y pulen el uso.
 
