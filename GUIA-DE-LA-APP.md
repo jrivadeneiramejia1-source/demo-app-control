@@ -1,9 +1,9 @@
 # Guía completa de la app «Control»
-*(para Jeiler, escrita el 21 de noviembre de 2026. Todo en un solo lugar.)*
+*(para Jeiler, escrita el 21 de noviembre de 2026 y puesta al día el 7 de diciembre de 2026. Todo en un solo lugar.)*
 
 Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace cada rol en cada pestaña y qué tiene permitido o prohibido**. Está escrita en palabras simples. Si algo no se entiende, dímelo y lo explico mejor.
 
-**Una advertencia antes de empezar.** Hay una parte que ya está hecha y probada pero **todavía no está publicada**: los Excel con formato bonito (título, negrillas, cuadros), la plantilla de personas que trae lo que ya está, y los botones nuevos de Excel en Equipos y Reuniones. Un control de seguridad bloqueó guardarlos (ver el capítulo 13). Cuando lo ajustes y yo guarde, quedan en la app. Todo lo demás de esta guía ya está en la app publicada.
+**Una nota antes de empezar.** Todo lo que cuenta esta guía ya está en la app publicada, incluidos los Excel con formato bonito y la cámara con sello de fecha, hora y lugar. Lo único que falta publicar a mano son las reglas de Firebase y los Workers cuando cambian (ver el capítulo 15 y la lista de «uso real»).
 
 ---
 
@@ -215,7 +215,7 @@ Un renglón por rol, con **Crear código**, **Copiar** y **Cambiar**.
 - **Lo pueden usar varias personas** del mismo rol.
 - **Cambiar** hace uno nuevo y el viejo **deja de servir**.
 
-**E) Funciones sueltas (dentro de la ficha de cada persona).** Tres interruptores de «Como su rol (sí/no) · Sí · No»: **Puede pedir compras**, **Ve las cantidades de la bodega** y **Ve todos los carros**. Debajo de cada uno dice en simple qué cambia («Ya no podrá pedir compras (solo material)»). Si le quitas algo que hoy puede hacer, la app avisa antes. Cada cambio deja una línea en el historial y el botón **«Historial de esta persona»** muestra solo los de ella. Las plantillas de rol también llevan funciones. Solo sirven con cuenta propia (las personas de prueba usan siempre lo de su rol) y Firebase las hace cumplir.
+**E) Funciones sueltas (dentro de la ficha de cada persona).** Cinco interruptores de «Como su rol (sí/no) · Sí · No»: **Puede pedir compras**, **Ve las cantidades de la bodega**, **Ve todos los carros**, **Registra salidas y llegadas de cualquier carro** y **Puede pedir un carro**. Debajo de cada uno dice en simple qué cambia («Ya no podrá pedir compras (solo material)»). Si le quitas algo que hoy puede hacer, la app avisa antes. Cada cambio deja una línea en el historial y el botón **«Historial de esta persona»** muestra solo los de ella. Las plantillas de rol también llevan funciones. Solo sirven con cuenta propia (las personas de prueba usan siempre lo de su rol) y Firebase las hace cumplir.
 
 **Al final: «Seguridad».** Un interruptor para **apagar las personas de prueba**. Se usa cuando la app se vaya a usar con datos reales (ver capítulo 14).
 
@@ -576,10 +576,10 @@ Para un viaje que no es una reunión (por ejemplo, llevar documentos a Maicao o 
 5. **Cancelar:** quien pidió cancela su pedido mientras no lo han respondido; Transporte y la Jefe cancelan también una **reserva aprobada** (el carro queda libre otra vez) mientras el carro no haya salido. Se avisa al conductor.
 - **Lo que revisan las reglas de Firebase:** que quien pide tenga nivel de trabajo, que el pedido nazca «pedido» a su nombre y con su correo, que nadie decida lo suyo y que el carro exista, no esté en el taller y tenga los papeles vigentes ese día. Que **no haya dos reservas o reuniones con el mismo carro el mismo día** lo revisa la app (las reglas no pueden contar documentos): si dos personas aprueban al mismo tiempo, podrían chocar; la segunda verá el cambio al abrir de nuevo.
 - Lo reservado se cuenta por **día completo** (la hora es para avisar al conductor): igual que en las reuniones, un carro reservado un día no sale para otra cosa ese día.
-- El Excel de Vehículos no trae todavía una hoja de reservas.
+- El Excel de **Vehículos > Reportes** trae la hoja **Reservas** (fecha, hora, destino, carro, conductor y cómo terminó).
 
 ### 10.2.2 La hoja de vida: «Quién lo ha tenido» y el historial completo
-La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Quién lo ha tenido»** (por conductor: veces, km recorridos y última vez; «Lo tiene ahora» si lo tiene) y el **«Historial completo»**: historial del carro, cada salida y llegada («Salió con Oscar Farfán»), novedades reportadas y revisadas, tanqueos y reservas aprobadas o canceladas. Filtros: **Todo · Viajes · Mantenimiento y llantas · Novedades · Combustible · Papeles y taller · Reservas**. Orden: **«Lo más nuevo primero»** o **«Desde el comienzo»**; dice «N registros desde el …» y va de 30 en 30 («Ver más»). El botón **«Bajar el historial en Excel»** (Jefe, Transporte, Bodega y Gerente) baja todo sin filtro. **Se arma en pantalla con datos que ya existen: no escribe nada nuevo**, así que las reglas de Vehículos no cambiaron. No salen las reservas rechazadas o canceladas antes de aprobarse (no tenían carro). El mismo estilo de historial ya está en Equipos e Inventario.
+La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Quién lo ha tenido»** (por conductor: veces, km recorridos y última vez; «Lo tiene ahora» si lo tiene) y el **«Historial completo»**: historial del carro, cada salida y llegada («Salió con Oscar Farfán»), novedades reportadas y revisadas, tanqueos y reservas aprobadas o canceladas. Filtros: **Todo · Viajes · Mantenimiento y llantas · Novedades · Combustible · Papeles y taller · Reservas**. Cada línea muestra **la fecha y la hora de Colombia** (por ejemplo «3 dic, 8:30 p. m.»; el año solo sale si no es el actual; si el registro es viejo y solo trae el día, muestra solo el día) y «hace cuánto»; las reservas también guardan la hora en que se aprobaron o se cancelaron. Orden: **«Lo más nuevo primero»** o **«Desde el comienzo»**; dice «N registros desde el …» y va de 30 en 30 («Ver más»). El botón **«Bajar el historial en Excel»** (Jefe, Transporte, Bodega y Gerente) baja todo sin filtro. **Se arma en pantalla con datos que ya existen: no escribe nada nuevo**, así que las reglas de Vehículos no cambiaron. No salen las reservas rechazadas o canceladas antes de aprobarse (no tenían carro). El mismo estilo de historial ya está en Equipos e Inventario.
 
 ### 10.3 Reglas que se cumplen
 - **Novedad:** siempre con **foto** (tomada con la cámara de la app, ver 10.4). Tipos: llanta, choque, rayón, mantenimiento, otro. El conductor **no puede poner costo**; lo pone quien la revisa.
@@ -612,7 +612,7 @@ La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Qu
 ### 10.4 Fotos con la cámara de la app (fecha, hora y lugar)
 Desde la versión de la Fase 2 las fotos de **novedades, recibos de tanqueo, salidas y llegadas, la foto del problema, la factura de una compra y la lista firmada de un acta** se toman con una **cámara propia de la app**, no con la del teléfono:
 - Toca **«Tomar foto»**: se abre la cámara a pantalla completa. Arriba un **«Cancelar»**; abajo **«Tomar foto»**, y al tomarla **«Otra vez»** o **«Usar foto»**.
-- La foto sale con una **franja oscura abajo** que dice la **fecha y la hora de Colombia**, las **coordenadas del GPS** (con su precisión en metros) y de qué es (por ejemplo «ABC 123 · Novedad»). Ese texto queda **dibujado en la imagen**: no se puede quitar sin dañarla. La app **no busca el nombre del lugar**, solo guarda las coordenadas.
+- La foto sale con una **franja oscura abajo** que dice la **fecha y la hora de Colombia en formato de 12 horas** (por ejemplo «04/12/2026 8:30:15 p. m.»), las **coordenadas del GPS** (con su precisión en metros) y de qué es (por ejemplo «ABC 123 · Novedad»). Ese texto queda **dibujado en la imagen**: no se puede quitar sin dañarla. La app **no busca el nombre del lugar**, solo guarda las coordenadas.
 - **El GPS es opcional.** La píldora de la cámara dice «GPS buscando…», «GPS ±15 m» (verde), o por qué falta (sin permiso, sin señal, el equipo no tiene GPS). Si tarda, aparece **«Tomar sin GPS»**. La foto **nunca se bloquea** por el GPS: se guarda y queda anotado por qué no hubo ubicación.
 - **Salida y llegada:** el botón **«Tomar las 5 fotos seguidas»** pide frente, atrás, izquierda, derecha y llantas una tras otra, con una sola cámara y un solo GPS («1 de 5: Frente»). Cada foto también se puede tomar o repetir sola. Si sales con fotos ya tomadas, la cámara avisa que se perderían.
 - **Si la cámara no abre** (sin permiso, sin https, dentro de WhatsApp…), la pantalla explica por qué y cómo arreglarlo, y ofrece **«Usar la cámara del teléfono»**: esa foto también se sella, pero con **«No se tomó en la app»** y sin ubicación. En la factura también hay **«Escoger de la galería»**, marcada igual.
@@ -731,7 +731,7 @@ Piden **material** de la bodega y **compras** a su nombre, ven **sus** pedidos y
 ### 13.2 Cómo salen (formato)
 Todos con el mismo formato: **título grande en negrilla** arriba, una línea que explica qué es, **columnas en negrilla con fondo de color**, **cada dato en su cuadro**, columnas del ancho justo, **la fila de títulos fija al bajar** y filtros. La plata sale con `$` y miles.
 
-### 13.3 La plantilla de personas (lo nuevo)
+### 13.3 La plantilla de personas
 - Trae las personas **ya registradas e invitadas** (en gris, con «Ya registrada» o «Invitada»).
 - Trae **2 filas de ejemplo** (en amarillo, «Ejemplo (se ignora)»).
 - Debajo, **filas vacías con cuadros** y **listas desplegables** (rol, niveles, permisos extra).
@@ -739,14 +739,14 @@ Todos con el mismo formato: **título grande en negrilla** arriba, una línea qu
 - Se agregan las personas nuevas en las filas de abajo y se sube **la misma plantilla**: lo que ya estaba y los ejemplos **se omiten**, y **solo se guarda lo nuevo**.
 - El rol y los permisos de quien ya entró **no se cambian por el Excel**: se cambian desde su tarjeta.
 
-> **Estado:** hecho y probado, pero **todavía sin publicar**. Un control de seguridad (el plugin `seguridad-jeiler`) bloquea el guardado porque la librería de Excel (`lib/exceljs/exceljs.min.js`, código de otra gente) tiene números que parecen teléfonos. Hay que ajustar ese control para que ignore la carpeta `lib/`. Mientras tanto, la app publicada baja los Excel **sin ese formato**.
+> **Estado:** ya está publicada. La librería de Excel (`lib/exceljs/exceljs.min.js`, código de otra gente con licencia MIT) va dentro del repo y se carga solo al descargar.
 
 ---
 
 ## 14. Seguridad: qué protege la app y qué no
 
 ### Qué protege (y se probó)
-- **Las reglas de Firebase** son las que mandan: aunque alguien truque la pantalla, Firebase dice que no. Hay **147 pruebas** de esas reglas, incluidas pruebas de ataque.
+- **Las reglas de Firebase** son las que mandan: aunque alguien truque la pantalla, Firebase dice que no. Hay **356 pruebas** de esas reglas, incluidas pruebas de ataque.
 - **Cada módulo se lee solo con su nivel.** «Sin acceso» no lee nada.
 - **Correo confirmado obligatorio** para cuentas propias.
 - **El rol lo ponen la invitación o el código**, no la persona.
@@ -779,7 +779,8 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 - **El servidor de avisos nuevo** se probó con piezas falsas. Con Cloudflare real hay que crear el KV `AVISOS`, volver a pegar el Worker y volver a activar los avisos en cada teléfono.
 - **Los avisos de la campana** todavía los puede **leer** cualquiera con sesión (no los puede crear a nombre de otro). Falta cerrarlo por destinatario.
 - **Las 3 bodegas, sin probar de verdad:** las reglas nuevas con el Firebase real, los Excel nuevos abiertos en Excel o LibreOffice reales, imprimir la orden de compra en un celular real, el historial con cientos de registros reales y los avisos al teléfono con textos nuevos.
-- **Reglas y app se publican juntas:** reglas nuevas con la app vieja = no se crean pedidos ni movimientos; app nueva con reglas viejas = falla «Entregar» desde otra bodega. Además, los **datos de ejemplo versión 25** se recargan la primera vez que entre la Jefe de prueba (se pierde lo cambiado en la demo).
+- **Reglas y app se publican juntas:** reglas nuevas con la app vieja = no se crean pedidos ni movimientos; app nueva con reglas viejas = falla «Entregar» desde otra bodega. Además, los **datos de ejemplo versión 26** se recargan la primera vez que entre la Jefe de prueba (se pierde lo cambiado en la demo).
+- **La cámara con sello** se probó en el navegador de pruebas con una cámara y un GPS falsos. Falta probarla en teléfonos reales (Android y iPhone): el permiso de cámara, el GPS en la calle, dentro de WhatsApp y sin señal.
 - **Pedidos de material con varias líneas** y **préstamo de herramientas** (que queden «por devolver»): no se hicieron.
 - **Reuniones:** la Jefe solo puede subir o bajar a «solo ver» o «sin acceso». Logística y acta siguen **por rol** (no por persona).
 - **Bodega** es un supuesto mío (Andrés Beltrán).
@@ -853,10 +854,6 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 
 ---
 
-*Fin de la guía. Si algo no queda claro, o quieres que agregue un capítulo (por ejemplo, un paso a paso de cómo probar cada rol uno por uno), dímelo.*
-
----
-
 ## Mejoras de la etapa de pruebas (plan de 5 fases)
 Estas mejoras no cambian cómo se entra ni la seguridad (siguen las personas de prueba y los códigos de rol); solo quitan fallos y pulen el uso.
 
@@ -895,10 +892,11 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 8. **Variables de los Workers (avisos y agente)**: poner `ORIGENES` con la dirección de la app real (sin ruta, por ejemplo `https://control.ejemplo.com`; varias separadas por coma). Con eso se cierra a GitHub Pages y a «localhost». Sin `ORIGENES` los Workers siguen como en la demo. Solo para probar en un computador se pone además `MODO_PRUEBAS = 1`. **Volver a pegar los dos Workers** en Cloudflare después de esta etapa.
 9. **Límite de uso más estable (opcional):** en cada Worker, Settings > Bindings > Add > **Rate Limiting**, con el nombre `LIMITE`, para el límite por minuto. Si no se crea, se usa el conteo en memoria de siempre (aproximado).
 10. **Pegar las reglas nuevas de las fotos con cámara** (`firestore.rules`): `fotoInfo` y `servidorEn` son campos nuevos (opcionales) de novedades, tanqueos, salidas y llegadas, compras y reuniones.
-11. **Dominio propio** para la app real: no usar el `*.github.io` de la demo (todas las páginas de la cuenta comparten ese origen y el almacenamiento del navegador).
-11. **Gemini:** el plan gratis no sirve para correos con datos de personas (sus términos prohíben mandar información personal). Con datos reales hay que pagar el plan o no usar el agente. Necesita el «sí» de Jeiler.
-12. **Ley 1581 de 2012 (datos personales):** pendiente. La app todavía no tiene aviso de privacidad ni pide autorización. Se deja para el final y lo debe revisar el área jurídica.
-13. **Pegar las reglas nuevas** (`firestore.rules`): esta etapa agrega `plantillasRol` y `auditoriaPermisos` y el campo `plantillaId` en `usuarios`. Sin pegarlas, el panel de plantillas muestra el error de permisos.
+11. **Pegar también la regla de la hora en las reservas** (`firestore.rules`): las reservas de carro ahora guardan el día con la hora; las viejas, solo el día, siguen valiendo.
+12. **Dominio propio** para la app real: no usar el `*.github.io` de la demo (todas las páginas de la cuenta comparten ese origen y el almacenamiento del navegador).
+13. **Gemini:** el plan gratis no sirve para correos con datos de personas (sus términos prohíben mandar información personal). Con datos reales hay que pagar el plan o no usar el agente. Necesita el «sí» de Jeiler.
+14. **Ley 1581 de 2012 (datos personales):** pendiente. La app todavía no tiene aviso de privacidad ni pide autorización. Se deja para el final y lo debe revisar el área jurídica.
+15. **Pegar las reglas nuevas** (`firestore.rules`): esta etapa agrega `plantillasRol` y `auditoriaPermisos` y el campo `plantillaId` en `usuarios`. Sin pegarlas, el panel de plantillas muestra el error de permisos.
 
 ## 18. Quién hace qué (la matriz de roles)
 
@@ -944,3 +942,7 @@ Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas rela
 **Se recarga solo:** los datos suben a la **versión 26** (la 26 agrega, a 3 novedades de ejemplo, los datos de la foto con coordenadas inventadas: «GPS ±12 m», «No se tomó en la app» y un aviso de «se guardó 3 horas después»); la primera vez que entre la Jefe de prueba se borran y se vuelven a cargar (se pierde lo que se haya cambiado en la demo). Avisa antes de la presentación.
 
 **Cambios que se notan:** la clase ABC ahora sale 6 A, 6 B y 8 C, «Te toca contar hoy» trae 7 artículos y la próxima acta de entrega es la AC-0018.
+
+---
+
+*Fin de la guía. Si algo no queda claro, o quieres que agregue un capítulo (por ejemplo, un paso a paso de cómo probar cada rol uno por uno), dímelo.*

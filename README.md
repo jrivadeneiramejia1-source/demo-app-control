@@ -2,8 +2,6 @@
 
 App de muestra, **gratis y con datos inventados**, para presentar a los jefes los cuatro módulos (Equipos, Compras, Vehículos y Reuniones) y el agente de reuniones. Es una copia aparte: no toca las apps reales de Equipos y Entregas ni sus datos.
 
-Cada pantalla trae una etiqueta azul **Versión pagada**: al tocarla dice qué cambia pagando.
-
 ## Estado
 | Fase | Qué | Estado |
 |---|---|---|
@@ -17,6 +15,7 @@ Cada pantalla trae una etiqueta azul **Versión pagada**: al tocarla dice qué c
 | 8. Permisos, invitaciones y seguridad (Fases A y S) | Personas y permisos solo de la Jefe, niveles por módulo y por persona, invitaciones por Excel, correo confirmado, entrar con Google, reglas de Firebase cerradas por módulo y probadas en el emulador (`npm run reglas`) | Hecha |
 | 10. Organigrama y logo de la empresa | Las 46 personas del organigrama con su cargo (lista agrupada por unidad y con buscador), 3 roles nuevos (Colaborador, Financiero, Consulta) y el logo de la empresa como ícono y en la entrada | Hecha |
 | 9. Inventario a fondo (Fase B) | Inventario por niveles, **Panorama de la Jefe**, compras con varias líneas y cotizaciones, **monto del Gerente** con autorización en dos pasos, el Gerente también puede pedir, alerta si pagan más de lo autorizado o llega menos, recibir compras de varios artículos, kárdex y mínimo sugerido, cada quien lee solo lo suyo | Hecha (faltan los préstamos de herramientas y los pedidos de material con varias líneas) |
+| 11. Cámara con sello y datos con historia | Las fotos de novedades, tanqueos, salidas y llegadas, factura de una compra y lista firmada de un acta se toman con la **cámara de la app**: franja con fecha, hora de Colombia (12 horas) y coordenadas del GPS (opcional, nunca bloquea la foto); si la cámara no abre, se usa la del teléfono y queda marcada «No se tomó en la app». Se guarda `fotoInfo` y `servidorEn` (hora del servidor) y las reglas los revisan. Los historiales de carros muestran la hora. Datos de ejemplo **versión 26**: casi 6 meses inventados de carros, equipos, pedidos, compras y reuniones (ver la sección 19 de `GUIA-DE-LA-APP.md`) | Hecha (falta probarla en teléfonos reales) |
 
 ## Cómo se entra
 Desde la pantalla de entrada hay dos formas:
