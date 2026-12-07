@@ -5,7 +5,8 @@
 - **Fase B (Inventario a fondo):** las 3 bodegas (Riohacha, Guamal y Bogotá), Panorama de la Jefe, compras con varias líneas y cotizaciones, monto del Gerente general con autorización en dos pasos, kárdex y base de datos en Excel.
 - **Fase 10, 11 y 13 + Plan de mejoras (PR #14):** organigrama y logo, bajas y verificación de equipos, escáner continuo con pitido, historial completo de carros, tanqueos, revisión antes de salir y accesibilidad.
 
-## En rama `desarrollo` (pendiente de aprobar para pasar a `main`)
+## Ya pasó a `main` desde `desarrollo` (PR #15 al #21)
+> Todo esto ya está publicado. Lo que **no sé si se hizo** a mano es pegar `firestore.rules` en Firebase (Firestore Database > Rules > Publish) y volver a pegar los dos Workers en Cloudflare: si no se hizo, la app nueva con reglas viejas falla. Lo que sigue se hizo con los pasos de cada punto.
 - **Arreglos de seguridad, reglas y fallos reales:**
   - `firestore.rules`: arreglado «No puedo» del conductor en reuniones con 2 o más camionetas, y optimizadas las reglas de compras y actas para no tocar el límite de 1.000 expresiones. *(Al pasar a `main`, volver a pegar `firestore.rules` en Firebase.)*
   - `agente/worker.js` y `avisos/worker.js`: `agente/worker.js` ya respeta el interruptor de personas de prueba y el correo confirmado; `avisos/worker.js` incluye extras de prueba y permisos por módulo. *(Volver a pegar ambos Workers en Cloudflare.)*
@@ -24,7 +25,7 @@
   - **Compras:** las piden Jefe, Gerentes, Bodega, Compras y la Coordinadora; los demás piden solo material. Quien solo pide ve «Hay» o «No hay» (sin cantidades ni costos).
   - **Funciones por persona** en el panel (la Jefe da o quita: pedir compra, ver cantidades, ver todos los carros) y botón **Help (Ayuda)** en cada módulo.
   - Todo lo anterior lo **aplican las reglas de Firebase**, no solo la pantalla. Pruebas: 321 de reglas, 867 y 206 de pantalla.
-  - **Reglas y app se publican JUNTAS.** Orden: 1) pegar `firestore.rules` en Firebase (Firestore Database > Rules > Publish); 2) pasar `desarrollo` a `main` solo con el «sí» de Jeiler; 3) entrar una vez con cada nivel (Conductor, Bodega, Jefe). Si se publica una sola, el Conductor y quien solo pide verán «sin permiso».
+  - **Reglas y app se publican JUNTAS.** Orden: 1) pegar `firestore.rules` en Firebase (Firestore Database > Rules > Publish); 2) (ya pasó a `main`); 3) entrar una vez con cada nivel (Conductor, Bodega, Jefe). Si se publica una sola, el Conductor y quien solo pide verán «sin permiso».
   - **Aviso:** los datos de ejemplo suben a la versión 23: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación). Los Workers de Cloudflare no cambiaron.
   - Sin probar con servicios reales: las reglas en Firebase real, dos personas asignando el mismo conductor a la vez, «Recalcular» con cientos de artículos, los interruptores de funciones con cuenta propia, y el Conductor sin señal.
 
@@ -33,13 +34,17 @@
   - **Quien solo pide material lee solo lo suyo**, también las personas de prueba. **El Gerente pide material.** **Quien compra no recibe** (lo recibe otra persona de Bodega o la Jefe). La Jefe no autoriza compras.
   - **Panel «Personas y permisos»:** resumen en una línea por persona, funciones solo de los módulos que tiene, aviso antes de juntar aprobar con hacer, y funciones nuevas «Registra salidas…» y «Puede pedir un carro».
   - **Gastos de carros:** totales que cuadran (mismo rango del mes), novedades sin carro aparte, reparto por el conductor que llevaba cada registro y mantenimientos fuera del subtotal del conductor.
-  - **Reglas y app se publican JUNTAS.** Orden: 1) pegar `firestore.rules` en Firebase (Firestore Database > Rules > Publish); 2) pasar `desarrollo` a `main` solo con el «sí» de Jeiler; 3) entrar una vez con cada nivel (Conductor, Transporte, Bodega, Jefe). Los Workers de Cloudflare **no cambian**.
+  - **Reglas y app se publican JUNTAS.** Orden: 1) pegar `firestore.rules` en Firebase (Firestore Database > Rules > Publish); 2) (ya pasó a `main`); 3) entrar una vez con cada nivel (Conductor, Transporte, Bodega, Jefe). Los Workers de Cloudflare **no cambian**.
   - **Aviso:** los datos de ejemplo suben a la **versión 24**: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación).
   - Pruebas: 351 de reglas, más las de pantalla (ver el informe de la entrega). Sin probar con servicios reales: las reglas en Firebase real, las funciones con cuentas propias reales, y los gastos con meses de verdad.
 
 - **Datos de ejemplo con historia (versión 25):** casi 6 meses inventados de carros (tanqueos, salidas y llegadas, novedades, mantenimientos con costo, un carro que cambió de conductor), 10 equipos más con su historial, 25 pedidos de material, 8 compras y 38 movimientos de bodega que cuadran con las existencias, y 7 reuniones con su carro y su gente. Todo lo registra el rol que de verdad puede hacerlo. Detalle en `GUIA-DE-LA-APP.md` (sección 19).
   - **Aviso:** los datos de ejemplo suben a la **versión 25**: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación). Para ver gastos, usar Reportes en «Últimos 3 meses» o «Todo». No cambian reglas ni Workers.
   - Sin probar con servicios reales: la carga de los 405 documentos en el Firebase real (en el emulador sí pasa) y cómo se ve con el teléfono de cada persona.
+
+- **Cámara con sello y horas (versión 26 de los datos de ejemplo):** las fotos de novedades, tanqueos, salidas y llegadas, la factura de una compra y la lista firmada de un acta se toman con la cámara de la app: sale una franja con fecha, hora de Colombia (12 horas, a. m. / p. m.) y coordenadas del GPS, el GPS es opcional y nunca bloquea la foto, y si la cámara no abre se puede usar la del teléfono (queda marcada «No se tomó en la app»). Se guarda `fotoInfo` y `servidorEn` (hora del servidor) y las reglas revisan los dos. Los historiales de carros muestran la hora y las reservas la guardan.
+  - **Reglas y app se publican JUNTAS** (`firestore.rules` trae `fotoInfo`, `servidorEn` y la hora en las reservas). Los datos de ejemplo suben a la **versión 26**: se recargan la primera vez que entre la Jefe de prueba (avisar antes de la presentación). Los Workers no cambian.
+  - Sin probar con servicios reales: la cámara y el GPS en teléfonos reales (Android y iPhone), dentro de WhatsApp y sin señal, y las reglas nuevas en el Firebase real.
 
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
