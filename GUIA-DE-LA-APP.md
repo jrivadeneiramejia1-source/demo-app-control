@@ -746,7 +746,7 @@ Todos con el mismo formato: **título grande en negrilla** arriba, una línea qu
 ## 14. Seguridad: qué protege la app y qué no
 
 ### Qué protege (y se probó)
-- **Las reglas de Firebase** son las que mandan: aunque alguien truque la pantalla, Firebase dice que no. Hay **356 pruebas** de esas reglas, incluidas pruebas de ataque.
+- **Las reglas de Firebase** son las que mandan: aunque alguien truque la pantalla, Firebase dice que no. Hay **359 pruebas** de esas reglas, incluidas pruebas de ataque.
 - **Cada módulo se lee solo con su nivel.** «Sin acceso» no lee nada.
 - **Correo confirmado obligatorio** para cuentas propias.
 - **El rol lo ponen la invitación o el código**, no la persona.
