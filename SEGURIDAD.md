@@ -9,7 +9,7 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**356 pruebas** escritas; la última corrida anotada fue de 351, antes de las fotos con sello) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**359 pruebas**, todas bien en dos corridas seguidas el 7 de diciembre de 2026) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
 | La app con navegador | Playwright (`pruebas/prueba.mjs`; 867 bien y 0 mal en la última pasada) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló

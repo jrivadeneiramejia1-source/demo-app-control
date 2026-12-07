@@ -1924,6 +1924,8 @@ await prueba('solo la Jefe da o quita «pideCarro» (con valor verdadero o falso
 console.log('Fase 19: fotos tomadas con la cámara de la app (fotoInfo y servidorEn, opcionales)');
 await limpiar();
 // fotoInfo = cuándo, dónde (coordenadas INVENTADAS), por qué no hay GPS y si se tomó en la app. servidorEn = hora del servidor (no se puede inventar).
+// Una hora de servidor inventada y fija. Con `new Date()` (la hora de ahora) a veces coincidía con la hora real del servidor y la prueba fallaba sola.
+const FECHA_FALSA = new Date('2020-01-01T00:00:00Z');
 const INFO = o => Object.assign({ tomadaEn: '2026-11-25T10:00:00.000Z', lat: 11.5, lon: -72.9, precision: 12, gps: 'ok', origen: 'camara' }, o);
 const SIN_GPS = { tomadaEn: '2026-11-25T10:00:00.000Z', lat: null, lon: null, precision: null, gps: 'negado', origen: 'camara' };
 await sembrarCA('ve-ca1'); await sembrarT(correoCuenta('caUno'));
@@ -1935,10 +1937,10 @@ await prueba('Novedad con foto de la cámara: pasa con fotoInfo y servidorEn vá
   await assertSucceeds(setDoc(doc(con, 'novedades', 'no-fi4'), NOV({ fotoInfo: INFO({ origen: 'archivo', gps: 'no-hay', lat: null, lon: null, precision: null }), servidorEn: serverTimestamp() }))); });
 await prueba('Novedad: servidorEn inventado (hora del teléfono, de ayer o un texto) se niega', async () => {
   const con = await cuenta('caUno', 'conductor');
-  await assertFails(setDoc(doc(con, 'novedades', 'no-fi5'), NOV({ fotoInfo: INFO(), servidorEn: new Date() })));
+  await assertFails(setDoc(doc(con, 'novedades', 'no-fi5'), NOV({ fotoInfo: INFO(), servidorEn: FECHA_FALSA })));
   await assertFails(setDoc(doc(con, 'novedades', 'no-fi6'), NOV({ fotoInfo: INFO(), servidorEn: Timestamp.fromDate(new Date(Date.now() - 86400000)) })));
   await assertFails(setDoc(doc(con, 'novedades', 'no-fi7'), NOV({ fotoInfo: INFO(), servidorEn: '2026-11-25T10:00:00Z' })));
-  await assertFails(setDoc(doc(con, 'novedades', 'no-fi8'), NOV({ servidorEn: new Date() }))); });
+  await assertFails(setDoc(doc(con, 'novedades', 'no-fi8'), NOV({ servidorEn: FECHA_FALSA }))); });
 await prueba('Novedad: fotoInfo con claves de más (el texto del sello), claves de menos o valores malos se niega', async () => {
   const con = await cuenta('caUno', 'conductor'), ok_ = serverTimestamp;
   for (const [n, info] of [['a', INFO({ sello: ['x'] })], ['b', INFO({ tomadas: {} })], ['c', INFO({ gps: 'quizas' })], ['d', INFO({ origen: 'otro' })], ['e', INFO({ lat: '11.5' })], ['f', INFO({ lat: 91 })], ['g', INFO({ lon: -181 })], ['h', INFO({ precision: -1 })], ['i', INFO({ tomadaEn: 20261125 })], ['j', INFO({ tomadaEn: 'x'.repeat(41) })], ['k', 'hola'], ['l', ['a']]])
@@ -1950,7 +1952,7 @@ await prueba('Tanqueo con foto de la cámara: pasa con datos válidos y sin ello
   await assertSucceeds(setDoc(doc(con, 'tanqueos', 'ta-fi1'), TQ2({ fotoInfo: INFO(), servidorEn: serverTimestamp() })));
   await assertSucceeds(setDoc(doc(con, 'tanqueos', 'ta-fi2'), TQ2({})));
   await assertSucceeds(setDoc(doc(con, 'tanqueos', 'ta-fi3'), TQ2({ fotoInfo: SIN_GPS, servidorEn: serverTimestamp() })));
-  await assertFails(setDoc(doc(con, 'tanqueos', 'ta-fi4'), TQ2({ fotoInfo: INFO(), servidorEn: new Date() })));
+  await assertFails(setDoc(doc(con, 'tanqueos', 'ta-fi4'), TQ2({ fotoInfo: INFO(), servidorEn: FECHA_FALSA })));
   await assertFails(setDoc(doc(con, 'tanqueos', 'ta-fi5'), TQ2({ fotoInfo: INFO({ sello: ['x'] }), servidorEn: serverTimestamp() })));
   await assertFails(setDoc(doc(con, 'tanqueos', 'ta-fi6'), TQ2({ fotoInfo: INFO({ gps: 'quizas' }), servidorEn: serverTimestamp() }))); });
 await prueba('Salida y llegada con fotos de la cámara: pasa con datos válidos y sin ellos; se niega con servidorEn inventado o claves de más', async () => {
@@ -1959,24 +1961,24 @@ await prueba('Salida y llegada con fotos de la cámara: pasa con datos válidos 
   const sale = (id, ent, extra) => lote(con, b => { b.update(doc(con, 'vehiculos', id), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: ent }); b.set(doc(con, 'entregas', ent), ENT(Object.assign({ vehiculoId: id }, extra))); });
   await assertSucceeds(sale('ve-fi1', 'en-fi1', { fotoInfo: INFO(), servidorEn: serverTimestamp() }));
   await assertSucceeds(sale('ve-fi2', 'en-fi2', {}));
-  await assertFails(sale('ve-fi3', 'en-fi3', { fotoInfo: INFO(), servidorEn: new Date() }));
+  await assertFails(sale('ve-fi3', 'en-fi3', { fotoInfo: INFO(), servidorEn: FECHA_FALSA }));
   await assertFails(sale('ve-fi4', 'en-fi4', { fotoInfo: INFO({ sello: ['x'] }), servidorEn: serverTimestamp() })); });
 await prueba('Salida con reserva aprobada y con fotos de la cámara: sigue pasando (no se pasa del límite de lecturas de las reglas) y niega el servidorEn falso', async () => {
   await sembrar(async d => { for (const [v, dueno] of [['ve-fr1', 'fiRs1'], ['ve-fr2', 'fiRs2']]) { await setDoc(doc(d, 'vehiculos', v), VE14({ conductorCorreo: correoCuenta(dueno) }));
     await setDoc(doc(d, 'reservas', 'rs-' + v), RS('rsEn0', 'carros', { estado: 'aprobada', vehiculoId: v, placa: 'ABC123', conductor: 'Persona', conductorCorreo: correoCuenta(dueno) })); } });
   await assertSucceeds(salidaConReserva('fiRs1', 've-fr1', 'rs-ve-fr1', 'en-fr1', { fotoInfo: INFO(), servidorEn: serverTimestamp() }));
-  await assertFails(salidaConReserva('fiRs2', 've-fr2', 'rs-ve-fr2', 'en-fr2', { fotoInfo: INFO(), servidorEn: new Date() })); });
+  await assertFails(salidaConReserva('fiRs2', 've-fr2', 'rs-ve-fr2', 'en-fr2', { fotoInfo: INFO(), servidorEn: FECHA_FALSA })); });
 await prueba('Factura de una compra: al registrarla (autorizada o sin autorización) acepta fotoInfo y servidorEn válidos y niega los falsos', async () => {
   await sembrar(async db => { for (const i of [1, 2, 3]) await setDoc(doc(db, 'compras', 'co-fi' + i), compra({ estado: 'autorizado', valorAprox: 1000000 })); });
   const cmp = await cuenta('fiCom', 'compras'), paga = extra => Object.assign({ estado: 'comprado', proveedor: 'X', valorReal: 50000, fechaCompra: '2026-11-25', factura: FOTO, compradaPorCorreo: correoCuenta('fiCom'), historial: H1 }, extra);
   await assertSucceeds(updateDoc(doc(cmp, 'compras', 'co-fi1'), paga({ fotoInfo: INFO(), servidorEn: serverTimestamp() })));
-  await assertFails(updateDoc(doc(cmp, 'compras', 'co-fi2'), paga({ fotoInfo: INFO(), servidorEn: new Date() })));
+  await assertFails(updateDoc(doc(cmp, 'compras', 'co-fi2'), paga({ fotoInfo: INFO(), servidorEn: FECHA_FALSA })));
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-fi3'), paga({ fotoInfo: INFO({ sello: ['x'] }), servidorEn: serverTimestamp() })));
   await assertSucceeds(updateDoc(doc(cmp, 'compras', 'co-fi3'), paga({})));
   const sin = extra => nueva(correoCuenta('fiCom'), Object.assign({ estado: 'sin-autorizar', pideRol: 'compras', pideUid: 'fiCom', valorAprox: 15, lineas: [], cotizaciones: [], factura: FOTO }, extra));
   await assertSucceeds(setDoc(doc(cmp, 'compras', 'co-fi4'), sin({ fotoInfo: INFO(), servidorEn: serverTimestamp() })));
   await assertSucceeds(setDoc(doc(cmp, 'compras', 'co-fi5'), sin({})));
-  await assertFails(setDoc(doc(cmp, 'compras', 'co-fi6'), sin({ fotoInfo: INFO(), servidorEn: new Date() })));
+  await assertFails(setDoc(doc(cmp, 'compras', 'co-fi6'), sin({ fotoInfo: INFO(), servidorEn: FECHA_FALSA })));
   await assertFails(setDoc(doc(cmp, 'compras', 'co-fi7'), sin({ fotoInfo: INFO({ gps: 'x' }), servidorEn: serverTimestamp() }))); });
 await prueba('Lista firmada de una reunión: el acta acepta fotoInfo y servidorEn válidos y niega los falsos', async () => {
   const db = await cuenta('fiAdm', 'administrativo');
@@ -1984,7 +1986,7 @@ await prueba('Lista firmada de una reunión: el acta acepta fotoInfo y servidorE
     await setDoc(doc(d, 'necesidades', 'ne-fi' + i), { reunionId: 're-fi' + i, tipo: 'acta', responsableRol: 'administrativo', estado: 'pendiente', fechaReunion: '2020-01-01' }); } });
   const acta = (i, extra) => lote(db, b => { b.update(doc(db, 'reuniones', 're-fi' + i), { estado: 'realizada', historial: H2, actaId: 'ne-fi' + i });
     b.update(doc(db, 'necesidades', 'ne-fi' + i), Object.assign({ estado: 'listo', por: 'Natalia', en: '2026-11-20', acta: { asistentes: 10, foto: FOTO } }, extra)); });
-  await assertFails(acta(1, { fotoInfo: INFO(), servidorEn: new Date() }));
+  await assertFails(acta(1, { fotoInfo: INFO(), servidorEn: FECHA_FALSA }));
   await assertFails(acta(1, { fotoInfo: INFO({ sello: ['x'] }), servidorEn: serverTimestamp() }));
   await assertSucceeds(acta(1, { fotoInfo: INFO(), servidorEn: serverTimestamp() }));
   await assertSucceeds(acta(2, {})); });
