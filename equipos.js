@@ -502,12 +502,16 @@
       excel: { archivo: 'Agenda equipos' }
     }));
 
-    const barrasEq = (grupos, titBase, archBase, o) => {
+    const opEq = (k, t, grupos, titBase, archBase, o) => {
       const op = o || {};
-      return Det.barrasHtml(grupos.map(g => ({
-        etiqueta: g.etiqueta, valor: g.items.length, cantidad: g.items.length, tono: g.tono || op.tono,
-        detId: detReg.poner(() => abrirDetEquipos(`${titBase} · ${g.etiqueta}`, g.items, op.subExtra || 'Foto de hoy', sedeTxt, `${archBase} ${g.etiqueta}`, op))
-      })), { fmt: v => `${v} ${v === 1 ? 'equipo' : 'equipos'}`, sinCantidad: true, unidad: ['equipo', 'equipos'], vacio: op.vacio || 'Sin equipos en esta categoría.' });
+      return {
+        k, t, lecturaEn: op.lecturaEn || 'de los equipos',
+        filas: grupos.map(g => ({
+          etiqueta: g.etiqueta, valor: g.items.length, cantidad: g.items.length, tono: g.tono || op.tono,
+          detId: detReg.poner(() => abrirDetEquipos(`${titBase} · ${g.etiqueta}`, g.items, op.subExtra || 'Foto de hoy', sedeTxt, `${archBase} ${g.etiqueta}`, op))
+        })),
+        barraOpts: { fmt: v => `${v} ${v === 1 ? 'equipo' : 'equipos'}`, sinCantidad: true, unidad: ['equipo', 'equipos'], vacio: op.vacio || 'Sin equipos en esta categoría.' }
+      };
     };
 
     let h = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
@@ -521,49 +525,66 @@
     </div>`;
     h += tarjetasSede();
 
-    // 1. Equipos por tipo
-    h += `<div class="section-label">Equipos por tipo (hoy)</div><div class="card">${barrasEq(agruparEq(act, e => e.tipo || 'Otro'), 'Equipos por tipo', 'Equipos tipo')}</div>`;
-    // 2. Equipos por sede
+    // 1. Equipos por: Tipo | Sede | Estado | Persona asignada | Proyecto
     const porSede = SEDES.map(s => ({ etiqueta: s, items: act.filter(e => sedeDe(e) === s) })).filter(g => g.items.length > 0).sort((a, b) => b.items.length - a.items.length);
-    h += `<div class="section-label">Equipos por sede (hoy)</div><div class="card">${barrasEq(porSede, 'Equipos por sede', 'Equipos sede')}</div>`;
-    // 3. Equipos por estado
     const porEst = [
       { etiqueta: 'Asignado', items: asigList, tono: 'disco' },
       { etiqueta: 'En bodega', items: bodList, tono: 'listo' },
       { etiqueta: 'En Recibidos', items: recList, tono: 'org' }
     ].concat(baj.length ? [{ etiqueta: 'De baja (fuera de activos)', items: baj, tono: 'peligro' }] : []).filter(g => g.items.length > 0);
-    h += `<div class="section-label">Equipos por estado (hoy)</div><div class="card">${barrasEq(porEst, 'Equipos por estado', 'Equipos estado')}</div>`;
-    // 4. Asignados por persona
-    h += `<div class="section-label">Asignados por persona (hoy)</div><div class="card">${barrasEq(agruparEq(asigList, e => e.asignadoA || 'Sin nombre'), 'Asignados a', 'Equipos persona', { vacio: 'No hay equipos asignados.' })}</div>`;
-    // 5. Asignados por proyecto
-    h += `<div class="section-label">Asignados por proyecto (hoy)</div><div class="card">${barrasEq(agruparEq(asigList, e => e.proyecto || 'Sin proyecto'), 'Asignados por proyecto', 'Equipos proyecto', { vacio: 'No hay equipos asignados.' })}</div>`;
-    // 6. Garantías que vencen en 90 días (y lista urgente de ≤ 30 días)
+
+    h += Det.grafica({
+      id: 'eq-por',
+      titulo: 'Equipos por (hoy)',
+      opcionLabel: 'Ver por',
+      top: 5,
+      opciones: [
+        opEq('tipo', 'Tipo', agruparEq(act, e => e.tipo || 'Otro'), 'Equipos por tipo', 'Equipos tipo', { lecturaEn: 'de los equipos activos' }),
+        opEq('sede', 'Sede', porSede, 'Equipos por sede', 'Equipos sede', { lecturaEn: 'de los equipos activos' }),
+        opEq('estado', 'Estado', porEst, 'Equipos por estado', 'Equipos estado', { lecturaEn: 'de los equipos' }),
+        opEq('persona', 'Persona asignada', agruparEq(asigList, e => e.asignadoA || 'Sin nombre'), 'Asignados a', 'Equipos persona', { vacio: 'No hay equipos asignados.', lecturaEn: 'de los equipos asignados' }),
+        opEq('proyecto', 'Proyecto', agruparEq(asigList, e => e.proyecto || 'Sin proyecto'), 'Asignados por proyecto', 'Equipos proyecto', { vacio: 'No hay equipos asignados.', lecturaEn: 'de los equipos asignados' })
+      ]
+    });
+
+    // 2. Atención: Garantías que vencen en 90 días | Sin mantenimiento > 6 meses | Sin verificar > 6 meses
     const gp = act.filter(garantiaPronto).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
     const gTramos = [
       { etiqueta: 'Vencen en 30 días o menos', items: g90.filter(e => dias(e.garantiaHasta) <= 30), tono: 'peligro' },
       { etiqueta: 'Vencen entre 31 y 60 días', items: g90.filter(e => { const d = dias(e.garantiaHasta); return d > 30 && d <= 60; }), tono: 'org' },
       { etiqueta: 'Vencen entre 61 y 90 días', items: g90.filter(e => { const d = dias(e.garantiaHasta); return d > 60 && d <= 90; }), tono: 'listo' }
     ].filter(g => g.items.length > 0);
-    h += `<div class="section-label">Garantías que vencen en 90 días (${g90.length})</div><div class="card">${barrasEq(gTramos, 'Garantías por vencer', 'Garantias 90d', {
-      sinOrden: true,
-      subFn: e => `Garantía ${textoGarantia(e)}`,
-      fechaFn: e => (e.garantiaHasta ? `Vence ${App.fechaCorta(e.garantiaHasta)}` : ''),
-      vacio: 'Ninguna garantía vence en los próximos 90 días.'
-    })}</div>`;
+
+    h += Det.grafica({
+      id: 'eq-atencion',
+      titulo: 'Atención (hoy)',
+      opcionLabel: 'Ver por',
+      top: 5,
+      opciones: [
+        opEq('garantias', `Garantías que vencen en 90 días (${g90.length})`, gTramos, 'Garantías por vencer', 'Garantias 90d', {
+          sinOrden: true,
+          subFn: e => `Garantía ${textoGarantia(e)}`,
+          fechaFn: e => (e.garantiaHasta ? `Vence ${App.fechaCorta(e.garantiaHasta)}` : ''),
+          vacio: 'Ninguna garantía vence en los próximos 90 días.',
+          lecturaEn: 'de las garantías que vencen en 90 días'
+        }),
+        opEq('mtto', `Sin mantenimiento > 6 meses (${viejos.length})`, agruparEq(viejos, e => e.tipo || 'Otro'), 'Sin mantenimiento > 6 meses', 'Sin mtto', {
+          tono: 'org',
+          subFn: e => (e.ultimoMtto ? `Último mantenimiento: ${App.fechaCorta(e.ultimoMtto)}` : 'Nunca ha tenido mantenimiento'),
+          vacio: 'Todos los equipos tienen mantenimiento reciente.',
+          lecturaEn: 'de los equipos sin mantenimiento > 6 meses'
+        }),
+        opEq('verificar', `Sin verificar > 6 meses (${sv.length})`, agruparEq(sv, e => e.tipo || 'Otro'), 'Sin verificar > 6 meses', 'Sin verificar', {
+          tono: 'org',
+          subFn: e => (e.verificadoEn ? `Verificado: ${App.fechaCorta(e.verificadoEn)}` : 'Nunca verificado'),
+          vacio: 'Todos los equipos se verificaron en los últimos 6 meses.',
+          lecturaEn: 'de los equipos sin verificar > 6 meses'
+        })
+      ]
+    });
+
     const filaEq = (e, pill) => `<button type="button" class="card" data-accion="ver" data-id="${esH(e.id)}"><span class="card-head"><span class="card-title"><small>${esH(e.serial)}</small>${esH(e.tipo)} ${esH(e.marca)}</span>${pill}</span><span class="meta">${esH(quienTiene(e))}</span></button>`;
     h += `<div class="section-label">Garantías que vencen en 30 días (${gp.length})</div>` + (gp.length ? `<div class="list">${gp.map(e => filaEq(e, App.pill('Garantía ' + textoGarantia(e), 's-warn', 'aviso'))).join('')}</div>` : '<p class="meta">Ninguna garantía vence en los próximos 30 días.</p>');
-    // 7. Sin mantenimiento hace más de 6 meses
-    h += `<div class="section-label">Sin mantenimiento hace más de 6 meses (${viejos.length})</div><div class="card">${barrasEq(agruparEq(viejos, e => e.tipo || 'Otro'), 'Sin mantenimiento > 6 meses', 'Sin mtto', {
-      tono: 'org',
-      subFn: e => (e.ultimoMtto ? `Último mantenimiento: ${App.fechaCorta(e.ultimoMtto)}` : 'Nunca ha tenido mantenimiento'),
-      vacio: 'Todos los equipos tienen mantenimiento reciente.'
-    })}</div>`;
-    // Sin verificar hace más de 6 meses (barras tocables)
-    h += `<div class="section-label">Sin verificar hace más de 6 meses (${sv.length})</div><div class="card">${barrasEq(agruparEq(sv, e => e.tipo || 'Otro'), 'Sin verificar > 6 meses', 'Sin verificar', {
-      tono: 'org',
-      subFn: e => (e.verificadoEn ? `Verificado: ${App.fechaCorta(e.verificadoEn)}` : 'Nunca verificado'),
-      vacio: 'Todos los equipos se verificaron en los últimos 6 meses.'
-    })}</div>`;
     return h;
   }
 

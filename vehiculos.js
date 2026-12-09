@@ -802,18 +802,13 @@
     </div>`;
     h += tarjetasSede();
 
-    // Barras tocables del período
-    // 1. Km por carro
+    // Barras tocables del período agrupadas en 2 gráficas con selector (Uso y Costos)
+    // 1. Uso: Km por carro | Km por conductor | Salidas por sede
     const kmPorCarro = vs.map(v => {
       const xs = salPer.filter(x => x.v.id === v.id);
       return { v, km: xs.reduce((s, x) => s + x.km, 0), items: xs };
     }).filter(x => x.items.length > 0).sort((a, b) => b.km - a.km || b.items.length - a.items.length || String(a.v.placa).localeCompare(String(b.v.placa)));
-    h += `<div class="section-label">Kilómetros ${esH(per.deSufijo)} por carro</div><div class="card">${Det.barrasHtml(kmPorCarro.map(x => ({
-      etiqueta: `${x.v.placa} (${x.v.marca} ${x.v.modelo})`, valor: x.km, cantidad: x.items.length,
-      detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${x.v.placa}`, x.items, per.etiqueta, sedeTxt, `Km ${x.v.placa}`))
-    })), { fmt: km, unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
 
-    // 2. Km por conductor
     const mapaN = mapaNombres(), nomK = nombrePorClave(), condMap = new Map();
     salPer.forEach(x => {
       const k = claveConductor(x.salida.conductorCorreo, x.salida.conductor, mapaN) || 'sin';
@@ -823,84 +818,122 @@
       g.km += x.km; g.items.push(x);
     });
     const kmPorCond = Array.from(condMap.values()).sort((a, b) => b.km - a.km || b.items.length - a.items.length || a.nombre.localeCompare(b.nombre, 'es'));
-    h += `<div class="section-label">Kilómetros ${esH(per.deSufijo)} por conductor</div><div class="card">${Det.barrasHtml(kmPorCond.map(g => ({
-      etiqueta: g.nombre, valor: g.km, cantidad: g.items.length,
-      detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, `Km ${g.nombre}`))
-    })), { fmt: km, unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
 
-    // 3. Salidas por sede
     const salPorSede = SEDES.map(s => {
       const items = salPer.filter(x => sedeDe(x.v) === s);
       return { sede: s, items, km: items.reduce((q, x) => q + x.km, 0) };
     }).filter(g => g.items.length > 0).sort((a, b) => b.items.length - a.items.length || b.km - a.km);
-    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por sede</div><div class="card">${Det.barrasHtml(salPorSede.map(g => ({
-      etiqueta: g.sede, valor: g.items.length, cantidad: g.items.length,
-      valorTxt: `${g.items.length} ${g.items.length === 1 ? 'salida' : 'salidas'}`, cantTxt: km(g.km),
-      detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${g.sede}`, g.items, per.etiqueta, 'Sede ' + g.sede, `Salidas ${g.sede}`))
-    })), { unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
 
-    // 4. Tanqueos por carro (valor y galones)
+    h += Det.grafica({
+      id: 'veh-uso',
+      titulo: `Uso (${per.sufijo})`,
+      opcionLabel: 'Ver por',
+      top: 5,
+      opciones: [
+        {
+          k: 'km-carro', t: 'Km por carro', lecturaEn: 'de los kilómetros',
+          filas: kmPorCarro.map(x => ({
+            etiqueta: `${x.v.placa} (${x.v.marca} ${x.v.modelo})`, valor: x.km, cantidad: x.items.length,
+            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${x.v.placa}`, x.items, per.etiqueta, sedeTxt, `Km ${x.v.placa}`))
+          })),
+          barraOpts: { fmt: km, unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' }
+        },
+        {
+          k: 'km-conductor', t: 'Km por conductor', lecturaEn: 'de los kilómetros',
+          filas: kmPorCond.map(g => ({
+            etiqueta: g.nombre, valor: g.km, cantidad: g.items.length,
+            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, `Km ${g.nombre}`))
+          })),
+          barraOpts: { fmt: km, unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' }
+        },
+        {
+          k: 'salidas-sede', t: 'Salidas por sede', lecturaEn: 'de las salidas',
+          filas: salPorSede.map(g => ({
+            etiqueta: g.sede, valor: g.items.length, cantidad: g.items.length,
+            valorTxt: `${g.items.length} ${g.items.length === 1 ? 'salida' : 'salidas'}`, cantTxt: km(g.km),
+            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${g.sede}`, g.items, per.etiqueta, 'Sede ' + g.sede, `Salidas ${g.sede}`))
+          })),
+          barraOpts: { unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' }
+        }
+      ]
+    });
+
+    // 2. Costos: Costo por carro | Tanqueos por carro | Novedades por tipo
+    const costoBarras = cs.slice().sort((a, b) => b.c.total - a.c.total || String(a.v.placa).localeCompare(String(b.v.placa)));
     const tanPorCarro = vs.map(v => {
       const items = tanPer.filter(t => t.vehiculoId === v.id);
       return { v, items, val: items.reduce((s, t) => s + num(t.valor), 0), gal: items.reduce((s, t) => s + num(t.galones), 0) };
     }).filter(x => x.items.length > 0).sort((a, b) => b.val - a.val || b.gal - a.gal);
-    h += `<div class="section-label">Tanqueos ${esH(per.deSufijo)} por carro</div><div class="card">${Det.barrasHtml(tanPorCarro.map(x => ({
-      etiqueta: `${x.v.placa} (${x.v.marca} ${x.v.modelo})`, valor: x.val, cantidad: x.items.length,
-      valorTxt: `${App.cop(x.val)}${x.gal > 0 ? ` · ${nGal(x.gal)} gal` : ''}`,
-      detId: detReg.poner(() => abrirDetTanqueosVeh(`Tanqueos ${per.deSufijo} · ${x.v.placa}`, x.items, per.etiqueta, sedeTxt, `Tanqueos ${x.v.placa}`))
-    })), { fmt: App.cop, unidad: ['tanqueo', 'tanqueos'], vacio: 'Sin tanqueos en este período.' })}</div>`;
-
-    // 5. Novedades por tipo
     const novPorTipo = Object.keys(TIPO_NOV).map(k => ({
       k, nombre: TIPO_NOV[k], items: novCarros.filter(n => n.tipo === k)
     })).filter(g => g.items.length > 0).sort((a, b) => b.items.length - a.items.length);
-    h += `<div class="section-label">Novedades ${esH(per.deSufijo)} por tipo</div><div class="card">${Det.barrasHtml(novPorTipo.map(g => {
-      const cTot = g.items.reduce((s, n) => s + num(n.costo), 0);
-      return {
-        etiqueta: g.nombre, valor: g.items.length, cantidad: g.items.length,
-        valorTxt: `${g.items.length} ${g.items.length === 1 ? 'novedad' : 'novedades'}`,
-        cantTxt: cTot > 0 ? App.cop(cTot) : null,
-        tono: 'org',
-        detId: detReg.poner(() => abrirDetNovedadesVeh(`Novedades ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, `Novedades ${g.nombre}`))
-      };
-    }), { sinCantidad: true, unidad: ['novedad', 'novedades'], vacio: 'Sin novedades en este período.' })}</div>`;
 
-    // 6. Costo por carro (barras tocables que abren cada gasto del carro)
-    const costoBarras = cs.slice().filter(x => x.c.total > 0).sort((a, b) => b.c.total - a.c.total || String(a.v.placa).localeCompare(String(b.v.placa)));
-    h += `<div class="section-label">Costo ${esH(per.deSufijo)} por carro</div><div class="card">${Det.barrasHtml(costoBarras.map(({ v, c }) => {
-      const gastos = gastosDeCarroEn(v, ini, fin);
-      return {
-        etiqueta: `${v.placa} (${v.marca} ${v.modelo})`, valor: c.total, cantidad: gastos.length,
-        detId: detReg.poner(() => Det.abrir({
-          titulo: `Costos ${per.deSufijo} · ${v.placa}`,
-          sub: `${per.etiqueta} · Sede ${sedeDe(v)} · ${gastos.length} ${gastos.length === 1 ? 'registro' : 'registros'} · ${App.cop(c.total)}`,
-          columnas: [
-            { t: 'Fecha', k: 'fecha' }, { t: 'Tipo', k: 'tipo' }, { t: 'Detalle', k: 'desc' },
-            { t: 'Quién', k: 'quien' }, { t: 'Valor', k: 'valor', tipo: 'dinero' }
-          ],
-          filas: gastos.map(g => ({
-            titulo: `${g.tipo} · ${v.placa}`,
-            sub: g.desc,
-            quien: g.quien,
-            fecha: App.fechaHora(g.fecha),
-            valor: App.cop(g.valor),
-            estado: g.tipo, estadoClase: g.estadoClase, tono: g.tono,
-            sede: 'Sede ' + sedeDe(v),
-            raw: v,
-            datos: { fecha: fechaExcel(g.fecha), tipo: g.tipo, desc: g.desc, quien: g.quien, valor: g.valor }
+    h += Det.grafica({
+      id: 'veh-costos',
+      titulo: `Costos (${per.sufijo})`,
+      opcionLabel: 'Ver por',
+      top: 5,
+      opciones: [
+        {
+          k: 'costo-carro', t: 'Costo por carro', lecturaEn: 'del costo total',
+          filas: costoBarras.map(({ v, c }) => {
+            const gastos = gastosDeCarroEn(v, ini, fin);
+            return {
+              etiqueta: `${v.placa} (${v.marca} ${v.modelo})`, valor: c.total, cantidad: gastos.length,
+              subTxt: `Novedades ${App.cop(c.nov)} · Mantenimientos ${App.cop(c.mtt)} · Combustible ${App.cop(c.comb)}`,
+              detId: detReg.poner(() => Det.abrir({
+                titulo: `Costos ${per.deSufijo} · ${v.placa}`,
+                sub: `${per.etiqueta} · Sede ${sedeDe(v)} · ${gastos.length} ${gastos.length === 1 ? 'registro' : 'registros'} · ${App.cop(c.total)}`,
+                columnas: [
+                  { t: 'Fecha', k: 'fecha' }, { t: 'Tipo', k: 'tipo' }, { t: 'Detalle', k: 'desc' },
+                  { t: 'Quién', k: 'quien' }, { t: 'Valor', k: 'valor', tipo: 'dinero' }
+                ],
+                filas: gastos.map(g => ({
+                  titulo: `${g.tipo} · ${v.placa}`,
+                  sub: g.desc,
+                  quien: g.quien,
+                  fecha: App.fechaHora(g.fecha),
+                  valor: App.cop(g.valor),
+                  estado: g.tipo, estadoClase: g.estadoClase, tono: g.tono,
+                  sede: 'Sede ' + sedeDe(v),
+                  raw: v,
+                  datos: { fecha: fechaExcel(g.fecha), tipo: g.tipo, desc: g.desc, quien: g.quien, valor: g.valor }
+                })),
+                total: { etiqueta: 'Costo total del carro', valor: App.cop(c.total) },
+                abrir: vh => ver(vh),
+                excel: { archivo: `Costos ${v.placa}` }
+              }))
+            };
+          }),
+          barraOpts: { fmt: App.cop, unidad: ['registro', 'registros'], vacio: 'Sin costos registrados en este período.' }
+        },
+        {
+          k: 'tanqueos', t: 'Tanqueos por carro', lecturaEn: 'del combustible',
+          filas: tanPorCarro.map(x => ({
+            etiqueta: `${x.v.placa} (${x.v.marca} ${x.v.modelo})`, valor: x.val, cantidad: x.items.length,
+            valorTxt: `${App.cop(x.val)}${x.gal > 0 ? ` · ${nGal(x.gal)} gal` : ''}`,
+            detId: detReg.poner(() => abrirDetTanqueosVeh(`Tanqueos ${per.deSufijo} · ${x.v.placa}`, x.items, per.etiqueta, sedeTxt, `Tanqueos ${x.v.placa}`))
           })),
-          total: { etiqueta: 'Costo total del carro', valor: App.cop(c.total) },
-          abrir: vh => ver(vh),
-          excel: { archivo: `Costos ${v.placa}` }
-        }))
-      };
-    }), { fmt: App.cop, unidad: ['registro', 'registros'], vacio: 'Sin costos registrados en este período.' })}</div>`;
+          barraOpts: { fmt: App.cop, unidad: ['tanqueo', 'tanqueos'], vacio: 'Sin tanqueos en este período.' }
+        },
+        {
+          k: 'novedades', t: 'Novedades por tipo', lecturaEn: 'de las novedades',
+          filas: novPorTipo.map(g => {
+            const cTot = g.items.reduce((s, n) => s + num(n.costo), 0);
+            return {
+              etiqueta: g.nombre, valor: g.items.length, cantidad: g.items.length,
+              valorTxt: `${g.items.length} ${g.items.length === 1 ? 'novedad' : 'novedades'}`,
+              cantTxt: cTot > 0 ? App.cop(cTot) : null,
+              tono: 'org',
+              detId: detReg.poner(() => abrirDetNovedadesVeh(`Novedades ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, `Novedades ${g.nombre}`))
+            };
+          }),
+          barraOpts: { sinCantidad: true, unidad: ['novedad', 'novedades'], vacio: 'Sin novedades en este período.' }
+        }
+      ]
+    });
 
-    const tarjetaCosto = ({ v, c }) => `<button type="button" class="card" data-accion="ver" data-id="${esH(v.id)}">
-      <span class="card-head"><span class="card-title"><span class="placa">${esH(v.placa)}</span> ${esH(v.marca)} ${esH(v.modelo)}</span><b class="valor">${esH(App.cop(c.total))}</b></span>
-      <span class="facts"><span>Novedades ${esH(App.cop(c.nov))}</span><span>Mantenimientos ${esH(App.cop(c.mtt))}</span><span>Combustible ${esH(App.cop(c.comb))}</span></span></button>`;
-    // «Por carro» y «Todo junto»: una tarjeta por carro con todo lo que gastó. «Por conductor»: combustible y novedades repartidos por el conductor que llevaba cada registro
-    // (un carro que cambió de conductor en el mes reparte bien); los mantenimientos quedan aparte, en los carros (no son del conductor).
+    // «Por conductor»: combustible y novedades repartidos por el conductor que llevaba cada registro; mantenimientos aparte.
     if (agrupar === 'conductor') {
       const gc = gastosConductor(ini, fin, vs), conMtt = cs.filter(x => x.c.mtt > 0);
       h += `<div class="section-label">Costo por conductor ${esH(per.sufijo)} (combustible y novedades)</div>`;
@@ -910,10 +943,6 @@
       h += `<div class="section-label">Mantenimientos de los carros ${esH(per.sufijo)} (no son del conductor): ${esH(App.cop(tot.mtt))}</div>`;
       h += conMtt.length ? `<div class="list">${conMtt.map(x => `<button type="button" class="card" data-accion="ver" data-id="${esH(x.v.id)}"><span class="card-head"><span class="card-title"><span class="placa">${esH(x.v.placa)}</span> ${esH(x.v.marca)} ${esH(x.v.modelo)}</span><b class="valor">${esH(App.cop(x.c.mtt))}</b></span><span class="facts"><span>Mantenimientos del carro</span></span></button>`).join('')}</div>` : '<p class="meta">En este período no hubo mantenimientos con costo.</p>';
       h += `<p class="meta">Los conductores (${esH(App.cop(gc.reduce((t, e) => t + e.total, 0)))}) más los mantenimientos (${esH(App.cop(tot.mtt))}) suman el costo total (${esH(App.cop(tot.total))}).</p>`;
-    } else {
-      h += `<div class="section-label">Costo de cada carro ${esH(per.sufijo)}</div>`;
-      cs.sort((a, b) => b.c.total - a.c.total);
-      h += `<div class="list">${cs.map(tarjetaCosto).join('')}</div>`;
     }
     h += `<div class="section-label">Carros para las próximas reuniones (${proximos.length})</div>` + (proximos.length ? `<div class="list">${proximos.map(n => `<div class="card"><b><span class="placa">${esH(n.placa)}</span> → ${esH(n.comunidad)}</b><span class="meta">${esH(App.fechaCorta(n.fechaReunion))} · ${esH(n.conductor)}</span></div>`).join('')}</div>` : '<p class="meta">Ninguna reunión tiene carro asignado todavía.</p>');
     return h;

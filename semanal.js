@@ -831,7 +831,12 @@
       if (!st) return;
       const b = e.target.closest('[data-sem]'); if (!b) return;
       const acc = b.dataset.sem;
-      if (acc === 'ver-completo') { if (st.auto && st.auto.abrirCompleto) st.auto.abrirCompleto(); return; }
+      if (acc === 'ver-completo') {
+        // La hoja del informe va antes en la página y quedaba DETRÁS de esta (solo se veía oscurecer la pantalla).
+        // Se respalda lo escrito (vuelve al abrir «Mi informe» otra vez), se cierra esta hoja y se abre el informe.
+        if (st.auto && st.auto.abrirCompleto) { const abrirlo = st.auto.abrirCompleto; sincronizarLocal(); A().cerrarHoja('shSemanal'); abrirlo(); }
+        return;
+      }
       if (acc === 'agregar-cifra') {
         Object.assign(st, leerCamposForm());
         // Primero se pinta y después se guarda: sincronizarLocal() lee la pantalla, y si va antes borra la fila recién agregada.

@@ -1,12 +1,13 @@
 /* detalle.js — Hoja común «Detalle» y ayudas para los resúmenes tocables (Inventario, Vehículos, Equipos).
    Expone window.Detalle (congelado):
-   - abrir({ titulo, sub, columnas, filas, total, abrir, excel }): abre la hoja #shDetalle con lista paginada (de 50 en 50),
-     total abajo, botón «Descargar este detalle» (Excel.descargar) y «Cerrar». Tocar una tarjeta abre el registro si hay `abrir`.
+   - abrir({ titulo, sub, columnas, filas, total, abrir, excel }): abre la hoja #shDetalle con resumen arriba,
+     tarjetas compactas de 2 líneas paginadas (de 50 en 50), total abajo, «Descargar este detalle» y «Cerrar».
    - periodosHtml(actual, attr): chips de período (Este mes, Mes anterior, Semana de la reunión, Últimos 3 meses).
    - rango(clave): calcula el rango usando Informes.periodo(clave) y agrega los textos amigables (`sufijo`, `deSufijo`).
    - registro(): crea un mapa limpio de manejadores por id para los botones del resumen.
    - tarjetaHtml(o): arma una tarjeta de cifra tocable (<button class="card card-cifra clic">).
    - barrasHtml(filas, o): arma barras horizontales donde cada barra es un <button> con aria-label que abre su detalle.
+   - grafica(cfg): gráfica con chips de tipo (opcional) y «Ver por», top 5 + «Ver todos (n)» y línea de lectura.
    Solo lee datos en memoria: nunca escribe en Firebase. */
 (function () {
   'use strict';
@@ -77,7 +78,7 @@
     const lista = Array.isArray(filas) ? filas : [];
     if (!lista.length) return `<p class="meta">${esH(opts.vacio || 'Sin datos en este período.')}</p>`;
     const fmt = typeof opts.fmt === 'function' ? opts.fmt : v => String(v);
-    const max = Math.max(1, ...lista.map(f => Math.max(0, Number(f.valor) || 0)));
+    const max = opts.max != null ? Math.max(1, Number(opts.max) || 1) : Math.max(1, ...lista.map(f => Math.max(0, Number(f.valor) || 0)));
     return `<div class="barras">${lista.map(f => {
       const v = Math.max(0, Number(f.valor) || 0);
       const w = v > 0 ? Math.max(3, Math.round((v / max) * 100)) : 0;
@@ -101,28 +102,188 @@
     }).join('')}</div>`;
   }
 
+  /* ---------- Gráfica con selector de chips (tipo + «Ver por» + top N) ---------- */
+  const grafDefs = new Map();
+  const grafEstado = new Map();
+  const GRAF_SS_PREF = 'det_graf_';
+
+  function leerEstadoGraf(id, grupos) {
+    let st = grafEstado.get(id);
+    if (!st) {
+      let guardado = null;
+      try {
+        const raw = sessionStorage.getItem(GRAF_SS_PREF + id);
+        if (raw) guardado = JSON.parse(raw);
+      } catch (e) {}
+      st = {
+        grupo: guardado && typeof guardado.grupo === 'string' ? guardado.grupo : grupos[0].k,
+        opcion: guardado && typeof guardado.opcion === 'string' ? guardado.opcion : '',
+        verTodos: false
+      };
+      grafEstado.set(id, st);
+    }
+    const g = grupos.find(x => x.k === st.grupo) || grupos[0];
+    st.grupo = g.k;
+    const ops = Array.isArray(g.opciones) && g.opciones.length ? g.opciones : [{ k: 'unico', t: '', filas: [] }];
+    const op = ops.find(x => x.k === st.opcion) || ops[0];
+    st.opcion = op.k;
+    return { st, g, op };
+  }
+
+  function guardarEstadoGraf(id, st) {
+    try {
+      sessionStorage.setItem(GRAF_SS_PREF + id, JSON.stringify({ grupo: st.grupo, opcion: st.opcion }));
+    } catch (e) {}
+  }
+
+  function lecturaDeOpcion(op) {
+    if (!op || !Array.isArray(op.filas) || !op.filas.length) return '';
+    if (typeof op.lectura === 'function') return String(op.lectura(op.filas, op) || '').trim();
+    if (typeof op.lectura === 'string') return op.lectura.trim();
+    if (!op.lecturaEn) return '';
+    const suma = op.filas.reduce((s, f) => s + Math.max(0, Number(f.valor) || 0), 0);
+    if (suma <= 0) return '';
+    const top1 = op.filas.reduce((m, f) => (Math.max(0, Number(f.valor) || 0) > Math.max(0, Number(m.valor) || 0) ? f : m), op.filas[0]);
+    const pct = Math.round((Math.max(0, Number(top1.valor) || 0) / suma) * 100);
+    if (op.filas.length === 1) return `${top1.etiqueta} concentra el 100 % ${op.lecturaEn}.`;
+    return `${top1.etiqueta} suma el ${pct} % ${op.lecturaEn}.`;
+  }
+
+  function htmlOpsGraf(cfg, g, opActual) {
+    const ops = Array.isArray(g.opciones) ? g.opciones : [];
+    if (ops.length <= 1) return '';
+    const lbl = cfg.opcionLabel || 'Ver por';
+    const ariaLbl = `${cfg.titulo || 'Gráfica'}: ${lbl}`;
+    return `<div class="graf-fila"><span class="graf-lbl">${esH(lbl)}</span><div class="chips sub graf-chips" role="group" aria-label="${esH(ariaLbl)}">${ops.map(o =>
+      `<button type="button" class="chip" data-graf-op="${esH(o.k)}" aria-pressed="${opActual.k === o.k}">${esH(o.t)}</button>`).join('')}</div></div>`;
+  }
+
+  function htmlCuerpoGraf(cfg, st, op) {
+    const todas = Array.isArray(op.filas) ? op.filas : [];
+    const top = Math.max(1, Number(cfg.top) || 5);
+    const vis = st.verTodos || todas.length <= top ? todas : todas.slice(0, top);
+    const maxTodos = Math.max(1, ...todas.map(f => Math.max(0, Number(f.valor) || 0)));
+    const bOpts = Object.assign({}, op.barraOpts || {}, { max: maxTodos });
+    const barras = barrasHtml(vis, bOpts);
+    const btnMas = todas.length > top
+      ? `<button type="button" class="btn ghost small graf-mas" data-graf-mas aria-expanded="${st.verTodos ? 'true' : 'false'}">${st.verTodos ? 'Ver menos' : `Ver todos (${todas.length})`}</button>`
+      : '';
+    const lect = lecturaDeOpcion(op);
+    return `${barras}${btnMas}${lect ? `<p class="meta graf-lectura">${esH(lect)}</p>` : ''}`;
+  }
+
+  /** Gráfica con selector de chips (tipo opcional + «Ver por»), top N y botón «Ver todos (n)».
+      cfg: { id, titulo, grupos: [{ k, t, opciones: [{ k, t, filas, barraOpts, lectura, lecturaEn }] }], opciones, grupoLabel, opcionLabel, top }. */
+  function grafica(cfg) {
+    if (!cfg || !cfg.id) return '';
+    const grupos = Array.isArray(cfg.grupos) && cfg.grupos.length
+      ? cfg.grupos
+      : [{ k: 'unico', t: '', opciones: Array.isArray(cfg.opciones) ? cfg.opciones : [] }];
+    const def = Object.assign({}, cfg, { grupos, top: Math.max(1, Number(cfg.top) || 5) });
+    grafDefs.set(def.id, def);
+    const { st, g, op } = leerEstadoGraf(def.id, grupos);
+    const filaGrupos = grupos.length > 1
+      ? `<div class="graf-fila graf-fila-tipo"><span class="graf-lbl">${esH(def.grupoLabel || 'Tipo')}</span><div class="chips sub graf-chips" role="group" aria-label="${esH(`${def.titulo || 'Gráfica'}: ${def.grupoLabel || 'Tipo'}`)}">${grupos.map(gr =>
+        `<button type="button" class="chip" data-graf-grupo="${esH(gr.k)}" aria-pressed="${g.k === gr.k}">${esH(gr.t)}</button>`).join('')}</div></div>`
+      : '';
+    return `<section class="graf-box" data-graf="${esH(def.id)}" aria-label="${esH(def.titulo || 'Gráfica')}">
+      ${def.titulo ? `<div class="section-label">${esH(def.titulo)}</div>` : ''}
+      <div class="card graf-card">
+        ${filaGrupos}
+        <div class="graf-ops-wrap">${htmlOpsGraf(def, g, op)}</div>
+        <div class="graf-cuerpo" aria-live="polite">${htmlCuerpoGraf(def, st, op)}</div>
+      </div>
+    </section>`;
+  }
+
+  function manejarClickGraf(e) {
+    const btnGrupo = e.target.closest('[data-graf-grupo]');
+    const btnOp = !btnGrupo ? e.target.closest('[data-graf-op]') : null;
+    const btnMas = !btnGrupo && !btnOp ? e.target.closest('[data-graf-mas]') : null;
+    const trigger = btnGrupo || btnOp || btnMas;
+    if (!trigger) return;
+    const box = trigger.closest('[data-graf]');
+    if (!box) return;
+    const id = box.dataset.graf;
+    const def = grafDefs.get(id);
+    if (!def) return;
+    const { st } = leerEstadoGraf(id, def.grupos);
+
+    if (btnGrupo) {
+      const nk = btnGrupo.dataset.grafGrupo;
+      if (nk === st.grupo) return;
+      st.grupo = nk;
+      st.verTodos = false;
+      const g = def.grupos.find(x => x.k === st.grupo) || def.grupos[0];
+      const ops = Array.isArray(g.opciones) && g.opciones.length ? g.opciones : [{ k: 'unico', t: '', filas: [] }];
+      const op = ops.find(x => x.k === st.opcion) || ops[0];
+      st.opcion = op.k;
+      guardarEstadoGraf(id, st);
+      box.querySelectorAll('[data-graf-grupo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.grafGrupo === g.k)));
+      const opsWrap = box.querySelector('.graf-ops-wrap');
+      if (opsWrap) opsWrap.innerHTML = htmlOpsGraf(def, g, op);
+      const cuerpo = box.querySelector('.graf-cuerpo');
+      if (cuerpo) {
+        cuerpo.innerHTML = htmlCuerpoGraf(def, st, op);
+        if (window.llenarIconos) window.llenarIconos(cuerpo);
+      }
+      return;
+    }
+
+    if (btnOp) {
+      const nk = btnOp.dataset.grafOp;
+      if (nk === st.opcion) return;
+      st.opcion = nk;
+      st.verTodos = false;
+      guardarEstadoGraf(id, st);
+      const g = def.grupos.find(x => x.k === st.grupo) || def.grupos[0];
+      const op = (g.opciones || []).find(x => x.k === st.opcion) || (g.opciones || [])[0];
+      if (!op) return;
+      box.querySelectorAll('[data-graf-op]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.grafOp === op.k)));
+      const cuerpo = box.querySelector('.graf-cuerpo');
+      if (cuerpo) {
+        cuerpo.innerHTML = htmlCuerpoGraf(def, st, op);
+        if (window.llenarIconos) window.llenarIconos(cuerpo);
+      }
+      return;
+    }
+
+    if (btnMas) {
+      st.verTodos = !st.verTodos;
+      const g = def.grupos.find(x => x.k === st.grupo) || def.grupos[0];
+      const op = (g.opciones || []).find(x => x.k === st.opcion) || (g.opciones || [])[0];
+      if (!op) return;
+      const cuerpo = box.querySelector('.graf-cuerpo');
+      if (cuerpo) {
+        cuerpo.innerHTML = htmlCuerpoGraf(def, st, op);
+        if (window.llenarIconos) window.llenarIconos(cuerpo);
+        const nuevoMas = cuerpo.querySelector('[data-graf-mas]');
+        if (nuevoMas) nuevoMas.focus({ preventScroll: true });
+      }
+    }
+  }
+
   /* ---------- hoja #shDetalle ---------- */
   let actual = null;   // { titulo, sub, columnas, filas, mostradas, total, abrir, excel }
 
   function htmlTarjetaFila(fila, idx, puedeAbrir) {
     const tono = ['disco', 'org', 'peligro', 'listo', 'pend'].includes(fila.tono) ? ` st-${fila.tono}` : '';
-    const metas = [];
-    if (fila.quien) metas.push(fila.quien);
-    if (fila.fecha) metas.push(fila.fecha);
-    if (fila.meta) metas.push(fila.meta);
-    const metaTxt = metas.filter(Boolean).join(' · ');
-    const pills = [];
-    if (fila.estado) pills.push(A() ? A().pill(fila.estado, fila.estadoClase || 's-pend') : `<span class="pill s-pend">${esH(fila.estado)}</span>`);
-    if (fila.sede) pills.push(A() ? A().pill(fila.sede, 's-pend') : `<span class="pill s-pend">${esH(fila.sede)}</span>`);
-    const extraPills = Array.isArray(fila.etiquetas) ? fila.etiquetas.map(([t, c]) => (A() ? A().pill(t, c || 's-pend') : '')).join('') : '';
+    const partesMeta = [];
+    if (fila.quien) partesMeta.push(fila.quien);
+    if (fila.fecha) partesMeta.push(fila.fecha);
+    if (fila.sede) partesMeta.push(fila.sede);
+    if (fila.sub) partesMeta.push(fila.sub);
+    if (fila.meta) partesMeta.push(fila.meta);
+    const metaTxt = partesMeta.filter(Boolean).join(' · ');
+    const pillEstado = fila.estado
+      ? `<span class="pill det-pill ${esH(fila.estadoClase || 's-pend')}">${esH(fila.estado)}</span>`
+      : '';
     const abrirFila = puedeAbrir && !fila.sinAbrir;
-    const cuerpo = `<span class="card-head">
+    const cuerpo = `<span class="det-l1">
         <span class="card-title">${esH(fila.titulo || '')}</span>
         ${fila.valor ? `<span class="valor det-val">${esH(fila.valor)}</span>` : ''}
       </span>
-      ${fila.sub ? `<span class="meta">${esH(fila.sub)}</span>` : ''}
-      ${metaTxt ? `<span class="meta">${esH(metaTxt)}</span>` : ''}
-      ${pills.length || extraPills ? `<span class="docs">${pills.join('')}${extraPills}</span>` : ''}`;
+      ${metaTxt || pillEstado ? `<span class="det-l2">${metaTxt ? `<span class="det-meta">${esH(metaTxt)}</span>` : ''}${pillEstado}</span>` : ''}`;
     if (abrirFila) {
       return `<button type="button" class="card det-card clic${tono}" data-det-fila="${idx}" aria-label="${esH('Abrir: ' + (fila.titulo || 'registro'))}">
         <span class="det-card-in">${cuerpo}</span>
@@ -154,10 +315,14 @@
     const vis = actual.filas.slice(0, actual.mostradas);
     const quedan = actual.filas.length - vis.length;
     const tot = actual.total;
+    const nRegs = actual.filas.length;
+    const regTxt = `${nRegs} ${nRegs === 1 ? 'registro' : 'registros'}`;
+    const totVal = tot ? (typeof tot === 'string' ? tot : (tot.valor || '')) : '';
+    const resumenHtml = `<p class="det-resumen" role="status"><b>${esH(regTxt)}</b>${totVal ? ` · Total <span class="valor">${esH(totVal)}</span>` : ''}</p>`;
     const totHtml = tot
-      ? `<div class="det-total" role="status"><span>${esH(typeof tot === 'string' ? 'Total' : (tot.etiqueta || 'Total'))}</span><span class="valor">${esH(typeof tot === 'string' ? tot : (tot.valor || ''))}</span></div>`
+      ? `<div class="det-total" role="status"><span>${esH(typeof tot === 'string' ? 'Total' : (tot.etiqueta || 'Total'))}</span><span class="valor">${esH(totVal)}</span></div>`
       : '';
-    cont.innerHTML = `<div class="list det-lista" id="detLista">${vis.map((f, i) => htmlTarjetaFila(f, i, puedeAbrir || typeof f.abrir === 'function')).join('')}</div>
+    cont.innerHTML = `${resumenHtml}<div class="list det-lista" id="detLista">${vis.map((f, i) => htmlTarjetaFila(f, i, puedeAbrir || typeof f.abrir === 'function')).join('')}</div>
       ${quedan > 0 ? `<button type="button" class="btn ghost small ver-mas det-mas" data-det-mas>Ver más (${quedan} más)</button>` : ''}
       ${totHtml}`;
     if (window.llenarIconos) window.llenarIconos(cont);
@@ -255,10 +420,24 @@
     });
     const btnEx = $('detExcel');
     if (btnEx) btnEx.addEventListener('click', () => descargarExcelActual(btnEx));
+    if (!document._detGrafConectado) {
+      document._detGrafConectado = true;
+      document.addEventListener('click', manejarClickGraf);
+    }
   }
 
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', conectar); else conectar();
-  window.addEventListener('app:persona-cambio', () => { actual = null; });
+  window.addEventListener('app:persona-cambio', () => {
+    actual = null;
+    grafDefs.clear();
+    grafEstado.clear();
+    try {
+      for (let i = sessionStorage.length - 1; i >= 0; i--) {
+        const k = sessionStorage.key(i);
+        if (k && k.startsWith(GRAF_SS_PREF)) sessionStorage.removeItem(k);
+      }
+    } catch (e) {}
+  });
 
   window.Detalle = Object.freeze({
     abrir,
@@ -267,6 +446,7 @@
     registro,
     tarjetaHtml,
     barrasHtml,
+    grafica,
     PERIODOS: Object.freeze(PERIODOS_RES.map(x => Object.freeze(x)))
   });
 })();
