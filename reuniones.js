@@ -876,11 +876,17 @@
   /* ---------- base de datos en Excel (excel-bd.js): la Jefe agrega muchas reuniones a la vez (cada una con su reparto) ---------- */
   const cfgReuniones = () => ({
     clave: 'reuniones', hoja: 'Reuniones', titulo: 'Base de datos: reuniones', sub: 'Una fila por reunión', archivo: 'Base de datos Reuniones',
-    acciones: ['Agregar'], puedeSubir: esJefe,
+    acciones: ['Agregar'], puedeSubir: esJefe, puedeBajar: puedeInforme,
     columnas: [
-      { t: 'Comunidad', k: 'comunidad', clave: true, obligatoria: true, max: 80, ancho: 34 }, { t: 'Fecha', k: 'fecha', tipo: 'fecha', obligatoria: true }, { t: 'Hora', k: 'hora', tipo: 'hora', obligatoria: true },
+      { t: 'Comunidad', k: 'comunidad', clave: true, obligatoria: true, max: 80, ancho: 34, ayuda: 'Nombre de la comunidad. Obligatorio en una fila nueva.' },
+      { t: 'Fecha', k: 'fecha', tipo: 'fecha', obligatoria: true, ayuda: 'Fecha de la reunión: día/mes/año (de hoy en adelante). Obligatorio en una fila nueva.' },
+      { t: 'Hora', k: 'hora', tipo: 'hora', obligatoria: true, ayuda: 'Hora en formato 24 horas (ej. 09:00 o 14:30). Obligatorio en una fila nueva.' },
       { t: 'Lugar', k: 'lugar', max: 120, ancho: 34 }, { t: 'Personas esperadas', k: 'asis', tipo: 'entero', min: 0, max: 5000 }, { t: 'Camionetas', k: 'carros', tipo: 'entero', min: 0, max: 20 },
       { t: 'Refrigerio', k: 'ref', tipo: 'sino' }, { t: 'Almuerzo', k: 'alm', tipo: 'sino' }, { t: 'Estado', k: 'estado', gris: true, ancho: 14 }],
+    resumen: [
+      { t: 'Por estado', col: 'estado', valores: Object.values(EST_RE).map(x => x[0]) },
+      { t: 'Por comunidad', col: 'comunidad', valores: Array.from(new Set(D().reuniones.map(r => r.comunidad).filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), 'es')) }
+    ],
     filas: () => D().reuniones.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).map(r => { const ns = necDe(r.id), cs = ns.find(n => n.tipo === 'carros');
       return { id: r.id, v: { comunidad: r.comunidad, fecha: r.fecha, hora: r.hora || '', lugar: r.lugar || '', asis: num(r.asistentes), carros: cs ? num(cs.cantidad) : 0, ref: ns.some(n => n.tipo === 'refrigerios') ? 'Sí' : 'No', alm: ns.some(n => n.tipo === 'almuerzo') ? 'Sí' : 'No', estado: (EST_RE[r.estado] || [r.estado])[0] } }; }),
     ejemplo: { comunidad: 'Comunidad Ejemplo Sur', fecha: '2030-01-15', hora: '09:00', lugar: 'Casa comunal', asis: 30, carros: 1, ref: 'Sí', alm: 'No' },

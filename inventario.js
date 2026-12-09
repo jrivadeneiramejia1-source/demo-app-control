@@ -577,7 +577,7 @@
       ? [boton('nuevoart', 'Agregar artículo', 'mas'), boton('entrada', 'Registrar entrada', 'importar'), boton('salida', 'Registrar salida', 'entrega'),
           boton('bdexcel', 'Descargar base de datos', 'excel')].concat(esJefe() ? [boton('recalcdisp', 'Recalcular «Hay» y «No hay»', 'historial', '', 'ghost small')] : [],
           [`<label class="btn small foto-btn"><span data-ico="importar"></span>Subir Excel<input id="invArchivo" class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv"></label>`])
-      : [];
+      : (puedeInforme() ? [boton('bdexcel', 'Descargar base de datos', 'excel')] : []);
     if (puedeInforme()) btsEx.push(btnInforme());
     h += barraBotones(btsEx);
     if (esBodega() && errorEx) h += `<div class="err" role="alert">${esH(errorEx)}</div>`;
@@ -2296,8 +2296,9 @@
       const h = m.slice(0, 20).findIndex(fila => { const c = fila.map(colEx); return c.includes('nombre') && c.includes('categoria') && c.filter(Boolean).length >= 4; });
       if (h < 0) continue;
       const titulos = m[h].map(c => String(c)), filas = [];
+      const idxUtil = titulos.map((t, j) => { const k = colEx(t); return k && k !== 'hoy' ? j : -1; }).filter(j => j >= 0);
       m.slice(h + 1).forEach((fila, k) => {
-        if (!fila.some(c => String(c == null ? '' : c).trim() !== '')) return;   // fila vacía: se salta
+        if (!idxUtil.some(j => String(fila[j] == null ? '' : fila[j]).trim() !== '')) return;   // fila vacía: se salta
         const o = { __fila: h + k + 2 };
         titulos.forEach((t, j) => { if (t.trim() !== '') o[t] = fila[j] == null ? '' : fila[j]; });
         filas.push(o);
@@ -2315,34 +2316,71 @@
       const hoy = A().hoyISO(), rango = (col, n) => ({ hoja: 'Listas', rango: `$${col}$5:$${col}$${4 + Math.max(1, n)}` });
       const ACCIONES = ['Agregar', 'Cambiar', 'Eliminar'];
       const arts = articulos().slice().sort((x, y) => BODEGAS.indexOf(bodegaDe(x)) - BODEGAS.indexOf(bodegaDe(y)) || String(x.categoria).localeCompare(String(y.categoria)) || String(x.nombre).localeCompare(String(y.nombre)));
-      const filas = arts.map(a => [a.id, '', bodegaDe(a), a.nombre, a.codigo || '', a.categoria, a.unidad, num(a.cantidad), '', num(a.minimo), num(a.maximo), a.ubicacion, num(a.costo), a.proveedor, EST_ART[estadoArt(a)][0], num(a.cantidad) * num(a.costo)]);
-      filas.push({ estilo: 'ejemplo', celdas: ['', 'Ejemplo (se ignora)', 'Riohacha', 'Artículo de ejemplo', 'EJE001', 'EPP', 'unidades', '', 5, 2, 10, 'Estante A1', 12000, 'Proveedor de ejemplo', '', ''] });
-      const base = { nombre: 'Bodega', titulo: 'Base de datos: bodega (Riohacha, Guamal y Bogotá)', vacias: 20,
-        subtitulo: `Una fila por artículo (${hoy}). Cambia lo que quieras en las filas de siempre y escribe los artículos nuevos en las filas de abajo, sin código (ID). Luego sube este mismo archivo en la app (Inventario › Bodega › Subir Excel): la app te muestra qué cambia y tú confirmas. Las columnas grises solo se miran. Lo que dejes vacío en un artículo que ya existe se queda como está. La fila amarilla es de ejemplo y se ignora.`,
-        columnas: [{ t: 'ID', ancho: 12, gris: true }, { t: 'Acción', ancho: 14, lista: rango('C', ACCIONES.length) }, { t: 'Bodega', ancho: 13, lista: rango('D', BODEGAS.length) }, { t: 'Artículo', ancho: 34 }, { t: 'Código', ancho: 14 }, { t: 'Categoría', ancho: 16, lista: rango('A', CATEGORIAS.length) },
-          { t: 'Unidad', ancho: 12, lista: rango('B', UNIDADES.length) }, { t: 'Cantidad hoy', ancho: 12, tipo: 'numero', gris: true }, { t: 'Cantidad real (conteo)', ancho: 15, tipo: 'numero', validar: { min: 0 } },
-          { t: 'Mínimo', ancho: 10, tipo: 'numero', validar: { min: 0 } }, { t: 'Máximo', ancho: 10, tipo: 'numero', validar: { min: 1 } }, { t: 'Ubicación', ancho: 32 }, { t: 'Precio aprox.', ancho: 14, tipo: 'dinero', validar: { min: 0 } },
-          { t: 'Proveedor', ancho: 26 },
+      const filas = arts.map(a => [a.id, '', bodegaDe(a), a.nombre, a.codigo || '', a.categoria, a.unidad, num(a.cantidad), '', num(a.minimo), num(a.maximo), a.ubicacion, num(a.costo), a.proveedor, EST_ART[estadoArt(a)][0], num(a.cantidad) * num(a.costo), 'Lista']);
+      filas.push({ estilo: 'ejemplo', celdas: ['', 'Ejemplo (se ignora)', 'Riohacha', 'Artículo de ejemplo', 'EJE001', 'EPP', 'unidades', '', 5, 2, 10, 'Estante A1', 12000, 'Proveedor de ejemplo', '', '', ''] });
+      const vacias = 20, rIni = 5, rFin = 4 + filas.length + vacias;
+      const formulaLista = r => {
+        const vacia = `AND(C${r}="",D${r}="",E${r}="",F${r}="",G${r}="",I${r}="",J${r}="",K${r}="",L${r}="",M${r}="",N${r}="")`;
+        const ok = `AND(C${r}<>"",D${r}<>"",F${r}<>"",G${r}<>"",J${r}<>"",K${r}<>"",M${r}<>"")`;
+        const faltan = `IF(C${r}="",", Bodega","")&IF(D${r}="",", Artículo","")&IF(F${r}="",", Categoría","")&IF(G${r}="",", Unidad","")&IF(J${r}="",", Mínimo","")&IF(K${r}="",", Máximo","")&IF(M${r}="",", Precio aprox.","")`;
+        return `IF(LEFT(B${r},7)="Ejemplo","",IF(A${r}<>"","Lista",IF(${vacia},"",IF(${ok},"Lista","Falta: "&MID(${faltan},3,255)))))`;
+      };
+      const base = { nombre: 'Bodega', titulo: 'Base de datos: bodega (Riohacha, Guamal y Bogotá)', vacias, ayudaCeldas: true,
+        formatos: [{ ref: `A${rIni}:Q${rFin}`, formula: `LEFT($Q${rIni},6)="Falta:"`, fondo: 'FFFFF2CC', prioridad: 10 }],
+        subtitulo: `Una fila por artículo (${hoy}). Cambia lo que quieras en las filas de siempre y escribe los artículos nuevos en las filas de abajo, sin código (ID). Luego sube este mismo archivo en la app (Inventario › Bodega › Subir Excel): la app te muestra qué cambia y tú confirmas. Las columnas grises (y «¿Lista?») solo se miran. Lo que dejes vacío en un artículo que ya existe se queda como está. La fila amarilla es de ejemplo y se ignora.`,
+        columnas: [
+          { t: 'ID', ancho: 12, gris: true },
+          { t: 'Acción', ancho: 14, lista: rango('C', ACCIONES.length), ayuda: 'Escoge de la lista (o déjala vacía para agregar/cambiar; escribe «Eliminar» solo para eliminar).' },
+          { t: 'Bodega', ancho: 13, lista: rango('D', BODEGAS.length), obligatoria: true },
+          { t: 'Artículo', ancho: 34, obligatoria: true, max: 80, ayuda: 'Nombre del artículo. Obligatorio en una fila nueva.' },
+          { t: 'Código', ancho: 14, max: 30, ayuda: 'Opcional: código de barras (3 a 30 letras o números, sin espacios).' },
+          { t: 'Categoría', ancho: 16, lista: rango('A', CATEGORIAS.length), obligatoria: true },
+          { t: 'Unidad', ancho: 12, lista: rango('B', UNIDADES.length), obligatoria: true },
+          { t: 'Cantidad hoy', ancho: 12, tipo: 'numero', gris: true },
+          { t: 'Cantidad real (conteo)', ancho: 15, tipo: 'numero', validar: { min: 0 }, ayuda: 'Opcional: escribe lo que contaste (solo números enteros, sin puntos ni signos).' },
+          { t: 'Mínimo', ancho: 10, tipo: 'numero', validar: { min: 0 }, obligatoria: true },
+          { t: 'Máximo', ancho: 10, tipo: 'numero', validar: { min: 1 }, obligatoria: true, ayuda: 'Solo números enteros mayores al mínimo, sin puntos ni signos. Obligatorio en una fila nueva.' },
+          { t: 'Ubicación', ancho: 32, max: 80, ayuda: 'Opcional: estante o lugar en la bodega.' },
+          { t: 'Precio aprox.', ancho: 14, tipo: 'dinero', validar: { min: 0 }, obligatoria: true },
+          { t: 'Proveedor', ancho: 26, max: 60, ayuda: 'Opcional: proveedor habitual del artículo.' },
           // Estado y valor se calculan con la cantidad real (si la escribieron) o, si no, con la de hoy.
           { t: 'Estado', ancho: 17, gris: true, formula: r => { const q = `IF(I${r}<>"",I${r},H${r})`; return `IF(OR(D${r}="",${q}=""),"",IF(${q}<=0,"Agotado",IF(${q}<=J${r},"Bajo del mínimo","Bien")))`; },
             resaltar: [{ texto: 'Agotado', fondo: 'FFF8D3CF', letra: 'FF9B1C14' }, { texto: 'Bajo del mínimo', fondo: 'FFFDE7BF', letra: 'FF7A4B00' }] },
-          { t: 'Valor en bodega', ancho: 16, tipo: 'dinero', gris: true, formula: r => { const q = `IF(I${r}<>"",I${r},H${r})`; return `IF(OR(${q}="",M${r}=""),"",${q}*M${r})`; } }],
+          { t: 'Valor en bodega', ancho: 16, tipo: 'dinero', gris: true, formula: r => { const q = `IF(I${r}<>"",I${r},H${r})`; return `IF(OR(${q}="",M${r}=""),"",${q}*M${r})`; } },
+          { t: '¿Lista?', ancho: 26, gris: true, formula: formulaLista,
+            resaltar: [{ texto: 'Falta:', fondo: 'FFFFF2CC', letra: 'FF7A4B00' }, { texto: 'Lista', fondo: 'FFD8EFE1', letra: 'FF136A42' }] }
+        ],
         filas };
-      const ayuda = { nombre: 'Ayuda', titulo: 'Cómo usar esta base de datos', subtitulo: 'Cada fila es un artículo de la bodega. Lo que cambies aquí se aplica en la app cuando subes el archivo y confirmas.', columnas: [{ t: 'Qué', ancho: 30 }, { t: 'Cómo', ancho: 100 }],
-        filas: [['Artículo nuevo', 'Escríbelo en las filas vacías de abajo, sin código (ID). Obligatorios: Bodega (Riohacha, Guamal o Bogotá), Artículo, Categoría, Unidad, Mínimo, Máximo y Precio. La Cantidad real es la que hay ahora (opcional).'],
-          ['Cambiar un artículo', 'Cambia la celda (nombre, categoría, unidad, mínimo, máximo, ubicación, precio o proveedor). La app lo detecta sola; la columna Acción puede quedar vacía.'],
+      const instrucciones = window.ExcelBD.hojaInstrucciones({
+        hoja: 'Bodega', sub: 'Cada fila es un artículo de la bodega (Riohacha, Guamal y Bogotá)', acciones: ACCIONES, conVencimiento: false,
+        ayuda: [['Artículo nuevo', 'Escríbelo en las filas vacías de abajo, sin código (ID). Obligatorios: Bodega (Riohacha, Guamal o Bogotá), Artículo, Categoría, Unidad, Mínimo, Máximo y Precio. La Cantidad real es la que hay ahora (opcional).'],
           ['Cambiar la cantidad', 'Escribe lo que contaste en «Cantidad real (conteo)». La app guarda un ajuste en Movimientos. «Cantidad hoy» no se usa al subir.'],
           ['Cambiar de bodega', 'El Excel no mueve artículos entre bodegas. Para eso usa «Trasladar» en la app: sale de una bodega y entra a la otra, cada una con su movimiento. El mismo artículo puede estar en las 3 bodegas (una fila en cada una).'],
-          ['Eliminar un artículo', 'Escribe «Eliminar» en la columna Acción. Solo la Jefe puede, y solo si no tiene compras ni pedidos en curso. Borrar la fila NO elimina nada.'],
-          ['Código (ID)', 'No lo cambies: así la app sabe qué artículo es. Una fila sin código es un artículo nuevo.'],
-          ['Bodegas', BODEGAS.join(', ') + ' (siempre son estas 3)'], ['Categorías', CATEGORIAS.join(', ')], ['Unidades', UNIDADES.join(', ')],
           ['Estado y Valor en bodega', 'Se calculan solos en Excel (no se suben), con la «Cantidad real (conteo)» si la escribiste y, si no, con la «Cantidad hoy». Estado: Agotado, Bajo del mínimo o Bien.'],
           ['Código', 'El código de barras o el que uses en tu bodega (3 a 30 letras o números; «BOT-040» queda BOT040). No es el ID. No se repite dentro de una bodega. Vacío en un artículo que ya existe: se queda el que tiene.'],
-          ['Atajos de Excel', 'Los títulos tienen filtros (flecha), la primera fila queda fija al bajar, Ctrl+Shift+L activa o quita filtros y Ctrl+F busca un artículo.'],
-          ['Después de subir', 'La app te muestra qué agregaría, cambiaría o eliminaría. Nada se guarda hasta que toques «Guardar». Si subes el mismo archivo otra vez, lo que ya quedó guardado no se repite.']] };
+          ['Atajos de Excel', 'Los títulos tienen filtros (flecha), la primera fila queda fija al bajar, Ctrl+Shift+L activa o quita filtros y Ctrl+F busca un artículo.']],
+        listas: [['Bodegas', BODEGAS.join(', ') + ' (siempre son estas 3)'], ['Categorías', CATEGORIAS.join(', ')], ['Unidades', UNIDADES.join(', ')]]
+      });
+      const noEj = `,'Bodega'!$B$${rIni}:$B$${rFin},"<>Ejemplo*"`;
+      const fRes = [
+        ['Total', 'Total de artículos', { formula: `COUNTIFS('Bodega'!$D$${rIni}:$D$${rFin},"<>"${noEj})`, result: arts.length }]
+      ];
+      Object.values(EST_ART).map(x => x[0]).forEach(est => {
+        fRes.push(['Por estado', est, { formula: `COUNTIFS('Bodega'!$O$${rIni}:$O$${rFin},"${est}"${noEj})`, result: arts.filter(a => EST_ART[estadoArt(a)][0] === est).length }]);
+      });
+      BODEGAS.forEach(bod => {
+        fRes.push(['Por bodega', bod, { formula: `COUNTIFS('Bodega'!$C$${rIni}:$C$${rFin},"${bod}"${noEj})`, result: arts.filter(a => bodegaDe(a) === bod).length }]);
+      });
+      fRes.push(['Revisión', 'Filas incompletas (revisar ¿Lista?)', { formula: `COUNTIF('Bodega'!$Q$${rIni}:$Q$${rFin},"Falta:*")`, result: 0 }]);
+      const resumenHoja = {
+        nombre: 'Resumen', titulo: 'Resumen: Bodega',
+        subtitulo: `Totales automáticos con fórmulas de la hoja «Bodega» (${hoy}). Se actualizan solos al llenar o cambiar filas (la fila de ejemplo no cuenta).`,
+        columnas: [{ t: 'Grupo', ancho: 22 }, { t: 'Concepto', ancho: 32 }, { t: 'Cantidad', ancho: 14, tipo: 'numero' }],
+        filas: fRes
+      };
       const listas = { nombre: 'Listas', titulo: 'Listas de opciones (no tocar)', subtitulo: 'Alimentan los menús desplegables de la hoja Bodega.', oculta: true, columnas: [{ t: 'Categoría', ancho: 20 }, { t: 'Unidad', ancho: 16 }, { t: 'Acción', ancho: 16 }, { t: 'Bodega', ancho: 16 }], filas: [] };
       for (let k = 0; k < Math.max(CATEGORIAS.length, UNIDADES.length, ACCIONES.length); k++) listas.filas.push([CATEGORIAS[k] || '', UNIDADES[k] || '', ACCIONES[k] || '', BODEGAS[k] || '']);
-      await window.Excel.descargar({ archivo: `Base de datos Bodega ${hoy}`, hojas: [base, ayuda, listas] });
+      await window.Excel.descargar({ archivo: `Base de datos Bodega ${hoy}`, hojas: [instrucciones, base, resumenHoja, listas] });
       A().toast('Listo: base de datos descargada');
     } catch (e) { A().toast('No se pudo preparar el Excel. Revisa la conexión y vuelve a intentar.'); }
     finally { b.disabled = false; }
@@ -2426,7 +2464,7 @@
   /* ---------- base de datos en Excel de las compras (excel-bd.js): agregar muchas a la vez; lo que ya está solo se mira ---------- */
   const cfgCompras = () => ({
     clave: 'compras', hoja: 'Compras', titulo: 'Base de datos: compras', sub: 'Una fila por compra', archivo: 'Base de datos Compras',
-    acciones: ['Agregar'], puedeSubir: puedoPedirCompra,
+    acciones: ['Agregar'], puedeSubir: puedoPedirCompra, puedeBajar: puedeInforme,
     columnas: [
       { t: 'Qué', k: 'que', clave: true, obligatoria: true, max: 100, ancho: 34 }, { t: 'Cantidad', k: 'cantidad', tipo: 'entero', min: 1, max: 99999, obligatoria: true },
       { t: 'Unidad', k: 'unidad', lista: UNIDADES, obligatoria: true }, { t: 'Categoría', k: 'categoria', lista: CATEGORIAS, obligatoria: true },
@@ -2434,6 +2472,10 @@
       { t: 'Proyecto', k: 'proyecto', lista: PROYECTOS, defecto: PROYECTOS[0] }, { t: 'Proveedor sugerido', k: 'provSug', max: 80, ancho: 24 },
       { t: 'Estado', k: 'estado', gris: true, ancho: 16 }, { t: 'Pidió', k: 'pide', gris: true, ancho: 22 }, { t: 'Fecha del pedido', k: 'fecha', gris: true }, { t: 'Valor pagado', k: 'pagado', tipo: 'dinero', gris: true },
       { t: 'Bodega', k: 'bodega', gris: true, ancho: 18 }],
+    resumen: [
+      { t: 'Por estado', col: 'estado', valores: Object.values(EST_CO).map(x => x[0]) },
+      { t: 'Por categoría', col: 'categoria', valores: CATEGORIAS }
+    ],
     filas: () => D().compras.filter(c => veTodo() || esMio(c)).sort((a, b) => String(b.fechaPedido || b.fechaCompra).localeCompare(String(a.fechaPedido || a.fechaCompra)))
       .map(c => ({ id: c.id, v: { que: c.que, cantidad: num(c.cantidad), unidad: c.unidad, categoria: c.categoria, valor: num(c.valorAprox), paraQue: c.paraQue, proyecto: c.proyecto || '', provSug: c.proveedorSug || '', estado: (EST_CO[c.estado] || [c.estado])[0], pide: c.pide, fecha: c.fechaPedido || c.fechaCompra || '', pagado: num(c.valorReal), bodega: bodegasCompra(c).join(' y ') } })),
     ejemplo: { que: 'Resmas de papel carta', cantidad: 5, unidad: 'resmas', categoria: 'Papelería', valor: 140000, paraQue: 'Para imprimir listas de asistencia', proyecto: PROYECTOS[0], provSug: 'Papelería Central' },
@@ -2550,7 +2592,7 @@
       entrada: () => entradaSalida('entrada', a ? a.id : ''), entdev: () => entradaSalida('entrada', a ? a.id : '', true), entcompra: () => (entradaCompras(), true), salida: () => entradaSalida('salida', a ? a.id : ''),
       nuevoart: () => editarArticulo(null), editart: () => a && editarArticulo(a), copiaart: () => a && esBodega() && copiarArticulo(a), eliminarart: () => a && esJefe() && eliminarArticulo(a), recalcdisp: () => esJefe() ? (recalcularDisponibilidad(b), true) : null, verart: () => a && verArticulo(a), pedirmat: () => a && pedirMaterial(a.id),
       historden: () => a && (histOrden = b.dataset.val === 'viejo' ? 'viejo' : 'nuevo', repintarHist(a)), histotras: () => a && (histOtras = !histOtras, repintarHist(a)),
-      trasladar: () => a && trasladar(a), conteo: () => conteo(), volverconteo: () => (conteoEst ? conteoContar(conteoEst.bod, conteoEst.cat, conteoEst.solo) : conteo()), contarhoy: () => { const ids = contarHoyDe(b.dataset.bod); if (!ids.length) { A().toast('Ya no queda nada por contar hoy en esa bodega.'); return true; } return conteoContar(b.dataset.bod, '', ids); }, borrarborrador: () => { borrarBorrador(b.dataset.bod); conteo(b.dataset.bod); }, excel: () => descargarExcel(b), bdexcel: () => descargarBase(b), informe: () => (puedeInforme() ? (abrirInforme(), true) : null), exguardar: () => guardarExcelExistencias(), exdescartar: () => { previaEx = null; errorEx = ''; pintar(); }, monto: () => cambiarMonto(), kardex: () => a && kardex(a), excelkardex: () => a && descargarKardex(b, a),
+      trasladar: () => a && trasladar(a), conteo: () => conteo(), volverconteo: () => (conteoEst ? conteoContar(conteoEst.bod, conteoEst.cat, conteoEst.solo) : conteo()), contarhoy: () => { const ids = contarHoyDe(b.dataset.bod); if (!ids.length) { A().toast('Ya no queda nada por contar hoy en esa bodega.'); return true; } return conteoContar(b.dataset.bod, '', ids); }, borrarborrador: () => { borrarBorrador(b.dataset.bod); conteo(b.dataset.bod); }, excel: () => descargarExcel(b), bdexcel: () => (esBodega() || puedeInforme() ? descargarBase(b) : null), informe: () => (puedeInforme() ? (abrirInforme(), true) : null), exguardar: () => guardarExcelExistencias(), exdescartar: () => { previaEx = null; errorEx = ''; pintar(); }, monto: () => cambiarMonto(), kardex: () => a && kardex(a), excelkardex: () => a && descargarKardex(b, a),
       escanear: () => escanearArt(), escancodigo: () => escanearParaCampo(), escanearform: () => escanearEnForm(b.dataset.modo || ''),
       verprov: () => pv && verProv(pv), nuevoprov: () => gestionaProv() && (formProv(null), true), editprov: () => pv && gestionaProv() && (formProv(pv), true), borrarprov: () => pv && esJefe() && (borrarProv(pv), true),
       quitarq: () => { $('qInventario').value = ''; pintar(); return true; },

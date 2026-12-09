@@ -1069,9 +1069,9 @@
   /* ---------- base de datos en Excel (excel-bd.js): agregar equipos y cambiar fechas y observaciones ---------- */
   const cfgEquipos = () => ({
     clave: 'equipos', hoja: 'Equipos', titulo: 'Base de datos: equipos', sub: 'Una fila por equipo', archivo: 'Base de datos Equipos',
-    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esEncargado, puedeEliminar: esJefe,
+    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esEncargado, puedeBajar: puedeInforme, puedeEliminar: esJefe,
     columnas: [
-      { t: 'Serial', k: 'serial', clave: true, obligatoria: true, fija: true, unico: true, mayus: true, max: 30, ancho: 18,
+      { t: 'Serial', k: 'serial', clave: true, obligatoria: true, fija: true, unico: true, mayus: true, max: 30, ancho: 18, ayuda: 'Letras, números y guiones (4 a 30 caracteres). Obligatorio en una fila nueva; no cambia después.',
         normaliza: normSerial, tambien: () => equipos().filter(e => e.estado === 'baja').map(e => e.serial) },   // «DEMO-0001» y «DEMO0001» son el mismo, y el serial de un equipo de baja no se vuelve a registrar
       { t: 'Sede', k: 'sede', fija: true, lista: SEDES, ancho: 14 },
       { t: 'Tipo', k: 'tipo', obligatoria: true, fija: true, lista: TIPOS_EQ, ancho: 24 },
@@ -1079,8 +1079,12 @@
       { t: 'Modelo', k: 'modelo', fija: true, max: 60, ancho: 22 },
       { t: 'Estado', k: 'estado', gris: true, ancho: 16 }, { t: 'Asignado a', k: 'asignadoA', gris: true, ancho: 24 }, { t: 'Proyecto', k: 'proyecto', gris: true, ancho: 22 },
       { t: 'Último mantenimiento', k: 'ultimoMtto', tipo: 'fecha' }, { t: 'Último backup', k: 'ultimoBackup', tipo: 'fecha' },
-      { t: 'Fecha de compra', k: 'fechaCompra', tipo: 'fecha' }, { t: 'Garantía hasta', k: 'garantiaHasta', tipo: 'fecha' }, { t: 'Proveedor', k: 'proveedor', max: 60, ancho: 26 }, { t: 'Costo', k: 'costo', tipo: 'dinero', min: 0, max: 1000000000 },
+      { t: 'Fecha de compra', k: 'fechaCompra', tipo: 'fecha' }, { t: 'Garantía hasta', k: 'garantiaHasta', tipo: 'fecha', vence: true, ayuda: 'Fecha fin de garantía: día/mes/año (sale en rojo si ya venció).' }, { t: 'Proveedor', k: 'proveedor', max: 60, ancho: 26 }, { t: 'Costo', k: 'costo', tipo: 'dinero', min: 0, max: 1000000000 },
       { t: 'Observaciones', k: 'obs', max: 160, ancho: 40 }],
+    resumen: [
+      { t: 'Por estado', col: 'estado', valores: ['Asignado', 'En bodega', 'En Recibidos'] },
+      { t: 'Por sede', col: 'sede', valores: SEDES }
+    ],
     // Los equipos de baja no van en la base de datos: ya no se cambian.
     filas: () => activos().filter(pasaSede).map(e => ({ id: e.id, v: { serial: e.serial, sede: sedeDe(e), tipo: e.tipo, marca: e.marca, modelo: e.modelo || '', estado: (EST[e.estado] || [e.estado])[0], asignadoA: e.asignadoA || '', proyecto: e.proyecto || '', ultimoMtto: e.ultimoMtto || '', ultimoBackup: e.ultimoBackup || '',
       fechaCompra: e.fechaCompra || '', garantiaHasta: e.garantiaHasta || '', proveedor: e.proveedor || '', costo: Number(e.costo) || 0, obs: e.obs || '' } })),

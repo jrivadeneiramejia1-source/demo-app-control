@@ -1,12 +1,14 @@
 /* excel-bd.js — Base de datos en Excel para una ventana de la app (Equipos, Vehículos, Reuniones, Compras…).
-   Lo mismo que hace «Bodega»: «Descargar base de datos» baja una fila por cosa con su código (ID), listas desplegables, solo números
-   enteros donde toca y una hoja de Ayuda; se cambia en Excel y «Subir Excel» muestra primero qué agregaría, cambiaría o eliminaría
-   (y marca lo que está mal). Nada se guarda hasta tocar «Guardar». Subir el mismo archivo otra vez no repite nada.
-   Cada ventana le dice a este módulo sus columnas y cómo se guarda cada cosa (cumpliendo las reglas de Firebase de esa ventana).
+   Lo mismo que hace «Bodega»: «Descargar base de datos» baja una hoja «Instrucciones» con 3 pasos y colores, la hoja de datos con su código (ID),
+   listas desplegables, mensajes de ayuda al tocar las celdas, validación de enteros y fechas (dd/mm/yyyy), columna «¿Lista?» con fórmula y colores,
+   y una hoja «Resumen» con fórmulas COUNTIF/COUNTIFS que se actualizan solas.
+   Se cambia en Excel y «Subir Excel» muestra primero qué agregaría, cambiaría o eliminaría (y marca lo que está mal). Nada se guarda hasta tocar «Guardar».
+   Subir el mismo archivo otra vez no repite nada. Quien tiene permiso de informe (puedeBajar) puede bajar la base aunque no pueda subir.
    Uso:  ExcelBD.html(cfg)  → botones + vista previa para pintar dentro de la ventana
          ExcelBD.conectar(contenedor, { clave: () => cfg }, repintar)  → conecta los botones y la subida del archivo
-   cfg = { clave, hoja, titulo, sub, archivo, acciones: ['Agregar', 'Cambiar', 'Eliminar'] (o solo ['Agregar']), puedeSubir(), puedeEliminar(),
-           columnas: [{ t, k, tipo: 'texto'|'entero'|'dinero'|'fecha'|'hora'|'sino', lista, ancho, gris, fija, obligatoria, clave, max, min, defecto, alias }],
+   cfg = { clave, hoja, titulo, sub, archivo, acciones: ['Agregar', 'Cambiar', 'Eliminar'] (o solo ['Agregar']), puedeSubir(), puedeBajar(), puedeEliminar(),
+           columnas: [{ t, k, tipo: 'texto'|'entero'|'dinero'|'fecha'|'hora'|'sino', lista, ancho, gris, fija, obligatoria, clave, max, min, defecto, alias, ayuda, vence }],
+           resumen: [{ t, col, valores }],
            filas(): [{ id, v: { k: valor } }], ejemplo: { k: valor }, ayuda: [[qué, cómo]], revisar(x, { nuevo, ex }), revisarTodo(filas), bloqueaEliminar(id),
            nombre(v), resumenNuevo(v), opsAgregar(x), opsCambiar(x), opsEliminar(x), alGuardar(buenas), despues(buenas), maxOps }
    Columnas: gris = solo se mira (no se sube); fija = en un registro que ya existe no se cambia desde el Excel; obligatoria = hace falta en una fila nueva. */
@@ -173,8 +175,15 @@
       const h = m.slice(0, 20).findIndex(fila => { const c = fila.map(t => colDe(cfg, t)); return c.includes(claveCol.k) && c.filter(Boolean).length >= Math.min(3, cfg.columnas.length); });
       if (h < 0) continue;
       const titulos = m[h].map(c => String(c)), filas = [];
+      // Ignora columnas grises y columnas calculadas como «¿Lista?»: una fila vacía con fórmulas no cuenta como fila con datos.
+      const idxUtil = titulos.map((t, j) => {
+        const k = colDe(cfg, t); if (!k) return -1;
+        if (k === '__id' || k === '__accion') return j;
+        const col = cfg.columnas.find(c => c.k === k);
+        return col && !col.gris ? j : -1;
+      }).filter(j => j >= 0);
       m.slice(h + 1).forEach((fila, k) => {
-        if (!fila.some(c => String(c == null ? '' : c).trim() !== '')) return;   // fila vacía: se salta
+        if (!idxUtil.some(j => String(fila[j] == null ? '' : fila[j]).trim() !== '')) return;   // fila vacía: se salta
         const o = { __fila: h + k + 2 };
         titulos.forEach((t, j) => { if (t.trim() !== '') o[t] = fila[j] == null ? '' : fila[j]; });
         filas.push(o);
@@ -186,32 +195,143 @@
     throw new Error(`No encontré los títulos (${cfg.columnas.filter(c => !c.gris).slice(0, 3).map(c => c.t).join(', ')}…). Usa el Excel que baja el botón «Descargar base de datos».`);
   }
 
+  /* ---------- hoja de instrucciones (compartida con Bodega) ---------- */
+  function hojaInstrucciones({ hoja, sub, acciones, ayuda, listas, conVencimiento }) {
+    const pasos = [
+      { estilo: 'paso', celdas: ['Paso 1 · Llenar o cambiar', `Abre la hoja «${hoja}». Escribe lo nuevo en las filas vacías de abajo, sin escribir código (ID).${acciones.includes('Cambiar') ? ' Para cambiar algo que ya existe, edita su celda.' : ''} Toca cualquier celda para ver su ayuda.`] },
+      { estilo: 'paso', celdas: ['Paso 2 · Guardar el archivo', 'Revisa que la columna «¿Lista?» al final diga «Lista» en las filas nuevas y guarda el archivo (.xlsx).'] },
+      { estilo: 'paso', celdas: ['Paso 3 · Subir en la app', 'En la app toca «Subir Excel», escoge este mismo archivo y revisa la vista previa. Nada se guarda hasta tocar «Guardar». Si subes el mismo archivo otra vez, no se repite nada.'] },
+      { estilo: 'gris', celdas: ['Color: Gris', 'Solo para mirar (ID, fórmulas, «¿Lista?» o registros que no se cambian desde Excel). La app ignora estas columnas al subir.'] },
+      { estilo: 'amarillo', celdas: ['Color: Amarillo claro', 'Falta un dato obligatorio en una fila nueva. Mira la columna «¿Lista?» al final de la fila para saber qué falta.'] },
+      { estilo: 'rojo', celdas: ['Color: Rojo', conVencimiento ? 'Fecha vencida (por ejemplo SOAT, técnico-mecánica o garantía). Conviene actualizarla.' : 'Alerta o dato vencido (cuando aplica al módulo).'] },
+      { estilo: 'ejemplo', celdas: ['Color: Fila de ejemplo', 'Fila con «Ejemplo (se ignora)» en Acción: sirve solo de guía y la app la ignora al subir.'] }
+    ];
+    const gen = [];
+    if (acciones.includes('Cambiar')) gen.push(['Cambiar', 'Cambia la celda de una fila que ya tiene código; la app lo detecta sola (la columna Acción puede quedar vacía). Lo que dejes vacío se queda como está.']);
+    if (acciones.includes('Eliminar')) gen.push(['Eliminar', 'Escribe «Eliminar» en la columna Acción. Borrar la fila NO elimina nada.']);
+    else gen.push(['Eliminar o cambiar lo que ya está', 'No se hace desde el Excel (para cuidar el rastro): se hace en la app.']);
+    gen.push(['Código (ID)', 'No lo cambies: así la app sabe de cuál se trata. Una fila sin código es un registro nuevo.']);
+    gen.push(['Columna «¿Lista?»', 'Se calcula sola en Excel (no se sube). Dice «Lista» cuando no falta ningún dato obligatorio, o «Falta: …» con las columnas vacías.']);
+    return {
+      nombre: 'Instrucciones',
+      titulo: `Instrucciones: cómo usar la base de datos de ${hoja}`,
+      subtitulo: `${sub}. Sigue los 3 pasos de arriba y revisa el significado de cada color.`,
+      columnas: [{ t: 'Paso o tema', ancho: 28 }, { t: 'Qué hacer / qué significa', ancho: 96 }],
+      filas: pasos.concat(gen, ayuda || [], listas || [])
+    };
+  }
+
   /* ---------- descargar ---------- */
+  const puedeSubir = cfg => !!cfg.puedeSubir();
+  const puedeBajar = cfg => puedeSubir(cfg) || !!(cfg.puedeBajar && cfg.puedeBajar());
+
   async function descargar(cfg, b) {
     b.disabled = true;
     try {
-      const hoy = A().hoyISO(), L = window.Excel.letra, listas = [], rangoDe = (titulo, valores) => { const i = listas.length; listas.push({ t: titulo, valores }); return { hoja: 'Listas', rango: `$${L(i + 1)}$5:$${L(i + 1)}$${4 + Math.max(1, valores.length)}` }; };
-      const conAcc = cfg.acciones.length > 0;
+      const hoy = A().hoyISO(), L = window.Excel.letra, listas = [];
+      const rangoDe = (titulo, valores) => { const i = listas.length; listas.push({ t: titulo, valores }); return { hoja: 'Listas', rango: `$${L(i + 1)}$5:$${L(i + 1)}$${4 + Math.max(1, valores.length)}` }; };
+      const conAcc = cfg.acciones.length > 0, off = conAcc ? 2 : 1;
       const cols = [{ t: 'ID', ancho: 16, gris: true }];
-      if (conAcc) cols.push({ t: 'Acción', ancho: 14, lista: rangoDe('Acción', cfg.acciones) });
-      cfg.columnas.forEach(c => {
-        const o = { t: c.t, ancho: c.ancho || (c.tipo === 'fecha' || c.tipo === 'hora' ? 16 : c.tipo === 'sino' ? 12 : undefined), gris: c.gris };
-        if (c.tipo === 'entero' || c.tipo === 'dinero') { o.tipo = c.tipo === 'dinero' ? 'dinero' : 'numero'; if (!o.gris) o.validar = { min: c.min || 0 }; }
-        if (c.lista && !o.gris) o.lista = rangoDe(c.t, c.lista); else if (c.tipo === 'sino' && !o.gris) o.lista = rangoDe(c.t, ['Sí', 'No']);
+      if (conAcc) {
+        const ayAcc = cfg.acciones.includes('Eliminar')
+          ? 'Escoge de la lista (o déjala vacía para agregar/cambiar; escribe «Eliminar» solo para eliminar).'
+          : 'Escoge de la lista (o déjala vacía para agregar filas nuevas).';
+        cols.push({ t: 'Acción', ancho: 14, lista: rangoDe('Acción', cfg.acciones), ayuda: ayAcc });
+      }
+      const letraPorK = {}, colsEdit = [], colsOblig = [];
+      cfg.columnas.forEach((c, idx) => {
+        const lCol = L(off + idx + 1);
+        letraPorK[c.k] = lCol;
+        if (!c.gris) {
+          colsEdit.push(lCol);
+          if (c.obligatoria) colsOblig.push({ l: lCol, t: c.t });
+        }
+        const o = {
+          t: c.t,
+          ancho: c.ancho || (c.tipo === 'fecha' || c.tipo === 'hora' ? 16 : c.tipo === 'sino' ? 12 : undefined),
+          gris: c.gris, obligatoria: !!c.obligatoria, max: c.max, ayuda: c.ayuda, vence: !!c.vence
+        };
+        if (c.tipo === 'entero' || c.tipo === 'dinero') {
+          o.tipo = c.tipo === 'dinero' ? 'dinero' : 'numero';
+          if (!o.gris) o.validar = Object.assign({ min: c.min != null ? c.min : 0 }, c.max != null ? { max: c.max } : {});
+        } else if (c.tipo === 'fecha') {
+          o.tipo = 'fecha';
+        } else if (c.tipo === 'hora' && !o.gris && !o.ayuda) {
+          o.ayuda = 'Hora en formato 24 horas (ej. 09:00 o 14:30).' + (c.obligatoria ? ' Obligatorio en una fila nueva.' : '');
+        }
+        if (c.lista && !o.gris) o.lista = rangoDe(c.t, c.lista);
+        else if (c.tipo === 'sino' && !o.gris) o.lista = rangoDe(c.t, ['Sí', 'No']);
         cols.push(o);
       });
+      // Columna final «¿Lista?»: gris, con fórmula (la subida la ignora).
+      const colListaLetra = L(cols.length + 1);
+      const formulaLista = r => {
+        const ej = conAcc ? `LEFT(B${r},7)="Ejemplo"` : 'FALSE';
+        const vacia = colsEdit.length ? `AND(${colsEdit.map(l => `${l}${r}=""`).join(',')})` : 'TRUE';
+        if (!colsOblig.length) return `IF(${ej},"",IF(A${r}<>"","Lista",IF(${vacia},"","Lista")))`;
+        const ok = `AND(${colsOblig.map(x => `${x.l}${r}<>""`).join(',')})`;
+        const faltan = colsOblig.map(x => `IF(${x.l}${r}="",", ${String(x.t).replace(/"/g, '""')}","")`).join('&');
+        return `IF(${ej},"",IF(A${r}<>"","Lista",IF(${vacia},"",IF(${ok},"Lista","Falta: "&MID(${faltan},3,255)))))`;
+      };
+      cols.push({
+        t: '¿Lista?', ancho: 26, gris: true, formula: formulaLista,
+        resaltar: [
+          { texto: 'Falta:', fondo: 'FFFFF2CC', letra: 'FF7A4B00' },
+          { texto: 'Lista', fondo: 'FFD8EFE1', letra: 'FF136A42' }
+        ]
+      });
+
       const celda = (c, v) => ((c.tipo === 'entero' || c.tipo === 'dinero') ? (v === '' || v == null ? '' : Number(v)) : (v == null ? '' : v));
       const soloAgregar = !cfg.acciones.includes('Cambiar');   // lo que ya está se muestra en gris: aquí solo se agrega
-      const filas = cfg.filas().map(f => { const celdas = [f.id].concat(conAcc ? [''] : [], cfg.columnas.map(c => celda(c, f.v[c.k]))); return soloAgregar ? { estilo: 'gris', celdas } : celdas; });
-      filas.push({ estilo: 'ejemplo', celdas: [''].concat(conAcc ? ['Ejemplo (se ignora)'] : [], cfg.columnas.map(c => celda(c, (cfg.ejemplo || {})[c.k]))) });
-      const base = { nombre: cfg.hoja, titulo: cfg.titulo, vacias: 20, columnas: cols, filas,
-        subtitulo: `${cfg.sub} (${hoy}). Escribe lo nuevo en las filas de abajo, sin código (ID), y sube este mismo archivo en la app: te muestra qué cambia y tú confirmas. Las columnas grises solo se miran. La fila amarilla es de ejemplo y se ignora.` };
-      const gen = [['Cómo se usa', 'Una fila nueva (sin código) se agrega. Nada se guarda hasta que subes el archivo y tocas «Guardar» en la app. Si subes el mismo archivo otra vez, lo que ya quedó guardado no se repite.']];
-      if (cfg.acciones.includes('Cambiar')) gen.push(['Cambiar', 'Cambia la celda de una fila que ya tiene código; la app lo detecta sola (la columna Acción puede quedar vacía). Lo que dejes vacío se queda como está.']);
-      if (cfg.acciones.includes('Eliminar')) gen.push(['Eliminar', 'Escribe «Eliminar» en la columna Acción. Borrar la fila NO elimina nada.']); else gen.push(['Eliminar o cambiar lo que ya está', 'No se hace desde el Excel (para cuidar el rastro): se hace en la app.']);
-      gen.push(['Código (ID)', 'No lo cambies: así la app sabe de cuál se trata.']);
-      const ayuda = { nombre: 'Ayuda', titulo: 'Cómo usar esta base de datos', subtitulo: cfg.sub, columnas: [{ t: 'Qué', ancho: 30 }, { t: 'Cómo', ancho: 100 }], filas: gen.concat(cfg.ayuda || [], cfg.columnas.filter(c => c.lista).map(c => [c.t, c.lista.join(', ')])) };
-      const hojas = [base, ayuda];
+      const filasReales = cfg.filas();
+      const filas = filasReales.map(f => {
+        const celdas = [f.id].concat(conAcc ? [''] : [], cfg.columnas.map(c => celda(c, f.v[c.k])), ['Lista']);
+        return soloAgregar ? { estilo: 'gris', celdas } : celdas;
+      });
+      filas.push({ estilo: 'ejemplo', celdas: [''].concat(conAcc ? ['Ejemplo (se ignora)'] : [], cfg.columnas.map(c => celda(c, (cfg.ejemplo || {})[c.k])), ['']) });
+      const vacias = 20, rIni = 5, rFin = 4 + filas.length + vacias;
+      const base = {
+        nombre: cfg.hoja, titulo: cfg.titulo, vacias, columnas: cols, filas, ayudaCeldas: true,
+        formatos: [{ ref: `A${rIni}:${colListaLetra}${rFin}`, formula: `LEFT($${colListaLetra}${rIni},6)="Falta:"`, fondo: 'FFFFF2CC', prioridad: 10 }],
+        subtitulo: `${cfg.sub} (${hoy}). Escribe lo nuevo en las filas de abajo, sin código (ID), y sube este mismo archivo en la app: te muestra qué cambia y tú confirmas. Las columnas grises (y «¿Lista?») solo se miran. La fila amarilla es de ejemplo y se ignora.`
+      };
+
+      // Hoja Instrucciones (primera hoja)
+      const instrucciones = hojaInstrucciones({
+        hoja: cfg.hoja, sub: cfg.sub, acciones: cfg.acciones, ayuda: cfg.ayuda,
+        listas: cfg.columnas.filter(c => c.lista).map(c => [c.t, c.lista.join(', ')]),
+        conVencimiento: cfg.columnas.some(c => c.vence)
+      });
+
+      // Hoja Resumen con fórmulas COUNTIF / COUNTIFS que se actualizan solas al llenar.
+      const hRef = `'${String(cfg.hoja).replace(/'/g, "''")}'`;
+      const claveCol = cfg.columnas.find(c => c.clave) || cfg.columnas[0];
+      const lClave = letraPorK[claveCol.k] || L(off + 1);
+      const noEj = conAcc ? `,${hRef}!$B$${rIni}:$B$${rFin},"<>Ejemplo*"` : '';
+      const fResumen = [
+        ['Total', `Total en ${cfg.hoja}`, { formula: conAcc ? `COUNTIFS(${hRef}!$${lClave}$${rIni}:$${lClave}$${rFin},"<>"${noEj})` : `COUNTIF(${hRef}!$${lClave}$${rIni}:$${lClave}$${rFin},"<>")`, result: filasReales.length }]
+      ];
+      (cfg.resumen || []).forEach(g => {
+        const lCol = letraPorK[g.col]; if (!lCol) return;
+        (g.valores || []).forEach(val => {
+          const vTxt = String(val), vEsc = vTxt.replace(/"/g, '""');
+          const formula = conAcc
+            ? `COUNTIFS(${hRef}!$${lCol}$${rIni}:$${lCol}$${rFin},"${vEsc}"${noEj})`
+            : `COUNTIF(${hRef}!$${lCol}$${rIni}:$${lCol}$${rFin},"${vEsc}")`;
+          const res = filasReales.filter(f => String(f.v[g.col] == null ? '' : f.v[g.col]) === vTxt).length;
+          fResumen.push([g.t, vTxt, { formula, result: res }]);
+        });
+      });
+      fResumen.push(['Revisión', 'Filas incompletas (revisar ¿Lista?)', { formula: `COUNTIF(${hRef}!$${colListaLetra}$${rIni}:$${colListaLetra}$${rFin},"Falta:*")`, result: 0 }]);
+      const resumenHoja = {
+        nombre: 'Resumen',
+        titulo: `Resumen: ${cfg.hoja}`,
+        subtitulo: `Totales automáticos con fórmulas de la hoja «${cfg.hoja}» (${hoy}). Se actualizan solos al llenar o cambiar filas (la fila de ejemplo no cuenta).`,
+        columnas: [{ t: 'Grupo', ancho: 22 }, { t: 'Concepto', ancho: 32 }, { t: 'Cantidad', ancho: 14, tipo: 'numero' }],
+        filas: fResumen
+      };
+
+      const hojas = [instrucciones, base, resumenHoja];
       if (listas.length) {
         const alto = Math.max(...listas.map(l => l.valores.length));
         hojas.push({ nombre: 'Listas', titulo: 'Listas de opciones (no tocar)', subtitulo: `Alimentan los menús desplegables de la hoja ${cfg.hoja}.`, oculta: true, columnas: listas.map(l => ({ t: l.t, ancho: 22 })),
@@ -239,9 +359,13 @@
     }).join('')}</div>`;
     return h + `<div class="row acciones-inv"><button class="btn primary" type="button" data-xbd="guardar" data-clave="${esH(cfg.clave)}"${buenas.length && !e.aplicando ? '' : ' disabled'}>${window.ico('check')}Guardar ${pl(buenas.length, 'cambio', 'cambios')}</button><button class="btn ghost" type="button" data-xbd="descartar" data-clave="${esH(cfg.clave)}">Descartar</button></div>`;
   }
-  /** Botones, error y vista previa de una ventana (vacío si la persona no puede subir). */
+  /** Botones, error y vista previa de una ventana (solo «Descargar» si tiene informe sin permiso de subida; vacío si no puede ninguno). */
   function html(cfg) {
-    if (!cfg.puedeSubir()) return '';
+    const sube = puedeSubir(cfg);
+    if (!sube && !puedeBajar(cfg)) return '';
+    if (!sube) {
+      return `<div class="row acciones-inv"><button class="btn small" type="button" data-xbd="bajar" data-clave="${esH(cfg.clave)}"><span data-ico="excel"></span>Descargar base de datos</button></div>`;
+    }
     const e = st(cfg.clave);
     let h = `<div class="row acciones-inv"><button class="btn small" type="button" data-xbd="bajar" data-clave="${esH(cfg.clave)}"><span data-ico="excel"></span>Descargar base de datos</button>` +
       `<label class="btn small foto-btn"><span data-ico="importar"></span>Subir Excel<input class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv" data-xbd-archivo="${esH(cfg.clave)}"></label></div>`;
@@ -294,15 +418,15 @@
     cont.addEventListener('click', async ev => {
       const b = ev.target.closest('[data-xbd]'); if (!b || !cfgs[b.dataset.clave]) return;
       const cfg = cfgs[b.dataset.clave](), e = st(cfg.clave);
-      if (!cfg.puedeSubir()) return;
-      if (b.dataset.xbd === 'bajar') return descargar(cfg, b);
+      if (b.dataset.xbd === 'bajar') { if (!puedeBajar(cfg)) return; return descargar(cfg, b); }
+      if (!puedeSubir(cfg)) return;
       if (b.dataset.xbd === 'guardar') return guardar(cfg, repintar);
       if (b.dataset.xbd === 'descartar') { e.previa = null; e.error = ''; repintar(); }
     });
     cont.addEventListener('change', async ev => {
       const a = ev.target.closest('input[data-xbd-archivo]'); if (!a || !cfgs[a.dataset.xbdArchivo]) return;
       const cfg = cfgs[a.dataset.xbdArchivo](), e = st(cfg.clave);
-      if (!cfg.puedeSubir()) return;
+      if (!puedeSubir(cfg)) return;
       e.error = '';
       const archivo = a.files && a.files[0]; a.value = '';   // se limpia para poder subir el mismo archivo otra vez
       try { const filas = await leerArchivo(cfg, archivo); e.previa = filas ? { crudas: filas } : null; }
@@ -311,5 +435,5 @@
     });
   }
 
-  window.ExcelBD = Object.freeze({ html, conectar, entender, cargarXlsx });
+  window.ExcelBD = Object.freeze({ html, conectar, entender, cargarXlsx, hojaInstrucciones });
 })();

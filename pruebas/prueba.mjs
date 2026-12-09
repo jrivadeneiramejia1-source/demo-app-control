@@ -369,14 +369,15 @@ try {
   log('la base de datos se baja con nombre «Base de datos Bodega …xlsx»', !!descBd && /^Base de datos Bodega .*\.xlsx$/.test(descBd.suggestedFilename()), descBd && descBd.suggestedFilename());
   if (descBd) {
     const ruta = path.join(CAPTURAS, 'base-existencias.xlsx'); await descBd.saveAs(ruta); const hs = await excelInfo(ruta), e = hs.find(h => h.nombre === 'Bodega');
-    log('trae las hojas Bodega, Ayuda y una de listas oculta', ['Bodega', 'Ayuda', 'Listas'].every(n => hs.some(h => h.nombre === n)) && hs.find(h => h.nombre === 'Listas').oculta && !e.oculta, JSON.stringify(hs.map(h => h.nombre)));
-    log('Bodega tiene el formato (título, negrillas, cuadros, fila fija, filtros) y las columnas de una base de datos', !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Bodega,Artículo,Código,Categoría,Unidad,Cantidad hoy,Cantidad real (conteo),Mínimo,Máximo,Ubicación,Precio aprox.,Proveedor,Estado,Valor en bodega', JSON.stringify(e && e.titulos));
+    log('trae las hojas Instrucciones, Bodega, Resumen y una de listas oculta', ['Instrucciones', 'Bodega', 'Resumen', 'Listas'].every(n => hs.some(h => h.nombre === n)) && hs.find(h => h.nombre === 'Listas').oculta && !e.oculta, JSON.stringify(hs.map(h => h.nombre)));
+    log('Bodega tiene el formato (título, negrillas, cuadros, fila fija, filtros) y las columnas de una base de datos', !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Bodega,Artículo,Código,Categoría,Unidad,Cantidad hoy,Cantidad real (conteo),Mínimo,Máximo,Ubicación,Precio aprox.,Proveedor,Estado,Valor en bodega,¿Lista?', JSON.stringify(e && e.titulos));
     log('trae los 20 artículos con su código, una fila de ejemplo y filas vacías para agregar', !!e && e.filas.filter(f => /^ar-\d+$/.test(f[0])).length === 20 && e.filas.filter(f => /^Ejemplo/.test(f[1])).length === 1 && ['Riohacha', 'Guamal', 'Bogotá'].every(b => e.filas.some(f => f[2] === b)) && e.filas.filter(f => f.slice(0, 13).every(x => x === '')).length >= 15, JSON.stringify(e && e.filas.slice(17, 21)));
-    log('tiene listas desplegables (acción, bodega, categoría, unidad), solo enteros desde 0 y fórmulas de Estado y Valor', await t.page.evaluate(async b64 => {
+    log('tiene listas desplegables (acción, bodega, categoría, unidad), solo enteros desde 0, ayuda en texto y fórmulas de Estado, Valor y ¿Lista?', await t.page.evaluate(async b64 => {
       const E = await window.Excel.cargar(), wb = new E.Workbook(); await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
       const ws = wb.getWorksheet('Bodega'), fila = ws.rowCount, dv = c => (ws.getCell(fila, c).dataValidation || {}).type;
-      const f5 = ws.getCell(5, 15).value, v5 = ws.getCell(5, 16).value;
-      return dv(2) === 'list' && dv(3) === 'list' && dv(6) === 'list' && dv(7) === 'list' && dv(9) === 'whole' && dv(10) === 'whole' && dv(11) === 'whole' && dv(13) === 'whole' && !dv(4) && !dv(5) && !!f5 && /IF\(/.test(f5.formula || '') && !!v5 && /\*/.test(v5.formula || '');
+      const pr = c => !!(ws.getCell(fila, c).dataValidation && ws.getCell(fila, c).dataValidation.prompt);
+      const f5 = ws.getCell(5, 15).value, v5 = ws.getCell(5, 16).value, l5 = ws.getCell(5, 17).value;
+      return dv(2) === 'list' && dv(3) === 'list' && dv(6) === 'list' && dv(7) === 'list' && dv(9) === 'whole' && dv(10) === 'whole' && dv(11) === 'whole' && dv(13) === 'whole' && dv(4) === 'textLength' && pr(4) && dv(5) === 'textLength' && pr(5) && !!f5 && /IF\(/.test(f5.formula || '') && !!v5 && /\*/.test(v5.formula || '') && !!l5 && /IF\(/.test(l5.formula || '');
     }, fs.readFileSync(ruta).toString('base64')));
   }
   // Un Excel con cambios buenos (precio, conteo, artículo nuevo, eliminar) y filas malas.
@@ -2423,7 +2424,7 @@ try {
   log('se baja «Base de datos Equipos …xlsx»', !!dEq && /^Base de datos Equipos .*\.xlsx$/.test(dEq.suggestedFilename()), dEq && dEq.suggestedFilename());
   if (dEq) {
     const hs = await excelInfo(rutaBdEq), e = hs.find(h => h.nombre === 'Equipos');
-    log('trae las hojas Equipos, Ayuda y una de listas oculta, con formato y las columnas esperadas', ['Equipos', 'Ayuda', 'Listas'].every(n => hs.some(h => h.nombre === n)) && hs.find(h => h.nombre === 'Listas').oculta && bienFormado(e) && e.titulos.join() === 'ID,Acción,Serial,Sede,Tipo,Marca,Modelo,Estado,Asignado a,Proyecto,Último mantenimiento,Último backup,Fecha de compra,Garantía hasta,Proveedor,Costo,Observaciones', JSON.stringify(e.titulos));
+    log('trae las hojas Instrucciones, Equipos, Resumen y una de listas oculta, con formato y las columnas esperadas', ['Instrucciones', 'Equipos', 'Resumen', 'Listas'].every(n => hs.some(h => h.nombre === n)) && hs.find(h => h.nombre === 'Listas').oculta && bienFormado(e) && e.titulos.join() === 'ID,Acción,Serial,Sede,Tipo,Marca,Modelo,Estado,Asignado a,Proyecto,Último mantenimiento,Último backup,Fecha de compra,Garantía hasta,Proveedor,Costo,Observaciones,¿Lista?', JSON.stringify(e.titulos));
     log('trae los 21 equipos con su código, una fila de ejemplo y filas vacías', e.filas.filter(f => /^eq-\d+$/.test(f[0])).length === 21 && e.filas.filter(f => /^Ejemplo/.test(f[1])).length === 1 && e.filas.filter(f => f.slice(0, 12).every(x => x === '')).length >= 15);
   }
   const rutaEq = path.join(CAPTURAS, 'bd-equipos-cambiada.xlsx');
@@ -2463,7 +2464,7 @@ try {
   await t.page.click('.tab[data-vista="vehiculos"]'); await t.page.click('#vehSecciones [data-sec="carros"]');
   log('Carros trae «Descargar base de datos» y «Subir Excel» (solo la Jefe)', await hasta(t.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]') && !!document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]')));
   const rutaBdVe = path.join(CAPTURAS, 'bd-carros.xlsx'), dVe = await bajarBD('#vehContenido', /Carros/, rutaBdVe);
-  log('se baja «Base de datos Carros …xlsx» con los 7 carros, su formato y fecha como texto', !!dVe && /^Base de datos Carros .*\.xlsx$/.test(dVe.suggestedFilename()) && await (async () => { const hs = await excelInfo(rutaBdVe), e = hs.find(h => h.nombre === 'Carros'); return !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Placa,Sede,Marca,Modelo,Año,Color,Kilometraje,SOAT vence,Técnico-mecánica vence,Conductor,Estado' && e.filas.filter(f => /^ve-/.test(f[0])).length === 7; })());
+  log('se baja «Base de datos Carros …xlsx» con los 7 carros, su formato, fechas y columna ¿Lista?', !!dVe && /^Base de datos Carros .*\.xlsx$/.test(dVe.suggestedFilename()) && await (async () => { const hs = await excelInfo(rutaBdVe), e = hs.find(h => h.nombre === 'Carros'); return !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Placa,Sede,Marca,Modelo,Año,Color,Kilometraje,SOAT vence,Técnico-mecánica vence,Conductor,Estado,¿Lista?' && e.filas.filter(f => /^ve-/.test(f[0])).length === 7; })());
   const rutaVe = path.join(CAPTURAS, 'bd-carros-cambiada.xlsx');
   await xlsxHoja('Carros', [
     { Placa: 'xyz 789', Marca: 'Toyota', Modelo: 'Hilux', Año: 2024, Color: 'Blanco', Kilometraje: 0, 'SOAT vence': '2027-06-30', 'Técnico-mecánica vence': 46568 },
@@ -2497,7 +2498,7 @@ try {
   await t.page.click('.tab[data-vista="reuniones"]'); await t.page.click('#reuSecciones [data-sec="proximas"]');
   log('Reuniones trae «Descargar base de datos» y «Subir Excel» (solo la Jefe)', await hasta(t.page, () => !!document.querySelector('#reuContenido [data-xbd="bajar"]') && !!document.querySelector('#reuContenido input[data-xbd-archivo="reuniones"]')));
   const rutaBdRe = path.join(CAPTURAS, 'bd-reuniones.xlsx'), dRe = await bajarBD('#reuContenido', /Reuniones/, rutaBdRe);
-  log('se baja «Base de datos Reuniones …xlsx» con las reuniones que ya están y lo que trae cada una', !!dRe && /^Base de datos Reuniones .*\.xlsx$/.test(dRe.suggestedFilename()) && await (async () => { const hs = await excelInfo(rutaBdRe), e = hs.find(h => h.nombre === 'Reuniones'); return !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Comunidad,Fecha,Hora,Lugar,Personas esperadas,Camionetas,Refrigerio,Almuerzo,Estado' && e.filas.filter(f => /^re-/.test(f[0])).length >= 4; })());
+  log('se baja «Base de datos Reuniones …xlsx» con las reuniones que ya están y lo que trae cada una', !!dRe && /^Base de datos Reuniones .*\.xlsx$/.test(dRe.suggestedFilename()) && await (async () => { const hs = await excelInfo(rutaBdRe), e = hs.find(h => h.nombre === 'Reuniones'); return !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Comunidad,Fecha,Hora,Lugar,Personas esperadas,Camionetas,Refrigerio,Almuerzo,Estado,¿Lista?' && e.filas.filter(f => /^re-/.test(f[0])).length >= 4; })());
   const activa = Object.values((await dBD()).reuniones).find(r => ['programada', 'reprogramada'].includes(r.estado)).comunidad;
   const rutaRe = path.join(CAPTURAS, 'bd-reuniones-nuevas.xlsx');
   await xlsxHoja('Reuniones', [
@@ -3813,6 +3814,202 @@ try {
 
     log('Informes Fase B: sin errores de consola ni salidas a internet', inf2.errores.length === 0, inf2.errores.join(' | '));
     await inf2.ctx.close();
+  }
+
+  // ==================== 12. BASE DE DATOS EN EXCEL (FASE C) ====================
+  console.log('\n12. Base de datos en Excel');
+  {
+    const bd3 = await telefono();
+    await bd3.page.goto(URL);
+    await entrar(bd3.page, 'jefe');
+    await datosListos(bd3.page);
+
+    const irVista = async (vista, secSel) => {
+      await bd3.page.click(`.tab[data-vista="${vista}"]`);
+      if (secSel) await bd3.page.click(secSel);
+      await esp(250);
+    };
+    const inspeccionarXlsx = ruta => bd3.page.evaluate(async b64 => {
+      const E = await window.Excel.cargar(), wb = new E.Workbook();
+      await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+      const hojas = wb.worksheets.map(ws => {
+        const titulos = []; ws.getRow(4).eachCell(c => titulos.push(String(c.value)));
+        const f5 = ws.getRow(5), fUlt = ws.getRow(ws.rowCount);
+        const dvs = titulos.map((t, idx) => {
+          const dv = fUlt.getCell(idx + 1).dataValidation || null;
+          return { t, type: dv ? dv.type : '', prompt: dv ? (dv.prompt || '') : '', promptTitle: dv ? (dv.promptTitle || '') : '', showInput: !!(dv && dv.showInputMessage), showError: !!(dv && dv.showErrorMessage), error: dv ? (dv.error || '') : '' };
+        });
+        const numFmts = titulos.map((t, idx) => ({ t, fmt: f5.getCell(idx + 1).numFmt || '', esDate: f5.getCell(idx + 1).value instanceof Date }));
+        const formulas = [];
+        for (let r = 5; r <= ws.rowCount; r++) {
+          for (let c = 1; c <= titulos.length; c++) {
+            const v = ws.getRow(r).getCell(c).value;
+            if (v && typeof v === 'object' && typeof v.formula === 'string') {
+              formulas.push({ r, c, col: titulos[c - 1], formula: v.formula, result: v.result });
+            }
+          }
+        }
+        const filasTxt = [];
+        for (let r = 5; r <= ws.rowCount; r++) {
+          const row = ws.getRow(r);
+          filasTxt.push(titulos.map((_, j) => {
+            const v = row.getCell(j + 1).value;
+            return v && typeof v === 'object' && 'result' in v ? String(v.result ?? '') : v == null ? '' : String(v);
+          }));
+        }
+        const cfs = (ws.conditionalFormattings || []).map(cf => ({ ref: cf.ref, reglas: (cf.rules || []).map(rl => ({ type: rl.type, formula: (rl.formulae || [])[0] || '', text: rl.text || '' })) }));
+        const protegida = !!(ws.sheetProtection && Object.keys(ws.sheetProtection).length);
+        return { nombre: ws.name, oculta: ws.state !== 'visible', titulos, dvs, numFmts, formulas, filasTxt, cfs, protegida };
+      });
+      return hojas;
+    }, fs.readFileSync(ruta).toString('base64'));
+
+    // --- 12a. Vehículos: descargar, revisar Instrucciones, Resumen con fórmulas, ¿Lista?, ayuda, fechas y colores ---
+    await irVista('vehiculos', '#vehSecciones [data-sec="carros"]');
+    await hasta(bd3.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]'));
+    const rutaCarrosC = path.join(CAPTURAS, 'bd-faseC-carros.xlsx');
+    const [dlCarros] = await Promise.all([bd3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bd3.page.click('#vehContenido [data-xbd="bajar"]')]);
+    if (dlCarros) await dlCarros.saveAs(rutaCarrosC);
+    log('12. Vehículos: descarga la base de datos', !!dlCarros && /^Base de datos Carros .*\.xlsx$/.test(dlCarros.suggestedFilename()));
+
+    const hsVe = await inspeccionarXlsx(rutaCarrosC);
+    const hInstVe = hsVe.find(h => h.nombre === 'Instrucciones');
+    const hCarVe = hsVe.find(h => h.nombre === 'Carros');
+    const hResVe = hsVe.find(h => h.nombre === 'Resumen');
+    const hListVe = hsVe.find(h => h.nombre === 'Listas');
+
+    log('12. Vehículos: abre con «Instrucciones» (primera hoja), «Carros», «Resumen» y «Listas» oculta, sin contraseña',
+      hsVe[0]?.nombre === 'Instrucciones' && !!hCarVe && !!hResVe && !!hListVe && hListVe.oculta && hsVe.every(h => !h.protegida),
+      JSON.stringify(hsVe.map(h => [h.nombre, h.oculta, h.protegida])));
+
+    const txtInst = hInstVe ? hInstVe.filasTxt.map(f => f.join(' ')).join(' | ') : '';
+    log('12. Vehículos: «Instrucciones» trae los 3 pasos y la leyenda de colores (gris, amarillo, rojo, ejemplo)',
+      /Paso 1/.test(txtInst) && /Paso 2/.test(txtInst) && /Paso 3/.test(txtInst)
+      && /Gris/.test(txtInst) && /Amarillo/.test(txtInst) && /Rojo/.test(txtInst) && /ejemplo/i.test(txtInst),
+      txtInst.slice(0, 300));
+
+    const resFormulasVe = hResVe ? hResVe.formulas.filter(f => /^COUNTIFS?\(/i.test(f.formula)) : [];
+    const resConceptosVe = hResVe ? hResVe.filasTxt.map(f => f[1]) : [];
+    log('12. Vehículos: «Resumen» trae fórmulas COUNTIF/COUNTIFS por estado y por sede',
+      resFormulasVe.length >= 7 && ['Disponible', 'En uso', 'En taller', 'Bogotá', 'Riohacha', 'Guamal'].every(c => resConceptosVe.includes(c)),
+      JSON.stringify({ n: resFormulasVe.length, conceptos: resConceptosVe }));
+
+    const ultimaColVe = hCarVe ? hCarVe.titulos[hCarVe.titulos.length - 1] : '';
+    const fListaVe = hCarVe ? hCarVe.formulas.filter(f => f.col === '¿Lista?') : [];
+    log('12. Vehículos: trae columna «¿Lista?» al final con fórmula de faltantes',
+      ultimaColVe === '¿Lista?' && fListaVe.length >= 20 && fListaVe.some(f => /Falta:/.test(f.formula) && /Placa/.test(f.formula) && /Lista/.test(f.formula)),
+      JSON.stringify({ ultimaColVe, nFormulas: fListaVe.length, muestra: fListaVe[0] && fListaVe[0].formula }));
+
+    const editablesVe = ['Placa', 'Sede', 'Marca', 'Modelo', 'Año', 'Color', 'Kilometraje', 'SOAT vence', 'Técnico-mecánica vence'];
+    const ayudasOkVe = hCarVe ? editablesVe.every(t => { const d = hCarVe.dvs.find(x => x.t === t); return !!d && d.showInput && d.prompt.length > 5 && d.promptTitle.length > 0 && d.showError && d.error.length > 5; }) : false;
+    log('12. Vehículos: todas las columnas editables llevan mensaje de ayuda (prompt) y error en español',
+      ayudasOkVe, JSON.stringify(hCarVe && hCarVe.dvs.filter(x => editablesVe.includes(x.t))));
+
+    const dvSoat = hCarVe && hCarVe.dvs.find(x => x.t === 'SOAT vence');
+    const dvTecno = hCarVe && hCarVe.dvs.find(x => x.t === 'Técnico-mecánica vence');
+    const fmtSoat = hCarVe && hCarVe.numFmts.find(x => x.t === 'SOAT vence');
+    const fmtTecno = hCarVe && hCarVe.numFmts.find(x => x.t === 'Técnico-mecánica vence');
+    const cfFilaAm = hCarVe && hCarVe.cfs.some(c => c.reglas.some(r => r.type === 'expression' && /Falta:/.test(r.formula)));
+    const cfVenc = hCarVe && hCarVe.cfs.filter(c => c.reglas.some(r => r.type === 'expression' && /TODAY\(\)/.test(r.formula)));
+    log('12. Vehículos: fechas con validación date y formato dd/mm/yyyy + formato condicional amarillo (falta) y rojo (vencidas)',
+      dvSoat?.type === 'date' && dvTecno?.type === 'date' && fmtSoat?.fmt === 'dd/mm/yyyy' && fmtTecno?.fmt === 'dd/mm/yyyy' && fmtSoat?.esDate && fmtTecno?.esDate && cfFilaAm && cfVenc.length === 2,
+      JSON.stringify({ dvSoat: dvSoat?.type, fmtSoat, cfFilaAm, nVenc: cfVenc && cfVenc.length }));
+
+    // --- 12b. Subir el mismo Excel bajado sin cambios -> no propone cambios ---
+    await bd3.page.setInputFiles('#vehContenido input[data-xbd-archivo="vehiculos"]', rutaCarrosC);
+    log('12. Vehículos: subir el mismo Excel bajado sin cambios no propone cambios (ignora ¿Lista? y lee fechas dd/mm/yyyy)',
+      await hasta(bd3.page, () => {
+        const x = document.getElementById('vehContenido').textContent;
+        return /nada para guardar/.test(x) && !/con problema/.test(x) && /7 ya estaban iguales/.test(x) && /1 fila de ejemplo/.test(x) && !!document.querySelector('#vehContenido [data-xbd="guardar"][disabled]');
+      }),
+      (await texto(bd3.page, '#vehContenido')).slice(0, 400));
+    await bd3.page.click('#vehContenido [data-xbd="descartar"]');
+    await esp(200);
+
+    // --- 12c. Subir una fila nueva con un dato obligatorio vacío -> marca error en la vista previa ---
+    const rutaCarrosErr = path.join(CAPTURAS, 'bd-faseC-carros-faltante.xlsx');
+    await bd3.page.evaluate(async () => {
+      const X = await window.ExcelBD.cargarXlsx(), l = X.utils.book_new();
+      const ws = X.utils.json_to_sheet([
+        { Placa: 'ZZZ 999', Sede: 'Bogotá', Marca: '', Modelo: 'Hilux', Año: 2025, Kilometraje: 100, 'SOAT vence': '', 'Técnico-mecánica vence': '30/06/2027', '¿Lista?': 'Falta: Marca, SOAT vence' }
+      ]);
+      X.utils.book_append_sheet(l, ws, 'Carros');
+      return X.write(l, { type: 'base64', bookType: 'xlsx' });
+    }).then(b64 => fs.writeFileSync(rutaCarrosErr, Buffer.from(b64, 'base64')));
+    const antesErr = await bd3.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).vehiculos).length);
+    await bd3.page.setInputFiles('#vehContenido input[data-xbd-archivo="vehiculos"]', rutaCarrosErr);
+    log('12. Vehículos: fila nueva con dato obligatorio vacío sale marcada como error en la vista previa y no guarda nada',
+      await hasta(bd3.page, () => {
+        const x = document.getElementById('vehContenido').textContent;
+        return /1 con problema/.test(x) && /Falta Marca/.test(x) && /Falta SOAT vence/.test(x) && !!document.querySelector('#vehContenido [data-xbd="guardar"][disabled]');
+      }) && (await bd3.page.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).vehiculos).length)) === antesErr,
+      (await texto(bd3.page, '#vehContenido')).slice(0, 450));
+    await bd3.page.screenshot({ path: path.join(CAPTURAS, '81-bd-vista-previa-error.png'), fullPage: true });
+    await bd3.page.click('#vehContenido [data-xbd="descartar"]');
+
+    // --- 12d. Equipos, Reuniones y Compras también traen Instrucciones, Resumen con fórmulas y ¿Lista? ---
+    await irVista('equipos', '#eqSecciones [data-sec="equipos"]');
+    const rutaEqC = path.join(CAPTURAS, 'bd-faseC-equipos.xlsx');
+    const [dlEqC] = await Promise.all([bd3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bd3.page.click('#eqContenido [data-xbd="bajar"]')]);
+    if (dlEqC) await dlEqC.saveAs(rutaEqC);
+    const hsEqC = dlEqC ? await inspeccionarXlsx(rutaEqC) : [];
+    const hEqC = hsEqC.find(h => h.nombre === 'Equipos'), hResEqC = hsEqC.find(h => h.nombre === 'Resumen');
+    log('12. Equipos: trae Instrucciones, Resumen con fórmulas, ¿Lista? y fecha de garantía con rojo de vencidas',
+      hsEqC[0]?.nombre === 'Instrucciones' && hEqC?.titulos.slice(-1)[0] === '¿Lista?'
+      && hResEqC?.formulas.some(f => /^COUNTIFS?\(/i.test(f.formula))
+      && hEqC?.dvs.find(d => d.t === 'Garantía hasta')?.type === 'date'
+      && hEqC?.cfs.some(c => c.reglas.some(r => /TODAY\(\)/.test(r.formula))),
+      JSON.stringify(hsEqC.map(h => h.nombre)));
+
+    await irVista('reuniones', '#reuSecciones [data-sec="proximas"]');
+    const rutaReuC = path.join(CAPTURAS, 'bd-faseC-reuniones.xlsx');
+    const [dlReuC] = await Promise.all([bd3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bd3.page.click('#reuContenido [data-xbd="bajar"]')]);
+    if (dlReuC) await dlReuC.saveAs(rutaReuC);
+    const hsReuC = dlReuC ? await inspeccionarXlsx(rutaReuC) : [];
+    log('12. Reuniones: trae Instrucciones, Resumen con fórmulas (estado/comunidad), ¿Lista? y Fecha validada',
+      hsReuC[0]?.nombre === 'Instrucciones' && hsReuC.find(h => h.nombre === 'Reuniones')?.titulos.slice(-1)[0] === '¿Lista?'
+      && hsReuC.find(h => h.nombre === 'Resumen')?.formulas.some(f => /^COUNTIFS?\(/i.test(f.formula))
+      && hsReuC.find(h => h.nombre === 'Reuniones')?.dvs.find(d => d.t === 'Fecha')?.type === 'date',
+      JSON.stringify(hsReuC.map(h => h.nombre)));
+
+    await irVista('inventario', '#invSecciones [data-sec="compras"]');
+    const rutaComC = path.join(CAPTURAS, 'bd-faseC-compras.xlsx');
+    const [dlComC] = await Promise.all([bd3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bd3.page.click('#invContenido [data-xbd="bajar"]')]);
+    if (dlComC) await dlComC.saveAs(rutaComC);
+    const hsComC = dlComC ? await inspeccionarXlsx(rutaComC) : [];
+    log('12. Compras: trae Instrucciones, Resumen con fórmulas por estado y ¿Lista?',
+      hsComC[0]?.nombre === 'Instrucciones' && hsComC.find(h => h.nombre === 'Compras')?.titulos.slice(-1)[0] === '¿Lista?'
+      && hsComC.find(h => h.nombre === 'Resumen')?.formulas.some(f => /^COUNTIFS?\(/i.test(f.formula)),
+      JSON.stringify(hsComC.map(h => h.nombre)));
+
+    // --- 12e. Gerente ve «Descargar base de datos» pero NO «Subir Excel» (Vehículos, Equipos, Reuniones y Bodega) ---
+    await cambiar(bd3.page, 'gerente');
+    await irVista('vehiculos', '#vehSecciones [data-sec="carros"]');
+    log('12. Gerente en Vehículos: ve «Descargar base de datos» e «Informe», pero NO «Subir Excel»',
+      await hasta(bd3.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]') && !document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]') && !!document.querySelector('#vehContenido [data-accion="informe"]')));
+    await bd3.page.screenshot({ path: path.join(CAPTURAS, '82-bd-gerente-solo-bajar.png'), fullPage: true });
+    const [dlGer] = await Promise.all([bd3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bd3.page.click('#vehContenido [data-xbd="bajar"]')]);
+    log('12. Gerente en Vehículos: puede descargar la base de datos', !!dlGer && /^Base de datos Carros .*\.xlsx$/.test(dlGer.suggestedFilename()));
+
+    await irVista('equipos', '#eqSecciones [data-sec="equipos"]');
+    log('12. Gerente en Equipos: ve «Descargar base de datos» pero NO «Subir Excel»',
+      await hasta(bd3.page, () => !!document.querySelector('#eqContenido [data-xbd="bajar"]') && !document.querySelector('#eqContenido input[data-xbd-archivo="equipos"]')));
+
+    await irVista('reuniones', '#reuSecciones [data-sec="proximas"]');
+    log('12. Gerente en Reuniones: ve «Descargar base de datos» pero NO «Subir Excel»',
+      await hasta(bd3.page, () => !!document.querySelector('#reuContenido [data-xbd="bajar"]') && !document.querySelector('#reuContenido input[data-xbd-archivo="reuniones"]')));
+
+    await irVista('inventario', '#invSecciones [data-sec="existencias"]');
+    log('12. Gerente en Bodega: ve «Descargar base de datos» pero NO «Subir Excel»',
+      await hasta(bd3.page, () => !!document.querySelector('#invContenido [data-accion="bdexcel"]') && !document.getElementById('invArchivo')));
+
+    await cambiar(bd3.page, 'carros');
+    await irVista('vehiculos', '#vehSecciones [data-sec="carros"]');
+    log('12. Transporte en Vehículos: ve «Descargar base de datos» pero NO «Subir Excel»',
+      await hasta(bd3.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]') && !document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]')));
+
+    log('12. Base de datos en Excel: sin errores de consola ni salidas a internet', bd3.errores.length === 0, bd3.errores.join(' | '));
+    await bd3.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

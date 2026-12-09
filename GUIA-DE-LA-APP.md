@@ -28,6 +28,7 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 18. [Quién hace qué (la matriz de roles)](#18-quién-hace-qué-la-matriz-de-roles)
 19. [Datos de ejemplo con historia (versión 27)](#19-datos-de-ejemplo-con-historia-versión-27)
 20. [Sedes: quién ve qué](#20-sedes-quién-ve-qué)
+21. [Informes para la reunión del miércoles](#21-informes-para-la-reunión-del-miércoles)
 
 ---
 
@@ -998,6 +999,96 @@ En la pantalla de entrada hay un desplegable **«Agrupar por: Unidad / Sede»** 
 | **Jhon Ruiz** *(ejemplo)* | Bodega | Guamal | Abre filtrada en **Guamal** y puede ver **las 3 bodegas** |
 
 **Importante al publicar:** reglas (`firestore.rules`) y app se publican **JUNTAS** (pegar las reglas en Firebase justo antes de pasar `desarrollo` a `main`).
+
+---
+
+## 21. Informes para la reunión del miércoles
+
+Todos los miércoles la empresa hace una reunión de seguimiento. Para no armar los reportes a mano, cada área trae un botón **«Informe»** junto a **«Descargar base de datos»** (y en **Inicio** hay un **Informe general** para dirección). Los informes solo leen datos que ya están en la app: nunca modifican nada ni escriben en Firebase.
+
+### 21.1 Quién ve cada informe
+
+| Informe | Dónde está | Quién lo ve |
+|---|---|---|
+| **Vehículos** | Vehículos › Carros y Reportes | Transporte (`autoriza`), Jefe y Gerentes |
+| **Inventario** | Inventario › Bodega, Resumen y Panorama | Bodega, Coordinadora de compras, Compras, Financiero, Jefe y Gerentes |
+| **Equipos** | Equipos › Equipos y Resumen | Encargado de equipos, Soporte, Jefe y Gerentes |
+| **Reuniones** | Reuniones › Próximas y Resumen | Jefe, Gerentes y Administrativa con el permiso extra «Encargada de reuniones» |
+| **Informe general (las 4 áreas)** | Inicio (tarjeta «Informe para la reunión del miércoles») | Solo Jefe y Gerentes |
+
+Conductor, Colaborador, Consulta y quien solo pide material **no** ven el botón «Informe».
+
+### 21.2 Períodos (semana de miércoles a martes)
+
+Al tocar **«Informe»** se abre la ventana para escoger el período (calculado siempre en **hora de Colombia**, `America/Bogota`):
+
+- **Semana de la reunión** *(por defecto)*:
+  - Si hoy es **miércoles**, toma la semana cerrada del **miércoles anterior al martes de ayer**.
+  - Si es cualquier otro día (jueves a martes), toma desde el **último miércoles hasta hoy**, con la marca *(semana en curso, hasta hoy)*.
+- **Semana anterior**: la semana completa de miércoles a martes inmediatamente anterior.
+- **Este mes** y **Mes anterior**.
+- **Últimos 3 meses**.
+- **Escoger fechas**: permite elegir manualmente *Desde* y *Hasta*.
+
+Todas las cifras se comparan contra el **período anterior** de la misma duración (justo antes del elegido) y muestran flecha `▲` o `▼` más un semáforo (**Bien** verde, **Ojo** naranja, **Atención** rojo).
+
+### 21.3 Sede o bodega
+
+- Quien ve **las 3 sedes** (por ejemplo Jefe, Gerente, Wilson Muñoz en Vehículos o Ángel Ortiz en Equipos) puede filtrar el informe con los chips **Todas las sedes · Bogotá · Riohacha · Guamal**.
+- Quien trabaja en **una sola sede** (por ejemplo Ana Fuentes en Riohacha o Fabián Barbosa en Bogotá) saca el informe únicamente de su sede.
+- En **Inventario**, se puede escoger **Todas las bodegas** o una bodega (**Bogotá, Riohacha, Guamal**); si entra alguien de Bodega, abre preseleccionada en su sede pero puede cambiar a «Todas las bodegas».
+- En **Reuniones** no hay filtro por sede (es general).
+
+### 21.4 Qué partes trae cada informe
+
+Cada informe de área tiene **10 partes** ordenadas igual:
+
+1. **Encabezado:** logo de la empresa, título con frecuencia y sede, rango de fechas, «Preparado por» (nombre y cargo), fecha/hora en que se sacó y la etiqueta «Datos de ejemplo».
+2. **Resumen ejecutivo:** de 3 a 5 frases en español sencillo con lo más importante del período.
+3. **Cifras clave:** tarjetas con el número, la comparación frente al período anterior (`▲`/`▼`) y el semáforo de color.
+4. **Gráficas del período:** barras horizontales limpias (sin librerías externas) que se ven bien en pantalla, en tema oscuro e impresas, con tabla alternativa desplegable.
+5. **Lo que se hizo:** lista corta de los movimientos y avances del período.
+6. **Pendiente y alertas:** lo vencido, lo agotado y lo sin resolver (marcado en rojo o naranja).
+7. **Recomendaciones:** de 3 a 6 acciones sugeridas por reglas automáticas, cada una explicando **por qué**.
+8. **Para la reunión:** temas para decidir y un cuadro **«Acuerdos de la reunión»** con 5 renglones en blanco para llenar a mano al imprimir o en PDF.
+9. **Anexo:** tabla de detalle del período (hasta 40 filas en pantalla/PDF; el Excel trae el detalle completo).
+10. **Pie:** «Generado con Control · datos de ejemplo» con la fecha y hora.
+
+### 21.5 Cómo guardar el PDF en el teléfono (o computador)
+
+El botón **«Descargar PDF»** abre el cuadro de impresión del navegador ya formateado para hoja **A4** (sin barra superior, sin pestañas y con colores):
+
+- **En el teléfono (Android o iPhone):** toca **Descargar PDF** y luego usa **Compartir** o **Imprimir → Guardar como PDF** *(Save as PDF)*.
+- **En computador:** en el cuadro de impresión elige **Guardar como PDF** *(Save as PDF)* y activa «Gráficos de fondo» si tu navegador los desactiva por defecto.
+
+### 21.6 Qué trae el Excel del informe
+
+El botón **«Descargar Excel»** baja un archivo `.xlsx` con el formato estándar de la app:
+
+- **Resumen:** todas las cifras clave con valor, período anterior, cambio y columna **Semáforo** coloreada automáticamente.
+- **Alertas y recomendaciones:** alertas urgentes, alertas, recomendaciones (con su *Por qué*) y temas para la reunión.
+- **Hojas de detalle:** una hoja por cada tipo de registro del área (por ejemplo en Vehículos: carros, salidas, tanqueos, novedades, conductores y sedes; en Inventario: artículos, movimientos y compras; en Equipos: equipos y equipos por sede; en Reuniones: reuniones, necesidades por tipo y próxima semana), con **todas las filas** sin recorte.
+
+### 21.7 Informe general en Inicio
+
+La **Jefe** y los **Gerentes** ven en la pestaña **Inicio** una tarjeta **«Informe para la reunión del miércoles»** que junta las **4 áreas** (Vehículos, Inventario, Equipos y Reuniones) en un solo documento:
+
+- **Portada con índice** y resumen general.
+- **Una página por cada área** (al imprimir, cada área empieza en página nueva) con sus cifras clave, sus 3 alertas principales y sus recomendaciones.
+- **Cierre «Temas y acuerdos de la reunión»** con los temas de todas las áreas y el cuadro de acuerdos.
+- En **Excel**, trae «Resumen general», «Alertas y recomendaciones» y las hojas de detalle de las 4 áreas.
+
+### 21.8 Mejoras en «Descargar base de datos»
+
+El botón **«Descargar base de datos»** (disponible en Vehículos, Equipos, Reuniones, Compras y Bodega) ahora es más fácil de llenar y también lo ven quienes tienen permiso de **Informe** (por ejemplo Gerentes, Transporte o Soporte):
+
+- **Quién baja y quién sube:** quien tiene permiso de informe en un módulo pero no puede editar esa base ve **solo «Descargar base de datos»** (sin «Subir Excel»). «Subir Excel» sigue igual: solo para quien puede cambiar datos, siempre con vista previa y sin guardar nada hasta tocar «Guardar».
+- **Hoja «Instrucciones»:** es la primera pestaña del archivo. Explica los **3 pasos** (llenar o cambiar → guardar → subir en la app) con colores y una leyenda clara: **gris** = solo mirar, **amarillo claro** = falta un dato obligatorio, **rojo** = fecha vencida, **fila de ejemplo** = se ignora.
+- **Ayuda al tocar cada celda:** cada columna editable muestra un mensaje en español al seleccionarla (por ejemplo «Escoge de la lista», «Solo números enteros, sin puntos ni signos», «Fecha: día/mes/año» u «Obligatorio en una fila nueva») y valida errores en español.
+- **Fechas reales (`dd/mm/yyyy`):** las columnas de fecha llevan validación de fecha (no dejan escribir texto) y formato `dd/mm/yyyy`; al subir el archivo la app las lee sin problemas.
+- **Columna «¿Lista?» y colores:** va al final, en gris y con fórmula automática. Dice **«Lista»** o **«Falta: Placa, Sede»** en las filas nuevas sin ID, pinta la fila de **amarillo claro** si falta algún dato obligatorio y marca en **rojo** las fechas vencidas (SOAT, técnico-mecánica o garantía, según el módulo). Al subir el Excel, la app ignora esta columna igual que las demás columnas grises.
+- **Hoja «Resumen» con fórmulas:** usa `COUNTIF`/`COUNTIFS` para contar totales por estado, sede, bodega, categoría o comunidad sin contar la fila de ejemplo; se actualiza sola mientras llenas la tabla.
+- **Sin contraseña:** la hoja no se bloquea con contraseña, para que puedas filtrar, copiar y trabajar cómodo en Excel.
 
 ---
 

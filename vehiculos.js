@@ -1476,15 +1476,20 @@
   /* ---------- base de datos en Excel (excel-bd.js): solo la Jefe agrega, cambia y elimina carros ---------- */
   const cfgVehiculos = () => ({
     clave: 'vehiculos', hoja: 'Carros', titulo: 'Base de datos: carros', sub: 'Una fila por carro', archivo: 'Base de datos Carros',
-    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esJefe, puedeEliminar: esJefe,
+    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esJefe, puedeBajar: puedeInforme, puedeEliminar: esJefe,
     columnas: [
-      { t: 'Placa', k: 'placa', clave: true, obligatoria: true, fija: true, unico: true, normaliza: v => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''), mayus: true, max: 10, ancho: 12 },
-      { t: 'Sede', k: 'sede', lista: SEDES, ancho: 14 },
+      { t: 'Placa', k: 'placa', clave: true, obligatoria: true, fija: true, unico: true, normaliza: v => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''), mayus: true, max: 10, ancho: 12, ayuda: 'Placa del vehículo (ej. ABC 123). Obligatorio en una fila nueva; no cambia en carros ya registrados.' },
+      { t: 'Sede', k: 'sede', lista: SEDES, ancho: 14, ayuda: 'Escoge de la lista (Bogotá, Riohacha o Guamal).' },
       { t: 'Marca', k: 'marca', obligatoria: true, max: 30, ancho: 16 }, { t: 'Modelo', k: 'modelo', obligatoria: true, max: 40, ancho: 18 },
-      { t: 'Año', k: 'anio', tipo: 'entero', min: 1990, max: 2100, obligatoria: true }, { t: 'Color', k: 'color', max: 20, ancho: 14 },
-      { t: 'Kilometraje', k: 'km', tipo: 'entero', min: 0, obligatoria: true },
-      { t: 'SOAT vence', k: 'soat', tipo: 'fecha', obligatoria: true }, { t: 'Técnico-mecánica vence', k: 'tecno', tipo: 'fecha', obligatoria: true },
+      { t: 'Año', k: 'anio', tipo: 'entero', min: 1990, max: 2100, obligatoria: true, ayuda: 'Solo números enteros entre 1990 y 2100, sin puntos ni signos. Obligatorio en una fila nueva.' }, { t: 'Color', k: 'color', max: 20, ancho: 14 },
+      { t: 'Kilometraje', k: 'km', tipo: 'entero', min: 0, obligatoria: true, ayuda: 'Solo números enteros, sin puntos ni signos (nunca menor al actual). Obligatorio en una fila nueva.' },
+      { t: 'SOAT vence', k: 'soat', tipo: 'fecha', obligatoria: true, vence: true, ayuda: 'Fecha de vencimiento del SOAT: día/mes/año. Obligatorio en una fila nueva.' },
+      { t: 'Técnico-mecánica vence', k: 'tecno', tipo: 'fecha', obligatoria: true, vence: true, ayuda: 'Fecha de vencimiento de la técnico-mecánica: día/mes/año. Obligatorio en una fila nueva.' },
       { t: 'Conductor', k: 'conductor', gris: true, ancho: 22 }, { t: 'Estado', k: 'estado', gris: true, ancho: 14 }],
+    resumen: [
+      { t: 'Por estado', col: 'estado', valores: Object.values(EST).map(x => x[0]) },
+      { t: 'Por sede', col: 'sede', valores: SEDES }
+    ],
     filas: () => D().vehiculos.slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa))).map(v => ({ id: v.id, v: { placa: v.placa, sede: sedeDe(v), marca: v.marca, modelo: v.modelo, anio: v.anio, color: v.color || '', km: num(v.km), soat: v.soat || '', tecno: v.tecno || '', conductor: v.conductor || '', estado: (EST[v.estado] || [v.estado])[0] } })),
     ejemplo: { placa: 'XYZ 789', sede: 'Bogotá', marca: 'Toyota', modelo: 'Hilux', anio: 2024, color: 'Blanco', km: 0, soat: '2027-06-30', tecno: '2027-06-30' },
     ayuda: [['Carro nuevo', 'Queda «Disponible». Obligatorios: Placa, Marca, Modelo, Año, Kilometraje y las fechas en que vencen el SOAT y la técnico-mecánica.'],
