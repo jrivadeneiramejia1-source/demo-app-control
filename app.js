@@ -803,21 +803,35 @@
 
   /* ---------- informe general para la reunión del miércoles (Jefe y Gerente) ---------- */
   const puedeInformeGeneral = () => !!S.persona && ['jefe', 'gerente'].includes(S.persona.rol);
-  function construirInformeGeneral({ periodo, sede }) {
-    const lista = [
+  const AREAS_GENERAL = [
+    ['vehiculos', 'Vehículos'],
+    ['inventario', 'Inventario'],
+    ['equipos', 'Equipos'],
+    ['reuniones', 'Reuniones']
+  ];
+  function construirInformeGeneral({ periodo, sede, areas: areasSel }) {
+    const todas = [
       { k: 'vehiculos', titulo: 'Vehículos', sedeAplica: true, sedeLabel: 'Sede', fn: window.Vehiculos && window.Vehiculos.informe },
       { k: 'inventario', titulo: 'Inventario', sedeAplica: true, sedeLabel: 'Bodega', fn: window.Inventario && window.Inventario.informe },
       { k: 'equipos', titulo: 'Equipos', sedeAplica: true, sedeLabel: 'Sede', fn: window.Equipos && window.Equipos.informe },
       { k: 'reuniones', titulo: 'Reuniones', sedeAplica: false, sedeLabel: '', fn: window.Reuniones && window.Reuniones.informe }
     ].filter(a => typeof a.fn === 'function');
+    const sel = Array.isArray(areasSel) && areasSel.length ? todas.filter(a => areasSel.includes(a.k)) : todas;
+    const lista = sel.length ? sel : todas;
     const areas = lista.map(a => ({
       k: a.k, titulo: a.titulo, sedeAplica: a.sedeAplica, sedeLabel: a.sedeLabel,
       informe: a.fn({ periodo, sede: a.sedeAplica ? sede : 'Todas' })
     }));
     const totAl = areas.reduce((s, a) => s + ((a.informe && a.informe.alertas) || []).length, 0);
     const totUrg = areas.reduce((s, a) => s + ((a.informe && a.informe.alertas) || []).filter(x => x.nivel === 'rojo').length, 0);
+    const nombresAr = window.Informes ? window.Informes.unirListaEs(areas.map(a => a.titulo)) : areas.map(a => a.titulo).join(', ');
+    const enc = areas.length === todas.length
+      ? `Consolidado de las ${areas.length} áreas operativas (${nombresAr})`
+      : areas.length === 1
+        ? `Resumen del área seleccionada (${nombresAr})`
+        : `Consolidado de ${areas.length} áreas seleccionadas (${nombresAr})`;
     const resumen = [
-      `Consolidado de las ${areas.length} áreas operativas (${areas.map(a => a.titulo).join(', ')}) con ${totAl} ${totAl === 1 ? 'alerta abierta' : 'alertas abiertas'} (${totUrg} ${totUrg === 1 ? 'urgente' : 'urgentes'}).`
+      `${enc} con ${totAl} ${totAl === 1 ? 'alerta abierta' : 'alertas abiertas'} (${totUrg} ${totUrg === 1 ? 'urgente' : 'urgentes'}).`
     ];
     areas.forEach(a => {
       const f0 = a.informe && Array.isArray(a.informe.resumen) && a.informe.resumen[0];
@@ -838,6 +852,7 @@
       titulo: 'Reunión del miércoles',
       tituloCompleto: 'Informe general para la reunión',
       sedes: ['Todas'].concat(window.DEMO.SEDES),
+      areasOpciones: AREAS_GENERAL,
       construir: construirInformeGeneral
     });
   }

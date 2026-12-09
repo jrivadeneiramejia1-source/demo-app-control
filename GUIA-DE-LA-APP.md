@@ -1018,7 +1018,7 @@ Todos los miércoles la empresa hace una reunión de seguimiento. Para no armar 
 
 Conductor, Colaborador, Consulta y quien solo pide material **no** ven el botón «Informe».
 
-### 21.2 Períodos (semana de miércoles a martes)
+### 21.2 Períodos (semana de miércoles a martes) y cifras «del período» vs «hoy»
 
 Al tocar **«Informe»** se abre la ventana para escoger el período (calculado siempre en **hora de Colombia**, `America/Bogota`):
 
@@ -1030,29 +1030,35 @@ Al tocar **«Informe»** se abre la ventana para escoger el período (calculado 
 - **Últimos 3 meses**.
 - **Escoger fechas**: permite elegir manualmente *Desde* y *Hasta*.
 
-Todas las cifras se comparan contra el **período anterior** de la misma duración (justo antes del elegido) y muestran flecha `▲` o `▼` más un semáforo (**Bien** verde, **Ojo** naranja, **Atención** rojo).
+Cada cifra clave indica claramente a qué corresponde:
+- **Cifras del período** (salidas, km, costo de carros, entradas, salidas de bodega, compras, actas, reuniones realizadas): miden lo ocurrido entre la fecha inicial y la final. Se comparan contra el período anterior de la misma duración con flecha `▲` o `▼` (si el período anterior fue 0, dice «no hubo datos en el período anterior» y nunca divide por cero) y semáforo (**Bien** verde, **Ojo** naranja, **Atención** rojo).
+- **Cifras «a hoy»** (documentos por vencer, artículos agotados, valor en bodega, equipos activos, tareas vencidas, garantías, bajas por aprobar, próximas reuniones y actas faltantes): llevan **(hoy)** en el título y muestran **«Foto de hoy (no se compara)»** sin flecha `▲`/`▼`, porque reflejan el estado actual y no existe foto histórica del período anterior.
+- **Qué significa cada cifra:** debajo de cada tarjeta (en pantalla y PDF) y en la columna **«Qué significa»** del Excel sale una explicación corta en español simple. La lista completa de fórmulas y filtros está en `docs/indicadores.md`.
 
-### 21.3 Sede o bodega
+### 21.3 Sede, áreas y qué partes descargar
 
-- Quien ve **las 3 sedes** (por ejemplo Jefe, Gerente, Wilson Muñoz en Vehículos o Ángel Ortiz en Equipos) puede filtrar el informe con los chips **Todas las sedes · Bogotá · Riohacha · Guamal**.
-- Quien trabaja en **una sola sede** (por ejemplo Ana Fuentes en Riohacha o Fabián Barbosa en Bogotá) saca el informe únicamente de su sede.
-- En **Inventario**, se puede escoger **Todas las bodegas** o una bodega (**Bogotá, Riohacha, Guamal**); si entra alguien de Bodega, abre preseleccionada en su sede pero puede cambiar a «Todas las bodegas».
-- En **Reuniones** no hay filtro por sede (es general).
+En la ventana del informe puedes armar el reporte a tu medida antes de tocar **Ver informe**, **Descargar PDF** o **Descargar Excel**:
 
-### 21.4 Qué partes trae cada informe
+- **Sede o bodega:** quien ve las 3 sedes puede filtrar por **Todas · Bogotá · Riohacha · Guamal** (en Inventario, **Todas las bodegas** o una bodega; Bodega abre en su sede pero puede ver todas). Quien solo maneja una sede saca el informe solo de su sede. Reuniones es general (sin sede).
+- **Áreas (solo en el Informe general de Inicio):** marca o desmarca **Vehículos, Inventario, Equipos y Reuniones** (todas vienen marcadas). El índice, el resumen general, los temas, el PDF y el Excel incluyen solo las áreas marcadas; si no son todas, el nombre del archivo dice cuáles lleva (por ejemplo `Informe reunion 2026-12-09 Vehiculos e Inventario.xlsx`). No deja quitar la última área.
+- **Qué incluir (solo en Inventario):** marca o desmarca **Bodega (existencias y movimientos)**, **Compras** y **Pedidos de material**. Si dejas solo «Compras», no salen tarjetas, gráficas ni hojas de bodega.
+- **Partes (en todos los informes):** marca o desmarca **Resumen y cifras**, **Gráficas**, **Alertas y recomendaciones** y **Detalle (anexo y tablas)**. Quitar «Gráficas» las omite en pantalla y PDF; quitar «Detalle» quita el anexo en PDF y las hojas de detalle en Excel.
+- La app recuerda tu última selección por tipo de informe mientras dure la sesión (`sessionStorage`) y siempre exige dejar al menos una opción marcada en cada grupo.
 
-Cada informe de área tiene **10 partes** ordenadas igual:
+### 21.4 Qué trae cada informe
+
+Cuando todas las partes están marcadas, cada informe de área trae:
 
 1. **Encabezado:** logo de la empresa, título con frecuencia y sede, rango de fechas, «Preparado por» (nombre y cargo), fecha/hora en que se sacó y la etiqueta «Datos de ejemplo».
-2. **Resumen ejecutivo:** de 3 a 5 frases en español sencillo con lo más importante del período.
-3. **Cifras clave:** tarjetas con el número, la comparación frente al período anterior (`▲`/`▼`) y el semáforo de color.
-4. **Gráficas del período:** barras horizontales limpias (sin librerías externas) que se ven bien en pantalla, en tema oscuro e impresas, con tabla alternativa desplegable.
+2. **Lo más importante de la semana (o del período):** de 3 a 5 frases en español sencillo con números concretos: qué se movió, qué no se movió, qué falta y por qué importa.
+3. **Cifras clave:** tarjetas con el valor, la comparación (`▲`/`▼` solo en cifras del período; «Foto de hoy» en las de hoy), el semáforo de color, el desglose y la línea **«qué significa»**.
+4. **Gráficas del período:** barras horizontales limpias (sin librerías externas) con una **frase de lectura** debajo que resume el hallazgo principal, más tabla alternativa desplegable.
 5. **Lo que se hizo:** lista corta de los movimientos y avances del período.
 6. **Pendiente y alertas:** lo vencido, lo agotado y lo sin resolver (marcado en rojo o naranja).
-7. **Recomendaciones:** de 3 a 6 acciones sugeridas por reglas automáticas, cada una explicando **por qué**.
+7. **Recomendaciones:** de 3 a 6 acciones sugeridas por reglas automáticas, cada una indicando **Quién** (cargo sugerido) y **Por qué**.
 8. **Para la reunión:** temas para decidir y un cuadro **«Acuerdos de la reunión»** con 5 renglones en blanco para llenar a mano al imprimir o en PDF.
 9. **Anexo:** tabla de detalle del período (hasta 40 filas en pantalla/PDF; el Excel trae el detalle completo).
-10. **Pie:** «Generado con Control · datos de ejemplo» con la fecha y hora.
+10. **Glosario corto y pie:** explica solo los términos que aparecen en ese informe (como *uso de flota*, *Recibidos*, *sin autorizar* o *bajo del mínimo*), seguido del pie «Generado con Control · datos de ejemplo».
 
 ### 21.5 Cómo guardar el PDF en el teléfono (o computador)
 
@@ -1063,20 +1069,20 @@ El botón **«Descargar PDF»** abre el cuadro de impresión del navegador ya fo
 
 ### 21.6 Qué trae el Excel del informe
 
-El botón **«Descargar Excel»** baja un archivo `.xlsx` con el formato estándar de la app:
+El botón **«Descargar Excel»** baja un archivo `.xlsx` con el formato estándar de la app, adaptado a las partes que marcaste:
 
-- **Resumen:** todas las cifras clave con valor, período anterior, cambio y columna **Semáforo** coloreada automáticamente.
-- **Alertas y recomendaciones:** alertas urgentes, alertas, recomendaciones (con su *Por qué*) y temas para la reunión.
-- **Hojas de detalle:** una hoja por cada tipo de registro del área (por ejemplo en Vehículos: carros, salidas, tanqueos, novedades, conductores y sedes; en Inventario: artículos, movimientos y compras; en Equipos: equipos y equipos por sede; en Reuniones: reuniones, necesidades por tipo y próxima semana), con **todas las filas** sin recorte.
+- **Resumen** *(si marcaste Resumen y cifras)*: todas las cifras clave con valor, período anterior (o «Foto de hoy»), cambio, **Semáforo** coloreado, **Qué significa** y detalle.
+- **Alertas y recomendaciones** *(si marcaste Alertas y recomendaciones)*: alertas urgentes, alertas, recomendaciones (con **Quién** y **Por qué / nota**) y temas para la reunión.
+- **Hojas de detalle** *(si marcaste Detalle)*: una hoja por cada tipo de registro del área o de las secciones incluidas (por ejemplo en Vehículos: carros, salidas, tanqueos, novedades, reservas y por conductor; en Inventario: artículos, movimientos, pedidos de material, compras y más pedidos; en Equipos: equipos, actas, tareas y equipos por sede; en Reuniones: reuniones, necesidades por tipo, próxima semana y detalle de necesidades), con **todas las filas** sin recorte.
 
 ### 21.7 Informe general en Inicio
 
-La **Jefe** y los **Gerentes** ven en la pestaña **Inicio** una tarjeta **«Informe para la reunión del miércoles»** que junta las **4 áreas** (Vehículos, Inventario, Equipos y Reuniones) en un solo documento:
+La **Jefe** y los **Gerentes** ven en la pestaña **Inicio** una tarjeta **«Informe para la reunión del miércoles»** que junta las **4 áreas** (o las que escojas) en un solo documento:
 
-- **Portada con índice** y resumen general.
-- **Una página por cada área** (al imprimir, cada área empieza en página nueva) con sus cifras clave, sus 3 alertas principales y sus recomendaciones.
-- **Cierre «Temas y acuerdos de la reunión»** con los temas de todas las áreas y el cuadro de acuerdos.
-- En **Excel**, trae «Resumen general», «Alertas y recomendaciones» y las hojas de detalle de las 4 áreas.
+- **Portada con índice** y resumen general adaptados a las áreas elegidas.
+- **Una página por cada área marcada** (al imprimir, cada área empieza en página nueva) con «Lo más importante de la semana», cifras clave explicadas, gráficas, sus 3 alertas principales y sus recomendaciones.
+- **Cierre «Temas y acuerdos de la reunión»** y **Glosario** solo con lo que aparece en las áreas elegidas.
+- En **Excel**, trae «Resumen general», «Alertas y recomendaciones» y las hojas de detalle de las áreas y partes marcadas.
 
 ### 21.8 Mejoras en «Descargar base de datos»
 

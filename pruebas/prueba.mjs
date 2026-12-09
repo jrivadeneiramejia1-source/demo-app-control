@@ -4011,6 +4011,256 @@ try {
     log('12. Base de datos en Excel: sin errores de consola ni salidas a internet', bd3.errores.length === 0, bd3.errores.join(' | '));
     await bd3.ctx.close();
   }
+
+  // ==================== 13. INFORMES EXPLICADOS Y POR PARTES (FASE D1) ====================
+  console.log('\n13. Informes explicados y por partes');
+  {
+    const d1 = await telefono({ ancho: 960 });
+    const irVistaD1 = async (vista, secSel, sec) => {
+      await d1.page.click(`.tab[data-vista="${vista}"]`);
+      const idMap = { inicio: 'vInicio', vehiculos: 'vVehiculos', inventario: 'vInventario', equipos: 'vEquipos', reuniones: 'vReuniones' };
+      await hasta(d1.page, ([id, v]) => !document.getElementById(id).hidden && (v === 'inicio' || window.App.S.llegaron.has(v)), [idMap[vista], vista]);
+      if (secSel && sec) {
+        const loc = d1.page.locator(`${secSel} [data-sec="${sec}"]`);
+        if (await loc.count()) { await loc.click(); await esp(250); }
+      } else {
+        await esp(200);
+      }
+    };
+    const cerrarInfD1 = async () => {
+      await d1.page.keyboard.press('Escape');
+      await hasta(d1.page, () => document.getElementById('shInforme').hidden);
+    };
+    const bajarExcelD1 = async nombreArch => {
+      const [dl] = await Promise.all([
+        d1.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+        d1.page.click('#infCuerpo [data-inf="excel"]')
+      ]);
+      if (!dl) return { dl: null, hojas: [] };
+      const ruta = path.join(CAPTURAS, nombreArch);
+      await dl.saveAs(ruta);
+      const hojas = await d1.page.evaluate(async b64 => {
+        const E = await window.Excel.cargar(), wb = new E.Workbook();
+        await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+        return wb.worksheets.map(ws => {
+          const enc = ws.getRow(4), titulos = [];
+          enc.eachCell(c => titulos.push(String(c.value)));
+          const colA = [];
+          for (let r = 5; r <= ws.rowCount; r++) colA.push(String(ws.getRow(r).getCell(1).value ?? ''));
+          return { nombre: ws.name, filas: Math.max(0, ws.rowCount - 4), titulos, colA };
+        });
+      }, fs.readFileSync(ruta).toString('base64'));
+      return { dl, hojas };
+    };
+
+    await d1.page.goto(URL);
+    await entrar(d1.page, 'jefe');
+    await datosListos(d1.page);
+
+    // 13.1 Vehículos: cada cifra con «qué significa», cifras «hoy» sin flecha, lectura en gráficas, «Quién:» en recs, glosario y coherencia con Resumen en «Este mes»
+    await irVistaD1('vehiculos', '#vehSecciones', 'resumen');
+    const costoResVeh = await d1.page.evaluate(() => {
+      const card = [...document.querySelectorAll('#vehContenido .resumen-grid .card')].find(c => /Costo total de los carros este mes/.test(c.textContent));
+      return card ? card.querySelector('.rm-n').textContent.trim() : '';
+    });
+    await irVistaD1('vehiculos', '#vehSecciones', 'carros');
+    await d1.page.click('#vehContenido [data-accion="informe"]');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-per="mes"]'));
+    await d1.page.click('#infCuerpo [data-inf-per="mes"]');
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const revVehD1 = await d1.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc');
+      const cards = [...doc.querySelectorAll('.inf-cifra')];
+      const hoyCards = cards.filter(c => c.dataset.tipo === 'hoy');
+      const costoCard = doc.querySelector('.inf-cifra[data-cifra="costo"] .inf-cifra-v');
+      const grafs = [...doc.querySelectorAll('.inf-graf')];
+      const recs = [...doc.querySelectorAll('.inf-recs li')];
+      return {
+        nCifras: cards.length,
+        todasExp: cards.length > 0 && cards.every(c => (c.querySelector('.inf-cifra-exp')?.textContent.trim().length || 0) >= 12),
+        nHoy: hoyCards.length,
+        hoySinFlecha: hoyCards.length > 0 && hoyCards.every(c => !/[▲▼]/.test(c.querySelector('.inf-cifra-c')?.textContent || '') && /\(hoy\)/i.test(c.querySelector('.inf-cifra-t')?.textContent || '')),
+        costoVal: costoCard ? costoCard.textContent.trim() : '',
+        grafsLectura: grafs.length >= 2 && grafs.every(g => (g.querySelector('.inf-graf-lect')?.textContent.trim().length || 0) >= 10),
+        recsQuien: recs.length >= 1 && recs.every(r => /Quién:/.test(r.textContent) && /Por qué:/.test(r.textContent)),
+        glosario: doc.querySelectorAll('.inf-glos-item').length >= 2,
+        titRes: doc.querySelector('.inf-resumen h3')?.textContent.trim() || ''
+      };
+    });
+    log('13. Vehículos: cada cifra trae línea «qué significa», gráficas con lectura, recomendaciones con «Quién:» y glosario corto',
+      revVehD1.nCifras === 8 && revVehD1.todasExp && revVehD1.grafsLectura && revVehD1.recsQuien && revVehD1.glosario,
+      JSON.stringify(revVehD1));
+    log('13. Vehículos: las cifras «hoy» llevan (hoy) y NO tienen flecha ▲▼',
+      revVehD1.nHoy >= 1 && revVehD1.hoySinFlecha, JSON.stringify(revVehD1));
+    log('13. Coherencia Vehículos (Este mes): el costo total de carros del informe coincide con la pantalla Resumen',
+      !!costoResVeh && revVehD1.costoVal === costoResVeh, `resumen=${costoResVeh} | informe=${revVehD1.costoVal}`);
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '84-informe-cifras-explicadas.png') });
+
+    // 13.2 Partes: quitar «Gráficas» y «Detalle» en Vehículos quita gráficas/anexo en pantalla y hojas de detalle en Excel
+    await d1.page.click('#infCuerpo [data-inf="volver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-parte="graficas"]'));
+    await d1.page.click('#infCuerpo [data-inf-parte="graficas"]');
+    await d1.page.click('#infCuerpo [data-inf-parte="detalle"]');
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const sinGrafDet = await d1.page.evaluate(() => ({
+      cifras: document.querySelectorAll('#infCuerpo .inf-cifra').length,
+      graficas: document.querySelectorAll('#infCuerpo .inf-graf').length,
+      anexo: document.querySelectorAll('#infCuerpo .inf-anexo').length,
+      alertas: document.querySelectorAll('#infCuerpo .inf-alerta, #infCuerpo .inf-ok').length
+    }));
+    const exVehCorto = await bajarExcelD1('d1-vehiculos-sin-detalle.xlsx');
+    log('13. Partes: quitar «Gráficas» y «Detalle» quita las gráficas y el anexo del informe, y deja solo «Resumen» (con «Qué significa») y «Alertas y recomendaciones» en Excel',
+      sinGrafDet.cifras === 8 && sinGrafDet.graficas === 0 && sinGrafDet.anexo === 0 && sinGrafDet.alertas >= 1
+      && !!exVehCorto.dl
+      && exVehCorto.hojas.map(h => h.nombre).join(',') === 'Resumen,Alertas y recomendaciones'
+      && exVehCorto.hojas[0].titulos.includes('Qué significa'),
+      JSON.stringify({ sinGrafDet, hojas: exVehCorto.hojas.map(h => [h.nombre, h.titulos]) }));
+    // Restaurar partes para no afectar siguientes pruebas y verificar memoria en sessionStorage
+    await cerrarInfD1();
+    await d1.page.click('#vehContenido [data-accion="informe"]');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-parte="graficas"]'));
+    log('13. Memoria de selección: sessionStorage recuerda las partes elegidas por tipo de informe',
+      await d1.page.evaluate(() => document.querySelector('#infCuerpo [data-inf-parte="graficas"]')?.getAttribute('aria-pressed') === 'false'
+        && document.querySelector('#infCuerpo [data-inf-parte="detalle"]')?.getAttribute('aria-pressed') === 'false'
+        && !!sessionStorage.getItem('inf.sel.vehiculos')));
+    await d1.page.click('#infCuerpo [data-inf-parte="graficas"]');
+    await d1.page.click('#infCuerpo [data-inf-parte="detalle"]');
+    await cerrarInfD1();
+
+    // 13.3 Inventario: coherencia salidas y compras en «Este mes» vs Resumen + explicaciones + «hoy» sin flecha + solo «Compras»
+    await irVistaD1('inventario', '#invSecciones', 'resumen');
+    const resInvMes = await d1.page.evaluate(() => {
+      const cards = [...document.querySelectorAll('#invContenido .resumen-grid .card')];
+      const compras = cards.find(c => /Comprado este mes/.test(c.textContent))?.querySelector('.rm-n')?.textContent.trim() || '';
+      const salidas = cards.find(c => /Salió de bodega este mes/.test(c.textContent))?.querySelector('.rm-n')?.textContent.trim() || '';
+      return { compras, salidas };
+    });
+    await d1.page.click('#invContenido [data-accion="informe"]');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-per="mes"]'));
+    await d1.page.click('#infCuerpo [data-inf-per="mes"]');
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const revInvD1 = await d1.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc');
+      const cards = [...doc.querySelectorAll('.inf-cifra')];
+      const hoyCards = cards.filter(c => c.dataset.tipo === 'hoy');
+      return {
+        nCifras: cards.length,
+        todasExp: cards.length > 0 && cards.every(c => (c.querySelector('.inf-cifra-exp')?.textContent.trim().length || 0) >= 12),
+        nHoy: hoyCards.length,
+        hoySinFlecha: hoyCards.length === 2 && hoyCards.every(c => !/[▲▼]/.test(c.querySelector('.inf-cifra-c')?.textContent || '') && /\(hoy\)/i.test(c.querySelector('.inf-cifra-t')?.textContent || '')),
+        comprasVal: doc.querySelector('.inf-cifra[data-cifra="compras"] .inf-cifra-v')?.textContent.trim() || '',
+        salidasVal: doc.querySelector('.inf-cifra[data-cifra="salidas"] .inf-cifra-v')?.textContent.trim() || ''
+      };
+    });
+    log('13. Inventario: cada cifra tiene línea «qué significa» y las 2 cifras «hoy» (agotados y valor en bodega) no llevan flecha ▲▼',
+      revInvD1.nCifras === 8 && revInvD1.todasExp && revInvD1.hoySinFlecha, JSON.stringify(revInvD1));
+    log('13. Coherencia Inventario (Este mes): salidas de bodega y compras del mes del informe coinciden con la pantalla Resumen',
+      !!resInvMes.salidas && !!resInvMes.compras && revInvD1.salidasVal === resInvMes.salidas && revInvD1.comprasVal === resInvMes.compras,
+      JSON.stringify({ resumen: resInvMes, informe: { salidas: revInvD1.salidasVal, compras: revInvD1.comprasVal } }));
+
+    // Inventario con solo «Compras» marcado -> sin secciones ni hojas de bodega
+    await d1.page.click('#infCuerpo [data-inf="volver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-inc="bodega"]'));
+    await d1.page.click('#infCuerpo [data-inf-inc="bodega"]');
+    await d1.page.click('#infCuerpo [data-inf-inc="pedidos"]');
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const soloCompras = await d1.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc');
+      const ks = [...doc.querySelectorAll('.inf-cifra')].map(c => c.dataset.cifra);
+      const txt = doc.textContent;
+      return {
+        ks,
+        tieneCompras: ks.includes('compras') && ks.includes('sinAut'),
+        sinBodega: !ks.includes('valor') && !ks.includes('agotados') && !ks.includes('entradas') && !ks.includes('salidas') && !ks.includes('pedidos')
+          && !/Valor en bodega|Artículos agotados|Estado actual de los artículos|Detalle de artículos/.test(txt)
+      };
+    });
+    const exInvCom = await bajarExcelD1('d1-inventario-solo-compras.xlsx');
+    log('13. Inventario con solo «Compras»: no salen cifras, secciones ni hojas de bodega o pedidos',
+      soloCompras.tieneCompras && soloCompras.sinBodega
+      && !!exInvCom.dl && exInvCom.hojas.some(h => h.nombre === 'Compras')
+      && !exInvCom.hojas.some(h => ['Artículos', 'Movimientos', 'Pedidos de material', 'Más pedidos'].includes(h.nombre)),
+      JSON.stringify({ soloCompras, hojas: exInvCom.hojas.map(h => h.nombre) }));
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '86-informe-inventario-solo-compras.png') });
+    await cerrarInfD1();
+
+    // 13.4 Período sin datos (2020-01-01 a 2020-01-07): ninguna cifra ni texto dice NaN, undefined, Infinity ni «null»
+    const vacioOk = await d1.page.evaluate(() => {
+      const per = window.Informes.periodo('fechas', '2026-12-09', '2020-01-01', '2020-01-07');
+      const mods = [
+        ['vehiculos', window.Vehiculos.informe({ periodo: per, sede: 'Todas' }), { modulo: 'vehiculos', titulo: 'Vehículos', sede: 'Todas', periodo: per }],
+        ['inventario', window.Inventario.informe({ periodo: per, sede: 'Todas' }), { modulo: 'inventario', titulo: 'Inventario', sede: 'Todas', periodo: per }],
+        ['equipos', window.Equipos.informe({ periodo: per, sede: 'Todas' }), { modulo: 'equipos', titulo: 'Equipos', sede: 'Todas', periodo: per }],
+        ['reuniones', window.Reuniones.informe({ periodo: per }), { modulo: 'reuniones', titulo: 'Reuniones', sinSede: true, periodo: per }]
+      ];
+      return mods.map(([k, inf, meta]) => {
+        const html = window.Informes.html(inf, meta);
+        const div = document.createElement('div');
+        div.innerHTML = html;
+        const txt = div.textContent;
+        const malo = /\b(NaN|undefined|Infinity|null)\b/i.test(txt);
+        const reuOk = k !== 'reuniones' || (/sin actas registradas/i.test(txt) && !/100 % en período/.test(txt));
+        return { k, malo, reuOk, muestra: malo ? txt.match(/.{0,30}\b(NaN|undefined|Infinity|null)\b.{0,30}/i)?.[0] : '' };
+      });
+    });
+    log('13. Período sin datos (2020): en los 4 informes ninguna cifra dice NaN, undefined, Infinity ni null, y Reuniones explica «sin actas registradas» sin 100 % falso',
+      vacioOk.every(x => !x.malo && x.reuOk), JSON.stringify(vacioOk));
+
+    // 13.5 Informe general: chips de áreas/partes, no deja desmarcar la última, solo Vehículos en vista y Excel
+    await irVistaD1('inicio');
+    await d1.page.click('#btnInformeGeneral');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-area]').length === 4);
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '83-informe-chips-partes.png') });
+    await d1.page.click('#infCuerpo [data-inf-area="inventario"]');
+    await d1.page.click('#infCuerpo [data-inf-area="equipos"]');
+    await d1.page.click('#infCuerpo [data-inf-area="reuniones"]');
+    // Intentar desmarcar la última área («vehiculos») -> no deja y muestra aviso
+    await d1.page.click('#infCuerpo [data-inf-area="vehiculos"]');
+    const bloqueoUlt = await d1.page.evaluate(() => ({
+      vehMarcado: document.querySelector('#infCuerpo [data-inf-area="vehiculos"]')?.getAttribute('aria-pressed') === 'true',
+      aviso: document.getElementById('infAvisoSel')?.textContent.trim() || ''
+    }));
+    log('13. Informe general: no deja desmarcar la última área y muestra aviso',
+      bloqueoUlt.vehMarcado && /al menos un área/i.test(bloqueoUlt.aviso), JSON.stringify(bloqueoUlt));
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc-general'));
+    const genSoloVeh = await d1.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc-general');
+      const areas = [...doc.querySelectorAll('.inf-area[data-area]')].map(a => a.dataset.area);
+      const idx = doc.querySelectorAll('.inf-indice-link').length;
+      return { areas, idx, titulo: doc.querySelector('.inf-titulo')?.textContent.trim() || '' };
+    });
+    const exGenVeh = await bajarExcelD1('d1-general-solo-vehiculos.xlsx');
+    log('13. Informe general con solo Vehículos: la vista, el índice, el nombre del archivo y el Excel traen solo Vehículos',
+      genSoloVeh.areas.join(',') === 'vehiculos' && genSoloVeh.idx === 2 && /Vehículos/.test(genSoloVeh.titulo)
+      && !!exGenVeh.dl && /^Informe reunion .* Vehiculos\.xlsx$/.test(exGenVeh.dl.suggestedFilename())
+      && exGenVeh.hojas.some(h => h.nombre === 'Resumen general' && h.titulos.includes('Qué significa') && h.colA.every(a => a === 'Vehículos'))
+      && exGenVeh.hojas.some(h => h.nombre === 'Carros')
+      && !exGenVeh.hojas.some(h => ['Artículos', 'Equipos', 'Reuniones'].includes(h.nombre)),
+      JSON.stringify({ genSoloVeh, arch: exGenVeh.dl?.suggestedFilename(), hojas: exGenVeh.hojas.map(h => h.nombre) }));
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '85-informe-general-solo-vehiculos.png') });
+
+    // 13.6 Tema oscuro y 360 px en la ventana de chips y en la vista del informe (sin desborde)
+    await d1.page.setViewportSize({ width: 360, height: 800 });
+    await d1.page.emulateMedia({ colorScheme: 'dark' });
+    await d1.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabeVista360 = await d1.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shInforme .sheet').scrollWidth <= document.querySelector('#shInforme .sheet').clientWidth + 2);
+    await d1.page.click('#infCuerpo [data-inf="volver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-area="vehiculos"]'));
+    await esp(200);
+    const cabeChips360 = await d1.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shInforme .sheet').scrollWidth <= document.querySelector('#shInforme .sheet').clientWidth + 2);
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '87-informe-chips-360px-oscuro.png') });
+    log('13. Chips de áreas/partes y vista de informe explicada caben bien a 360 px y en tema oscuro',
+      cabeVista360 && cabeChips360, JSON.stringify({ cabeVista360, cabeChips360 }));
+
+    log('13. Informes Fase D1: sin errores de consola ni salidas a internet', d1.errores.length === 0, d1.errores.join(' | '));
+    await d1.ctx.close();
+  }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);
 } finally {

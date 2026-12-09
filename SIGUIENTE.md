@@ -65,7 +65,8 @@
 - **Informes para la reunión del miércoles y base de datos en Excel (Fases A, B y C — plan `.planes/plan-informes-reunion.md`):**
   - Informes listos en los 4 módulos (Vehículos, Inventario, Equipos y Reuniones) más el **Informe general** en Inicio para Jefe y Gerentes, con semana de miércoles a martes (hora de Colombia), PDF en A4 y Excel, documentados en `GUIA-DE-LA-APP.md` (sección 21).
   - «Descargar base de datos» ahora incluye hoja «Instrucciones» (3 pasos y colores), «Resumen» con fórmulas `COUNTIF`/`COUNTIFS`, ayuda en cada celda, validación de fechas `dd/mm/yyyy`, columna «¿Lista?» con formato condicional, y descarga también para quien tiene permiso de informe sin permiso de subida.
-  - **Aviso:** los datos de ejemplo suben a la **versión 29**: se recargan la primera vez que entra la Jefe de prueba (avisar antes de la presentación). **No hay cambios en `firestore.rules` ni en los Workers de Cloudflare.**
+  - **Fase D1 (en `desarrollo`, pendiente de revisión y paso a `main`):** cifras clave auditadas contra las pantallas «Resumen» y documentadas en `docs/indicadores.md` (fechas vacías en `fechaCol`, costo total de carros, compras por bodega real y `fechaCompra`, separación «del período» vs «a hoy» sin flechas `▲`/`▼` en fotos de hoy, y porcentajes sin división por cero). Cada informe ahora trae explicación bajo cada cifra (y columna «Qué significa» en Excel), frase de lectura bajo cada gráfica, «Quién» en recomendaciones, glosario corto y descarga dinámica por áreas, secciones de Inventario y partes (con memoria en `sessionStorage`). Sin cambios en `firestore.rules`, Workers ni `datos-demo.js`.
+  - **Aviso:** los datos de ejemplo siguen en la **versión 29**. **No hay cambios en `firestore.rules` ni en los Workers de Cloudflare.**
 
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
