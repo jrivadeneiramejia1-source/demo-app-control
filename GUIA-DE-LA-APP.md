@@ -217,7 +217,7 @@ Un renglón por rol, con **Crear código**, **Copiar** y **Cambiar**.
 - **Lo pueden usar varias personas** del mismo rol.
 - **Cambiar** hace uno nuevo y el viejo **deja de servir**.
 
-**E) Funciones sueltas (dentro de la ficha de cada persona).** Cinco interruptores de «Como su rol (sí/no) · Sí · No»: **Puede pedir compras**, **Ve las cantidades de la bodega**, **Ve todos los carros**, **Registra salidas y llegadas de cualquier carro** y **Puede pedir un carro**. Debajo de cada uno dice en simple qué cambia («Ya no podrá pedir compras (solo material)»). Si le quitas algo que hoy puede hacer, la app avisa antes. Cada cambio deja una línea en el historial y el botón **«Historial de esta persona»** muestra solo los de ella. Las plantillas de rol también llevan funciones. Solo sirven con cuenta propia (las personas de prueba usan siempre lo de su rol) y Firebase las hace cumplir.
+**E) Funciones sueltas (dentro de la ficha de cada persona).** Seis interruptores de «Como su rol (sí/no) · Sí · No»: **Da informe en la reunión del miércoles** (disponible para cualquier rol), **Puede pedir compras**, **Ve las cantidades de la bodega**, **Ve todos los carros**, **Registra salidas y llegadas de cualquier carro** y **Puede pedir un carro**. Debajo de cada uno dice en simple qué cambia («Ya no podrá pedir compras (solo material)»). Si le quitas algo que hoy puede hacer, la app avisa antes. Cada cambio deja una línea en el historial y el botón **«Historial de esta persona»** muestra solo los de ella. Las plantillas de rol también llevan funciones. Solo sirven con cuenta propia (las personas de prueba usan siempre lo de su rol, salvo «Da informe en la reunión del miércoles» que viene activado para los coordinadores, TI, Bodega y la Jefe) y Firebase las hace cumplir.
 
 **Al final: «Seguridad».** Un interruptor para **apagar las personas de prueba**. Se usa cuando la app se vaya a usar con datos reales (ver capítulo 14).
 
@@ -476,10 +476,15 @@ La parte **Proveedores** es la lista de a quién se le compra. Cada tarjeta dice
 - El Excel del Resumen trae una hoja **Proveedores** (NIT, contacto, compras hechas, pagado este año y última compra).
 
 ### 8.5 El Panorama (solo la Jefe)
-Lo urgente en un solo lugar: artículos agotados, compras que esperan a la Coordinadora y al Gerente general, compras hechas sin autorización, compras pagadas con más de lo autorizado, pedidos de material que llevan más de 2 días esperando, artículos bajos del mínimo, compras por comprar y por recibir. Más gráficos: gastado este mes, por persona que pidió, por categoría, por proyecto. Trae **«Cómo está cada bodega»**: una tarjeta por bodega con su valor, artículos, agotados, bajos del mínimo, pedidos por entregar, compras en curso y último conteo.
+Lo urgente en un solo lugar: artículos agotados, compras que esperan a la Coordinadora y al Gerente general, compras hechas sin autorización, compras pagadas con más de lo autorizado, pedidos de material que llevan más de 2 días esperando, artículos bajos del mínimo, compras por comprar y por recibir. Debajo trae exactamente las mismas secciones detalladas del **Resumen** (ver 8.6), con selector de período, filtro por bodega y tarjetas y barras tocables para ver y descargar el detalle.
 
 ### 8.6 El Resumen
-Para quien lo ve: valor de lo que hay en bodega, gastado este mes (y lo «sin autorizar»), compras por etapa, las mismas **tarjetas por bodega** del Panorama y botón de **descargar Excel**. Con el filtro **«Todas las bodegas · Riohacha · Guamal · Bogotá»** cambian el valor, lo comprado y lo que salió del mes (en una compra de varias líneas solo cuentan las de esa bodega).
+Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanzas y Consulta):
+- **Selector de período arriba:** **Este mes** (por defecto), **Mes anterior**, **Semana de la reunión** (miércoles a martes) y **Últimos 3 meses**. Las cifras «a hoy» (valor en bodega, pedidos pendientes) dicen **(hoy)** y no cambian con el período.
+- **Todo se puede tocar para ver el detalle y descargarlo:** al tocar cualquier **tarjeta de cifra**, etapa de compra o **barra de gráfica** se abre una hoja con la lista de los registros que la forman, su total y el botón **«Descargar este detalle»** (Excel). Desde ahí puedes tocar cualquier compra, artículo, movimiento o pedido para abrir su vista.
+- **Tarjetas tocables:** Valor en bodega (hoy), Comprado/Gastado en el período (y lo sin autorizar), Entró a bodega en el período (sin traslados), Salió de bodega en el período (sin traslados) y Pedidos de material pendientes (hoy), además de las etapas de compras y **«Cómo está cada bodega»**.
+- **Gráficas de barras tocables:** Entradas por bodega, Salidas por bodega, Traslados entre bodegas (aparte), Salidas por proyecto, Salidas por categoría, Salidas por persona que recibió, Los 5 artículos que más salen, Entradas por categoría, Entradas por proveedor, Compras por persona que las pidió, Compras por categoría, Compras por proveedor, Compras por estado, Pedidos de material por estado y Pedidos de material por persona.
+- Con el filtro **«Todas las bodegas · Riohacha · Guamal · Bogotá»** cambian todas las cifras, barras y detalles (en una compra de varias líneas solo cuentan las de esa bodega). Trae también botón de **descargar Excel** e **Informe**.
 
 ### 8.7 Lo que nadie puede hacer en Inventario
 - Borrar compras ni movimientos (son el rastro de lo gastado).
@@ -515,7 +520,9 @@ Para quien lo ve: valor de lo que hay en bodega, gastado este mes (y lo «sin au
 - **Actas:** las actas de entrega con su revisión, con **buscador** (persona, serial o número de acta).
 - **Agenda:** mantenimientos y backups programados, en grupos: **Atrasadas** (en rojo, solo si hay), **Esta semana** (hasta el domingo) y **Después**. Las ya hechas están plegadas en **«Ver hechas»**.
 - **Personas:** quién tiene qué equipo, con **buscador** (nombre, cédula o serial).
-- **Resumen:** solo la Jefe (y el Gerente en su versión). Además de las cifras trae **«Sin verificar hace más de 6 meses»** y **«Garantías que vencen en 30 días»**.
+- **Resumen:** solo la Jefe y los Gerentes. Trae selector de período (**Este mes**, **Mes anterior**, **Semana de la reunión**, **Últimos 3 meses**) para las actas, y **todo se puede tocar** para ver el detalle, abrir cada equipo o acta y descargarlo en Excel con **«Descargar este detalle»**.
+  - **Tarjetas tocables:** Equipos (hoy), Actas del período (entregas y devoluciones), Actas por revisar (hoy) y Agenda (hoy).
+  - **Barras tocables:** Equipos por tipo, Equipos por sede, Equipos por estado, Asignados por persona, Asignados por proyecto, Garantías que vencen en 90 días, Sin mantenimiento hace más de 6 meses y Sin verificar hace más de 6 meses.
 
 ### 9.2.1 Baja, verificación y garantía de cada equipo
 - **Baja (dar de baja un equipo).** Los motivos son **dañado sin arreglo, robado, perdido u obsoleto**, y siempre lleva una **nota** (qué pasó, al menos unas palabras).
@@ -567,7 +574,9 @@ El **Encargado de equipos** puede tocar el botón de **códigos de barras** que 
 - **Lo que me toca**, **Carros**, **Novedades**, **Tanqueos**. En «Lo que me toca» de Transporte, Bodega y la Jefe sale **«Mantenimientos por hacer»**, y todos los que reportan tienen el botón **«Registrar tanqueo»**.
 - En **Carros** hay un **buscador** (placa, marca, modelo o conductor) y botones **Todos · Disponible · En uso · En taller · Documentos**, cada uno con cuántos hay. Se suman al buscador y a las cifras de arriba (tocar «En uso» arriba o en los botones es lo mismo). Si no hay resultados, sale **«Quitar filtro»**.
 - **Tanqueos** lista los últimos 40 (el más nuevo primero), cada uno con la foto del recibo, y avisa cuántos tienen consumo raro.
-- **Resumen** y **Reportes** (Transporte, Jefe, y solo ver para el Gerente y Consulta). El Resumen trae el **costo total de los carros este mes** y **el de cada carro**; Reportes lo trae por periodo (este mes, 3 meses o todo).
+- **Resumen** y **Reportes** (Transporte, Jefe, y solo ver para el Gerente y Consulta). El Resumen trae selector de período (**Este mes**, **Mes anterior**, **Semana de la reunión**, **Últimos 3 meses**) y **todo se puede tocar** para abrir el detalle de lo que hay detrás, abrir la hoja de vida de cada carro y descargarlo en Excel con **«Descargar este detalle»**:
+  - **Tarjetas tocables:** Costo total de los carros (detalle por carro), Costo de novedades (lista), Carros (hoy), Documentos por vencer o vencidos (hoy, con fechas) y Salidas del período.
+  - **Barras tocables:** Kilómetros por carro, Kilómetros por conductor, Salidas por sede, Tanqueos por carro (valor y galones), Novedades por tipo y Costo por carro (cada gasto del período), además del desglose por carro o por conductor. Reportes lo trae por período (este mes, 3 meses o todo).
 
 ### 10.2.1 Pedir un carro (viajes que no son reuniones)
 Para un viaje que no es una reunión (por ejemplo, llevar documentos a Maicao o recoger material) se **pide un carro** desde **«Lo que me toca»** con el botón **«Pedir un carro»**. Lo pueden pedir quienes tienen **nivel de trabajo en Vehículos**: el Conductor, Transporte y la Jefe. Quien solo ve (Gerente, Consulta) o no tiene Vehículos no lo pide; si hace falta, la Jefe le da el nivel «Conductor» o la función **«Puede pedir un carro»** (sirve si la persona ve Vehículos).
@@ -915,7 +924,7 @@ Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no
 
 **Quién registra la salida y la llegada de un carro:** el **Conductor** de ese carro (desde su teléfono, con las 5 fotos y la revisión), la **Jefe**, o quien la Jefe marque con la función **«Registra salidas y llegadas de cualquier carro»**. Transporte aprueba el pedido, asigna el conductor y entrega las llaves, pero no la registra.
 
-**Funciones sueltas que da la Jefe (aparte del rol):** Puede pedir compras · Ve las cantidades de la bodega · Ve todos los carros · **Registra salidas y llegadas de cualquier carro** · **Puede pedir un carro**. En la ficha de cada persona salen **solo las funciones de los módulos que tiene**, agrupadas por módulo; arriba hay **un resumen en una línea** («Bodega · Inventario: encargada de bodega · Vehículos: sin acceso · …») y, si un cambio junta aprobar con hacer (por ejemplo darle a Bodega «Vehículos: Transporte»), la app **avisa antes** y deja el cambio en el historial. Las personas de prueba (clave pública) no tienen perfil: para mostrar el cambio en vivo hay que usar una cuenta propia de Jefe y una cuenta propia de prueba.
+**Funciones sueltas que da la Jefe (aparte del rol):** **Da informe en la reunión del miércoles** (para cualquier rol) · Puede pedir compras · Ve las cantidades de la bodega · Ve todos los carros · **Registra salidas y llegadas de cualquier carro** · **Puede pedir un carro**. En la ficha de cada persona salen la función de informe semanal y **las funciones de los módulos que tiene**, agrupadas por módulo; arriba hay **un resumen en una línea** («Bodega · Inventario: encargada de bodega · Vehículos: sin acceso · …») y, si un cambio junta aprobar con hacer (por ejemplo darle a Bodega «Vehículos: Transporte»), la app **avisa antes** y deja el cambio en el historial. Las personas de prueba (clave pública) no tienen perfil: para mostrar el cambio en vivo hay que usar una cuenta propia de Jefe y una cuenta propia de prueba.
 
 **Gastos de los carros (Resumen y Reportes):** todo sale de una sola cuenta: del 1 al último día del mes (en Reportes, del periodo elegido), sin lo de otros meses. **Las novedades sin carro se muestran aparte** y no entran en el total. **«Por conductor»** reparte el combustible y las novedades por el conductor que llevaba cada registro (un carro que cambió de conductor reparte bien; lo viejo sin conductor anotado va en «Sin conductor anotado»). **Los mantenimientos no son del conductor:** salen aparte, por carro, y los conductores más los mantenimientos suman el total.
 
@@ -1018,7 +1027,7 @@ Todos los miércoles la empresa hace una reunión de seguimiento. Para no armar 
 
 Conductor, Colaborador, Consulta y quien solo pide material **no** ven el botón «Informe».
 
-### 21.2 Períodos (semana de miércoles a martes)
+### 21.2 Períodos (semana de miércoles a martes) y cifras «del período» vs «hoy»
 
 Al tocar **«Informe»** se abre la ventana para escoger el período (calculado siempre en **hora de Colombia**, `America/Bogota`):
 
@@ -1030,29 +1039,35 @@ Al tocar **«Informe»** se abre la ventana para escoger el período (calculado 
 - **Últimos 3 meses**.
 - **Escoger fechas**: permite elegir manualmente *Desde* y *Hasta*.
 
-Todas las cifras se comparan contra el **período anterior** de la misma duración (justo antes del elegido) y muestran flecha `▲` o `▼` más un semáforo (**Bien** verde, **Ojo** naranja, **Atención** rojo).
+Cada cifra clave indica claramente a qué corresponde:
+- **Cifras del período** (salidas, km, costo de carros, entradas, salidas de bodega, compras, actas, reuniones realizadas): miden lo ocurrido entre la fecha inicial y la final. Se comparan contra el período anterior de la misma duración con flecha `▲` o `▼` (si el período anterior fue 0, dice «no hubo datos en el período anterior» y nunca divide por cero) y semáforo (**Bien** verde, **Ojo** naranja, **Atención** rojo).
+- **Cifras «a hoy»** (documentos por vencer, artículos agotados, valor en bodega, equipos activos, tareas vencidas, garantías, bajas por aprobar, próximas reuniones y actas faltantes): llevan **(hoy)** en el título y muestran **«Foto de hoy (no se compara)»** sin flecha `▲`/`▼`, porque reflejan el estado actual y no existe foto histórica del período anterior.
+- **Qué significa cada cifra:** debajo de cada tarjeta (en pantalla y PDF) y en la columna **«Qué significa»** del Excel sale una explicación corta en español simple. La lista completa de fórmulas y filtros está en `docs/indicadores.md`.
 
-### 21.3 Sede o bodega
+### 21.3 Sede, áreas y qué partes descargar
 
-- Quien ve **las 3 sedes** (por ejemplo Jefe, Gerente, Wilson Muñoz en Vehículos o Ángel Ortiz en Equipos) puede filtrar el informe con los chips **Todas las sedes · Bogotá · Riohacha · Guamal**.
-- Quien trabaja en **una sola sede** (por ejemplo Ana Fuentes en Riohacha o Fabián Barbosa en Bogotá) saca el informe únicamente de su sede.
-- En **Inventario**, se puede escoger **Todas las bodegas** o una bodega (**Bogotá, Riohacha, Guamal**); si entra alguien de Bodega, abre preseleccionada en su sede pero puede cambiar a «Todas las bodegas».
-- En **Reuniones** no hay filtro por sede (es general).
+En la ventana del informe puedes armar el reporte a tu medida antes de tocar **Ver informe**, **Descargar PDF** o **Descargar Excel**:
 
-### 21.4 Qué partes trae cada informe
+- **Sede o bodega:** quien ve las 3 sedes puede filtrar por **Todas · Bogotá · Riohacha · Guamal** (en Inventario, **Todas las bodegas** o una bodega; Bodega abre en su sede pero puede ver todas). Quien solo maneja una sede saca el informe solo de su sede. Reuniones es general (sin sede).
+- **Áreas (solo en el Informe general de Inicio):** marca o desmarca **Vehículos, Inventario, Equipos, Reuniones y Coordinadores** (todas vienen marcadas). El índice, el resumen general, los temas, el PDF y el Excel incluyen solo las áreas marcadas; si no son todas, el nombre del archivo dice cuáles lleva (por ejemplo `Informe reunion 2026-12-09 Vehiculos e Inventario.xlsx`). No deja quitar la última área.
+- **Qué incluir (solo en Inventario):** marca o desmarca **Bodega (existencias y movimientos)**, **Compras** y **Pedidos de material**. Si dejas solo «Compras», no salen tarjetas, gráficas ni hojas de bodega.
+- **Partes (en todos los informes):** marca o desmarca **Resumen y cifras**, **Gráficas**, **Alertas y recomendaciones** y **Detalle (anexo y tablas)**. Quitar «Gráficas» las omite en pantalla y PDF; quitar «Detalle» quita el anexo en PDF y las hojas de detalle en Excel.
+- La app recuerda tu última selección por tipo de informe mientras dure la sesión (`sessionStorage`) y siempre exige dejar al menos una opción marcada en cada grupo.
 
-Cada informe de área tiene **10 partes** ordenadas igual:
+### 21.4 Qué trae cada informe
+
+Cuando todas las partes están marcadas, cada informe de área trae:
 
 1. **Encabezado:** logo de la empresa, título con frecuencia y sede, rango de fechas, «Preparado por» (nombre y cargo), fecha/hora en que se sacó y la etiqueta «Datos de ejemplo».
-2. **Resumen ejecutivo:** de 3 a 5 frases en español sencillo con lo más importante del período.
-3. **Cifras clave:** tarjetas con el número, la comparación frente al período anterior (`▲`/`▼`) y el semáforo de color.
-4. **Gráficas del período:** barras horizontales limpias (sin librerías externas) que se ven bien en pantalla, en tema oscuro e impresas, con tabla alternativa desplegable.
+2. **Lo más importante de la semana (o del período):** de 3 a 5 frases en español sencillo con números concretos: qué se movió, qué no se movió, qué falta y por qué importa.
+3. **Cifras clave:** tarjetas con el valor, la comparación (`▲`/`▼` solo en cifras del período; «Foto de hoy» en las de hoy), el semáforo de color, el desglose y la línea **«qué significa»**.
+4. **Gráficas del período:** barras horizontales limpias (sin librerías externas) con una **frase de lectura** debajo que resume el hallazgo principal, más tabla alternativa desplegable.
 5. **Lo que se hizo:** lista corta de los movimientos y avances del período.
 6. **Pendiente y alertas:** lo vencido, lo agotado y lo sin resolver (marcado en rojo o naranja).
-7. **Recomendaciones:** de 3 a 6 acciones sugeridas por reglas automáticas, cada una explicando **por qué**.
+7. **Recomendaciones:** de 3 a 6 acciones sugeridas por reglas automáticas, cada una indicando **Quién** (cargo sugerido) y **Por qué**.
 8. **Para la reunión:** temas para decidir y un cuadro **«Acuerdos de la reunión»** con 5 renglones en blanco para llenar a mano al imprimir o en PDF.
 9. **Anexo:** tabla de detalle del período (hasta 40 filas en pantalla/PDF; el Excel trae el detalle completo).
-10. **Pie:** «Generado con Control · datos de ejemplo» con la fecha y hora.
+10. **Glosario corto y pie:** explica solo los términos que aparecen en ese informe (como *uso de flota*, *Recibidos*, *sin autorizar* o *bajo del mínimo*), seguido del pie «Generado con Control · datos de ejemplo».
 
 ### 21.5 Cómo guardar el PDF en el teléfono (o computador)
 
@@ -1063,20 +1078,21 @@ El botón **«Descargar PDF»** abre el cuadro de impresión del navegador ya fo
 
 ### 21.6 Qué trae el Excel del informe
 
-El botón **«Descargar Excel»** baja un archivo `.xlsx` con el formato estándar de la app:
+El botón **«Descargar Excel»** baja un archivo `.xlsx` con el formato estándar de la app, adaptado a las partes que marcaste:
 
-- **Resumen:** todas las cifras clave con valor, período anterior, cambio y columna **Semáforo** coloreada automáticamente.
-- **Alertas y recomendaciones:** alertas urgentes, alertas, recomendaciones (con su *Por qué*) y temas para la reunión.
-- **Hojas de detalle:** una hoja por cada tipo de registro del área (por ejemplo en Vehículos: carros, salidas, tanqueos, novedades, conductores y sedes; en Inventario: artículos, movimientos y compras; en Equipos: equipos y equipos por sede; en Reuniones: reuniones, necesidades por tipo y próxima semana), con **todas las filas** sin recorte.
+- **Resumen** *(si marcaste Resumen y cifras)*: todas las cifras clave con valor, período anterior (o «Foto de hoy»), cambio, **Semáforo** coloreado, **Qué significa** y detalle.
+- **Alertas y recomendaciones** *(si marcaste Alertas y recomendaciones)*: alertas urgentes, alertas, recomendaciones (con **Quién** y **Por qué / nota**) y temas para la reunión.
+- **Hojas de detalle** *(si marcaste Detalle)*: una hoja por cada tipo de registro del área o de las secciones incluidas (por ejemplo en Vehículos: carros, salidas, tanqueos, novedades, reservas y por conductor; en Inventario: artículos, movimientos, pedidos de material, compras y más pedidos; en Equipos: equipos, actas, tareas y equipos por sede; en Reuniones: reuniones, necesidades por tipo, próxima semana y detalle de necesidades), con **todas las filas** sin recorte.
 
 ### 21.7 Informe general en Inicio
 
-La **Jefe** y los **Gerentes** ven en la pestaña **Inicio** una tarjeta **«Informe para la reunión del miércoles»** que junta las **4 áreas** (Vehículos, Inventario, Equipos y Reuniones) en un solo documento:
+La **Jefe** y los **Gerentes** ven en la pestaña **Inicio** una tarjeta **«Informe para la reunión del miércoles»** que junta las **5 áreas** (Vehículos, Inventario, Equipos, Reuniones y **Coordinadores**, o las que escojas) en un solo documento, y debajo la tarjeta **«Informes de coordinadores: X de Y enviados»** para abrir y leer cada informe semanal directamente:
 
-- **Portada con índice** y resumen general.
-- **Una página por cada área** (al imprimir, cada área empieza en página nueva) con sus cifras clave, sus 3 alertas principales y sus recomendaciones.
-- **Cierre «Temas y acuerdos de la reunión»** con los temas de todas las áreas y el cuadro de acuerdos.
-- En **Excel**, trae «Resumen general», «Alertas y recomendaciones» y las hojas de detalle de las 4 áreas.
+- **Portada con índice** y resumen general adaptados a las áreas elegidas.
+- **Una página por cada área marcada** (al imprimir, cada área empieza en página nueva) con «Lo más importante de la semana», cifras clave explicadas, gráficas, sus 3 alertas principales y sus recomendaciones.
+- En el área **Coordinadores** salen todos los informes **enviados** de esa semana y la lista **«Falta por enviar»** (los borradores nunca se muestran: solo dicen «Tiene borrador»).
+- **Cierre «Temas y acuerdos de la reunión»** (que reúne las alertas y los temas propuestos por los coordinadores) y **Glosario** solo con lo que aparece en las áreas elegidas.
+- En **Excel**, trae «Resumen general», «Alertas y recomendaciones», las hojas de detalle de las áreas marcadas, y las hojas **«Coordinadores»** (una fila por informe enviado) y **«Temas para decidir»**.
 
 ### 21.8 Mejoras en «Descargar base de datos»
 
@@ -1089,6 +1105,15 @@ El botón **«Descargar base de datos»** (disponible en Vehículos, Equipos, Re
 - **Columna «¿Lista?» y colores:** va al final, en gris y con fórmula automática. Dice **«Lista»** o **«Falta: Placa, Sede»** en las filas nuevas sin ID, pinta la fila de **amarillo claro** si falta algún dato obligatorio y marca en **rojo** las fechas vencidas (SOAT, técnico-mecánica o garantía, según el módulo). Al subir el Excel, la app ignora esta columna igual que las demás columnas grises.
 - **Hoja «Resumen» con fórmulas:** usa `COUNTIF`/`COUNTIFS` para contar totales por estado, sede, bodega, categoría o comunidad sin contar la fila de ejemplo; se actualiza sola mientras llenas la tabla.
 - **Sin contraseña:** la hoja no se bloquea con contraseña, para que puedas filtrar, copiar y trabajar cómodo en Excel.
+
+### 21.9 Informe semanal de los coordinadores
+
+Todos los coordinadores (tengan o no un módulo propio en la app), TI y la Jefe pueden llenar y enviar su **informe semanal** para la reunión del miércoles:
+
+- **Quién lo llena:** quien tenga la función **«Da informe en la reunión del miércoles»** (`informeSemanal`). En la demo viene activada para **Mauricio Giraldo** (Coord. Compras), **Wilson Muñoz** (Coord. Transporte), **Margaret Pulido** (Coordinador SGI), **Luisa Quintero** (Coord. Licitaciones), **Osler Monroy** (Coord. Gestión Humana), **Ángel Ortiz** (Asistente TI), **Fabián Barbosa** (Auxiliar TI), **Andrés Beltrán** (Bodega) y **Carolina Castillo** (Jefe). En cuentas propias, la Jefe la activa o quita desde **Personas y permisos** a cualquier rol.
+- **Cómo se llena y envía:** en **Inicio** aparece la tarjeta **«Mi informe para la reunión del miércoles»** con su estado (**Sin empezar**, **Borrador guardado** o **Enviado el martes 8, 4:10 p. m.**). Al abrirla se escoge la semana (por defecto la de la reunión, de miércoles a martes) y se llenan 5 campos: *Qué se hizo* (obligatorio al enviar), *Qué quedó pendiente*, *Problemas o bloqueos*, *Recomendaciones* y *Temas para decidir*, más hasta 10 **«Cifras que quiero mostrar»** opcionales. Lo que se escribe se respalda solo en la sesión (`sessionStorage`) por si se cierra la app. Se puede **Guardar borrador** (y borrarlo mientras sea borrador) o **Enviar informe** (después de enviar se puede editar y queda la hora de la última edición). También trae **Descargar PDF**, **Descargar Excel** y el **historial** de semanas anteriores.
+- **Cifras automáticas al lado:** si la persona coordina un módulo de la app (Compras → Inventario/compras, Transporte → Vehículos, TI → Equipos, Bodega → Inventario, Jefe → las 4 áreas), arriba del formulario ve **«Tus cifras de la semana»** en solo lectura y el botón **«Ver mi informe completo»**. El informe de **Equipos (TI)** ahora muestra además los equipos **sin mantenimiento hace más de 6 meses**, los equipos con datos **sin backup reciente (> 90 días)**, los equipos en **Recibidos** y las **garantías que vencen en 90 días**.
+- **Dónde lo ven el Gerente y la Jefe:** cada autor ve y edita solo lo suyo (lo hacen cumplir las reglas de Firebase). La Jefe y los Gerentes ven todos los informes **enviados** desde la tarjeta **«Informes de coordinadores: X de Y enviados»** en Inicio y dentro del **Informe general** (área **«Coordinadores»**, hoja Excel **«Coordinadores»** y hoja **«Temas para decidir»**), junto con la lista **«Falta por enviar»** (los borradores nunca se muestran; solo dicen «Tiene borrador»).
 
 ---
 

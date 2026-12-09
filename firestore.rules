@@ -128,7 +128,7 @@ service cloud.firestore {
         ? baseDe(request.auth.token.email.split('[.]')[0])[m]
         : perfil().get('permisos', {}).get(m, baseDe(perfil().rol)[m]);
     }
-    // Funciones sueltas por persona (usuarios/<uid>.funciones = { pideCompra, veCantidades, veTodosCarros, registraSalidas, pideCarro }, cada una verdadero o falso): si la Jefe marcó una, vale su marca;
+    // Funciones sueltas por persona (usuarios/<uid>.funciones = { pideCompra, veCantidades, veTodosCarros, registraSalidas, pideCarro, informeSemanal }, cada una verdadero o falso): si la Jefe marcó una, vale su marca;
     // si no, vale `porDefecto` (lo de su nivel en el módulo). Las personas de prueba no tienen perfil: usan siempre lo de su nivel.
     function fnDe(p, id, porDefecto) { return p ? porDefecto : perfil().get('funciones', {}).get(id, porDefecto); }
     function fn(id, porDefecto) { return correoDePrueba() ? porDefecto : perfil().get('funciones', {}).get(id, porDefecto); }
@@ -926,6 +926,86 @@ service cloud.firestore {
       allow delete: if esPrueba() && rol() == 'jefe';
     }
 
+    // Informes semanales (reunión del miércoles): cada coordinador, TI, Bodega o la Jefe llena y envía su informe de la semana.
+    // Modelo esperado de cada documento `informesSemanales/{AAAA-MM-DD_<slug>}`:
+    //   autor (correo del dueño, inmutable), nombre (2..80), cargo (0..100), area (0..60),
+    //   semanaIni (AAAA-MM-DD, coincide con el prefijo del id, inmutable), semanaFin (AAAA-MM-DD >= semanaIni),
+    //   hecho, pendiente, problemas, recomendaciones, temas (textos de hasta 2000 letras; hecho obligatorio al enviar),
+    //   cifras (lista de hasta 10 mapas { t: 1..60, v: 1..40 }), estado ('borrador' o 'enviado'),
+    //   creado (timestamp del servidor, inmutable), actualizado (timestamp del servidor), enviado (timestamp o null).
+    // Lectura: la Jefe y los Gerentes ven todos; cada autor lee solo los suyos (con where('autor', '==', correo)).
+    // Escritura: solo quien tiene la función «informeSemanal» (en prueba, los 9 correos de INFORME_SEMANAL_PRUEBA en personas.js;
+    // en cuenta propia, usuarios/<uid>.funciones.informeSemanal o rol == 'jefe'). La Jefe de prueba carga/reinicia datos de ejemplo.
+    function daInformePrueba() {
+      return request.auth.token.email in [
+        'coordcompras.mauricio.giraldo@example.com',
+        'carros.wilson.munoz@example.com',
+        'profesional.margaret.pulido@example.com',
+        'profesional.luisa.quintero@example.com',
+        'colaborador.osler.monroy@example.com',
+        'soporte.angel.ortiz@example.com',
+        'equipos.fabian.barbosa@example.com',
+        'jefe.carolina.castillo@example.com',
+        'asistente.andres.beltran@example.com'
+      ];
+    }
+    function daInformeSemanal() {
+      let p = request.auth != null && correoDePrueba();
+      return p ? (pruebasActivas() && daInformePrueba())
+        : (esCuenta() && perfil().get('funciones', {}).get('informeSemanal', perfil().rol == 'jefe') == true);
+    }
+    // Las cifras se revisan con pocas operaciones (Firebase corta en 1000 por revisión): si falta t o v, o no son texto, la regla da error y se niega.
+    function cifraItemOk(c) {
+      return c.keys().hasOnly(['t', 'v']) && c.t is string && c.v is string && c.t.size() >= 1 && c.t.size() <= 60 && c.v.size() >= 1 && c.v.size() <= 40;
+    }
+    function cifraInfOk(ls, i) { return ls.size() <= i || cifraItemOk(ls[i]); }
+    function cifrasInfOk(ls) {
+      return ls is list && ls.size() <= 10
+        && cifraInfOk(ls, 0) && cifraInfOk(ls, 1) && cifraInfOk(ls, 2) && cifraInfOk(ls, 3) && cifraInfOk(ls, 4)
+        && cifraInfOk(ls, 5) && cifraInfOk(ls, 6) && cifraInfOk(ls, 7) && cifraInfOk(ls, 8) && cifraInfOk(ls, 9);
+    }
+    function informeSemanalCampos() {
+      return ['autor', 'nombre', 'cargo', 'area', 'semanaIni', 'semanaFin', 'hecho', 'pendiente', 'problemas', 'recomendaciones', 'temas', 'cifras', 'estado', 'creado', 'actualizado', 'enviado'];
+    }
+    function textoInfOk(t) { return t is string && t.size() <= 2000; }
+    function informeSemanalOk() {
+      let d = request.resource.data;
+      return d.keys().toSet() == informeSemanalCampos().toSet()
+        && d.autor == request.auth.token.email
+        && d.nombre is string && d.nombre.size() >= 2 && d.nombre.size() <= 80
+        && d.cargo is string && d.cargo.size() <= 100
+        && d.area is string && d.area.size() <= 60
+        && esFecha(d.semanaIni) && esFecha(d.semanaFin) && d.semanaFin >= d.semanaIni
+        && textoInfOk(d.hecho) && (d.estado != 'enviado' || d.hecho.trim().size() >= 1)
+        && textoInfOk(d.pendiente) && textoInfOk(d.problemas) && textoInfOk(d.recomendaciones) && textoInfOk(d.temas)
+        && d.estado in ['borrador', 'enviado']
+        && cifrasInfOk(d.cifras);
+    }
+    function creaInformeSemanal(id) {
+      return id.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}_[a-z0-9-]{3,120}$')
+        && informeSemanalOk()
+        && id.split('_')[0] == nuevo().semanaIni
+        && nuevo().creado == request.time
+        && nuevo().actualizado == request.time
+        && nuevo().enviado == (nuevo().estado == 'enviado' ? request.time : null);
+    }
+    function actualizaInformeSemanal() {
+      return informeSemanalOk()
+        && nuevo().autor == antes().autor
+        && nuevo().semanaIni == antes().semanaIni
+        && nuevo().creado == antes().creado
+        && nuevo().actualizado == request.time
+        && (nuevo().estado == 'enviado'
+          ? (nuevo().enviado == request.time || (antes().get('enviado', null) is timestamp && nuevo().enviado == antes().enviado))
+          : (antes().estado == 'borrador' && nuevo().enviado == null));
+    }
+    match /informesSemanales/{id} {
+      allow read: if esJefe() || esGerente() || (esDemo() && antes().get('autor', '') == request.auth.token.email);
+      allow create: if (daInformeSemanal() && creaInformeSemanal(id)) || (esPrueba() && esJefe());   // el caso común primero: Firebase corta en 1000 operaciones por revisión
+      allow update: if (antes().get('autor', '') == request.auth.token.email && daInformeSemanal() && actualizaInformeSemanal()) || (esPrueba() && esJefe());
+      allow delete: if esJefe() || (esDemo() && antes().get('autor', '') == request.auth.token.email && antes().get('estado', '') == 'borrador');
+    }
+
     // Ajustes de la app (distintos de «ajustes», que solo se escriben a mano en la consola).
     //   compras.montoGerente: por encima de ese valor, el Gerente general también autoriza. Solo lo cambia el Gerente general (cuenta propia), así la Jefe no puede subirlo.
     //   seguridad.personasPrueba: la Jefe (cuenta propia) lo pone en false para apagar las personas de prueba (clave pública).
@@ -965,7 +1045,7 @@ service cloud.firestore {
     }
     // Funciones sueltas que la Jefe puede dar o quitar: un mapa con solo estas claves y cada valor verdadero o falso.
     function funcionesOk(f) {
-      return f is map && f.keys().hasOnly(['pideCompra', 'veCantidades', 'veTodosCarros', 'registraSalidas', 'pideCarro']) && f.get('pideCompra', true) is bool && f.get('veCantidades', true) is bool && f.get('veTodosCarros', true) is bool && f.get('registraSalidas', true) is bool && f.get('pideCarro', true) is bool;
+      return f is map && f.keys().hasOnly(['pideCompra', 'veCantidades', 'veTodosCarros', 'registraSalidas', 'pideCarro', 'informeSemanal']) && f.get('pideCompra', true) is bool && f.get('veCantidades', true) is bool && f.get('veTodosCarros', true) is bool && f.get('registraSalidas', true) is bool && f.get('pideCarro', true) is bool && f.get('informeSemanal', true) is bool;
     }
     function porCodigo() {
       return request.auth.token.email_verified == true && nuevo().keys().hasOnly(['nombre', 'correo', 'rol', 'codigo', 'activo', 'en'])

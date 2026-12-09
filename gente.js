@@ -253,9 +253,9 @@
     const D = window.DEMO, ov = D.funcionesValidas(u.funciones), per = comoPersona(u, {});
     const efectiva = f => D.funcionDe(comoPersona(u), f.id);
     if (!maneja) return D.FUNCIONES.some(f => f.id in ov) ? `<span class="meta">Funciones: ${esH(D.FUNCIONES.filter(f => f.id in ov).map(f => `${f.txt.toLowerCase()}: ${ov[f.id] ? 'sí' : 'no'}`).join(' · '))}</span>` : '';
-    // Solo se ofrecen las funciones de los módulos a los que la persona tiene acceso (a alguien sin Vehículos no se le ofrece «Ve todos los carros»), agrupadas por módulo.
-    const MOD_N = { inventario: 'Inventario', vehiculos: 'Vehículos', equipos: 'Equipos', reuniones: 'Reuniones' };
-    const lista = D.FUNCIONES.filter(f => per.permisos[f.modulo] && per.permisos[f.modulo] !== 'no');
+    // Solo se ofrecen las funciones de los módulos a los que la persona tiene acceso (y las generales, como el informe semanal), agrupadas por módulo.
+    const MOD_N = { general: 'Reunión del miércoles', inventario: 'Inventario', vehiculos: 'Vehículos', equipos: 'Equipos', reuniones: 'Reuniones' };
+    const lista = D.FUNCIONES.filter(f => f.modulo === 'general' || (per.permisos[f.modulo] && per.permisos[f.modulo] !== 'no'));
     if (!lista.length) return '';
     const fila = f => {
       const v = f.id in ov ? (ov[f.id] ? 'si' : 'no') : '', base = D.funcionDe(per, f.id), nm = `fn-${esH(u.id)}-${f.id}`;

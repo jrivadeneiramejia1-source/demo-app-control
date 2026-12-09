@@ -117,9 +117,9 @@ try {
   log('siembra los datos y llena el tablero', await datosListos(t.page));
   await esp(900); // las cifras cuentan hasta su valor
   const sem = await t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos') || '{}'));
-  const COLS = ['equipos', 'hojas', 'tareasEq', 'compras', 'proveedores', 'articulos', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'reuniones', 'necesidades', 'avisos'];
-  log('sembró 23 equipos (21 en uso o en bodega y 2 de baja), 21 actas, 13 tareas de equipos, 25 compras, 5 proveedores, 20 artículos, 71 movimientos, 43 pedidos, 7 carros, 23 novedades, 84 salidas/llegadas, 15 reuniones, 98 tareas de reuniones y 14 avisos',
-    COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '23,21,13,25,5,20,71,43,7,23,84,15,98,14', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
+  const COLS = ['equipos', 'hojas', 'tareasEq', 'compras', 'proveedores', 'articulos', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
+  log('sembró 23 equipos (21 en uso o en bodega y 2 de baja), 21 actas, 13 tareas de equipos, 25 compras, 5 proveedores, 20 artículos, 71 movimientos, 43 pedidos, 7 carros, 23 novedades, 84 salidas/llegadas, 15 reuniones, 98 tareas de reuniones, 14 avisos y 7 informes semanales',
+    COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '23,21,13,25,5,20,71,43,7,23,84,15,98,14,7', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
   log('el saludo dice Hola, Carolina', (await texto(t.page, '#tInicio')) === 'Hola, Carolina');
   log('Jefe ve 9 cifras de pendientes (ya no autoriza compras)', (await t.page.locator('#sumInicio .sum').count()) === 9);
   log('bodega: 5 agotados o bajos y 6 pedidos por entregar', (await cifra(t.page, 'sumInicio', 0)) === 5 && (await cifra(t.page, 'sumInicio', 1)) === 6);
@@ -2209,7 +2209,7 @@ try {
   const radioFn = (uid, f, v) => `#genteCuerpo input[data-g="funcion"][data-id="${uid}"][data-f="${f}"][value="${v}"]`;
   const clicFn = (uid, f, v) => t.page.evaluate(q => document.querySelector(q).click(), radioFn(uid, f, v));
   const perfilFn = async () => ((await bd('usuarios')).find(x => x.id === uidBruno) || {}).funciones || {};
-  log('cada persona trae «Funciones» con interruptores de «Como su rol · Sí · No» y lo que cambia dicho en simple, solo los de los módulos que tiene (a Bruno, de Bodega, 2 de Inventario y ninguna de carros)', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 2 && !/carro/i.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Puede pedir compras/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Como su rol \(sí\)/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Podrá pedir compras|Ya no podrá/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent), uidBruno));
+  log('cada persona trae «Funciones» con interruptores de «Como su rol · Sí · No» y lo que cambia dicho en simple, solo los de los módulos que tiene (a Bruno, de Bodega, 1 de reunión semanal + 2 de Inventario y ninguna de carros)', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 3 && !/carro/i.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Da informe en la reunión del miércoles/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Puede pedir compras/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Como su rol \(sí\)/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Podrá pedir compras|Ya no podrá/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent), uidBruno));
   await t.page.evaluate(u => document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).scrollIntoView({ block: 'center' }), uidBruno); await esp(250);
   await t.page.screenshot({ path: path.join(CAPTURAS, '45-funciones-persona.png') });
   await clicFn(uidBruno, 'pideCompra', 'no');
@@ -2223,14 +2223,14 @@ try {
   await t.page.selectOption(`#pm-${uidBruno}-vehiculos`, 'autoriza');
   log('darle «Vehículos: Transporte» a Bodega avisa antes que mezcla aprobar carros con manejar la bodega', await hasta(t.page, () => !document.getElementById('shConfirmar').hidden && /aprobar pedidos de carro además de manejar la bodega/.test(document.getElementById('cfTxt').textContent)));
   await t.page.click('#cfSi'); await esp(600);
-  log('al tener Vehículos, la ficha de Bruno ofrece también las funciones de carros (ve todos los carros, registra salidas, puede pedir carro)', await hasta(t.page, u => { const x = document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent; return document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 5 && /Ve todos los carros/.test(x) && /Registra salidas y llegadas de cualquier carro/.test(x) && /Puede pedir un carro/.test(x); }, uidBruno));
+  log('al tener Vehículos, la ficha de Bruno ofrece también las funciones de carros (ve todos los carros, registra salidas, puede pedir carro)', await hasta(t.page, u => { const x = document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent; return document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 6 && /Ve todos los carros/.test(x) && /Registra salidas y llegadas de cualquier carro/.test(x) && /Puede pedir un carro/.test(x); }, uidBruno));
   await clicFn(uidBruno, 'registraSalidas', 'si');
   log('darle «Registra salidas» a quien también aprueba carros avisa que juntaría las dos cosas', await hasta(t.page, () => !document.getElementById('shConfirmar').hidden && /sacar los carros/.test(document.getElementById('cfTxt').textContent)));
   await t.page.click('#cfSi'); await esp(600);
   log('la función «registraSalidas» queda en el perfil (y en el historial)', (await perfilFn()).registraSalidas === true && (await bd('auditoriaPermisos')).some(x => x.aQuien === uidBruno && x.despues.funciones && x.despues.funciones.registraSalidas === true));
   await clicFn(uidBruno, 'registraSalidas', ''); await hasta(t.page, () => !document.getElementById('shConfirmar').hidden); await t.page.click('#cfSi'); await esp(500);
   await t.page.selectOption(`#pm-${uidBruno}-vehiculos`, ''); await esp(600);
-  log('al devolverle «Vehículos: como su rol» (sin acceso) las funciones de carros desaparecen otra vez', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 2, uidBruno) && !('registraSalidas' in await perfilFn()));
+  log('al devolverle «Vehículos: como su rol» (sin acceso) las funciones de carros desaparecen otra vez', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 3, uidBruno) && !('registraSalidas' in await perfilFn()));
   await t.page.selectOption(`#pm-${uidBruno}-vehiculos`, 'ver'); await esp(600); await clicFn(uidBruno, 'pideCarro', 'si'); await esp(600);
   log('«Puede pedir un carro» queda en el perfil de Bruno', (await perfilFn()).pideCarro === true);
   await t.page.click(`#genteCuerpo [data-g="histpersona"][data-id="${uidBruno}"]`);
@@ -3761,8 +3761,8 @@ try {
         pie: /Generado con Control · datos de ejemplo/.test(txt)
       };
     });
-    log('Informe general (Jefe): trae portada con índice, las 4 áreas (Vehículos, Inventario, Equipos, Reuniones) con cifras, flechas ▲/▼, máx. 3 alertas y recomendaciones, más «Temas y acuerdos de la reunión»',
-      estGen.portada && estGen.indice === 5 && estGen.areasK.join(',') === 'vehiculos,inventario,equipos,reuniones'
+    log('Informe general (Jefe): trae portada con índice, las 5 áreas (Vehículos, Inventario, Equipos, Reuniones, Coordinadores) con cifras, flechas ▲/▼, máx. 3 alertas y recomendaciones, más «Temas y acuerdos de la reunión»',
+      estGen.portada && estGen.indice === 6 && estGen.areasK.join(',') === 'vehiculos,inventario,equipos,reuniones,coordinadores'
       && estGen.saltoTodas && estGen.cifrasPorArea.every(n => n >= 4) && estGen.alertasMax3
       && estGen.recsPorArea.every(n => n >= 1) && estGen.flechas && estGen.temas && estGen.acuerdos && estGen.pie,
       JSON.stringify(estGen));
@@ -3792,9 +3792,9 @@ try {
         saltos: areas.every(a => { const s = getComputedStyle(a); return s.breakBefore === 'page' || s.pageBreakBefore === 'always'; })
       };
     });
-    log('Informe general: en modo impresión muestra las 4 áreas, cada una con salto de página, sin barra ni pestañas',
+    log('Informe general: en modo impresión muestra las 5 áreas, cada una con salto de página, sin barra ni pestañas',
       impGen.llamado === 1 && impGen.barraOculta && impGen.tabsOcultos
-      && impGen.areasK.join(',') === 'vehiculos,inventario,equipos,reuniones' && impGen.saltos,
+      && impGen.areasK.join(',') === 'vehiculos,inventario,equipos,reuniones,coordinadores' && impGen.saltos,
       JSON.stringify(impGen));
     await inf2.page.screenshot({ path: path.join(CAPTURAS, '80-informe-general-impresion.png'), fullPage: true });
     await inf2.page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -4010,6 +4010,804 @@ try {
 
     log('12. Base de datos en Excel: sin errores de consola ni salidas a internet', bd3.errores.length === 0, bd3.errores.join(' | '));
     await bd3.ctx.close();
+  }
+
+  // ==================== 13. INFORMES EXPLICADOS Y POR PARTES (FASE D1) ====================
+  console.log('\n13. Informes explicados y por partes');
+  {
+    const d1 = await telefono({ ancho: 960 });
+    const irVistaD1 = async (vista, secSel, sec) => {
+      await d1.page.click(`.tab[data-vista="${vista}"]`);
+      const idMap = { inicio: 'vInicio', vehiculos: 'vVehiculos', inventario: 'vInventario', equipos: 'vEquipos', reuniones: 'vReuniones' };
+      await hasta(d1.page, ([id, v]) => !document.getElementById(id).hidden && (v === 'inicio' || window.App.S.llegaron.has(v)), [idMap[vista], vista]);
+      if (secSel && sec) {
+        const loc = d1.page.locator(`${secSel} [data-sec="${sec}"]`);
+        if (await loc.count()) { await loc.click(); await esp(250); }
+      } else {
+        await esp(200);
+      }
+    };
+    const cerrarInfD1 = async () => {
+      await d1.page.keyboard.press('Escape');
+      await hasta(d1.page, () => document.getElementById('shInforme').hidden);
+    };
+    const bajarExcelD1 = async nombreArch => {
+      const [dl] = await Promise.all([
+        d1.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+        d1.page.click('#infCuerpo [data-inf="excel"]')
+      ]);
+      if (!dl) return { dl: null, hojas: [] };
+      const ruta = path.join(CAPTURAS, nombreArch);
+      await dl.saveAs(ruta);
+      const hojas = await d1.page.evaluate(async b64 => {
+        const E = await window.Excel.cargar(), wb = new E.Workbook();
+        await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+        return wb.worksheets.map(ws => {
+          const enc = ws.getRow(4), titulos = [];
+          enc.eachCell(c => titulos.push(String(c.value)));
+          const colA = [];
+          for (let r = 5; r <= ws.rowCount; r++) colA.push(String(ws.getRow(r).getCell(1).value ?? ''));
+          return { nombre: ws.name, filas: Math.max(0, ws.rowCount - 4), titulos, colA };
+        });
+      }, fs.readFileSync(ruta).toString('base64'));
+      return { dl, hojas };
+    };
+
+    await d1.page.goto(URL);
+    await entrar(d1.page, 'jefe');
+    await datosListos(d1.page);
+
+    // 13.1 Vehículos: cada cifra con «qué significa», cifras «hoy» sin flecha, lectura en gráficas, «Quién:» en recs, glosario y coherencia con Resumen en «Este mes»
+    await irVistaD1('vehiculos', '#vehSecciones', 'resumen');
+    const costoResVeh = await d1.page.evaluate(() => {
+      const card = [...document.querySelectorAll('#vehContenido .resumen-grid .card')].find(c => /Costo total de los carros este mes/.test(c.textContent));
+      return card ? card.querySelector('.rm-n').textContent.trim() : '';
+    });
+    await irVistaD1('vehiculos', '#vehSecciones', 'carros');
+    await d1.page.click('#vehContenido [data-accion="informe"]');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-per="mes"]'));
+    await d1.page.click('#infCuerpo [data-inf-per="mes"]');
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const revVehD1 = await d1.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc');
+      const cards = [...doc.querySelectorAll('.inf-cifra')];
+      const hoyCards = cards.filter(c => c.dataset.tipo === 'hoy');
+      const costoCard = doc.querySelector('.inf-cifra[data-cifra="costo"] .inf-cifra-v');
+      const grafs = [...doc.querySelectorAll('.inf-graf')];
+      const recs = [...doc.querySelectorAll('.inf-recs li')];
+      return {
+        nCifras: cards.length,
+        todasExp: cards.length > 0 && cards.every(c => (c.querySelector('.inf-cifra-exp')?.textContent.trim().length || 0) >= 12),
+        nHoy: hoyCards.length,
+        hoySinFlecha: hoyCards.length > 0 && hoyCards.every(c => !/[▲▼]/.test(c.querySelector('.inf-cifra-c')?.textContent || '') && /\(hoy\)/i.test(c.querySelector('.inf-cifra-t')?.textContent || '')),
+        costoVal: costoCard ? costoCard.textContent.trim() : '',
+        grafsLectura: grafs.length >= 2 && grafs.every(g => (g.querySelector('.inf-graf-lect')?.textContent.trim().length || 0) >= 10),
+        recsQuien: recs.length >= 1 && recs.every(r => /Quién:/.test(r.textContent) && /Por qué:/.test(r.textContent)),
+        glosario: doc.querySelectorAll('.inf-glos-item').length >= 2,
+        titRes: doc.querySelector('.inf-resumen h3')?.textContent.trim() || ''
+      };
+    });
+    log('13. Vehículos: cada cifra trae línea «qué significa», gráficas con lectura, recomendaciones con «Quién:» y glosario corto',
+      revVehD1.nCifras === 8 && revVehD1.todasExp && revVehD1.grafsLectura && revVehD1.recsQuien && revVehD1.glosario,
+      JSON.stringify(revVehD1));
+    log('13. Vehículos: las cifras «hoy» llevan (hoy) y NO tienen flecha ▲▼',
+      revVehD1.nHoy >= 1 && revVehD1.hoySinFlecha, JSON.stringify(revVehD1));
+    log('13. Coherencia Vehículos (Este mes): el costo total de carros del informe coincide con la pantalla Resumen',
+      !!costoResVeh && revVehD1.costoVal === costoResVeh, `resumen=${costoResVeh} | informe=${revVehD1.costoVal}`);
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '84-informe-cifras-explicadas.png') });
+
+    // 13.2 Partes: quitar «Gráficas» y «Detalle» en Vehículos quita gráficas/anexo en pantalla y hojas de detalle en Excel
+    await d1.page.click('#infCuerpo [data-inf="volver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-parte="graficas"]'));
+    await d1.page.click('#infCuerpo [data-inf-parte="graficas"]');
+    await d1.page.click('#infCuerpo [data-inf-parte="detalle"]');
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const sinGrafDet = await d1.page.evaluate(() => ({
+      cifras: document.querySelectorAll('#infCuerpo .inf-cifra').length,
+      graficas: document.querySelectorAll('#infCuerpo .inf-graf').length,
+      anexo: document.querySelectorAll('#infCuerpo .inf-anexo').length,
+      alertas: document.querySelectorAll('#infCuerpo .inf-alerta, #infCuerpo .inf-ok').length
+    }));
+    const exVehCorto = await bajarExcelD1('d1-vehiculos-sin-detalle.xlsx');
+    log('13. Partes: quitar «Gráficas» y «Detalle» quita las gráficas y el anexo del informe, y deja solo «Resumen» (con «Qué significa») y «Alertas y recomendaciones» en Excel',
+      sinGrafDet.cifras === 8 && sinGrafDet.graficas === 0 && sinGrafDet.anexo === 0 && sinGrafDet.alertas >= 1
+      && !!exVehCorto.dl
+      && exVehCorto.hojas.map(h => h.nombre).join(',') === 'Resumen,Alertas y recomendaciones'
+      && exVehCorto.hojas[0].titulos.includes('Qué significa'),
+      JSON.stringify({ sinGrafDet, hojas: exVehCorto.hojas.map(h => [h.nombre, h.titulos]) }));
+    // Restaurar partes para no afectar siguientes pruebas y verificar memoria en sessionStorage
+    await cerrarInfD1();
+    await d1.page.click('#vehContenido [data-accion="informe"]');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-parte="graficas"]'));
+    log('13. Memoria de selección: sessionStorage recuerda las partes elegidas por tipo de informe',
+      await d1.page.evaluate(() => document.querySelector('#infCuerpo [data-inf-parte="graficas"]')?.getAttribute('aria-pressed') === 'false'
+        && document.querySelector('#infCuerpo [data-inf-parte="detalle"]')?.getAttribute('aria-pressed') === 'false'
+        && !!sessionStorage.getItem('inf.sel.vehiculos')));
+    await d1.page.click('#infCuerpo [data-inf-parte="graficas"]');
+    await d1.page.click('#infCuerpo [data-inf-parte="detalle"]');
+    await cerrarInfD1();
+
+    // 13.3 Inventario: coherencia salidas y compras en «Este mes» vs Resumen + explicaciones + «hoy» sin flecha + solo «Compras»
+    await irVistaD1('inventario', '#invSecciones', 'resumen');
+    const resInvMes = await d1.page.evaluate(() => {
+      const cards = [...document.querySelectorAll('#invContenido .resumen-grid .card')];
+      const compras = cards.find(c => /Comprado este mes/.test(c.textContent))?.querySelector('.rm-n')?.textContent.trim() || '';
+      const salidas = cards.find(c => /Salió de bodega este mes/.test(c.textContent))?.querySelector('.rm-n')?.textContent.trim() || '';
+      return { compras, salidas };
+    });
+    await d1.page.click('#invContenido [data-accion="informe"]');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-per="mes"]'));
+    await d1.page.click('#infCuerpo [data-inf-per="mes"]');
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const revInvD1 = await d1.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc');
+      const cards = [...doc.querySelectorAll('.inf-cifra')];
+      const hoyCards = cards.filter(c => c.dataset.tipo === 'hoy');
+      return {
+        nCifras: cards.length,
+        todasExp: cards.length > 0 && cards.every(c => (c.querySelector('.inf-cifra-exp')?.textContent.trim().length || 0) >= 12),
+        nHoy: hoyCards.length,
+        hoySinFlecha: hoyCards.length === 2 && hoyCards.every(c => !/[▲▼]/.test(c.querySelector('.inf-cifra-c')?.textContent || '') && /\(hoy\)/i.test(c.querySelector('.inf-cifra-t')?.textContent || '')),
+        comprasVal: doc.querySelector('.inf-cifra[data-cifra="compras"] .inf-cifra-v')?.textContent.trim() || '',
+        salidasVal: doc.querySelector('.inf-cifra[data-cifra="salidas"] .inf-cifra-v')?.textContent.trim() || ''
+      };
+    });
+    log('13. Inventario: cada cifra tiene línea «qué significa» y las 2 cifras «hoy» (agotados y valor en bodega) no llevan flecha ▲▼',
+      revInvD1.nCifras === 8 && revInvD1.todasExp && revInvD1.hoySinFlecha, JSON.stringify(revInvD1));
+    log('13. Coherencia Inventario (Este mes): salidas de bodega y compras del mes del informe coinciden con la pantalla Resumen',
+      !!resInvMes.salidas && !!resInvMes.compras && revInvD1.salidasVal === resInvMes.salidas && revInvD1.comprasVal === resInvMes.compras,
+      JSON.stringify({ resumen: resInvMes, informe: { salidas: revInvD1.salidasVal, compras: revInvD1.comprasVal } }));
+
+    // Inventario con solo «Compras» marcado -> sin secciones ni hojas de bodega
+    await d1.page.click('#infCuerpo [data-inf="volver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-inc="bodega"]'));
+    await d1.page.click('#infCuerpo [data-inf-inc="bodega"]');
+    await d1.page.click('#infCuerpo [data-inf-inc="pedidos"]');
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const soloCompras = await d1.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc');
+      const ks = [...doc.querySelectorAll('.inf-cifra')].map(c => c.dataset.cifra);
+      const txt = doc.textContent;
+      return {
+        ks,
+        tieneCompras: ks.includes('compras') && ks.includes('sinAut'),
+        sinBodega: !ks.includes('valor') && !ks.includes('agotados') && !ks.includes('entradas') && !ks.includes('salidas') && !ks.includes('pedidos')
+          && !/Valor en bodega|Artículos agotados|Estado actual de los artículos|Detalle de artículos/.test(txt)
+      };
+    });
+    const exInvCom = await bajarExcelD1('d1-inventario-solo-compras.xlsx');
+    log('13. Inventario con solo «Compras»: no salen cifras, secciones ni hojas de bodega o pedidos',
+      soloCompras.tieneCompras && soloCompras.sinBodega
+      && !!exInvCom.dl && exInvCom.hojas.some(h => h.nombre === 'Compras')
+      && !exInvCom.hojas.some(h => ['Artículos', 'Movimientos', 'Pedidos de material', 'Más pedidos'].includes(h.nombre)),
+      JSON.stringify({ soloCompras, hojas: exInvCom.hojas.map(h => h.nombre) }));
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '86-informe-inventario-solo-compras.png') });
+    await cerrarInfD1();
+
+    // 13.4 Período sin datos (2020-01-01 a 2020-01-07): ninguna cifra ni texto dice NaN, undefined, Infinity ni «null»
+    const vacioOk = await d1.page.evaluate(() => {
+      const per = window.Informes.periodo('fechas', '2026-12-09', '2020-01-01', '2020-01-07');
+      const mods = [
+        ['vehiculos', window.Vehiculos.informe({ periodo: per, sede: 'Todas' }), { modulo: 'vehiculos', titulo: 'Vehículos', sede: 'Todas', periodo: per }],
+        ['inventario', window.Inventario.informe({ periodo: per, sede: 'Todas' }), { modulo: 'inventario', titulo: 'Inventario', sede: 'Todas', periodo: per }],
+        ['equipos', window.Equipos.informe({ periodo: per, sede: 'Todas' }), { modulo: 'equipos', titulo: 'Equipos', sede: 'Todas', periodo: per }],
+        ['reuniones', window.Reuniones.informe({ periodo: per }), { modulo: 'reuniones', titulo: 'Reuniones', sinSede: true, periodo: per }]
+      ];
+      return mods.map(([k, inf, meta]) => {
+        const html = window.Informes.html(inf, meta);
+        const div = document.createElement('div');
+        div.innerHTML = html;
+        const txt = div.textContent;
+        const malo = /\b(NaN|undefined|Infinity|null)\b/i.test(txt);
+        const reuOk = k !== 'reuniones' || (/sin actas registradas/i.test(txt) && !/100 % en período/.test(txt));
+        return { k, malo, reuOk, muestra: malo ? txt.match(/.{0,30}\b(NaN|undefined|Infinity|null)\b.{0,30}/i)?.[0] : '' };
+      });
+    });
+    log('13. Período sin datos (2020): en los 4 informes ninguna cifra dice NaN, undefined, Infinity ni null, y Reuniones explica «sin actas registradas» sin 100 % falso',
+      vacioOk.every(x => !x.malo && x.reuOk), JSON.stringify(vacioOk));
+
+    // 13.5 Informe general: chips de áreas/partes, no deja desmarcar la última, solo Vehículos en vista y Excel
+    await irVistaD1('inicio');
+    await d1.page.click('#btnInformeGeneral');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-area]').length === 5);
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '83-informe-chips-partes.png') });
+    await d1.page.click('#infCuerpo [data-inf-area="inventario"]');
+    await d1.page.click('#infCuerpo [data-inf-area="equipos"]');
+    await d1.page.click('#infCuerpo [data-inf-area="reuniones"]');
+    await d1.page.click('#infCuerpo [data-inf-area="coordinadores"]');
+    // Intentar desmarcar la última área («vehiculos») -> no deja y muestra aviso
+    await d1.page.click('#infCuerpo [data-inf-area="vehiculos"]');
+    const bloqueoUlt = await d1.page.evaluate(() => ({
+      vehMarcado: document.querySelector('#infCuerpo [data-inf-area="vehiculos"]')?.getAttribute('aria-pressed') === 'true',
+      aviso: document.getElementById('infAvisoSel')?.textContent.trim() || ''
+    }));
+    log('13. Informe general: no deja desmarcar la última área y muestra aviso',
+      bloqueoUlt.vehMarcado && /al menos un área/i.test(bloqueoUlt.aviso), JSON.stringify(bloqueoUlt));
+    await d1.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc-general'));
+    const genSoloVeh = await d1.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc-general');
+      const areas = [...doc.querySelectorAll('.inf-area[data-area]')].map(a => a.dataset.area);
+      const idx = doc.querySelectorAll('.inf-indice-link').length;
+      return { areas, idx, titulo: doc.querySelector('.inf-titulo')?.textContent.trim() || '' };
+    });
+    const exGenVeh = await bajarExcelD1('d1-general-solo-vehiculos.xlsx');
+    log('13. Informe general con solo Vehículos: la vista, el índice, el nombre del archivo y el Excel traen solo Vehículos',
+      genSoloVeh.areas.join(',') === 'vehiculos' && genSoloVeh.idx === 2 && /Vehículos/.test(genSoloVeh.titulo)
+      && !!exGenVeh.dl && /^Informe reunion .* Vehiculos\.xlsx$/.test(exGenVeh.dl.suggestedFilename())
+      && exGenVeh.hojas.some(h => h.nombre === 'Resumen general' && h.titulos.includes('Qué significa') && h.colA.every(a => a === 'Vehículos'))
+      && exGenVeh.hojas.some(h => h.nombre === 'Carros')
+      && !exGenVeh.hojas.some(h => ['Artículos', 'Equipos', 'Reuniones'].includes(h.nombre)),
+      JSON.stringify({ genSoloVeh, arch: exGenVeh.dl?.suggestedFilename(), hojas: exGenVeh.hojas.map(h => h.nombre) }));
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '85-informe-general-solo-vehiculos.png') });
+
+    // 13.6 Tema oscuro y 360 px en la ventana de chips y en la vista del informe (sin desborde)
+    await d1.page.setViewportSize({ width: 360, height: 800 });
+    await d1.page.emulateMedia({ colorScheme: 'dark' });
+    await d1.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabeVista360 = await d1.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shInforme .sheet').scrollWidth <= document.querySelector('#shInforme .sheet').clientWidth + 2);
+    await d1.page.click('#infCuerpo [data-inf="volver"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-area="vehiculos"]'));
+    await esp(200);
+    const cabeChips360 = await d1.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shInforme .sheet').scrollWidth <= document.querySelector('#shInforme .sheet').clientWidth + 2);
+    await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '87-informe-chips-360px-oscuro.png') });
+    log('13. Chips de áreas/partes y vista de informe explicada caben bien a 360 px y en tema oscuro',
+      cabeVista360 && cabeChips360, JSON.stringify({ cabeVista360, cabeChips360 }));
+
+    log('13. Informes Fase D1: sin errores de consola ni salidas a internet', d1.errores.length === 0, d1.errores.join(' | '));
+    await d1.ctx.close();
+  }
+
+  // ==================== 14. RESÚMENES CON DETALLE AL TOCAR (FASE D2) ====================
+  console.log('\n14. Resúmenes con detalle');
+  {
+    const d2 = await telefono({ ancho: 960 });
+    const irVistaD2 = async (vista, secSel, sec) => {
+      await d2.page.click(`.tab[data-vista="${vista}"]`);
+      const idMap = { inicio: 'vInicio', vehiculos: 'vVehiculos', inventario: 'vInventario', equipos: 'vEquipos', reuniones: 'vReuniones' };
+      await hasta(d2.page, ([id, v]) => !document.getElementById(id).hidden && (v === 'inicio' || window.App.S.llegaron.has(v)), [idMap[vista], vista]);
+      if (secSel && sec) {
+        const loc = d2.page.locator(`${secSel} [data-sec="${sec}"]`);
+        if (await loc.count()) { await loc.click(); await esp(250); }
+      } else {
+        await esp(200);
+      }
+    };
+    const cerrarDet = async () => {
+      await d2.page.keyboard.press('Escape');
+      await hasta(d2.page, () => document.getElementById('shDetalle').hidden);
+    };
+    const parsePesos = txt => parseInt(String(txt || '').replace(/[^\d-]/g, ''), 10) || 0;
+    const barraDeSeccion = async (contId, reSec, reBarra) => d2.page.evaluate(([cid, rs, rb]) => {
+      const rSec = new RegExp(rs, 'i'), rBar = rb ? new RegExp(rb, 'i') : null;
+      const lbl = [...document.querySelectorAll(`#${cid} .section-label`)].find(x => rSec.test(x.textContent));
+      if (!lbl || !lbl.nextElementSibling) return null;
+      const btns = [...lbl.nextElementSibling.querySelectorAll('button.bf-btn[data-det]')];
+      const b = rBar ? btns.find(x => rBar.test(x.querySelector('.bf-n')?.textContent || '')) : btns[0];
+      if (!b) return null;
+      return {
+        det: b.dataset.det,
+        nombre: b.querySelector('.bf-n')?.textContent.trim() || '',
+        valorTxt: b.querySelector('.bf-v')?.textContent.trim() || '',
+        aria: b.getAttribute('aria-label') || ''
+      };
+    }, [contId, reSec.source, reBarra ? reBarra.source : null]);
+
+    await d2.page.goto(URL);
+    // Primero entra la Jefe para sembrar los datos de ejemplo en este contexto limpio; luego cambia a Gerente.
+    await entrar(d2.page, 'jefe');
+    await datosListos(d2.page);
+    await cambiar(d2.page, 'gerente');
+    await datosListos(d2.page);
+
+    // 14.1 Gerente en Inventario › Resumen: barra «EPP» de «Compras … por categoría» -> abre Detalle -> Excel -> abrir compra -> Escape y foco
+    await irVistaD2('inventario', '#invSecciones', 'resumen');
+    await hasta(d2.page, () => document.querySelectorAll('#invContenido button.bf-btn[data-det]').length >= 5);
+    await d2.page.screenshot({ path: path.join(CAPTURAS, '88-resumen-inventario-gerente.png'), fullPage: true });
+    const barEpp = await barraDeSeccion('invContenido', /Compras .* por categoría/, /^EPP$/);
+    log('14. Inventario Resumen (Gerente): existe la barra «EPP» en «Compras … por categoría» como botón con aria-label',
+      !!barEpp && /Ver detalle: EPP/i.test(barEpp.aria), JSON.stringify(barEpp));
+    if (barEpp) {
+      await d2.page.click(`#invContenido button.bf-btn[data-det="${barEpp.det}"]`);
+      await hasta(d2.page, () => !document.getElementById('shDetalle').hidden && document.querySelectorAll('#detCuerpo .det-card').length >= 1);
+      await d2.page.locator('#shDetalle .sheet').screenshot({ path: path.join(CAPTURAS, '89-detalle-compras-epp.png') });
+      const infoEpp = await d2.page.evaluate(() => {
+        const cards = [...document.querySelectorAll('#detCuerpo .det-card')];
+        const vals = cards.map(c => parseInt((c.querySelector('.det-val')?.textContent || '').replace(/\D/g, ''), 10) || 0);
+        const tot = parseInt((document.querySelector('#detCuerpo .det-total .valor')?.textContent || '').replace(/\D/g, ''), 10) || 0;
+        return {
+          titulo: document.getElementById('shDetalleT').textContent.trim(),
+          role: document.querySelector('#shDetalle .sheet')?.getAttribute('role') || document.getElementById('shDetalle').getAttribute('role') || '',
+          n: cards.length,
+          suma: vals.reduce((s, x) => s + x, 0),
+          tot,
+          primeroTit: cards[0]?.querySelector('.card-title')?.textContent.trim() || ''
+        };
+      });
+      const valBarraEpp = parsePesos((barEpp.valorTxt.split('·')[0] || ''));
+      const cantBarraEpp = parseInt((barEpp.valorTxt.split('·')[1] || '0').replace(/\D/g, ''), 10) || 0;
+      log('14. Tocar barra «EPP» abre Detalle con N compras y total igual al valor de la barra',
+        /EPP/.test(infoEpp.titulo) && infoEpp.role === 'dialog' && infoEpp.n === cantBarraEpp && infoEpp.n >= 1 && infoEpp.tot === valBarraEpp && infoEpp.suma === valBarraEpp,
+        JSON.stringify({ barEpp, valBarraEpp, cantBarraEpp, infoEpp }));
+
+      // Descargar Excel de este detalle
+      const [dlDet] = await Promise.all([
+        d2.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+        d2.page.click('#detExcel')
+      ]);
+      let filasExcelDet = -1;
+      if (dlDet) {
+        const rutaDet = path.join(CAPTURAS, 'd2-detalle-epp.xlsx');
+        await dlDet.saveAs(rutaDet);
+        filasExcelDet = await d2.page.evaluate(async b64 => {
+          const E = await window.Excel.cargar(), wb = new E.Workbook();
+          await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+          const ws = wb.worksheets[0];
+          return ws ? Math.max(0, ws.rowCount - 4) : -1;
+        }, fs.readFileSync(rutaDet).toString('base64'));
+      }
+      log('14. «Descargar este detalle» baja un Excel con las mismas filas del detalle',
+        !!dlDet && /\.xlsx$/i.test(dlDet.suggestedFilename()) && filasExcelDet === infoEpp.n,
+        JSON.stringify({ arch: dlDet?.suggestedFilename(), filasExcelDet, esperado: infoEpp.n }));
+
+      // Tocar una compra dentro del detalle abre su vista (#shAccion)
+      await d2.page.click('#detCuerpo .det-card[data-det-fila="0"]');
+      await hasta(d2.page, () => !document.getElementById('shAccion').hidden);
+      const compraAbiertaTit = await d2.page.evaluate(() => document.getElementById('acT').textContent.trim());
+      log('14. Tocar una compra dentro del Detalle abre su vista de compra',
+        !!compraAbiertaTit && compraAbiertaTit === infoEpp.primeroTit,
+        `detalle=${infoEpp.primeroTit} | compra=${compraAbiertaTit}`);
+      await d2.page.keyboard.press('Escape');
+      await hasta(d2.page, () => document.getElementById('shAccion').hidden && !document.getElementById('shDetalle').hidden);
+      await cerrarDet();
+      const focoVolvio = await d2.page.evaluate(detId => document.activeElement?.dataset?.det === detId, barEpp.det);
+      log('14. Escape cierra el Detalle y devuelve el foco al botón que lo abrió', focoVolvio);
+    }
+
+    // 14.2 Tarjetas «Salió de bodega» y «Entró a bodega»: suma del detalle == cifra de la tarjeta
+    const probarTarjetaInv = async (reTit, nombre) => {
+      const cardInfo = await d2.page.evaluate(rs => {
+        const re = new RegExp(rs, 'i');
+        const b = [...document.querySelectorAll('#invContenido .resumen-grid button.card[data-det]')].find(c => re.test(c.textContent));
+        return b ? { det: b.dataset.det, val: parseInt((b.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0, txt: b.textContent.trim() } : null;
+      }, reTit.source);
+      if (!cardInfo) { log(`14. Tarjeta «${nombre}» abre su detalle y cuadra con la cifra`, false, 'no encontrada'); return null; }
+      await d2.page.click(`#invContenido button.card[data-det="${cardInfo.det}"]`);
+      await hasta(d2.page, () => !document.getElementById('shDetalle').hidden);
+      const detInfo = await d2.page.evaluate(() => {
+        const cards = [...document.querySelectorAll('#detCuerpo .det-card')];
+        const suma = cards.reduce((s, c) => s + (parseInt((c.querySelector('.det-val')?.textContent || '').replace(/\D/g, ''), 10) || 0), 0);
+        const tot = parseInt((document.querySelector('#detCuerpo .det-total .valor')?.textContent || '').replace(/\D/g, ''), 10) || 0;
+        return { n: cards.length, suma, tot };
+      });
+      await cerrarDet();
+      log(`14. Tarjeta «${nombre}» abre su lista y la suma coincide con la cifra de la tarjeta`,
+        detInfo.n >= 1 && detInfo.suma === cardInfo.val && detInfo.tot === cardInfo.val,
+        JSON.stringify({ card: cardInfo.val, detInfo }));
+      return cardInfo.val;
+    };
+    const salEsteMes = await probarTarjetaInv(/Salió de bodega este mes/, 'Salió de bodega');
+    const entEsteMes = await probarTarjetaInv(/Entró a bodega este mes/, 'Entró a bodega');
+
+    // 14.3 Cambiar período a «Mes anterior» cambia cifras y detalle de forma coherente
+    await d2.page.click('#invContenido [data-res-per="mesAnt"]');
+    await hasta(d2.page, () => document.querySelector('#invContenido [data-res-per="mesAnt"]')?.getAttribute('aria-pressed') === 'true' && /el mes anterior/.test(document.getElementById('invContenido').textContent));
+    const salMesAnt = await d2.page.evaluate(() => {
+      const b = [...document.querySelectorAll('#invContenido .resumen-grid button.card[data-det]')].find(c => /Salió de bodega el mes anterior/i.test(c.textContent));
+      return b ? { det: b.dataset.det, val: parseInt((b.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0 } : null;
+    });
+    let mesAntCuadra = false;
+    if (salMesAnt) {
+      await d2.page.click(`#invContenido button.card[data-det="${salMesAnt.det}"]`);
+      await hasta(d2.page, () => !document.getElementById('shDetalle').hidden);
+      const detAnt = await d2.page.evaluate(() => {
+        const cards = [...document.querySelectorAll('#detCuerpo .det-card')];
+        const suma = cards.reduce((s, c) => s + (parseInt((c.querySelector('.det-val')?.textContent || '').replace(/\D/g, ''), 10) || 0), 0);
+        const tot = parseInt((document.querySelector('#detCuerpo .det-total .valor')?.textContent || '').replace(/\D/g, ''), 10) || 0;
+        return { n: cards.length, suma, tot };
+      });
+      await cerrarDet();
+      mesAntCuadra = detAnt.suma === salMesAnt.val && (detAnt.n === 0 || detAnt.tot === salMesAnt.val);
+    }
+    log('14. Cambiar período a «Mes anterior» actualiza etiquetas, cifras y detalle de forma coherente',
+      !!salMesAnt && mesAntCuadra && (salMesAnt.val !== salEsteMes || salMesAnt.val >= 0),
+      JSON.stringify({ salEsteMes, entEsteMes, salMesAnt, mesAntCuadra }));
+    await d2.page.click('#invContenido [data-res-per="mes"]');
+    await hasta(d2.page, () => document.querySelector('#invContenido [data-res-per="mes"]')?.getAttribute('aria-pressed') === 'true');
+
+    // 14.4 Paginación >50 filas en Detalle («Ver más»)
+    const pagOk = await d2.page.evaluate(() => {
+      const filas = Array.from({ length: 65 }, (_, i) => ({ titulo: `Registro ${i + 1}`, valor: '$ 1.000', raw: i }));
+      window.Detalle.abrir({ titulo: 'Prueba larga', sub: '65 registros', filas, total: { etiqueta: 'Total', valor: '$ 65.000' } });
+      const ini = document.querySelectorAll('#detCuerpo .det-card').length;
+      const btn = document.querySelector('#detCuerpo [data-det-mas]');
+      const txtBtn = btn ? btn.textContent.trim() : '';
+      if (btn) btn.click();
+      const fin = document.querySelectorAll('#detCuerpo .det-card').length;
+      const quedaBtn = !!document.querySelector('#detCuerpo [data-det-mas]');
+      return { ini, txtBtn, fin, quedaBtn };
+    });
+    await cerrarDet();
+    log('14. Detalle con más de 50 filas muestra 50 y botón «Ver más» que carga el resto',
+      pagOk.ini === 50 && /15 más/.test(pagOk.txtBtn) && pagOk.fin === 65 && !pagOk.quedaBtn, JSON.stringify(pagOk));
+
+    // 14.5 Jefe (Panorama) ve las mismas secciones nuevas + «Lo urgente»
+    await cambiar(d2.page, 'jefe');
+    await irVistaD2('inventario', '#invSecciones', 'panorama');
+    const panOk = await d2.page.evaluate(() => {
+      const txt = document.getElementById('invContenido').textContent;
+      const secs = [
+        /Lo urgente/, /Entradas .* por bodega/, /Salidas .* por bodega/, /Traslados entre bodegas/,
+        /Salidas .* por proyecto/, /Salidas .* por categoría/, /Salidas .* por persona que recibió/,
+        /Los 5 artículos que más salen/, /Entradas .* por categoría/, /Entradas .* por proveedor/,
+        /Compras .* por persona que las pidió/, /Compras .* por categoría/, /Compras .* por proveedor/,
+        /Compras .* por estado/, /Pedidos de material .* por estado/, /Pedidos de material .* por persona/
+      ];
+      return { ok: secs.every(r => r.test(txt)), faltan: secs.filter(r => !r.test(txt)).map(r => r.source) };
+    });
+    log('14. Jefe en Panorama ve «Lo urgente» y todas las secciones detalladas nuevas de Inventario',
+      panOk.ok, JSON.stringify(panOk));
+
+    // 14.6 Vehículos (Resumen): tarjeta y barra abren Detalle con conteo correcto y abren hoja de vida
+    await irVistaD2('vehiculos', '#vehSecciones', 'resumen');
+    await hasta(d2.page, () => document.querySelectorAll('#vehContenido button.bf-btn[data-det]').length >= 3);
+    await d2.page.screenshot({ path: path.join(CAPTURAS, '90-resumen-vehiculos-detalle.png'), fullPage: true });
+    const vehCard = await d2.page.evaluate(() => {
+      const b = [...document.querySelectorAll('#vehContenido .resumen-grid button.card[data-det]')].find(c => /Costo total de los carros este mes/i.test(c.textContent));
+      return b ? { det: b.dataset.det, val: parseInt((b.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0 } : null;
+    });
+    let vehCardOk = false;
+    if (vehCard) {
+      await d2.page.click(`#vehContenido button.card[data-det="${vehCard.det}"]`);
+      await hasta(d2.page, () => !document.getElementById('shDetalle').hidden);
+      const r = await d2.page.evaluate(() => {
+        const cs = [...document.querySelectorAll('#detCuerpo .det-card')];
+        const suma = cs.reduce((s, c) => s + (parseInt((c.querySelector('.det-val')?.textContent || '').replace(/\D/g, ''), 10) || 0), 0);
+        return { n: cs.length, suma };
+      });
+      await cerrarDet();
+      vehCardOk = r.n === 7 && r.suma === vehCard.val;
+    }
+    const barVeh = await barraDeSeccion('vehContenido', /Tanqueos .* por carro|Kilómetros .* por carro/);
+    let vehBarOk = false;
+    if (barVeh) {
+      await d2.page.click(`#vehContenido button.bf-btn[data-det="${barVeh.det}"]`);
+      await hasta(d2.page, () => !document.getElementById('shDetalle').hidden && document.querySelectorAll('#detCuerpo .det-card').length >= 1);
+      const nDet = await d2.page.evaluate(() => document.querySelectorAll('#detCuerpo .det-card').length);
+      await d2.page.click('#detCuerpo .det-card[data-det-fila="0"]');
+      await hasta(d2.page, () => !document.getElementById('shVeh').hidden);
+      const abrioVeh = await d2.page.evaluate(() => !document.getElementById('shVeh').hidden && /[A-Z]{3}\s?\d{3}/.test(document.getElementById('veT').textContent));
+      await d2.page.keyboard.press('Escape');
+      await hasta(d2.page, () => document.getElementById('shVeh').hidden);
+      await cerrarDet();
+      const espN = parseInt((barVeh.valorTxt.split('·').pop() || '0').replace(/\D/g, ''), 10) || 0;
+      vehBarOk = nDet >= 1 && (espN === 0 || nDet === espN) && abrioVeh;
+    }
+    log('14. Vehículos Resumen: tarjeta y barra abren Detalle con conteo/suma correctos y abren la hoja de vida del carro',
+      vehCardOk && vehBarOk, JSON.stringify({ vehCard, vehCardOk, barVeh, vehBarOk }));
+
+    // 14.7 Equipos (Resumen): tarjeta y barra abren Detalle con conteo correcto y abren hoja de vida
+    await irVistaD2('equipos', '#eqSecciones', 'resumen');
+    await hasta(d2.page, () => document.querySelectorAll('#eqContenido button.bf-btn[data-det]').length >= 3);
+    await d2.page.screenshot({ path: path.join(CAPTURAS, '91-resumen-equipos-detalle.png'), fullPage: true });
+    const eqCard = await d2.page.evaluate(() => {
+      const b = [...document.querySelectorAll('#eqContenido .resumen-grid button.card[data-det]')].find(c => /Equipos \(hoy\)/i.test(c.textContent));
+      return b ? { det: b.dataset.det, n: parseInt((b.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0 } : null;
+    });
+    let eqCardOk = false;
+    if (eqCard) {
+      await d2.page.click(`#eqContenido button.card[data-det="${eqCard.det}"]`);
+      await hasta(d2.page, () => !document.getElementById('shDetalle').hidden);
+      const nDet = await d2.page.evaluate(() => document.querySelectorAll('#detCuerpo .det-card').length);
+      await cerrarDet();
+      eqCardOk = nDet === eqCard.n && nDet >= 1;
+    }
+    const barEq = await barraDeSeccion('eqContenido', /Equipos por tipo/);
+    let eqBarOk = false;
+    if (barEq) {
+      await d2.page.click(`#eqContenido button.bf-btn[data-det="${barEq.det}"]`);
+      await hasta(d2.page, () => !document.getElementById('shDetalle').hidden && document.querySelectorAll('#detCuerpo .det-card').length >= 1);
+      const nDet = await d2.page.evaluate(() => document.querySelectorAll('#detCuerpo .det-card').length);
+      await d2.page.click('#detCuerpo .det-card[data-det-fila="0"]');
+      await hasta(d2.page, () => !document.getElementById('shEq').hidden);
+      const abrioEq = await d2.page.evaluate(() => !document.getElementById('shEq').hidden && /DEMO-/.test(document.getElementById('eqT').textContent));
+      await d2.page.keyboard.press('Escape');
+      await hasta(d2.page, () => document.getElementById('shEq').hidden);
+      const espN = parseInt(barEq.valorTxt.replace(/\D/g, ''), 10) || 0;
+      eqBarOk = nDet === espN && abrioEq;
+      // 14.8 360 px y tema oscuro con Detalle abierto (sin desbordes)
+      await d2.page.setViewportSize({ width: 360, height: 800 });
+      await d2.page.emulateMedia({ colorScheme: 'dark' });
+      await d2.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+      await esp(250);
+      const cabeDet360 = await d2.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shDetalle .sheet').scrollWidth <= document.querySelector('#shDetalle .sheet').clientWidth + 2);
+      await d2.page.locator('#shDetalle .sheet').screenshot({ path: path.join(CAPTURAS, '92-detalle-360px-oscuro.png') });
+      await cerrarDet();
+      const cabeRes360 = await d2.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+      log('14. Detalle y Resumen caben bien a 360 px y en tema oscuro sin desborde',
+        cabeDet360 && cabeRes360, JSON.stringify({ cabeDet360, cabeRes360 }));
+    }
+    log('14. Equipos Resumen: tarjeta y barra abren Detalle con conteo correcto y abren la hoja de vida del equipo',
+      eqCardOk && eqBarOk, JSON.stringify({ eqCard, eqCardOk, barEq, eqBarOk }));
+
+    log('14. Resúmenes con detalle (Fase D2): sin errores de consola ni salidas a internet', d2.errores.length === 0, d2.errores.join(' | '));
+    await d2.ctx.close();
+  }
+
+  // ==================== 15. INFORME DE LOS COORDINADORES (FASE D3) ====================
+  console.log('\n15. Informe de los coordinadores');
+  {
+    const d3 = await telefono({ ancho: 960 });
+    const cambiarD3 = async correo => {
+      await d3.page.click('#btnPersona');
+      await d3.page.waitForSelector('#shPersona:not([hidden])');
+      await d3.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await d3.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(d3.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await esp(250);
+    };
+    const bajarExcelD3 = async (sel, nombreArchivo) => {
+      const [dl] = await Promise.all([
+        d3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+        d3.page.click(sel)
+      ]);
+      if (!dl) return { dl: null, hojas: [] };
+      const ruta = path.join(CAPTURAS, nombreArchivo);
+      await dl.saveAs(ruta);
+      const hojas = await d3.page.evaluate(async b64 => {
+        const E = await window.Excel.cargar(), wb = new E.Workbook();
+        await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+        return wb.worksheets.map(ws => {
+          const titulos = []; ws.getRow(4).eachCell(c => titulos.push(String(c.value)));
+          const filas = [];
+          for (let i = 5; i <= ws.rowCount; i++) {
+            const v = [];
+            for (let j = 1; j <= titulos.length; j++) v.push(ws.getRow(i).getCell(j).value == null ? '' : String(ws.getRow(i).getCell(j).value));
+            if (v.some(Boolean)) filas.push(v);
+          }
+          return { nombre: ws.name, titulos, filas };
+        });
+      }, fs.readFileSync(ruta).toString('base64'));
+      return { dl, hojas };
+    };
+
+    await d3.page.goto(URL);
+    // Sembrar con Jefe de prueba
+    await entrar(d3.page, 'jefe');
+    await datosListos(d3.page);
+
+    // 15.1 Gerente: tarjeta «Informes de coordinadores: 4 de 9 enviados», lista de lectura, informe general con Coordinadores y «Falta por enviar» + Excel con hoja «Coordinadores» y «Temas para decidir»
+    await cambiarD3('gerente.oscar.munoz@example.com');
+    await hasta(d3.page, () => !!document.getElementById('btnListaCoordinadores'));
+    const dirCardTxt = await texto(d3.page, '#btnListaCoordinadores');
+    log('15. Gerente ve en Inicio «Informes de coordinadores: 4 de 9 enviados»',
+      /Informes de coordinadores:\s*4 de 9 enviados/.test(dirCardTxt), dirCardTxt);
+    await d3.page.click('#btnListaCoordinadores');
+    await hasta(d3.page, () => !document.getElementById('shSemanal').hidden && /Enviados \(4\)/.test(document.getElementById('semCuerpo').textContent));
+    const listaDirOk = await d3.page.evaluate(() => {
+      const txt = document.getElementById('semCuerpo').textContent;
+      return /Mauricio Giraldo/.test(txt) && /Wilson Muñoz/.test(txt) && /Ángel Ortiz/.test(txt) && /Margaret Pulido/.test(txt)
+        && /Falta por enviar \(5\)/.test(txt)
+        && /Luisa Quintero[\s\S]{0,80}Tiene borrador/.test(txt)
+        && /Osler Monroy[\s\S]{0,80}Sin empezar/.test(txt)
+        && !/póliza de seriedad/.test(txt);   // el borrador de Luisa NUNCA se muestra
+    });
+    log('15. Lista de coordinadores (Gerente): muestra los 4 enviados y «Falta por enviar (5)» con «Tiene borrador» para Luisa sin revelar su texto',
+      listaDirOk, (await texto(d3.page, '#semCuerpo')).slice(0, 300));
+    await d3.page.click('#semCuerpo [data-sem="leer-doc"]');
+    await hasta(d3.page, () => !!document.querySelector('#semCuerpo .sem-leer-doc'));
+    log('15. Tocar un informe enviado abre su vista de lectura completa',
+      await d3.page.evaluate(() => /¿Qué se hizo\?/.test(document.getElementById('semCuerpo').textContent)));
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shSemanal').hidden);
+
+    // Informe general del Gerente con área «Coordinadores»
+    await d3.page.click('#btnInformeGeneral');
+    await hasta(d3.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-area="coordinadores"]'));
+    await d3.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d3.page, () => !!document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]'));
+    const genCoordOk = await d3.page.evaluate(() => {
+      const sec = document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]');
+      const txt = sec ? sec.textContent : '';
+      const temasTxt = document.querySelector('#infCuerpo .inf-reunion')?.textContent || '';
+      return /Mauricio Giraldo/.test(txt) && /Wilson Muñoz/.test(txt) && /Ángel Ortiz/.test(txt) && /Margaret Pulido/.test(txt)
+        && /Falta por enviar \(5\)/.test(txt)
+        && /Luisa Quintero/.test(txt) && /Tiene borrador/.test(txt) && /Osler Monroy/.test(txt)
+        && !/póliza de seriedad/.test(txt)
+        && /Coordinadores ·/.test(temasTxt);
+    });
+    log('15. Informe general (Gerente) con área «Coordinadores»: muestra los 4 enviados, «Falta por enviar» con los nombres correctos (sin texto del borrador) y junta los temas al final',
+      genCoordOk);
+    await d3.page.evaluate(() => document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]')?.scrollIntoView({ block: 'start' }));
+    await esp(200);
+    await d3.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '96-informe-general-coordinadores.png') });
+    const exGenD3 = await bajarExcelD3('#infCuerpo [data-inf="excel"]', 'd3-informe-general-coordinadores.xlsx');
+    const hCoord = exGenD3.hojas.find(h => h.nombre === 'Coordinadores');
+    const hTemas = exGenD3.hojas.find(h => h.nombre === 'Temas para decidir');
+    log('15. Excel del informe general trae la hoja «Coordinadores» (4 filas) y «Temas para decidir»',
+      !!hCoord && hCoord.filas.length === 4 && !!hTemas && hTemas.filas.length === 4,
+      JSON.stringify(exGenD3.hojas.map(h => [h.nombre, h.filas.length])));
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shInforme').hidden);
+
+    // 15.2 Margaret Pulido (SGI) ve la tarjeta, guarda borrador y envía; Milena Bermúdez (sin permiso) no ve la tarjeta
+    await cambiarD3('profesional.milena.bermudez@example.com');
+    log('15. Milena Bermúdez (Profesional SGI, sin permiso) NO ve la tarjeta «Mi informe para la reunión del miércoles»',
+      await d3.page.evaluate(() => document.getElementById('inicioMiInforme').hidden && !document.getElementById('btnMiInformeSemanal')));
+
+    await cambiarD3('profesional.margaret.pulido@example.com');
+    await hasta(d3.page, () => !document.getElementById('inicioMiInforme').hidden && !!document.getElementById('btnMiInformeSemanal'));
+    await d3.page.screenshot({ path: path.join(CAPTURAS, '93-inicio-mi-informe-sgi.png'), fullPage: true });
+    // Limpia el documento sembrado de Margaret de esta semana para probar el ciclo completo Sin empezar -> Borrador -> Enviado
+    await d3.page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      const sem = window.Semanal.semanaActual().semanaIni;
+      const id = window.Semanal.docId(sem, 'profesional.margaret.pulido@example.com');
+      if (d.informesSemanales) delete d.informesSemanales[id];
+      localStorage.setItem('__fb_datos', JSON.stringify(d));
+    });
+    await d3.page.reload();
+    await hasta(d3.page, () => !!document.getElementById('btnMiInformeSemanal') && /Sin empezar/.test(document.getElementById('btnMiInformeSemanal').textContent));
+    await d3.page.click('#btnMiInformeSemanal');
+    await hasta(d3.page, () => !document.getElementById('shSemanal').hidden && !!document.getElementById('semHecho'));
+    await d3.page.fill('#semHecho', 'Se realizaron 3 inspecciones SGI en campo y seguimiento a protocolos.');
+    await d3.page.fill('#semPendiente', 'Cerrar informe fotográfico de la visita de ayer.');
+    await d3.page.fill('#semProblemas', 'Retraso en entrega de botas talla 40.');
+    await d3.page.fill('#semRecomendaciones', 'Mantener stock mínimo de EPP en todas las sedes.');
+    await d3.page.fill('#semTemas', 'Aprobar fechas de auditoría interna SGI.');
+    await d3.page.click('#semCuerpo [data-sem="agregar-cifra"]');
+    await d3.page.fill('#semCifrasLista [data-sem-ct]', 'Inspecciones SGI');
+    await d3.page.fill('#semCifrasLista [data-sem-cv]', '3');
+    await d3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '94-formulario-informe-semanal.png') });
+    // Auto-guardado en sessionStorage antes de guardar en Firebase
+    const enSS = await d3.page.evaluate(() => {
+      const sem = window.Semanal.semanaActual().semanaIni;
+      return !!sessionStorage.getItem('semanal.borr.' + window.Semanal.claveAutor('profesional.margaret.pulido@example.com') + '.' + sem);
+    });
+    log('15. Auto-guardado en sessionStorage respalda el texto mientras Margaret escribe', enSS);
+    await d3.page.click('#semCuerpo [data-sem="borrador"]');
+    await hasta(d3.page, () => /Borrador guardado/.test(document.getElementById('semCuerpo').textContent));
+    log('15. Margaret guarda borrador en Firebase y queda con estado «borrador»',
+      await d3.page.evaluate(() => {
+        const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+        const id = window.Semanal.docId(window.Semanal.semanaActual().semanaIni, 'profesional.margaret.pulido@example.com');
+        return d.informesSemanales && d.informesSemanales[id] && d.informesSemanales[id].estado === 'borrador';
+      }));
+    await d3.page.click('#semCuerpo [data-sem="enviar"]');
+    await hasta(d3.page, () => /Enviado el /.test(document.getElementById('semCuerpo').textContent) && /Guardar cambios/.test(document.getElementById('semCuerpo').textContent));
+    const exMarg = await bajarExcelD3('#semCuerpo [data-sem="excel"]', 'd3-informe-margaret.xlsx');
+    log('15. Margaret envía su informe (queda «enviado» con su cifra y baja su Excel)',
+      !!exMarg.dl && exMarg.hojas.some(h => h.nombre === 'Informe semanal') && exMarg.hojas.some(h => h.nombre === 'Cifras'),
+      JSON.stringify(exMarg.hojas.map(h => h.nombre)));
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shSemanal').hidden && /Enviado/.test(document.getElementById('btnMiInformeSemanal').textContent));
+
+    // 15.3 Mauricio Giraldo (Coord. Compras) ve «Tus cifras de la semana» + historial; TI (Ángel) ve Equipos más completo
+    await cambiarD3('coordcompras.mauricio.giraldo@example.com');
+    await hasta(d3.page, () => !!document.getElementById('btnMiInformeSemanal'));
+    await d3.page.click('#btnMiInformeSemanal');
+    await hasta(d3.page, () => !document.getElementById('shSemanal').hidden && /Tus cifras de la semana/.test(document.getElementById('semCuerpo').textContent));
+    const mauOk = await d3.page.evaluate(() => {
+      const txt = document.getElementById('semCuerpo').textContent;
+      return /Tus cifras de la semana/.test(txt) && /Compras/.test(txt)
+        && !!document.querySelector('#semCuerpo [data-sem="ver-completo"]')
+        && document.querySelectorAll('#semCuerpo .sem-auto-it').length >= 2
+        && document.querySelectorAll('#semCuerpo .sem-hist-card').length >= 1;
+    });
+    log('15. Mauricio Giraldo (Coord. Compras) ve «Tus cifras de la semana», «Ver mi informe completo» y su historial de semanas anteriores', mauOk);
+    await d3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '95-formulario-compras-cifras-auto.png') });
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shSemanal').hidden);
+
+    // TI (Ángel Ortiz): ve «Tus cifras de la semana» y el informe de Equipos trae los indicadores completos de TI
+    await cambiarD3('soporte.angel.ortiz@example.com');
+    await hasta(d3.page, () => !!document.getElementById('btnMiInformeSemanal'));
+    await d3.page.click('#btnMiInformeSemanal');
+    await hasta(d3.page, () => !document.getElementById('shSemanal').hidden && /Tus cifras de la semana/.test(document.getElementById('semCuerpo').textContent));
+    await d3.page.click('#semCuerpo [data-sem="ver-completo"]');
+    await hasta(d3.page, () => !document.getElementById('shInforme').hidden);
+    await d3.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d3.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const tiInfOk = await d3.page.evaluate(() => {
+      const txt = document.querySelector('#infCuerpo .inf-doc')?.textContent || '';
+      return /Mantenimientos hechos/.test(txt) && /Backups hechos/.test(txt) && /sin backup reciente/i.test(txt)
+        && /Equipos en Recibidos \(hoy\)/.test(txt) && /Sin mantenimiento > 6 meses \(hoy\)/.test(txt)
+        && /Garantías ≤ 90 días \(hoy\)/.test(txt) && /Tareas atrasadas \(hoy\)/.test(txt);
+    });
+    log('15. TI (Ángel Ortiz): «Ver mi informe completo» abre el informe de Equipos con Recibidos, > 6 meses sin mtto, sin backup reciente, garantías ≤ 90 días y tareas atrasadas', tiInfOk);
+
+    // 15.4 360 px y tema oscuro en #shSemanal (sin desbordes)
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shInforme').hidden && !document.getElementById('shSemanal').hidden);
+    await d3.page.setViewportSize({ width: 360, height: 800 });
+    await d3.page.emulateMedia({ colorScheme: 'dark' });
+    await d3.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabeD3 = await d3.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shSemanal .sheet').scrollWidth <= document.querySelector('#shSemanal .sheet').clientWidth + 2);
+    await d3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '97-semanal-360px-oscuro.png') });
+    log('15. Formulario de informe semanal cabe bien a 360 px y en tema oscuro sin desborde', cabeD3);
+    await d3.page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    await d3.page.emulateMedia({ colorScheme: 'light' });
+    await d3.page.setViewportSize({ width: 960, height: 860 });
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shSemanal').hidden);
+
+    // 15.5 La Jefe (cuenta propia) pone y quita el permiso informeSemanal y la tarjeta aparece y desaparece
+    const salirD3 = async () => {
+      await d3.page.click('#btnPersona');
+      await d3.page.waitForSelector('#shPersona:not([hidden])');
+      await d3.page.click('#btnSalir');
+      await hasta(d3.page, () => !document.getElementById('vEntrada').hidden);
+    };
+    await salirD3();
+    // Siembra una cuenta propia de Jefe y una cuenta propia de Colaborador (sin informeSemanal)
+    await d3.page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      d.usuarios = d.usuarios || {};
+      d.usuarios['uid-d3-jefe'] = { nombre: 'Jefa D3', correo: 'jefa.d3@ejemplo.test', rol: 'jefe', codigo: 'X', activo: true, en: new Date().toISOString() };
+      d.usuarios['uid-d3-col'] = { nombre: 'Colaborador D3', correo: 'col.d3@ejemplo.test', rol: 'colaborador', codigo: 'X', activo: true, en: new Date().toISOString() };
+      localStorage.setItem('__fb_datos', JSON.stringify(d));
+      const us = JSON.parse(localStorage.getItem('__fb_usuarios') || '{}');
+      us['jefa.d3@ejemplo.test'] = { uid: 'uid-d3-jefe', correo: 'jefa.d3@ejemplo.test', clave: 'clave-d3-12345', verificado: true };
+      us['col.d3@ejemplo.test'] = { uid: 'uid-d3-col', correo: 'col.d3@ejemplo.test', clave: 'clave-d3-12345', verificado: true };
+      localStorage.setItem('__fb_usuarios', JSON.stringify(us));
+    });
+    const entrarRealD3 = async correo => {
+      await d3.page.click('#entradaModo [data-modo="cuenta"]');
+      await d3.page.fill('#ctCorreo', correo);
+      await d3.page.fill('#ctClave', 'clave-d3-12345');
+      await d3.page.click('#ctBoton');
+      await hasta(d3.page, c => !document.getElementById('vInicio').hidden && window.App.S.persona && window.App.S.persona.correo === c, correo);
+      await esp(250);
+    };
+    await entrarRealD3('col.d3@ejemplo.test');
+    const antesD3 = await d3.page.evaluate(() => document.getElementById('inicioMiInforme').hidden && !document.getElementById('btnMiInformeSemanal'));
+    await salirD3();
+
+    // Jefe activa informeSemanal al colaborador
+    await entrarRealD3('jefa.d3@ejemplo.test');
+    await d3.page.click('#btnPersona'); await d3.page.waitForSelector('#shPersona:not([hidden])');
+    await d3.page.click('#btnGente');
+    await hasta(d3.page, () => !document.getElementById('shGente').hidden && !!document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="si"]'));
+    await d3.page.evaluate(() => document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="si"]').click());
+    await hasta(d3.page, () => {
+      const u = JSON.parse(localStorage.getItem('__fb_datos') || '{}').usuarios?.['uid-d3-col'];
+      return u && u.funciones && u.funciones.informeSemanal === true;
+    });
+    await d3.page.keyboard.press('Escape');
+    await salirD3();
+
+    await entrarRealD3('col.d3@ejemplo.test');
+    const conPermD3 = await hasta(d3.page, () => !document.getElementById('inicioMiInforme').hidden && !!document.getElementById('btnMiInformeSemanal'));
+    await salirD3();
+
+    // Jefe quita informeSemanal al colaborador
+    await entrarRealD3('jefa.d3@ejemplo.test');
+    await d3.page.click('#btnPersona'); await d3.page.waitForSelector('#shPersona:not([hidden])');
+    await d3.page.click('#btnGente');
+    await hasta(d3.page, () => !document.getElementById('shGente').hidden && !!document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="no"]'));
+    await d3.page.evaluate(() => document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="no"]').click());
+    await hasta(d3.page, () => !document.getElementById('shConfirmar').hidden);
+    await d3.page.click('#cfSi');
+    await hasta(d3.page, () => {
+      const u = JSON.parse(localStorage.getItem('__fb_datos') || '{}').usuarios?.['uid-d3-col'];
+      return u && u.funciones && u.funciones.informeSemanal === false;
+    });
+    await d3.page.keyboard.press('Escape');
+    await salirD3();
+
+    await entrarRealD3('col.d3@ejemplo.test');
+    const sinPermOtraVez = await d3.page.evaluate(() => document.getElementById('inicioMiInforme').hidden && !document.getElementById('btnMiInformeSemanal'));
+    log('15. La Jefe pone y quita el permiso «informeSemanal» en Personas y permisos y la tarjeta aparece y desaparece',
+      antesD3 && conPermD3 && sinPermOtraVez, JSON.stringify({ antesD3, conPermD3, sinPermOtraVez }));
+
+    log('15. Informe de los coordinadores (Fase D3): sin errores de consola ni salidas a internet', d3.errores.length === 0, d3.errores.join(' | '));
+    await d3.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

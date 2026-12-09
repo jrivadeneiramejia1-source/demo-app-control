@@ -269,7 +269,11 @@ await prueba('los niveles de las reglas coinciden con personas.js', async () => 
   if (rolesRegla !== D.ROLES.map(r => r.rol).sort().join()) throw new Error('ROLES() de las reglas no coincide con personas.js: ' + rolesRegla);
   // Los permisos extra fijos de las personas de prueba están en las reglas (y solo esas cuatro personas los tienen).
   for (const p of D.PERSONAS) for (const x of p.extras) if (!txt.includes(`'${p.correo}' ? ['${x}']`)) throw new Error('falta en las reglas el permiso extra «' + x + '» de ' + p.nombre);
-  if (D.PERSONAS.filter(p => p.extras.length).length !== 4) throw new Error('las reglas solo conocen 4 personas de prueba con permisos extra'); });
+  if (D.PERSONAS.filter(p => p.extras.length).length !== 4) throw new Error('las reglas solo conocen 4 personas de prueba con permisos extra');
+  // Los 9 correos de prueba con informeSemanal coinciden con daInformePrueba() en firestore.rules.
+  const bloqueInf = txt.slice(txt.indexOf('function daInformePrueba('), txt.indexOf('function daInformeSemanal('));
+  const correosInfRegla = [...bloqueInf.matchAll(/'([^']+@example\.com)'/g)].map(m => m[1]).sort().join(',');
+  if (correosInfRegla !== D.INFORME_SEMANAL_PRUEBA.slice().sort().join(',')) throw new Error('daInformePrueba() no coincide con INFORME_SEMANAL_PRUEBA: ' + correosInfRegla); });
 await prueba('la matriz de roles (pruebas/matriz.mjs, plan sección 3) coincide con personas.js y con las reglas: Bodega sin Vehículos; Colaborador y Financiero sin Reuniones', async () => {
   globalThis.window = globalThis.window || {}; if (!globalThis.window.DEMO) await import('../personas.js');
   const D = globalThis.window.DEMO, { MATRIZ } = await import('./matriz.mjs'), txt = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
@@ -640,7 +644,7 @@ await prueba('la Jefe de prueba carga TODOS los datos de ejemplo (versión actua
   const datos = globalThis.window.DatosDemo.generar(new Date()), cols = Object.keys(datos), jefe = prueba_('jefe'), ops = [];
   for (const col of cols) for (const [id, v] of Object.entries(datos[col])) ops.push([col, id, v]);
   if (!ops.length) throw new Error('los datos de ejemplo salieron vacíos');
-  if (globalThis.window.DatosDemo.VERSION !== 29) throw new Error('se esperaba DatosDemo.VERSION 29 y salió ' + globalThis.window.DatosDemo.VERSION);
+  if (globalThis.window.DatosDemo.VERSION !== 30) throw new Error('se esperaba DatosDemo.VERSION 30 y salió ' + globalThis.window.DatosDemo.VERSION);
   for (const m of Object.values(datos.movimientos)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('movimiento sin bodega válida: ' + (m.articulo || ''));
   for (const m of Object.values(datos.solicitudes)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('pedido sin bodega válida: ' + (m.articulo || ''));
   for (const col of ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'equipos', 'hojas', 'tareasEq'])
@@ -2127,6 +2131,94 @@ await prueba('Sedes (7): cuenta propia con sede Guamal (autoriza) lee solo Guama
   await assertFails(updateDoc(doc(jef, 'usuarios', 'sedTraG'), { sede: 'Medellín' }));
   await assertSucceeds(setDoc(doc(jef, 'invitaciones', 'inv.sede@correo-inventado.test'), inv({ rol: 'carros', sede: 'Riohacha', extras: ['todasSedes'] })));
   await assertFails(setDoc(doc(jef, 'invitaciones', 'inv.mala@correo-inventado.test'), inv({ rol: 'carros', sede: 'Medellín' }))); });
+
+console.log('Fase D3: informes semanales de coordinadores y TI (informesSemanales e informeSemanal)');
+await limpiar();
+const INF_S = (autor, o = {}) => Object.assign({
+  autor, nombre: 'Margaret Pulido', cargo: 'Coordinador SGI', area: 'SGI y HSE',
+  semanaIni: '2026-12-02', semanaFin: '2026-12-08',
+  hecho: 'Se cerraron las visitas de seguimiento ambiental.', pendiente: 'Consolidar acta final.',
+  problemas: '', recomendaciones: 'Confirmar EPP con anticipación.', temas: 'Cronograma de auditoría.',
+  cifras: [{ t: 'Inspecciones', v: '5' }], estado: 'borrador',
+  creado: serverTimestamp(), actualizado: serverTimestamp(), enviado: null
+}, o);
+const C_MILENA = 'profesional.milena.bermudez@example.com';
+const dbMilena = comoPrueba('uid-milena', C_MILENA);
+const ID_MARG = '2026-12-02_profesional-margaret-pulido-example-com';
+const ID_MAUR = '2026-12-02_coordcompras-mauricio-giraldo-example-com';
+
+await prueba('D3 (1): autor con permiso (Margaret de prueba) crea borrador, lo edita, lo envía y vuelve a editarlo; sin permiso (Milena) no crea', async () => {
+  const marg = prueba_('profesional');
+  await assertSucceeds(setDoc(doc(marg, 'informesSemanales', ID_MARG), INF_S(CORREOS.profesional)));
+  await assertSucceeds(updateDoc(doc(marg, 'informesSemanales', ID_MARG), { pendiente: 'Acta y charlas HSE.', actualizado: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(marg, 'informesSemanales', ID_MARG), { estado: 'enviado', actualizado: serverTimestamp(), enviado: serverTimestamp() }));
+  await assertSucceeds(updateDoc(doc(marg, 'informesSemanales', ID_MARG), { problemas: 'Faltaron 2 pares de botas.', actualizado: serverTimestamp() }));
+  // No puede devolver un informe enviado a borrador ni borrarlo ya enviado.
+  await assertFails(updateDoc(doc(marg, 'informesSemanales', ID_MARG), { estado: 'borrador', enviado: null, actualizado: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(marg, 'informesSemanales', ID_MARG)));
+  // Milena (Profesional SGI, sin informeSemanal) no puede crear informe.
+  await assertFails(setDoc(doc(dbMilena, 'informesSemanales', '2026-12-02_profesional-milena-bermudez-example-com'), INF_S(C_MILENA, { nombre: 'Milena Bermúdez' })));
+});
+await prueba('D3 (2): otro coordinador no lee ni edita ni borra el informe ajeno; cada autor lee solo el suyo (con filtro); Jefe y Gerente leen todos', async () => {
+  const marg = prueba_('profesional'), maur = prueba_('coordcompras'), ger = prueba_('gerente'), jef = prueba_('jefe');
+  await assertSucceeds(setDoc(doc(maur, 'informesSemanales', ID_MAUR), INF_S(CORREOS.coordcompras, { nombre: 'Mauricio Giraldo', cargo: 'Coord. Compras', area: 'Abastecimiento', estado: 'enviado', enviado: serverTimestamp() })));
+  await assertSucceeds(getDoc(doc(marg, 'informesSemanales', ID_MARG)));
+  await assertSucceeds(getDocs(query(collection(marg, 'informesSemanales'), where('autor', '==', CORREOS.profesional))));
+  await assertFails(getDocs(collection(marg, 'informesSemanales')));
+  await assertFails(getDoc(doc(marg, 'informesSemanales', ID_MAUR)));
+  await assertFails(getDocs(query(collection(marg, 'informesSemanales'), where('autor', '==', CORREOS.coordcompras))));
+  await assertFails(updateDoc(doc(marg, 'informesSemanales', ID_MAUR), { hecho: 'Cambio ajeno', actualizado: serverTimestamp() }));
+  await assertFails(deleteDoc(doc(marg, 'informesSemanales', ID_MAUR)));
+  const lg = await assertSucceeds(getDocs(collection(ger, 'informesSemanales')));
+  const lj = await assertSucceeds(getDocs(collection(jef, 'informesSemanales')));
+  if (lg.size !== 2 || lj.size !== 2) throw new Error(`esperaba 2 informes para Gerente/Jefe y llegaron ${lg.size}/${lj.size}`);
+});
+await prueba('D3 (3): borrador sí lo puede borrar el autor (y la Jefe borra cualquiera); enviado solo la Jefe', async () => {
+  const maur = prueba_('coordcompras'), jef = await cuenta('d3JefDel', 'jefe');
+  const idBorr = '2026-11-25_coordcompras-mauricio-giraldo-example-com';
+  await assertSucceeds(setDoc(doc(maur, 'informesSemanales', idBorr), INF_S(CORREOS.coordcompras, { nombre: 'Mauricio Giraldo', semanaIni: '2026-11-25', semanaFin: '2026-12-01', estado: 'borrador', enviado: null })));
+  await assertSucceeds(deleteDoc(doc(maur, 'informesSemanales', idBorr)));
+  await assertSucceeds(deleteDoc(doc(jef, 'informesSemanales', ID_MAUR)));
+});
+await prueba('D3 (4): no se puede cambiar autor, semanaIni ni creado; no se puede crear a nombre de otro correo ni con ID distinto de semanaIni', async () => {
+  const marg = prueba_('profesional');
+  await assertFails(updateDoc(doc(marg, 'informesSemanales', ID_MARG), { autor: CORREOS.coordcompras, actualizado: serverTimestamp() }));
+  await assertFails(updateDoc(doc(marg, 'informesSemanales', ID_MARG), { semanaIni: '2026-11-25', actualizado: serverTimestamp() }));
+  await assertFails(updateDoc(doc(marg, 'informesSemanales', ID_MARG), { creado: serverTimestamp(), actualizado: serverTimestamp() }));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', '2026-11-25_otro-correo'), INF_S(CORREOS.coordcompras, { semanaIni: '2026-11-25', semanaFin: '2026-12-01' })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', '2026-11-18_profesional-margaret-pulido-example-com'), INF_S(CORREOS.profesional, { semanaIni: '2026-11-25', semanaFin: '2026-12-01' })));
+});
+await prueba('D3 (5): textos > 2000 caracteres, claves extra, hecho vacío al enviar, > 10 cifras y timestamps inventados se niegan', async () => {
+  const marg = prueba_('profesional'), idBase = '2026-11-18_profesional-margaret-pulido-example-com';
+  const base = o => INF_S(CORREOS.profesional, Object.assign({ semanaIni: '2026-11-18', semanaFin: '2026-11-24' }, o));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ hecho: 'a'.repeat(2001) })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ pendiente: 'b'.repeat(2001) })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ problemas: 'c'.repeat(2001) })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ recomendaciones: 'd'.repeat(2001) })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ temas: 'e'.repeat(2001) })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ claveExtra: 'no' })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ estado: 'enviado', hecho: '   ', enviado: serverTimestamp() })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ cifras: Array.from({ length: 11 }, (_, i) => ({ t: 'C' + i, v: '1' })) })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ cifras: [{ t: 'X', v: '1', extra: 2 }] })));
+  await assertFails(setDoc(doc(marg, 'informesSemanales', idBase), base({ creado: FECHA_FALSA })));
+  // Con exactamente 2000 caracteres y 10 cifras válidas sí pasa.
+  await assertSucceeds(setDoc(doc(marg, 'informesSemanales', idBase), base({ hecho: 'a'.repeat(2000), cifras: Array.from({ length: 10 }, (_, i) => ({ t: 'Indicador ' + i, v: String(i) })) })));
+  // Cambiarlo y enviarlo con todo lleno (textos de 2000 y 10 cifras) también pasa: la regla no se queda sin operaciones.
+  const lleno = { hecho: 'h'.repeat(2000), pendiente: 'p'.repeat(2000), problemas: 'q'.repeat(2000), recomendaciones: 'r'.repeat(2000), temas: 't'.repeat(2000), cifras: Array.from({ length: 10 }, (_, i) => ({ t: 'Indicador largo número ' + i, v: '1.234.567 ' + i })) };
+  await assertSucceeds(updateDoc(doc(marg, 'informesSemanales', idBase), Object.assign({ actualizado: serverTimestamp() }, lleno)));
+  await assertSucceeds(updateDoc(doc(marg, 'informesSemanales', idBase), { estado: 'enviado', enviado: serverTimestamp(), actualizado: serverTimestamp() }));
+});
+await prueba('D3 (6): cuenta propia con función «informeSemanal» que da o quita la Jefe (y en plantillasRol)', async () => {
+  const jef = await cuenta('d3Jef', 'jefe'), col = await cuenta('d3Col', 'colaborador');
+  const idCol = '2026-12-02_d3col-correo-inventado-test';
+  await assertFails(setDoc(doc(col, 'informesSemanales', idCol), INF_S(correoCuenta('d3Col'), { nombre: 'Persona d3Col' })));
+  await assertSucceeds(updateDoc(doc(jef, 'usuarios', 'd3Col'), { funciones: { informeSemanal: true } }));
+  await assertSucceeds(setDoc(doc(col, 'informesSemanales', idCol), INF_S(correoCuenta('d3Col'), { nombre: 'Persona d3Col' })));
+  await assertSucceeds(updateDoc(doc(jef, 'usuarios', 'd3Col'), { funciones: { informeSemanal: false } }));
+  await assertFails(updateDoc(doc(col, 'informesSemanales', idCol), { hecho: 'Sin permiso', actualizado: serverTimestamp() }));
+  await assertFails(updateDoc(doc(jef, 'usuarios', 'd3Col'), { funciones: { informeSemanal: 'si' } }));
+  await assertSucceeds(setDoc(doc(jef, 'plantillasRol', 'pl-d3'), { nombre: 'Coord con informe', rolBase: 'colaborador', permisos: {}, extras: [], funciones: { informeSemanal: true }, descripcion: '', activa: true, por: 'Jefa', uid: 'd3Jef', en: '2026-12-09', version: 1 }));
+});
 
 await env.cleanup();
 console.log(`\n${ok} pruebas bien, ${fallas.length} con falla.`);

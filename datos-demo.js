@@ -979,8 +979,83 @@
     const disponibilidad = {};
     Object.entries(articulos).forEach(([id, a]) => { disponibilidad[id] = { nombre: a.nombre, categoria: a.categoria, unidad: a.unidad, bodega: a.bodega, codigo: a.codigo || '', hay: a.cantidad > 0 }; });
 
-    return { equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad };
+    // ---------- INFORMES SEMANALES (coordinadores y TI, para la reunión del miércoles; versión 30) ----------
+    // Semana de la reunión en hora de Colombia (UTC-5): miércoles a martes, igual que Informes.periodo('semana').
+    const colD = new Date(base.getTime() - 5 * 3600000);
+    const hoyColUtc = new Date(Date.UTC(colD.getUTCFullYear(), colD.getUTCMonth(), colD.getUTCDate()));
+    const isoCol = d => d.getUTCFullYear() + '-' + dos(d.getUTCMonth() + 1) + '-' + dos(d.getUTCDate());
+    const sumarCol = (d, n) => { const x = new Date(d.getTime()); x.setUTCDate(x.getUTCDate() + n); return x; };
+    const dowCol = hoyColUtc.getUTCDay();   // 0=dom .. 3=mié .. 6=sáb
+    const semIniD = dowCol === 3 ? sumarCol(hoyColUtc, -7) : sumarCol(hoyColUtc, -((dowCol - 3 + 7) % 7));
+    const semIni = isoCol(semIniD), semFin = isoCol(sumarCol(semIniD, 6));
+    const semAntIniD = sumarCol(semIniD, -7), semAntIni = isoCol(semAntIniD), semAntFin = isoCol(sumarCol(semAntIniD, 6));
+    const claveAutor = c => String(c || '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+    const informesSemanales = {};
+    const agregarInfSem = (sI, sF, rol, nombre, cargo, area, estado, dCr, dAc, dEn, extra) => {
+      const autor = correoDe(rol, nombre);
+      if (!autor) return;
+      informesSemanales[`${sI}_${claveAutor(autor)}`] = Object.assign({
+        autor, nombre, cargo, area, semanaIni: sI, semanaFin: sF,
+        hecho: '', pendiente: '', problemas: '', recomendaciones: '', temas: '',
+        cifras: [], estado, creado: dCr, actualizado: dAc, enviado: estado === 'enviado' ? dEn : null
+      }, extra || {});
+    };
+    agregarInfSem(semIni, semFin, 'coordcompras', 'Mauricio Giraldo', 'Coord. Compras', 'Abastecimiento', 'enviado', iso(-2, 10, 0), iso(-1, 15, 20), iso(-1, 15, 20), {
+      hecho: 'Se autorizaron las compras urgentes de papelería y aseo para Guamal, se cerraron las reposiciones de EPP para Riohacha y se revisó el historial de precios con Ferretería El Faro.',
+      pendiente: 'Quedan 2 pedidos de compra por autorizar (botas de seguridad talla 40 y mouse inalámbricos) y el seguimiento a la compra de portátiles con Gerencia general.',
+      problemas: 'Se registró una compra de garrafones de agua sin autorización previa; falta cerrar la revisión del soporte con el área que la pagó.',
+      recomendaciones: 'Mantener un proveedor alterno en Riohacha para reposiciones de EPP y evitar compras de última hora sin orden.',
+      temas: 'Aprobar la compra de los 2 portátiles nuevos por $ 6.800.000 para los proyectos de campo.',
+      cifras: [{ t: 'Pedidos revisados', v: '7' }, { t: 'Ahorro en cotizaciones', v: '6 %' }]
+    });
+    agregarInfSem(semIni, semFin, 'carros', 'Wilson Muñoz', 'Coord. Transporte', 'Vehículos', 'enviado', iso(-2, 11, 15), iso(-1, 16, 10), iso(-1, 16, 10), {
+      hecho: 'Se coordinaron los viajes de campo en Bogotá, Riohacha y Guamal, se cerró el cambio de batería del GHI 789 y se aprobaron las reservas programadas de la semana.',
+      pendiente: 'Quedan 3 novedades abiertas por revisar y el seguimiento al PQR 678 que sigue en taller en Riohacha.',
+      problemas: 'El SOAT del ABC 123 vence en 12 días y se detectó un rendimiento de combustible bajo en el DEF 456.',
+      recomendaciones: 'Renovar el SOAT del ABC 123 esta misma semana y revisar calibración de llantas y filtros del DEF 456.',
+      temas: 'Confirmar fecha de salida del taller del PQR 678 para cubrir las reuniones de la próxima semana en Riohacha.',
+      cifras: [{ t: 'Carros operando hoy', v: '6 de 7' }, { t: 'Novedades cerradas', v: '3' }]
+    });
+    agregarInfSem(semIni, semFin, 'soporte', 'Ángel Ortiz', 'Asistente TI', 'Equipos', 'enviado', iso(-2, 14, 0), iso(-1, 16, 40), iso(-1, 16, 40), {
+      hecho: 'Se revisaron 4 actas de entrega y devolución en las tres sedes, se completaron 3 tareas programadas de mantenimiento y backup, y se verificaron los equipos devueltos de las últimas brigadas.',
+      pendiente: 'Hay 3 equipos en Recibidos esperando alistamiento, 3 actas pendientes de revisión y 1 acta con error de cédula por corregir.',
+      problemas: 'El portátil DEMO-0012 presenta apagados por calentamiento y daño de pantalla; el arreglo supera el valor de reposición.',
+      recomendaciones: 'Reutilizar los portátiles disponibles en bodega antes de nuevas compras y programar mantenimiento a los equipos con más de 6 meses.',
+      temas: 'Aprobar la baja definitiva del portátil DEMO-0012 y definir renovación de equipos con garantía por vencer.',
+      cifras: [{ t: 'Actas revisadas', v: '4' }, { t: 'Equipos verificados', v: '15' }]
+    });
+    agregarInfSem(semIni, semFin, 'profesional', 'Margaret Pulido', 'Coordinador SGI', 'SGI y HSE', 'enviado', iso(-1, 11, 0), iso(-1, 17, 5), iso(-1, 17, 5), {
+      hecho: 'Se cerraron las visitas de seguimiento ambiental y de seguridad en la Comunidad Ejemplo Occidente, se actualizó la matriz de riesgos de campo y se revisaron los formatos diarios.',
+      pendiente: 'Falta consolidar el acta de la reunión en Comunidad Ejemplo Occidente y preparar las charlas HSE de las visitas de la próxima semana.',
+      problemas: 'Dos integrantes de campo reportaron falta de botas de seguridad talla 40 antes de la salida del viernes.',
+      recomendaciones: 'Confirmar las dotaciones de EPP con 5 días de anticipación a cada salida a comunidad.',
+      temas: 'Definir el cronograma de auditoría interna SGI del próximo mes con Gerencia y Abastecimiento.',
+      cifras: [{ t: 'Inspecciones HSE hechas', v: '5' }, { t: 'Incidentes reportados', v: '0' }]
+    });
+    agregarInfSem(semIni, semFin, 'profesional', 'Luisa Quintero', 'Coord. Licitaciones', 'Gerencia de Proyectos', 'borrador', iso(-1, 14, 30), iso(-1, 14, 45), null, {
+      hecho: 'Avance en la revisión de pliegos del proceso Costa Norte fase 2 y recopilación de certificados de experiencia.',
+      pendiente: 'Falta confirmar póliza de seriedad con Financiera antes de enviar el informe.'
+    });
+    // Semana anterior (2 informes enviados para mostrar historial y comparación)
+    agregarInfSem(semAntIni, semAntFin, 'coordcompras', 'Mauricio Giraldo', 'Coord. Compras', 'Abastecimiento', 'enviado', iso(-9, 10, 30), iso(-8, 16, 0), iso(-8, 16, 0), {
+      hecho: 'Se tramitaron las compras de cables HDMI y vasos desechables para reuniones, y se actualizaron los datos de contacto de 3 proveedores.',
+      pendiente: 'Cotizar reposición de guantes de vaqueta y botas talla 40 para la semana siguiente.',
+      problemas: 'Demora de 2 días en respuesta de cotización de papelería en Bogotá.',
+      recomendaciones: 'Agrupar los pedidos de papelería al inicio de cada quincena.',
+      temas: 'Revisar el tope mensual de compras rápidas de cafetería y aseo.',
+      cifras: [{ t: 'Compras cerradas', v: '4' }]
+    });
+    agregarInfSem(semAntIni, semAntFin, 'carros', 'Wilson Muñoz', 'Coord. Transporte', 'Vehículos', 'enviado', iso(-9, 11, 0), iso(-8, 16, 30), iso(-8, 16, 30), {
+      hecho: 'Se cubrieron todas las salidas de campo en Bogotá, Riohacha y Guamal sin retrasos y se cerró la novedad del espejo del MNO 345.',
+      pendiente: 'Ingresar el PQR 678 a revisión de refrigeración en Riohacha.',
+      problemas: 'Ruido reportado en frenos del DEF 456 pendiente de diagnóstico.',
+      recomendaciones: 'Programar revisión preventiva de frenos antes de los recorridos largos en la alta Guajira.',
+      temas: 'Definir taller alterno de respaldo en Riohacha.',
+      cifras: [{ t: 'Viajes cumplidos', v: '9' }]
+    });
+
+    return { equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad, informesSemanales };
   }
 
-  window.DatosDemo = Object.freeze({ VERSION: 29, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
+  window.DatosDemo = Object.freeze({ VERSION: 30, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
 })();

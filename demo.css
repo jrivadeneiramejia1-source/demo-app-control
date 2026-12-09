@@ -365,7 +365,9 @@ button.card .card-title { text-align: left; }
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .inf-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  .inf-cab, .inf-cifra, .inf-graf, .inf-alerta, .inf-acuerdos, .inf-resumen { break-inside: avoid; page-break-inside: avoid; }
+  .inf-cab, .inf-cifra, .inf-graf, .inf-alerta, .inf-acuerdos, .inf-resumen, .inf-glos-item { break-inside: avoid; page-break-inside: avoid; }
+  .inf-glos-lista { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 4px 10px !important; font-size: 8pt; }
+  .inf-cifra-exp { font-size: 7.5pt; }
   .inf-area-salto { break-before: page; page-break-before: always; }
   .inf-area { border-top: 0; padding-top: 0; }
   .inf-indice-link { text-decoration: none; color: #102A38 !important; }
@@ -580,6 +582,23 @@ main:has(> #vInventario.ancha:not([hidden])) { max-width: min(1240px, 100%); }
 .inf-cifra-c.cam-mal { color: var(--danger); }
 .inf-cifra-c.cam-neutro { color: var(--muted); }
 .inf-cifra-d { font-size: .78rem; color: var(--muted); line-height: 1.25; }
+.inf-cifra-exp { font-size: .76rem; color: var(--fg); opacity: .88; line-height: 1.3; padding-top: 4px; margin-top: 2px; border-top: 1px dashed var(--line); }
+
+.inf-multi .chip { white-space: normal; text-align: left; line-height: 1.25; }
+#infCuerpo .section-label { margin: 14px 0 6px; }
+#infCuerpo .section-label:first-child { margin-top: 2px; }
+.inf-aviso-sel { margin: 8px 0 0; color: var(--org); font-weight: 650; }
+
+.inf-graf-lect { margin: 2px 0 0; font-size: .84rem; color: var(--fg); line-height: 1.35; }
+.inf-rec-quien { display: block; font-size: .82rem; font-weight: 650; color: var(--accent-txt, var(--accent)); }
+
+.inf-glosario { padding: 12px 14px; border-radius: 14px; background: var(--surface-2); }
+.inf-glosario > h3 { border-bottom: 0; padding-bottom: 0; }
+.inf-glos-lista { margin: 0; display: grid; grid-template-columns: 1fr; gap: 6px 14px; font-size: .84rem; }
+@media (min-width: 640px) { .inf-glos-lista { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.inf-glos-item { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.inf-glos-item dt { font-weight: 760; color: var(--fg); }
+.inf-glos-item dd { margin: 0; color: var(--muted); line-height: 1.3; }
 
 .inf-graficas { display: grid; grid-template-columns: 1fr; gap: 12px; }
 @media (min-width: 720px) { .inf-graficas { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -660,3 +679,136 @@ main:has(> #vInventario.ancha:not([hidden])) { max-width: min(1240px, 100%); }
 .inf-general-card .ico .ph { width: 22px; height: 22px; }
 .inf-general-card .ig-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .inf-general-card .ig-ir { flex: none; color: var(--accent-txt, var(--accent)); }
+
+/* ---------- Resúmenes tocables y hoja de detalle (detalle.js) ---------- */
+.res-rango { margin: -4px 0 2px; font-weight: 600; color: var(--fg); }
+.resumen-grid .card-cifra {
+  align-items: flex-start; gap: 4px; min-height: 44px; text-align: left; font: inherit; color: var(--fg);
+}
+.cifra-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; width: 100%; }
+.cifra-ir { flex: none; color: var(--muted); display: inline-flex; align-items: center; margin-top: 2px; }
+.cifra-ir .ph { width: 15px; height: 15px; }
+.card-cifra:hover .cifra-ir, .card-cifra:focus-visible .cifra-ir { color: var(--accent-txt, var(--accent)); }
+button.etapa {
+  border: 1px solid transparent; text-align: left; font: inherit; color: inherit; cursor: pointer; min-height: 44px;
+  transition: background-color .15s, border-color .15s, transform .1s;
+}
+@media (hover: hover) { button.etapa:hover { border-color: var(--line-2); } }
+button.etapa:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* Barras tocables */
+.barras { gap: 4px; }
+.bf { padding: 6px 8px; border-radius: 12px; }
+.bf-btn {
+  width: 100%; border: 1px solid transparent; background: transparent; color: inherit; font: inherit; text-align: left; cursor: pointer; min-height: 44px;
+  transition: background-color .15s, border-color .15s, transform .1s;
+}
+@media (hover: hover) { .bf-btn:hover { background: var(--surface-2); border-color: var(--line); } }
+.bf-btn:active { transform: scale(.992); }
+.bf-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.bf-der { display: inline-flex; align-items: center; justify-content: flex-end; gap: 6px; min-width: 0; max-width: 100%; }
+.bf-v { text-align: right; overflow-wrap: anywhere; }
+.bf-ir { flex: none; color: var(--muted); display: inline-flex; align-items: center; }
+.bf-ir .ph { width: 14px; height: 14px; }
+.bf-btn:hover .bf-ir, .bf-btn:focus-visible .bf-ir { color: var(--accent-txt, var(--accent)); }
+.bf-b i.t-disco { background: var(--disco); }
+.bf-b i.t-org { background: var(--org); }
+.bf-b i.t-peligro { background: var(--danger); }
+.bf-b i.t-listo { background: var(--listo); }
+.bf-sub { grid-column: 1 / -1; font-size: .78rem; }
+
+/* Hoja de detalle (#shDetalle) */
+.sheet.sheet-detalle { max-width: 720px; }
+#shDetalle .sheet-actions { flex-wrap: wrap; gap: 8px; }
+.det-lista { gap: 8px; }
+.det-card { flex-direction: row; align-items: center; gap: 10px; padding: 12px 14px; min-height: 44px; }
+.det-card-in { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; width: 100%; }
+.det-card .card-head { align-items: baseline; gap: 8px; }
+.det-card .card-title { font-size: .96rem; }
+.det-val { flex: none; font-weight: 700; color: var(--fg); }
+.det-ir { flex: none; color: var(--muted); display: inline-flex; align-items: center; }
+.det-ir .ph { width: 17px; height: 17px; }
+button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: var(--accent-txt, var(--accent)); }
+.det-mas { width: 100%; margin-top: 8px; justify-content: center; }
+.det-total {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+  margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); font-weight: 760;
+}
+.det-total .valor { font-size: 1.05rem; color: var(--accent-txt, var(--accent)); }
+@media (prefers-reduced-motion: reduce) {
+  .bf-btn, button.etapa { transition: none; }
+}
+
+/* ---------- Informe semanal de coordinadores y TI (semanal.js) ---------- */
+.sheet.sheet-semanal { max-width: 780px; }
+.sem-inicio-cab { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.sem-dir-card { margin-top: 8px; }
+.sem-estado {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px;
+  background: var(--surface-2); font-size: .88rem; margin: 10px 0; color: var(--fg);
+}
+.sem-estado .ph { width: 18px; height: 18px; flex: none; margin-top: 2px; }
+.sem-estado.ok { background: var(--disco-bg); color: var(--fg); }
+.sem-estado.ok .ph { color: var(--disco); }
+.sem-estado.borr { background: var(--org-bg); color: var(--fg); }
+.sem-estado.borr .ph { color: var(--org); }
+
+.sem-auto {
+  padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line);
+  margin: 10px 0 14px; display: flex; flex-direction: column; gap: 10px;
+}
+.sem-auto-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.sem-auto-cab h3 { margin: 0; font-size: .96rem; font-weight: 760; color: var(--fg); }
+.sem-auto-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+@media (max-width: 440px) { .sem-auto-grid { grid-template-columns: 1fr; } }
+.sem-auto-it {
+  display: flex; flex-direction: column; gap: 2px; padding: 9px 10px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--disco); min-width: 0;
+}
+.sem-auto-it.sem-naranja { border-top-color: var(--org); }
+.sem-auto-it.sem-rojo { border-top-color: var(--danger); }
+.sem-auto-lbl { font-size: .78rem; font-weight: 700; color: var(--muted); }
+.sem-auto-val { font-family: var(--f-display); font-size: 1.2rem; font-weight: 760; color: var(--fg); font-variant-numeric: tabular-nums; }
+
+.sem-lbl-fila { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.sem-req { font-weight: 500; color: var(--muted); font-size: .82rem; }
+.sem-cnt { font-size: .76rem; font-variant-numeric: tabular-nums; }
+#semForm textarea { min-height: 76px; resize: vertical; }
+.sem-cifras-lista { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 6px; }
+.sem-cifra-fila { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 40px; gap: 6px; align-items: center; }
+@media (max-width: 420px) { .sem-cifra-fila { grid-template-columns: minmax(0, 1fr) 88px 36px; } }
+.sem-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.sem-botones .btn { flex: 1 1 140px; justify-content: center; }
+.sem-descargas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }
+.sem-pie-autor { margin: 10px 0 6px; }
+.sem-hist-card, .sem-dir-it { width: 100%; text-align: left; }
+.sem-dir-resumen { margin: 10px 0; gap: 6px; }
+.sem-prev { display: block; overflow-wrap: anywhere; }
+.sem-falta-it { gap: 4px; }
+.sem-leer-doc { display: flex; flex-direction: column; gap: 10px; overflow-wrap: anywhere; }
+.sem-leer-doc h3 { margin: 0; font-family: var(--f-display); font-size: 1.15rem; }
+.sem-leer-blq { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); }
+.sem-leer-blq h4 { margin: 0 0 4px; font-size: .88rem; font-weight: 760; color: var(--fg); }
+.sem-leer-blq p { margin: 0; font-size: .92rem; white-space: pre-wrap; color: var(--fg); }
+.sem-cifras-pills { display: flex; flex-wrap: wrap; gap: 8px; }
+.sem-cifra-chip {
+  display: inline-flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); font-size: .82rem;
+}
+.sem-cifra-chip b { font-size: 1rem; color: var(--accent-txt, var(--accent)); }
+
+/* Sección Coordinadores dentro del Informe general */
+.inf-coord-lista { display: flex; flex-direction: column; gap: 10px; }
+.inf-coord-card {
+  padding: 12px 14px; border-radius: 14px; background: var(--surface); border: 1px solid var(--line);
+  border-left: 4px solid var(--accent); display: flex; flex-direction: column; gap: 6px; overflow-wrap: anywhere;
+}
+.inf-coord-cab { display: flex; flex-direction: column; gap: 2px; }
+.inf-coord-cab b { font-size: .98rem; color: var(--fg); }
+.inf-coord-cifras { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0; }
+.inf-coord-blq { font-size: .88rem; line-height: 1.4; color: var(--fg); white-space: pre-wrap; }
+.inf-faltan-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.inf-faltan-it {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 9px 12px; border-radius: 12px; background: var(--surface-2); font-size: .88rem;
+}
