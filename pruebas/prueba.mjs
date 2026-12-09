@@ -3276,6 +3276,209 @@ try {
     log('Fase 3: sin errores de consola', f3.errores.length === 0, f3.errores.join(' | '));
     await f3.ctx.close();
   }
+
+  console.log('10. Informes (Vehículos)');
+  {
+    const inf = await telefono({ ancho: 960 });
+    const cambiarInf = async correo => {
+      await inf.page.click('#btnPersona'); await inf.page.waitForSelector('#shPersona:not([hidden])');
+      await inf.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await inf.page.click(`#personaLista [data-correo="${correo}"]`);
+      return hasta(inf.page, c => document.getElementById('shPersona').hidden && window.nube && window.nube.correo() === c && window.App && window.App.S.persona && window.App.S.persona.correo === c, correo);
+    };
+    const irVeh = async sec => {
+      await inf.page.click('.tab[data-vista="vehiculos"]');
+      await hasta(inf.page, () => !document.getElementById('vVehiculos').hidden && window.App.S.llegaron.has('vehiculos'));
+      if (sec) {
+        await inf.page.click(`#vehSecciones [data-sec="${sec}"]`);
+        await esp(200);
+      }
+    };
+
+    await inf.page.goto(URL);
+    await entrar(inf.page, 'jefe'); await datosListos(inf.page);
+
+    // 10.1 Cálculo de períodos en hora de Colombia (miércoles y jueves fingidos + borde UTC-5)
+    const pers = await inf.page.evaluate(() => ({
+      mier: window.Informes.periodo('semana', '2026-12-09'),
+      mierUtcNoche: window.Informes.periodo('semana', '2026-12-10T03:00:00.000Z'), // 22:00 del miércoles 9 en Colombia
+      jue: window.Informes.periodo('semana', '2026-12-10'),
+      jueUtcManana: window.Informes.periodo('semana', '2026-12-10T14:00:00.000Z'), // 09:00 del jueves 10 en Colombia
+      semAntMier: window.Informes.periodo('semanaAnt', '2026-12-09'),
+      semAntJue: window.Informes.periodo('semanaAnt', '2026-12-10'),
+      mes: window.Informes.periodo('mes', '2026-12-10'),
+      mesAnt: window.Informes.periodo('mesAnt', '2026-12-10'),
+      tres: window.Informes.periodo('tres', '2026-12-10'),
+      fechas: window.Informes.periodo('fechas', '2026-12-10', '2026-11-15', '2026-11-20')
+    }));
+    log('Informes.periodo: en miércoles (2026-12-09 y 10T03:00Z en Colombia) toma del miércoles anterior al martes (2 al 8 dic), cerrada y con anterior del 25 nov al 1 dic',
+      pers.mier.desde === '2026-12-02' && pers.mier.hasta === '2026-12-08' && pers.mier.enCurso === false
+      && pers.mier.anterior.desde === '2026-11-25' && pers.mier.anterior.hasta === '2026-12-01'
+      && /miércoles 2 al martes 8 de diciembre de 2026$/.test(pers.mier.etiqueta)
+      && pers.mierUtcNoche.desde === '2026-12-02' && pers.mierUtcNoche.hasta === '2026-12-08' && pers.mierUtcNoche.enCurso === false,
+      JSON.stringify([pers.mier, pers.mierUtcNoche]));
+    log('Informes.periodo: en jueves (2026-12-10 y 10T14:00Z) toma del miércoles 9 al jueves 10 con «(semana en curso, hasta hoy)» y anterior 7-8 dic',
+      pers.jue.desde === '2026-12-09' && pers.jue.hasta === '2026-12-10' && pers.jue.enCurso === true
+      && /\(semana en curso, hasta hoy\)/.test(pers.jue.etiqueta)
+      && pers.jue.anterior.desde === '2026-12-07' && pers.jue.anterior.hasta === '2026-12-08'
+      && pers.jueUtcManana.desde === '2026-12-09' && pers.jueUtcManana.hasta === '2026-12-10',
+      JSON.stringify([pers.jue, pers.jueUtcManana]));
+    log('Informes.periodo: semanaAnt, mes, mesAnt, tres y fechas calculan bien sus rangos',
+      pers.semAntMier.desde === '2026-11-25' && pers.semAntMier.hasta === '2026-12-01'
+      && pers.semAntJue.desde === '2026-12-02' && pers.semAntJue.hasta === '2026-12-08'
+      && pers.mes.desde === '2026-12-01' && pers.mes.hasta === '2026-12-10'
+      && pers.mesAnt.desde === '2026-11-01' && pers.mesAnt.hasta === '2026-11-30'
+      && pers.tres.desde === '2026-09-10' && pers.tres.hasta === '2026-12-10'
+      && pers.fechas.desde === '2026-11-15' && pers.fechas.hasta === '2026-11-20' && pers.fechas.anterior.desde === '2026-11-09' && pers.fechas.anterior.hasta === '2026-11-14',
+      JSON.stringify(pers));
+
+    // 10.2 Quién ve el botón «Informe»: Jefe, Gerente, Ana (Transporte Riohacha) y Wilson (todasSedes) sí; Hernán (Conductor) y Consulta no.
+    await irVeh('carros');
+    log('Informes Vehículos: la Jefe ve el botón «Informe» junto a «Descargar base de datos»',
+      await hasta(inf.page, () => !!document.querySelector('#vehContenido .acciones-inv [data-xbd="bajar"]') && !!document.querySelector('#vehContenido .acciones-inv [data-accion="informe"]')));
+
+    await cambiarInf('conductor.riohacha.hernan.brito@example.com');
+    await irVeh('carros');
+    log('Informes Vehículos: Hernán Brito (Conductor) NO ve el botón «Informe»',
+      !(await inf.page.$('#vehContenido [data-accion="informe"]')));
+
+    await cambiarInf('consulta.revisor.fiscal@example.com');
+    await irVeh('carros');
+    log('Informes Vehículos: Consulta (Revisor Fiscal) NO ve el botón «Informe»',
+      !(await inf.page.$('#vehContenido [data-accion="informe"]')));
+
+    await cambiarInf('gerente.oscar.munoz@example.com');
+    await irVeh('carros');
+    log('Informes Vehículos: Oscar Muñoz (Gerente) SÍ ve el botón «Informe»',
+      await hasta(inf.page, () => !!document.querySelector('#vehContenido [data-accion="informe"]')));
+
+    // 10.3 Ana Fuentes (Transporte, Riohacha): ve el botón y su informe solo trae carros de Riohacha
+    await cambiarInf('carros.riohacha.ana.fuentes@example.com');
+    await irVeh('carros');
+    log('Informes Vehículos: Ana Fuentes (Transporte Riohacha) SÍ ve el botón «Informe»',
+      await hasta(inf.page, () => !!document.querySelector('#vehContenido [data-accion="informe"]')));
+    await inf.page.click('#vehContenido [data-accion="informe"]');
+    await hasta(inf.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf="ver"]'));
+    log('Informes Vehículos: la ventana de Ana muestra «Solo tu sede: Riohacha» (sin selector de sedes)',
+      await inf.page.evaluate(() => /Solo tu sede: Riohacha/.test(document.getElementById('infCuerpo').textContent) && !document.querySelector('#infCuerpo [data-inf-sede]')));
+    await inf.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(inf.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const txtAnaInf = await inf.page.evaluate(() => document.querySelector('#infCuerpo .inf-doc').textContent);
+    log('Informes Vehículos: el informe de Ana solo trae carros de Riohacha (DEF 456, JKL 012, PQR 678) y ninguno de Bogotá o Guamal',
+      /Sede Riohacha/.test(txtAnaInf) && /DEF 456/.test(txtAnaInf) && /JKL 012/.test(txtAnaInf) && /PQR 678/.test(txtAnaInf)
+      && !/ABC 123|MNO 345|GHI 789|STU 901|Bogotá|Guamal/.test(txtAnaInf), txtAnaInf.slice(0, 400));
+    await inf.page.screenshot({ path: path.join(CAPTURAS, '72-informe-vehiculos-ana-riohacha.png'), fullPage: true });
+    await inf.page.keyboard.press('Escape');
+    await hasta(inf.page, () => document.getElementById('shInforme').hidden);
+
+    // 10.4 Wilson Muñoz (Transporte, todasSedes): ventana de período, informe completo de las 3 sedes, Excel e impresión
+    await cambiarInf('carros.wilson.munoz@example.com');
+    await irVeh('carros');
+    log('Informes Vehículos: Wilson Muñoz (Transporte todasSedes) SÍ ve el botón «Informe»',
+      await hasta(inf.page, () => !!document.querySelector('#vehContenido [data-accion="informe"]')));
+    await inf.page.click('#vehContenido [data-accion="informe"]');
+    await hasta(inf.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-sede]').length === 4);
+    await inf.page.screenshot({ path: path.join(CAPTURAS, '70-ventana-informe.png'), fullPage: true });
+    await inf.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(inf.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const estWilson = await inf.page.evaluate(() => {
+      const doc = document.querySelector('#infCuerpo .inf-doc');
+      const txt = doc.textContent;
+      const svgs = [...doc.querySelectorAll('svg.inf-svg')];
+      return {
+        logo: !!doc.querySelector('img.inf-logo'),
+        demo: /Datos de ejemplo/.test(txt),
+        quien: /Wilson Muñoz/.test(txt),
+        todas: /Todas las sedes/.test(txt),
+        resumen: doc.querySelectorAll('.inf-res-lista li').length,
+        cifras: doc.querySelectorAll('.inf-cifra').length,
+        flechas: /[▲▼=]/.test([...doc.querySelectorAll('.inf-cifra-c')].map(x => x.textContent).join(' ')),
+        semaforos: doc.querySelectorAll('.inf-sem').length,
+        graficas: svgs.length,
+        grafAria: svgs.every(s => !!s.getAttribute('aria-label')),
+        grafTablas: doc.querySelectorAll('.inf-graf-alt table').length,
+        hecho: /Lo que se hizo/.test(txt),
+        alertas: doc.querySelectorAll('.inf-alerta').length,
+        recs: doc.querySelectorAll('.inf-recs li').length,
+        acuerdos: /Acuerdos de la reunión/.test(txt) && doc.querySelectorAll('.inf-acuerdos-tabla tbody tr').length === 5,
+        anexoFilas: doc.querySelectorAll('.inf-anexo tbody tr').length,
+        sedes3: /Bogotá/.test(txt) && /Riohacha/.test(txt) && /Guamal/.test(txt),
+        placas7: ['ABC 123', 'MNO 345', 'DEF 456', 'JKL 012', 'PQR 678', 'GHI 789', 'STU 901'].every(p => txt.includes(p)),
+        pie: /Generado con Control · datos de ejemplo/.test(txt)
+      };
+    });
+    log('Informes Vehículos: el informe de Wilson trae las 10 partes completas, las 3 sedes, 7 carros, cifras con flechas y semáforo, ≥ 2 gráficas SVG accesibles con tabla alterna, alertas, recomendaciones y «Acuerdos de la reunión»',
+      estWilson.logo && estWilson.demo && estWilson.quien && estWilson.todas && estWilson.resumen >= 3 && estWilson.cifras >= 4 && estWilson.cifras <= 8
+      && estWilson.flechas && estWilson.semaforos === estWilson.cifras && estWilson.graficas >= 2 && estWilson.grafAria && estWilson.grafTablas === estWilson.graficas
+      && estWilson.hecho && estWilson.alertas >= 1 && estWilson.recs >= 3 && estWilson.acuerdos && estWilson.anexoFilas === 7 && estWilson.sedes3 && estWilson.placas7 && estWilson.pie,
+      JSON.stringify(estWilson));
+    await inf.page.screenshot({ path: path.join(CAPTURAS, '71-informe-vehiculos-wilson.png'), fullPage: true });
+    await inf.page.evaluate(() => { const sh = document.querySelector('#shInforme .sheet'); if (sh) sh.scrollTop = sh.scrollHeight; });
+    await esp(150);
+    await inf.page.screenshot({ path: path.join(CAPTURAS, '71b-informe-vehiculos-wilson-detalle.png'), fullPage: true });
+    await inf.page.evaluate(() => { const sh = document.querySelector('#shInforme .sheet'); if (sh) sh.scrollTop = 0; });
+
+    // Descargar Excel del informe y comprobar que trae la hoja «Resumen» y el detalle
+    const [dlInf] = await Promise.all([
+      inf.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+      inf.page.click('#infCuerpo [data-inf="excel"]')
+    ]);
+    let hojasInf = [];
+    if (dlInf) {
+      const rutaInf = path.join(CAPTURAS, 'informe-vehiculos.xlsx');
+      await dlInf.saveAs(rutaInf);
+      hojasInf = await inf.page.evaluate(async b64 => {
+        const E = await window.Excel.cargar(), wb = new E.Workbook();
+        await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+        return wb.worksheets.map(ws => {
+          const enc = ws.getRow(4), titulos = [];
+          enc.eachCell(c => titulos.push(String(c.value)));
+          return { nombre: ws.name, filas: Math.max(0, ws.rowCount - 4), titulos };
+        });
+      }, fs.readFileSync(rutaInf).toString('base64'));
+    }
+    log('Informes Vehículos: «Descargar Excel» baja un .xlsx con las hojas «Resumen», «Alertas y recomendaciones» y detalle',
+      !!dlInf && /^Informe Vehiculos .*\.xlsx$/.test(dlInf.suggestedFilename())
+      && hojasInf.some(h => h.nombre === 'Resumen' && h.filas >= 4 && h.titulos.includes('Semáforo'))
+      && hojasInf.some(h => h.nombre === 'Alertas y recomendaciones')
+      && hojasInf.some(h => h.nombre === 'Carros' && h.filas === 7),
+      dlInf ? `${dlInf.suggestedFilename()} | ${JSON.stringify(hojasInf.map(h => [h.nombre, h.filas]))}` : 'sin descarga');
+
+    // Modo impresión (print media): oculta barra de la app, pestañas y botones; muestra el informe A4
+    await inf.page.evaluate(() => { window._printLlamado = 0; window.print = () => { window._printLlamado++; }; });
+    await inf.page.click('#infCuerpo [data-inf="pdf"]');
+    await inf.page.emulateMedia({ media: 'print' });
+    await esp(200);
+    const impEstado = await inf.page.evaluate(() => ({
+      llamado: window._printLlamado,
+      barraOculta: getComputedStyle(document.querySelector('header.top')).display === 'none',
+      tabsOcultos: getComputedStyle(document.getElementById('tabs')).display === 'none',
+      informeVisible: !!document.querySelector('#impresion .inf-doc') && getComputedStyle(document.getElementById('impresion')).display !== 'none'
+    }));
+    log('Informes Vehículos: en modo impresión no se ve la barra de la app ni las pestañas, y sí se ve el informe',
+      impEstado.llamado === 1 && impEstado.barraOculta && impEstado.tabsOcultos && impEstado.informeVisible, JSON.stringify(impEstado));
+    await inf.page.screenshot({ path: path.join(CAPTURAS, '75-informe-vehiculos-impresion.png'), fullPage: true });
+    await inf.page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await inf.page.emulateMedia({ media: 'screen' });
+    log('Informes Vehículos: al terminar la impresión se quita el contenedor #impresion',
+      await inf.page.evaluate(() => !document.getElementById('impresion') && !document.body.classList.contains('imprimiendo')));
+
+    // Tema oscuro y ancho de 360 px sin desborde
+    await inf.page.emulateMedia({ colorScheme: 'dark' });
+    await inf.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(200);
+    await inf.page.screenshot({ path: path.join(CAPTURAS, '73-informe-vehiculos-oscuro.png'), fullPage: true });
+    await inf.page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    await inf.page.emulateMedia({ colorScheme: 'light' });
+    await inf.page.setViewportSize({ width: 360, height: 800 });
+    await esp(250);
+    log('Informes Vehículos: a 360 px el informe no se sale de la pantalla',
+      await inf.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shInforme .sheet').scrollWidth <= document.querySelector('#shInforme .sheet').clientWidth + 2));
+    await inf.page.screenshot({ path: path.join(CAPTURAS, '74-informe-vehiculos-360px.png'), fullPage: true });
+
+    log('Informes Vehículos: sin errores de consola ni salidas a internet', inf.errores.length === 0, inf.errores.join(' | '));
+    await inf.ctx.close();
+  }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);
 } finally {
