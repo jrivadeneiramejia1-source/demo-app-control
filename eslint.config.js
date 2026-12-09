@@ -2,7 +2,7 @@
 import js from '@eslint/js';
 import globals from 'globals';
 
-const compartidos = { ico: 'readonly', llenarIconos: 'readonly', UI: 'readonly', nube: 'readonly', Push: 'readonly', XLSX: 'readonly', Codigos: 'readonly', Camara: 'readonly', DEMO: 'readonly', DatosDemo: 'readonly', Informes: 'readonly', Detalle: 'readonly', Consultar: 'readonly', Semanal: 'readonly' };
+const compartidos = { ico: 'readonly', llenarIconos: 'readonly', UI: 'readonly', nube: 'readonly', Push: 'readonly', XLSX: 'readonly', Codigos: 'readonly', Camara: 'readonly', DEMO: 'readonly', DatosDemo: 'readonly', Informes: 'readonly', Detalle: 'readonly', Cuadre: 'readonly', Consultar: 'readonly', Semanal: 'readonly' };
 const reglas = {
   'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none', varsIgnorePattern: '^_' }],
   'no-empty': ['error', { allowEmptyCatch: true }],

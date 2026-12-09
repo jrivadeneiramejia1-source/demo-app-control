@@ -1082,6 +1082,10 @@
     const idSolPend = detReg.poner(() => abrirDetalleSolicitudes('Pedidos de material pendientes (hoy)', solsPend, 'Foto de hoy', bodTxt, 'Pedidos pendientes'));
 
     const desgloseBod = bod === 'todas' ? BODEGAS.map(b => `${b}: ${cop(articulos().filter(a => bodegaDe(a) === b).reduce((x, a) => x + num(a.cantidad) * num(a.costo), 0))}`).join(' · ') : '';
+    if ((esJefe() || esGerente()) && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
+      const resC = window.Cuadre.revisarInventario({ articulos: articulos(), movimientos: d.movimientos, compras: d.compras }, { bodega: bod === 'todas' ? '' : bod });
+      h += window.Cuadre.lineaResumenHtml(resC, { alcance: bodTxt });
+    }
     h += `<div class="resumen-grid">
       ${Det.tarjetaHtml({ detId: idValBod, titulo: `Valor de lo que hay en bodega (hoy)${bod === 'todas' ? '' : ' (' + bod + ')'}`, valor: cop(valorBodega), metas: [pl(artsB.length, 'artículo', 'artículos'), desgloseBod] })}
       ${Det.tarjetaHtml({ detId: idComCard, titulo: `${titComCard} (${comprasPer.length})`, valor: cop(totalCom), extraHtml: sinAutPer ? App.pill('Sin autorizar: ' + cop(sinAutPer), 's-peligro', 'aviso') : App.pill('Todo autorizado', 's-disco', 'check') })}
@@ -1191,6 +1195,33 @@
     return window.Consultar.render({
       clave: 'inventario',
       titulo: 'Consultar inventario',
+      cuadre: st => {
+        if (!window.Cuadre) return null;
+        const bod = st && st.valores && BODEGAS.includes(st.valores.bodega) ? st.valores.bodega : '';
+        const res = window.Cuadre.revisarInventario({ articulos: articulos(), movimientos: d.movimientos, compras: d.compras }, { bodega: bod });
+        return {
+          res,
+          alcance: bod ? `Bodega ${bod}` : 'Todas las bodegas',
+          abrirProblema: p => {
+            if (!p || !p.abrir) return;
+            if (p.abrir.tipo === 'historia-articulo') {
+              A().cerrarHoja('shDetalle');
+              abrirConsultarCon({
+                per: 'todo',
+                valores: { bodega: p.abrir.bodega || '', articulo: p.abrir.nombre || '' },
+                selId: { articulo: p.abrir.id },
+                historiaToda: true
+              });
+            } else if (p.abrir.tipo === 'articulo') {
+              const a = artPorId(p.abrir.id);
+              if (a) verArticulo(a);
+            } else if (p.abrir.tipo === 'compra') {
+              const c = d.compras.find(x => x.id === p.abrir.id);
+              if (c) verCompra(c);
+            }
+          }
+        };
+      },
       registros: st => (esCompras(st) ? d.compras.slice() : d.movimientos.filter(m => m.tipo === 'entrada' || m.tipo === 'salida')),
       fecha: r => (r.fecha != null ? r.fecha : (HECHAS.includes(r.estado) ? (r.fechaCompra || r.fechaPedido) : (r.fechaPedido || r.fechaCompra))),
       filtros: [
@@ -3155,6 +3186,11 @@
     if (pr) { sub.perRes = pr.dataset.resPer; pintar(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
+      abrirConsultarCon({ per: sub.perRes, dia: sub.diaRes, desde: sub.desdeRes, hasta: sub.hastaRes, valores: { bodega: sub.bodRes === 'todas' ? '' : sub.bodRes } });
+      return;
+    }
+    const ci = e.target.closest('[data-cuadre-ir="inventario"]');
+    if (ci) {
       abrirConsultarCon({ per: sub.perRes, dia: sub.diaRes, desde: sub.desdeRes, hasta: sub.hastaRes, valores: { bodega: sub.bodRes === 'todas' ? '' : sub.bodRes } });
       return;
     }

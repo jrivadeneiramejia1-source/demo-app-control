@@ -5366,6 +5366,413 @@ try {
       f1.errores.length === 0, f1.errores.join(' | '));
     await f1.ctx.close();
   }
+
+  console.log('18. Cuadre (Fase F2)');
+  {
+    const f2 = await telefono({ ancho: 1120 });
+    const irVistaF2 = async (vista, secCont, sec) => {
+      await f2.page.click(`.tab[data-vista="${vista}"]`);
+      await hasta(f2.page, v => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden, vista);
+      if (secCont && sec) {
+        await f2.page.click(`${secCont} [data-sec="${sec}"]`);
+        await hasta(f2.page, ([c, s]) => document.querySelector(`${c} [data-sec="${s}"]`)?.getAttribute('aria-pressed') === 'true', [secCont, sec]);
+      }
+      await esp(200);
+    };
+    const datosCargadosF2 = () => hasta(f2.page, () => window.App && window.App.S.suscritas.size > 0 && [...window.App.S.suscritas].every(c => window.App.S.llegaron.has(c)), null, 8000);
+    const cambiarF2 = async correo => {
+      await f2.page.click('#btnPersona');
+      await f2.page.waitForSelector('#shPersona:not([hidden])');
+      await f2.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await f2.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(f2.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await datosCargadosF2();
+      await esp(150);
+    };
+
+    await f2.page.goto(URL);
+    await entrar(f2.page, 'jefe');
+    await datosListos(f2.page);
+
+    // 18.1 Con los datos de ejemplo: la tarjeta Cuadre aparece en Consultar de los 3 módulos con «Todo cuadra» y «Revisar otra vez»
+    await irVistaF2('inventario', '#invSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#invContenido [data-cuadre-card="inventario"]'));
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '107-cuadre-consultar-ok.png'), fullPage: true });
+    const cInvDemo = await f2.page.evaluate(() => {
+      const card = document.querySelector('#invContenido [data-cuadre-card="inventario"]');
+      const tot = document.querySelector('#invContenido .cons-totales');
+      const arriba = !!(card && tot && (card.compareDocumentPosition(tot) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return { txt: card ? card.textContent.trim() : '', ok: !!card?.classList.contains('cuadre-ok'), arriba, btnRev: !!card?.querySelector('[data-cuadre-revisar]') };
+    });
+    await f2.page.click('#invContenido [data-cuadre-revisar]');
+    await esp(120);
+    const cInvTrasRev = await f2.page.evaluate(() => document.querySelector('#invContenido [data-cuadre-card="inventario"] .cuadre-meta')?.textContent || '');
+    log('18. Inventario Consultar (datos de ejemplo): tarjeta Cuadre arriba de totales con «Todo cuadra», hora/duración y «Revisar otra vez»',
+      cInvDemo.ok && cInvDemo.arriba && cInvDemo.btnRev && /Todo cuadra/i.test(cInvDemo.txt) && /revisé 20 artículos y 71 movimientos/i.test(cInvDemo.txt) && /Revisado a las .+ en \d+,\d{2} s/.test(cInvTrasRev),
+      JSON.stringify({ cInvDemo, cInvTrasRev }));
+
+    await irVistaF2('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]'));
+    const cVehDemo = await f2.page.evaluate(() => {
+      const card = document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]');
+      return { txt: card ? card.textContent.trim() : '', ok: !!card?.classList.contains('cuadre-ok') };
+    });
+    log('18. Vehículos Consultar (datos de ejemplo): tarjeta Cuadre muestra «Todo cuadra»',
+      cVehDemo.ok && /Todo cuadra/i.test(cVehDemo.txt) && /7 carros/i.test(cVehDemo.txt), JSON.stringify(cVehDemo));
+
+    await irVistaF2('equipos', '#eqSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#eqContenido [data-cuadre-card="equipos"]'));
+    const cEqDemo = await f2.page.evaluate(() => {
+      const card = document.querySelector('#eqContenido [data-cuadre-card="equipos"]');
+      return { txt: card ? card.textContent.trim() : '', ok: !!card?.classList.contains('cuadre-ok') };
+    });
+    log('18. Equipos Consultar (datos de ejemplo): tarjeta Cuadre muestra «Todo cuadra»',
+      cEqDemo.ok && /Todo cuadra/i.test(cEqDemo.txt) && /23 equipos y 21 actas/i.test(cEqDemo.txt), JSON.stringify(cEqDemo));
+
+    // 18.2 Línea «Cuadre» en el Resumen/Panorama (Jefe y Gerente) lleva a Consultar
+    await irVistaF2('inventario', '#invSecciones', 'panorama');
+    await hasta(f2.page, () => !!document.querySelector('#invContenido [data-cuadre-ir="inventario"]'));
+    const linInvTxt = await f2.page.evaluate(() => document.querySelector('#invContenido [data-cuadre-ir="inventario"]')?.textContent.trim() || '');
+    await f2.page.click('#invContenido [data-cuadre-ir="inventario"]');
+    const saltoInvCuadre = await hasta(f2.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    log('18. Panorama de la Jefe (Inventario): línea «Cuadre: todo cuadra» lleva a Consultar',
+      /Cuadre: todo cuadra/i.test(linInvTxt) && saltoInvCuadre, linInvTxt);
+
+    await cambiar(f2.page, 'gerente');
+    await datosCargadosF2();
+    await irVistaF2('vehiculos', '#vehSecciones', 'resumen');
+    await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cuadre-ir="vehiculos"]'));
+    await f2.page.click('#vehContenido [data-cuadre-ir="vehiculos"]');
+    const saltoVehCuadre = await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cons-root="vehiculos"]'));
+    await irVistaF2('equipos', '#eqSecciones', 'resumen');
+    await hasta(f2.page, () => !!document.querySelector('#eqContenido [data-cuadre-ir="equipos"]'));
+    await f2.page.click('#eqContenido [data-cuadre-ir="equipos"]');
+    const saltoEqCuadre = await hasta(f2.page, () => !!document.querySelector('#eqContenido [data-cons-root="equipos"]'));
+    log('18. Resumen del Gerente (Vehículos y Equipos): la línea «Cuadre» lleva a Consultar',
+      saltoVehCuadre && saltoEqCuadre, JSON.stringify({ saltoVehCuadre, saltoEqCuadre }));
+
+    // 18.3 Pruebas unitarias con datos inventados (window.Cuadre): cada revisión falla cuando debe y da 0 problemas cuando está limpia
+    const unitInv = await f2.page.evaluate(() => {
+      const C = window.Cuadre;
+      const base = () => ({
+        articulos: [
+          { id: 'a1', nombre: 'Guantes', bodega: 'Bogotá', unidad: 'pares', cantidad: 10, costo: 12000 },
+          { id: 'a2', nombre: 'Guantes', bodega: 'Riohacha', unidad: 'pares', cantidad: 2, costo: 12000 }
+        ],
+        movimientos: [
+          { id: 'm1', articuloId: 'a1', articulo: 'Guantes', tipo: 'entrada', motivo: 'inicial', cantidad: 15, fecha: '2026-11-01T08:00:00Z', bodega: 'Bogotá', valor: 180000 },
+          { id: 'm2', articuloId: 'a1', articulo: 'Guantes', tipo: 'salida', motivo: 'entrega', cantidad: 2, fecha: '2026-11-05T10:00:00Z', bodega: 'Bogotá', valor: 24000 },
+          { id: 'm3', articuloId: 'a1', articulo: 'Guantes', tipo: 'ajuste', motivo: 'conteo', cantidad: -1, fecha: '2026-11-06T10:00:00Z', bodega: 'Bogotá', valor: 12000 },
+          { id: 'm4', articuloId: 'a1', articulo: 'Guantes', tipo: 'ajuste', motivo: 'precio', cantidad: 0, fecha: '2026-11-07T10:00:00Z', bodega: 'Bogotá', costoUnit: 12500, valor: 0 },
+          { id: 'm5', articuloId: 'a1', articulo: 'Guantes', tipo: 'salida', motivo: 'traslado', trasladoId: 'tr1', cantidad: 2, fecha: '2026-11-08T10:00:00Z', bodega: 'Bogotá', bodegaOtra: 'Riohacha', valor: 24000 },
+          { id: 'm6', articuloId: 'a2', articulo: 'Guantes', tipo: 'entrada', motivo: 'traslado', trasladoId: 'tr1', cantidad: 2, fecha: '2026-11-08T10:00:00Z', bodega: 'Riohacha', bodegaOtra: 'Bogotá', valor: 24000 },
+          { id: 'm7', articuloId: 'a1', articulo: 'Guantes', tipo: 'entrada', motivo: 'compra', compraId: 'c1', cantidad: 3, fecha: '2026-11-09T10:00:00Z', bodega: 'Bogotá', valor: 36000 },
+          { id: 'm8', articuloId: 'a1', articulo: 'Guantes', tipo: 'salida', motivo: 'entrega', cantidad: 3, fecha: '2026-11-10T10:00:00Z', bodega: 'Bogotá', valor: 36000 }
+        ],
+        compras: [
+          { id: 'c1', que: 'Guantes', estado: 'recibido', articuloId: 'a1', fechaCompra: '2026-11-09' },
+          { id: 'c2', que: 'Refrigerios directos', estado: 'recibido', articuloId: '', fechaCompra: '2026-11-09' }
+        ]
+      });
+      const limpio = C.revisarInventario(base());
+      // 1. Saldo descuadrado (app dice 12, historia da 10 -> diferencia −2)
+      const d1 = base(); d1.articulos[0].cantidad = 12;
+      const r1 = C.revisarInventario(d1);
+      // 2. Saldo negativo en algún momento (salió 20 antes de que entraran 20)
+      const d2 = base();
+      d2.movimientos.push({ id: 'mn1', articuloId: 'a2', articulo: 'Guantes', tipo: 'salida', motivo: 'entrega', cantidad: 5, fecha: '2026-11-09T09:00:00Z', bodega: 'Riohacha', valor: 60000 });
+      d2.movimientos.push({ id: 'mn2', articuloId: 'a2', articulo: 'Guantes', tipo: 'entrada', motivo: 'devolucion', cantidad: 5, fecha: '2026-11-10T09:00:00Z', bodega: 'Riohacha', valor: 60000 });
+      const r2 = C.revisarInventario(d2);
+      // 3a. Traslado salida sin entrada; 3b. entrada sin salida; 3c. distinta cantidad
+      const d3a = base(); d3a.movimientos = d3a.movimientos.filter(m => m.id !== 'm6'); d3a.articulos[1].cantidad = 0;
+      const d3b = base(); d3b.movimientos = d3b.movimientos.filter(m => m.id !== 'm5'); d3b.articulos[0].cantidad = 12;
+      const d3c = base(); d3c.movimientos.find(m => m.id === 'm6').cantidad = 3; d3c.articulos[1].cantidad = 3;
+      const r3a = C.revisarInventario(d3a), r3b = C.revisarInventario(d3b), r3c = C.revisarInventario(d3c);
+      // 4. Compra marcada recibida sin entrada en bodega
+      const d4 = base(); d4.compras.push({ id: 'c3', que: 'Guantes faltantes', estado: 'recibido', articuloId: 'a1', fechaCompra: '2026-11-11' });
+      const r4 = C.revisarInventario(d4);
+      // 5a. Artículo no existe; 5b. Cantidad 0/negativa; 5c. Sin fecha
+      const d5 = base();
+      d5.movimientos.push(
+        { id: 'mx1', articuloId: 'ar-fantasma', articulo: 'Fantasma', tipo: 'entrada', motivo: 'compra', cantidad: 2, fecha: '2026-11-11T10:00:00Z', bodega: 'Bogotá', valor: 1000 },
+        { id: 'mx2', articuloId: 'a1', articulo: 'Guantes', tipo: 'entrada', motivo: 'compra', cantidad: 0, fecha: '2026-11-11T10:00:00Z', bodega: 'Bogotá', valor: 1000 },
+        { id: 'mx3', articuloId: 'a1', articulo: 'Guantes', tipo: 'entrada', motivo: 'devolucion', cantidad: 1, fecha: '', bodega: 'Bogotá', valor: 12000 }
+      );
+      d5.articulos[0].cantidad = 11;
+      const r5 = C.revisarInventario(d5);
+      // 6. Movimiento sin valor ni costo para calcularlo
+      const d6 = base();
+      d6.articulos.push({ id: 'a3', nombre: 'Sin costo', bodega: 'Guamal', unidad: 'unidades', cantidad: 4, costo: 0 });
+      d6.movimientos.push({ id: 'mv1', articuloId: 'a3', articulo: 'Sin costo', tipo: 'entrada', motivo: 'inicial', cantidad: 4, fecha: '2026-11-01T08:00:00Z', bodega: 'Guamal' });
+      const r6 = C.revisarInventario(d6);
+      return {
+        limpio: limpio.problemas.length,
+        saldo: r1.problemas.find(p => p.tipo === 'inv-saldo-descuadrado')?.detalle || '',
+        neg: r2.problemas.some(p => p.tipo === 'inv-saldo-negativo'),
+        tras: [r3a, r3b, r3c].every(r => r.problemas.some(p => p.tipo === 'inv-traslado-sin-pareja')),
+        comp: r4.problemas.some(p => p.tipo === 'inv-compra-sin-entrada' && p.id === 'c3'),
+        sinArt: r5.problemas.some(p => p.tipo === 'inv-mov-sin-articulo'),
+        cant0: r5.problemas.some(p => p.tipo === 'inv-mov-cantidad'),
+        sinFec: r5.problemas.some(p => p.tipo === 'inv-mov-sin-fecha'),
+        sinVal: r6.problemas.some(p => p.tipo === 'inv-mov-sin-valor')
+      };
+    });
+    log('18. Motor Cuadre Inventario: caso limpio da 0 problemas y se detectan las 6 revisiones',
+      unitInv.limpio === 0 && /La app dice 12, la historia da 10 \(diferencia −2\)/.test(unitInv.saldo) && unitInv.neg && unitInv.tras && unitInv.comp && unitInv.sinArt && unitInv.cant0 && unitInv.sinFec && unitInv.sinVal,
+      JSON.stringify(unitInv));
+
+    const unitVeh = await f2.page.evaluate(() => {
+      const C = window.Cuadre;
+      const ahora = Date.parse('2026-12-09T15:00:00Z');
+      const base = () => ({
+        vehiculos: [
+          { id: 'v1', placa: 'AAA 111', sede: 'Bogotá', km: 10500, estado: 'disponible', conductor: 'Juan', mttos: [] },
+          { id: 'v2', placa: 'BBB 222', sede: 'Riohacha', km: 20100, estado: 'en-uso', conductor: 'Luis', mttos: [] }
+        ],
+        entregas: [
+          { id: 'e1', vehiculoId: 'v1', tipo: 'salida', fecha: '2026-12-01T08:00:00Z', km: 10000 },
+          { id: 'e2', vehiculoId: 'v1', tipo: 'llegada', fecha: '2026-12-01T17:00:00Z', km: 10200 },
+          { id: 'e3', vehiculoId: 'v1', tipo: 'salida', fecha: '2026-12-05T08:00:00Z', km: 10250 },
+          { id: 'e4', vehiculoId: 'v1', tipo: 'llegada', fecha: '2026-12-05T17:00:00Z', km: 10500 },
+          { id: 'e5', vehiculoId: 'v2', tipo: 'salida', fecha: '2026-12-08T10:00:00Z', km: 20100 }
+        ],
+        tanqueos: [
+          { id: 't1', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-02T16:00:00Z', km: 10210, galones: 12, valor: 150000 }
+        ],
+        novedades: [
+          { id: 'n1', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-03T12:00:00Z', km: 10220, descripcion: 'Rayón', costo: 50000 }
+        ]
+      });
+      const limpio = C.revisarVehiculos(base(), { ahora });
+      // 1a. Salida < llegada anterior; 1b. Llegada < salida
+      const d1a = base(); d1a.entregas[2].km = 10100;
+      const d1b = base(); d1b.entregas[3].km = 10200;
+      const r1a = C.revisarVehiculos(d1a, { ahora }), r1b = C.revisarVehiculos(d1b, { ahora });
+      // 2. Km actual del carro menor que último km registrado
+      const d2 = base(); d2.vehiculos[0].km = 10300;
+      const r2 = C.revisarVehiculos(d2, { ahora });
+      // 3a. Tanqueo repetido; 3b. Galones/valor <= 0; 3c. Carro no existe
+      const d3 = base();
+      d3.tanqueos.push(
+        { id: 't2', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-02T17:00:00Z', km: 10215, galones: 12, valor: 150000 },
+        { id: 't3', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-04T16:00:00Z', km: 10230, galones: 0, valor: 0 },
+        { id: 't4', vehiculoId: 'v-no', placa: 'ZZZ 999', fecha: '2026-12-04T16:00:00Z', km: 500, galones: 10, valor: 120000 }
+      );
+      const r3 = C.revisarVehiculos(d3, { ahora });
+      // 4. Carro en uso > 3 días sin llegada
+      const d4 = base(); d4.entregas[4].fecha = '2026-12-03T10:00:00Z';
+      const r4 = C.revisarVehiculos(d4, { ahora });
+      // 5. Novedad sin carro y novedad con costo negativo
+      const d5 = base();
+      d5.novedades.push(
+        { id: 'n2', vehiculoId: 'v-no', placa: 'ZZZ 999', fecha: '2026-12-04T10:00:00Z', km: 100, descripcion: 'Golpe', costo: 0 },
+        { id: 'n3', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-04T11:00:00Z', km: 10230, descripcion: 'Error costo', costo: -10000 }
+      );
+      const r5 = C.revisarVehiculos(d5, { ahora });
+      return {
+        limpio: limpio.problemas.length,
+        kmOrdS: r1a.problemas.some(p => p.tipo === 'veh-km-orden'),
+        kmOrdL: r1b.problemas.some(p => p.tipo === 'veh-km-orden'),
+        kmMenor: r2.problemas.some(p => p.tipo === 'veh-km-menor'),
+        tanRep: r3.problemas.some(p => p.tipo === 'veh-tanqueo-repetido'),
+        tanInv: r3.problemas.some(p => p.tipo === 'veh-tanqueo-invalido'),
+        tanSinC: r3.problemas.some(p => p.tipo === 'veh-tanqueo-sin-carro'),
+        enUso3: r4.problemas.some(p => p.tipo === 'veh-en-uso-largo'),
+        novSinC: r5.problemas.some(p => p.tipo === 'veh-novedad-sin-carro'),
+        novNeg: r5.problemas.some(p => p.tipo === 'veh-novedad-costo-negativo')
+      };
+    });
+    log('18. Motor Cuadre Vehículos: caso limpio da 0 problemas y se detectan las 5 revisiones',
+      unitVeh.limpio === 0 && unitVeh.kmOrdS && unitVeh.kmOrdL && unitVeh.kmMenor && unitVeh.tanRep && unitVeh.tanInv && unitVeh.tanSinC && unitVeh.enUso3 && unitVeh.novSinC && unitVeh.novNeg,
+      JSON.stringify(unitVeh));
+
+    const unitEq = await f2.page.evaluate(() => {
+      const C = window.Cuadre;
+      const FIRMA = 'data:image/png;base64,iVBORw0KGgo=';
+      const base = () => ({
+        equipos: [
+          { id: 'q1', serial: 'EQ-01', tipo: 'Portátil', estado: 'asignado', asignadoA: 'Ana', sede: 'Bogotá', historial: [{ fecha: '2026-11-01', tipo: 'entrega', persona: 'Ana' }] },
+          { id: 'q2', serial: 'EQ-02', tipo: 'Tableta', estado: 'bodega', asignadoA: '', sede: 'Riohacha', historial: [{ fecha: '2026-10-01', tipo: 'entrega', persona: 'Luis' }, { fecha: '2026-10-20', tipo: 'devolucion', persona: 'Luis' }] },
+          { id: 'q3', serial: 'EQ-03', tipo: 'GPS', estado: 'baja', asignadoA: '', sede: 'Guamal', historial: [] }
+        ],
+        hojas: [
+          { id: 'h1', numero: 1, fecha: '2026-11-01', persona: 'Ana', sede: 'Bogotá', firmaPersona: FIRMA, equipos: [{ id: 'q1', serial: 'EQ-01' }], devoluciones: [] },
+          { id: 'h2', numero: 2, fecha: '2026-10-01', persona: 'Luis', sede: 'Riohacha', firmaPersona: FIRMA, equipos: [{ id: 'q2', serial: 'EQ-02' }], devoluciones: [{ fecha: '2026-10-20', equipos: ['q2'], firma: FIRMA }] }
+        ]
+      });
+      const limpio = C.revisarEquipos(base());
+      // 1a. Asignado sin acta; 1b. Con acta sin firma
+      const d1a = base(); d1a.hojas = d1a.hojas.filter(h => h.id !== 'h1');
+      const d1b = base(); d1b.hojas[0].firmaPersona = '';
+      const r1a = C.revisarEquipos(d1a), r1b = C.revisarEquipos(d1b);
+      // 2. Dos entregas abiertas a la vez
+      const d2 = base(); d2.hojas.push({ id: 'h3', numero: 3, fecha: '2026-11-15', persona: 'Pedro', sede: 'Bogotá', firmaPersona: FIRMA, equipos: [{ id: 'q1', serial: 'EQ-01' }], devoluciones: [] });
+      const r2 = C.revisarEquipos(d2);
+      // 3a. Devolución en acta sin entrega; 3b. Devolución en historial sin entrega previa
+      const d3a = base(); d3a.hojas[1].devoluciones.push({ fecha: '2026-10-25', equipos: ['q3'], firma: FIRMA });
+      const d3b = base(); d3b.equipos[2].historial.push({ fecha: '2026-10-10', tipo: 'devolucion', persona: 'Nadie' });
+      const r3a = C.revisarEquipos(d3a), r3b = C.revisarEquipos(d3b);
+      // 4a. Dice «en bodega» pero tiene entrega abierta; 4b. Dice «asignado» pero última acta devuelta
+      const d4a = base(); d4a.equipos[0].estado = 'bodega';
+      const d4b = base(); d4b.equipos[1].estado = 'asignado'; d4b.equipos[1].asignadoA = 'Luis';
+      const r4a = C.revisarEquipos(d4a), r4b = C.revisarEquipos(d4b);
+      // 5. Equipo de baja con entrega abierta
+      const d5 = base(); d5.hojas.push({ id: 'h4', numero: 4, fecha: '2026-11-20', persona: 'Rosa', sede: 'Guamal', firmaPersona: FIRMA, equipos: [{ id: 'q3', serial: 'EQ-03' }], devoluciones: [] });
+      const r5 = C.revisarEquipos(d5);
+      return {
+        limpio: limpio.problemas.length,
+        sinActa: r1a.problemas.some(p => p.tipo === 'eq-asignado-sin-acta'),
+        sinFirma: r1b.problemas.some(p => p.tipo === 'eq-acta-sin-firma'),
+        doble: r2.problemas.some(p => p.tipo === 'eq-doble-entrega'),
+        devActa: r3a.problemas.some(p => p.tipo === 'eq-devolucion-sin-entrega'),
+        devHist: r3b.problemas.some(p => p.tipo === 'eq-devolucion-sin-entrega'),
+        estBod: r4a.problemas.some(p => p.tipo === 'eq-estado-vs-acta'),
+        estAsig: r4b.problemas.some(p => p.tipo === 'eq-estado-vs-acta'),
+        bajaAb: r5.problemas.some(p => p.tipo === 'eq-baja-entrega-abierta')
+      };
+    });
+    log('18. Motor Cuadre Equipos: caso limpio da 0 problemas y se detectan las 5 revisiones',
+      unitEq.limpio === 0 && unitEq.sinActa && unitEq.sinFirma && unitEq.doble && unitEq.devActa && unitEq.devHist && unitEq.estBod && unitEq.estAsig && unitEq.bajaAb,
+      JSON.stringify(unitEq));
+
+    // 18.4 Rendimiento: 20.000 movimientos inventados terminan en < 1 s y detectan exactamente los 3 errores metidos a propósito
+    const perf20k = await f2.page.evaluate(() => {
+      const arts = [];
+      const movs = [];
+      for (let i = 0; i < 200; i++) {
+        arts.push({ id: 'p-' + i, nombre: 'Artículo ' + i, bodega: 'Bogotá', unidad: 'unidades', cantidad: 100, costo: 5000 });
+        movs.push({ id: 'mi-' + i, articuloId: 'p-' + i, articulo: 'Artículo ' + i, tipo: 'entrada', motivo: 'inicial', cantidad: 100, fecha: '2026-01-01T08:00:00Z', bodega: 'Bogotá', valor: 500000 });
+        for (let j = 0; j < 49; j++) {
+          movs.push({ id: `ms-${i}-${j}`, articuloId: 'p-' + i, articulo: 'Artículo ' + i, tipo: 'salida', motivo: 'entrega', cantidad: 1, fecha: '2026-02-01T09:00:00Z', bodega: 'Bogotá', valor: 5000 });
+          movs.push({ id: `me-${i}-${j}`, articuloId: 'p-' + i, articulo: 'Artículo ' + i, tipo: 'entrada', motivo: 'compra', cantidad: 1, fecha: '2026-02-01T10:00:00Z', bodega: 'Bogotá', valor: 5000 });
+        }
+        movs.push({ id: 'mx-' + i, articuloId: 'p-' + i, articulo: 'Artículo ' + i, tipo: 'ajuste', motivo: 'precio', cantidad: 0, fecha: '2026-03-01T08:00:00Z', bodega: 'Bogotá', costoUnit: 5000, valor: 0 });
+      }
+      // 3 errores a propósito: (1) saldo descuadrado en p-0, (2) movimiento de artículo inexistente, (3) compra recibida sin entrada
+      arts[0].cantidad = 97;
+      movs.push({ id: 'm-err-art', articuloId: 'p-fantasma', articulo: 'Fantasma', tipo: 'entrada', motivo: 'compra', cantidad: 1, fecha: '2026-03-05T10:00:00Z', bodega: 'Bogotá', valor: 5000 });
+      const compras = [{ id: 'co-err', que: 'Compra sin entrada', estado: 'recibido', articuloId: 'p-1', fechaCompra: '2026-03-06' }];
+      const t0 = performance.now();
+      const res = window.Cuadre.revisarInventario({ articulos: arts, movimientos: movs, compras });
+      const elapsed = performance.now() - t0;
+      return { nMovs: movs.length, elapsed: Math.round(elapsed * 100) / 100, duracionMs: Math.round(res.duracionMs * 100) / 100, nProb: res.problemas.length, tipos: res.problemas.map(p => p.tipo).sort() };
+    });
+    log('18. Rendimiento con 20.000 movimientos: termina en < 1 s y detecta los 3 errores exactos',
+      perf20k.nMovs >= 20000 && perf20k.elapsed < 1000 && perf20k.nProb === 3
+      && perf20k.tipos.join(',') === 'inv-compra-sin-entrada,inv-mov-sin-articulo,inv-saldo-descuadrado',
+      JSON.stringify(perf20k));
+
+    // 18.5 Interacción en vivo con problemas inyectados en memoria: hoja #shDetalle agrupada, Excel, abrir historia/registro y permisos por bodega/sede
+    await cambiar(f2.page, 'jefe');
+    await datosCargadosF2();
+    const inyInfo = await f2.page.evaluate(() => {
+      const aBog = window.App.S.datos.articulos.find(a => a.bodega === 'Bogotá');
+      const aRio = window.App.S.datos.articulos.find(a => a.bodega === 'Riohacha');
+      const vBog = window.App.S.datos.vehiculos.find(v => v.sede === 'Bogotá');
+      const vRio = window.App.S.datos.vehiculos.find(v => v.sede === 'Riohacha');
+      const orig = { aBog: aBog.cantidad, aRio: aRio.cantidad, vBog: vBog.km, vRio: vRio.km };
+      aBog.cantidad = Number(aBog.cantidad) + 3;
+      aRio.cantidad = Number(aRio.cantidad) + 2;
+      vBog.km = Math.max(0, Number(vBog.km) - 500);
+      vRio.km = Math.max(0, Number(vRio.km) - 400);
+      window.App.pintarTodo();
+      return { aBogId: aBog.id, aBogNom: aBog.nombre, aRioId: aRio.id, vBogPlaca: vBog.placa, vRioPlaca: vRio.placa, orig };
+    });
+
+    await irVistaF2('inventario', '#invSecciones', 'consultar');
+    await hasta(f2.page, () => /2 cosas no cuadran/.test(document.querySelector('#invContenido [data-cuadre-card="inventario"]')?.textContent || ''));
+    await f2.page.click('#invContenido [data-cuadre-ver]');
+    await hasta(f2.page, () => !document.getElementById('shDetalle').hidden && document.querySelectorAll('#detCuerpo [data-det-fila]').length === 2);
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '108-cuadre-problemas-detalle.png') });
+    const detCuadre = await f2.page.evaluate(() => ({
+      tit: document.getElementById('shDetalleT')?.textContent.trim() || '',
+      nGrupos: document.querySelectorAll('#detCuerpo .det-grupo-cab').length,
+      nFilas: document.querySelectorAll('#detCuerpo [data-det-fila]').length,
+      conExtra: !document.getElementById('detExtra')?.hidden,
+      conExcel: !document.getElementById('detExcel')?.hidden
+    }));
+    // Descargar Excel de problemas
+    const [dlCuadre] = await Promise.all([
+      f2.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+      f2.page.click('#detExcel')
+    ]);
+    let exCuadreOk = false;
+    if (dlCuadre) {
+      const rutaExC = path.join(CAPTURAS, 'f2-cuadre-inventario.xlsx');
+      await dlCuadre.saveAs(rutaExC);
+      exCuadreOk = /^Cuadre Inventario .*\.xlsx$/.test(dlCuadre.suggestedFilename()) && fs.statSync(rutaExC).size > 2000;
+    }
+    log('18. Al tocar «2 cosas no cuadran» abre #shDetalle agrupado por tipo/gravedad con «Revisar otra vez» y «Descargar Excel»',
+      detCuadre.nGrupos === 1 && detCuadre.nFilas === 2 && detCuadre.conExtra && detCuadre.conExcel && exCuadreOk,
+      JSON.stringify({ detCuadre, exCuadreOk }));
+
+    // Tocar un problema de saldo abre su historia en Consultar
+    await f2.page.click('#detCuerpo [data-det-fila="0"]');
+    const abrioHistInv = await hasta(f2.page, () => document.getElementById('shDetalle').hidden && !!document.querySelector('#invContenido .cons-historia'));
+    log('18. Tocar un problema de saldo en Inventario cierra la hoja y abre la historia del artículo en Consultar', abrioHistInv);
+
+    // Tocar un problema de Vehículos abre la hoja de vida del carro
+    await irVistaF2('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f2.page, () => /2 cosas no cuadran/.test(document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]')?.textContent || ''));
+    await f2.page.click('#vehContenido [data-cuadre-ver]');
+    await hasta(f2.page, () => !document.getElementById('shDetalle').hidden && document.querySelectorAll('#detCuerpo [data-det-fila]').length === 2);
+    await f2.page.click('#detCuerpo [data-det-fila="0"]');
+    const abrioVeh = await hasta(f2.page, () => !document.getElementById('shVeh').hidden);
+    await f2.page.keyboard.press('Escape');
+    await hasta(f2.page, () => document.getElementById('shVeh').hidden);
+    await f2.page.keyboard.press('Escape');
+    await hasta(f2.page, () => document.getElementById('shDetalle').hidden);
+    log('18. Tocar un problema de Vehículos abre la hoja de vida del carro', abrioVeh);
+
+    // Permisos: Bodega (Andrés Beltrán, Bogotá) solo ve el problema de Bogotá; Transporte de sede (Ana Fuentes, Riohacha) solo ve el de Riohacha
+    await cambiarF2('asistente.andres.beltran@example.com');
+    await f2.page.evaluate(info => {
+      const aB = window.App.S.datos.articulos.find(a => a.id === info.aBogId);
+      const aR = window.App.S.datos.articulos.find(a => a.id === info.aRioId);
+      if (aB) aB.cantidad = Number(aB.cantidad) + 3;
+      if (aR) aR.cantidad = Number(aR.cantidad) + 2;
+      window.App.pintarTodo();
+    }, inyInfo);
+    await irVistaF2('inventario', '#invSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#invContenido [data-cuadre-card="inventario"]'));
+    const bodSoloSuya = await f2.page.evaluate(() => document.querySelector('#invContenido [data-cuadre-card="inventario"]')?.textContent.trim() || '');
+    log('18. Bodega (Andrés Beltrán, Bogotá) al abrir Consultar solo ve el problema de su bodega (1 cosa, no la de Riohacha)',
+      /1 cosa no cuadra/i.test(bodSoloSuya) && /Bodega Bogotá/i.test(bodSoloSuya), bodSoloSuya);
+
+    await cambiarF2('carros.riohacha.ana.fuentes@example.com');
+    await f2.page.evaluate(info => {
+      const vB = window.App.S.datos.vehiculos.find(v => v.placa === info.vBogPlaca);
+      const vR = window.App.S.datos.vehiculos.find(v => v.placa === info.vRioPlaca);
+      if (vB) vB.km = Math.max(0, Number(vB.km) - 500);
+      if (vR) vR.km = Math.max(0, Number(vR.km) - 400);
+      window.App.pintarTodo();
+    }, inyInfo);
+    await irVistaF2('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]'));
+    const anaSoloSede = await f2.page.evaluate(() => document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]')?.textContent.trim() || '');
+    log('18. Transporte de sede (Ana Fuentes, Riohacha) solo ve el problema de su sede (1 cosa, no la de Bogotá)',
+      /1 cosa no cuadra/i.test(anaSoloSede) && /Sede Riohacha/i.test(anaSoloSede), anaSoloSede);
+
+    // 18.6 360 px y tema oscuro sin desbordes (tarjeta Cuadre + hoja de detalle)
+    await f2.page.setViewportSize({ width: 360, height: 800 });
+    await f2.page.emulateMedia({ colorScheme: 'dark' });
+    await f2.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabeCard360 = await f2.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '109-cuadre-360px-oscuro.png'), fullPage: true });
+    await f2.page.click('#vehContenido [data-cuadre-ver]');
+    await hasta(f2.page, () => !document.getElementById('shDetalle').hidden);
+    await esp(150);
+    const cabeDet360 = await f2.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '110-cuadre-detalle-360px-oscuro.png') });
+    await f2.page.keyboard.press('Escape');
+    log('18. Cuadre cabe bien a 360 px y en tema oscuro sin desborde horizontal (tarjeta y detalle)',
+      cabeCard360 && cabeDet360, JSON.stringify({ cabeCard360, cabeDet360 }));
+
+    log('18. Cuadre (Fase F2): sin errores de consola ni salidas a internet',
+      f2.errores.length === 0, f2.errores.join(' | '));
+    await f2.ctx.close();
+  }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);
 } finally {

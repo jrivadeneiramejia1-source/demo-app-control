@@ -329,6 +329,28 @@
     return `<div class="card det-card${tono}"><div class="det-card-in">${cuerpo}</div></div>`;
   }
 
+  function htmlFilasRango(filas, desde, hasta, puedeAbrir, agrupar, grupoPrev) {
+    let ultGrupo = grupoPrev || '';
+    const conteos = agrupar ? new Map() : null;
+    if (agrupar) {
+      filas.forEach(f => {
+        const g = f.grupo || '';
+        conteos.set(g, (conteos.get(g) || 0) + 1);
+      });
+    }
+    const partes = [];
+    for (let i = desde; i < hasta; i++) {
+      const f = filas[i];
+      if (agrupar && f.grupo && f.grupo !== ultGrupo) {
+        ultGrupo = f.grupo;
+        const badge = f.grupoBadge ? `<span class="pill ${esH(f.grupoClase || 's-pend')}">${esH(f.grupoBadge)}</span>` : '';
+        partes.push(`<div class="det-grupo-cab"><b>${esH(f.grupo)}</b><span class="det-grupo-der">${badge}<span class="meta">${conteos.get(f.grupo) || 1}</span></span></div>`);
+      }
+      partes.push(htmlTarjetaFila(f, i, puedeAbrir || typeof f.abrir === 'function'));
+    }
+    return { html: partes.join(''), ultGrupo };
+  }
+
   function pintarHoja() {
     const cont = $('detCuerpo');
     if (!cont || !actual) return;
@@ -340,18 +362,30 @@
     if (btnEx) {
       btnEx.hidden = !actual.filas.length;
       btnEx.disabled = false;
+      const txtEx = $('detExcelTxt');
+      if (txtEx) txtEx.textContent = (actual.excel && actual.excel.boton) || 'Descargar este detalle';
     }
     const btnCon = $('detConsultar');
     if (btnCon) btnCon.hidden = !actual.consultar;
+    const btnExt = $('detExtra');
+    if (btnExt) {
+      if (actual.accionExtra && actual.accionExtra.texto) {
+        btnExt.hidden = false;
+        btnExt.innerHTML = `${actual.accionExtra.icono ? ico(actual.accionExtra.icono) : ''}${esH(actual.accionExtra.texto)}`;
+      } else {
+        btnExt.hidden = true;
+      }
+    }
 
     if (!actual.filas.length) {
-      cont.innerHTML = window.UI ? window.UI.vacio('vacio', 'Sin registros en este detalle', 'Prueba cambiando el período o el filtro de bodega/sede.') : '<p class="meta">Sin registros.</p>';
+      const v = actual.vacio || { icono: 'vacio', titulo: 'Sin registros en este detalle', sub: 'Prueba cambiando el período o el filtro de bodega/sede.' };
+      cont.innerHTML = window.UI ? window.UI.vacio(v.icono || 'vacio', v.titulo || 'Sin registros', v.sub || '') : `<p class="meta">${esH(v.titulo || 'Sin registros.')}</p>`;
+      if (window.llenarIconos) window.llenarIconos(cont);
       return;
     }
 
     const puedeAbrir = typeof actual.abrir === 'function';
-    const vis = actual.filas.slice(0, actual.mostradas);
-    const quedan = actual.filas.length - vis.length;
+    const quedan = actual.filas.length - actual.mostradas;
     const tot = actual.total;
     const nRegs = actual.filas.length;
     const regTxt = `${nRegs} ${nRegs === 1 ? 'registro' : 'registros'}`;
@@ -360,7 +394,9 @@
     const totHtml = tot
       ? `<div class="det-total" role="status"><span>${esH(typeof tot === 'string' ? 'Total' : (tot.etiqueta || 'Total'))}</span><span class="valor">${esH(totVal)}</span></div>`
       : '';
-    cont.innerHTML = `${resumenHtml}<div class="list det-lista" id="detLista">${vis.map((f, i) => htmlTarjetaFila(f, i, puedeAbrir || typeof f.abrir === 'function')).join('')}</div>
+    const bloque = htmlFilasRango(actual.filas, 0, actual.mostradas, puedeAbrir, actual.agrupar, '');
+    actual.ultGrupo = bloque.ultGrupo;
+    cont.innerHTML = `${resumenHtml}<div class="list det-lista" id="detLista">${bloque.html}</div>
       ${quedan > 0 ? `<button type="button" class="btn ghost small ver-mas det-mas" data-det-mas>Ver más (${quedan} más)</button>` : ''}
       ${totHtml}`;
     if (window.llenarIconos) window.llenarIconos(cont);
@@ -421,6 +457,10 @@
       total: o.total || null,
       abrir: typeof o.abrir === 'function' ? o.abrir : null,
       consultar: typeof o.consultar === 'function' ? o.consultar : null,
+      accionExtra: o.accionExtra || null,
+      vacio: o.vacio || null,
+      agrupar: !!o.agrupar,
+      ultGrupo: '',
       excel: o.excel || null
     };
     pintarHoja();
@@ -442,7 +482,9 @@
         const lista = $('detLista');
         if (lista) {
           const puedeAbrir = typeof actual.abrir === 'function';
-          lista.insertAdjacentHTML('beforeend', actual.filas.slice(desde, actual.mostradas).map((f, k) => htmlTarjetaFila(f, desde + k, puedeAbrir || typeof f.abrir === 'function')).join(''));
+          const bloque = htmlFilasRango(actual.filas, desde, actual.mostradas, puedeAbrir, actual.agrupar, actual.ultGrupo);
+          actual.ultGrupo = bloque.ultGrupo;
+          lista.insertAdjacentHTML('beforeend', bloque.html);
           if (window.llenarIconos) window.llenarIconos(lista);
         }
         const quedan = actual.filas.length - actual.mostradas;
@@ -459,6 +501,12 @@
     });
     const btnEx = $('detExcel');
     if (btnEx) btnEx.addEventListener('click', () => descargarExcelActual(btnEx));
+    const btnExt = $('detExtra');
+    if (btnExt) {
+      btnExt.addEventListener('click', () => {
+        if (actual && actual.accionExtra && typeof actual.accionExtra.alTocar === 'function') actual.accionExtra.alTocar();
+      });
+    }
     const btnCon = $('detConsultar');
     if (btnCon) {
       btnCon.addEventListener('click', () => {

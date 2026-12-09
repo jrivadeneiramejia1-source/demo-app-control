@@ -1149,6 +1149,30 @@ Cuando filtras **un solo artículo, carro o equipo** (escribiendo su nombre, có
 - **Equipo (Equipos):** compra, entregas y devoluciones (a quién), mantenimientos, backups y bajas.
 - Trae el botón **«Ver toda la historia»** para mirar todos los eventos sin límite de fechas (o volver al rango escogido).
 
+### 22.4 Cuadre: la app revisa sus cuentas
+Arriba de los totales en **Consultar** (en Inventario, Vehículos y Equipos) aparece la tarjeta **«Cuadre»**, que revisa sola que los datos y los cálculos sean coherentes y muestra **«Todo cuadra»** (con cuántos registros revisó, la hora y el tiempo que tardó) o la lista de **lo que no cuadra**. La **Jefe** y los **Gerentes** también ven una línea corta de **«Cuadre»** en el Panorama/Resumen que lleva directo a Consultar. **El cuadre solo avisa: nunca cambia ni borra datos por su cuenta.**
+
+- **Qué revisa en Inventario:**
+  1. Que la cantidad actual de cada artículo sea igual al saldo de su historia (cantidad inicial + entradas − salidas ± traslados ± ajustes).
+  2. Que ningún artículo haya quedado con saldo negativo en algún día de su historia.
+  3. Que todo traslado entre bodegas tenga su pareja (salida en el origen y entrada en el destino por la misma cantidad).
+  4. Que toda compra para bodega marcada «recibida» tenga su movimiento de entrada en bodega.
+  5. Que no haya movimientos de artículos que ya no existen, con cantidad 0 o negativa (salvo ajustes negativos de conteo o ajustes de precio), ni sin fecha.
+  6. Que ningún movimiento con cantidad quede sin valor ni costo para sumarlo en pesos.
+- **Qué revisa en Vehículos:**
+  1. Que los kilómetros de salidas y llegadas vayan en orden (sin retroceder frente a la llegada anterior ni frente a su salida).
+  2. Que el kilometraje actual del carro no sea menor que el último kilometraje registrado.
+  3. Que no haya tanqueos repetidos (mismo carro, día, valor y galones), tanqueos con galones o valor en 0 o negativo, ni tanqueos de carros que no existen.
+  4. Que no haya carros marcados «en uso» hace más de 3 días sin llegada registrada.
+  5. Que no haya novedades sin carro ni con costo negativo.
+- **Qué revisa en Equipos:**
+  1. Que todo equipo marcado «asignado» tenga su acta de entrega y su firma.
+  2. Que ningún equipo tenga dos entregas abiertas sin devolución a la vez.
+  3. Que no haya devoluciones sin una entrega previa.
+  4. Que el estado del equipo coincida con su última acta (no figurar «en bodega» con entrega abierta ni «asignado» si ya se devolvió).
+  5. Que ningún equipo dado de baja siga con una entrega abierta.
+- **Qué hacer si algo no cuadra:** toca la tarjeta **«Cuadre»** para ver los problemas agrupados por tipo y gravedad (**Alta**, **Media** o **Baja**). Toca cualquier caso para abrir su registro o su historia en Consultar, revisa qué pasó y corrígelo en el módulo que corresponda (por ejemplo, un ajuste por conteo físico, registrar la llegada del carro o cerrar el acta). Luego toca **«Revisar otra vez»** para confirmar que ya cuadra. También puedes bajar la lista con **«Descargar Excel»**. Respeta las bodegas y sedes que puede ver cada persona.
+
 ---
 
 *Fin de la guía. Si algo no queda claro, o quieres que agregue un capítulo (por ejemplo, un paso a paso de cómo probar cada rol uno por uno), dímelo.*

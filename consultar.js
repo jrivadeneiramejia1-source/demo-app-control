@@ -31,6 +31,7 @@
   const cfgs = new Map();       // clave -> última cfg pasada al render
   const estados = new Map();    // clave -> estado en memoria
   const ultimos = new Map();    // clave -> { totales, filas, filtrados, rango, cfg } para clicks y Excel
+  const cuadres = new Map();    // clave -> último resultado de Cuadre ({ res, alcance, abrirProblema })
   const timers = new Map();     // clave -> timeout de búsqueda
 
   /* ---------- fechas en hora de Colombia ---------- */
@@ -414,9 +415,37 @@
     </section>`;
   }
 
-  function htmlResultados(cfg, st, calc) {
+  function calcularCuadre(cfg, st, forzar) {
+    if (!cfg || typeof cfg.cuadre !== 'function' || !window.Cuadre) return null;
+    if (!forzar && cuadres.has(cfg.clave)) return cuadres.get(cfg.clave);
+    const c = cfg.cuadre(st);
+    if (c && c.res) cuadres.set(cfg.clave, c);
+    return c || null;
+  }
+
+  function recalcularCuadre(clave, root) {
+    const cfg = cfgs.get(clave);
+    if (!cfg || typeof cfg.cuadre !== 'function' || !window.Cuadre) return null;
+    const st = obtenerEstado(cfg);
+    const c = calcularCuadre(cfg, st, true);
+    if (root && c && c.res) {
+      const slot = root.querySelector('[data-cons-cuadre]');
+      if (slot) {
+        slot.innerHTML = window.Cuadre.tarjetaHtml(c.res, { alcance: c.alcance });
+        if (window.llenarIconos) window.llenarIconos(slot);
+      }
+    }
+    return c ? c.res : null;
+  }
+
+  function htmlResultados(cfg, st, calc, cuadreDato) {
     const Det = window.Detalle;
     const { rango, totales, filas, historia } = calc;
+
+    // 0. Tarjeta «Cuadre» (arriba de los totales)
+    const cuadreHtml = cuadreDato && cuadreDato.res && window.Cuadre
+      ? `<div data-cons-cuadre>${window.Cuadre.tarjetaHtml(cuadreDato.res, { alcance: cuadreDato.alcance })}</div>`
+      : '';
 
     // 1. Totales
     let totHtml = '';
@@ -466,7 +495,7 @@
          ${quedan > 0 ? `<button type="button" class="btn ghost small ver-mas cons-mas" data-cons-mas>Ver más (${quedan} más)</button>` : ''}`
       : (window.UI ? window.UI.vacio('vacio', 'No hay registros con esos filtros', 'Prueba con otras fechas o toca «Limpiar filtros».') : '<p class="meta">Sin registros.</p>');
 
-    return `${totHtml}${histHtml}${listaCab}${listaBody}`;
+    return `${cuadreHtml}${totHtml}${histHtml}${listaCab}${listaBody}`;
   }
 
   function textoResumen(cfg, st, rango) {
@@ -481,6 +510,7 @@
     cfgs.set(cfg.clave, cfg);
     const st = obtenerEstado(cfg);
     const calc = calcular(cfg, st);
+    const cuadreDato = calcularCuadre(cfg, st, true);
     ultimos.set(cfg.clave, Object.assign({ cfg }, calc));
     const nAct = filtrosActivos(cfg, st).length;
     const resTxt = textoResumen(cfg, st, calc.rango);
@@ -499,7 +529,7 @@
           ${htmlPanel(cfg, st, calc.rango, calc.filas.length)}
         </aside>
         <div class="cons-resultados" data-cons-resultados aria-live="polite">
-          ${htmlResultados(cfg, st, calc)}
+          ${htmlResultados(cfg, st, calc, cuadreDato)}
         </div>
       </div>
     </div>`;
@@ -512,6 +542,7 @@
     if (!cfg) return;
     const st = obtenerEstado(cfg);
     const calc = calcular(cfg, st);
+    const cuadreDato = calcularCuadre(cfg, st, !soloResultados);
     ultimos.set(clave, Object.assign({ cfg }, calc));
 
     const nAct = filtrosActivos(cfg, st).length;
@@ -546,7 +577,7 @@
 
     const resCont = root.querySelector('[data-cons-resultados]');
     if (resCont) {
-      resCont.innerHTML = htmlResultados(cfg, st, calc);
+      resCont.innerHTML = htmlResultados(cfg, st, calc, cuadreDato);
       if (window.llenarIconos) window.llenarIconos(resCont);
     }
   }
@@ -735,6 +766,23 @@
         actualizarDom(root, true);
         return;
       }
+      if (e.target.closest('[data-cuadre-revisar]')) {
+        recalcularCuadre(clave, root);
+        const btnR = root.querySelector('[data-cuadre-revisar]');
+        if (btnR) btnR.focus({ preventScroll: true });
+        return;
+      }
+      if (e.target.closest('[data-cuadre-ver]')) {
+        const c = calcularCuadre(cfg, st, false);
+        if (c && c.res && window.Cuadre) {
+          window.Cuadre.abrirDetalle(c.res, {
+            alcance: c.alcance,
+            abrirProblema: c.abrirProblema,
+            revisarOtraVez: () => recalcularCuadre(clave, root)
+          });
+        }
+        return;
+      }
       const totBtn = e.target.closest('[data-cons-total]');
       if (totBtn) {
         abrirTotal(clave, Number(totBtn.dataset.consTotal));
@@ -816,6 +864,7 @@
   window.addEventListener('app:persona-cambio', () => {
     estados.clear();
     ultimos.clear();
+    cuadres.clear();
     timers.forEach(t => clearTimeout(t));
     timers.clear();
     try {

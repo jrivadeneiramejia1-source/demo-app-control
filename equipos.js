@@ -543,6 +543,10 @@
     let h = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
     h += `<div class="section-label">Período (para actas)</div>` + Det.periodosHtml(perRes, 'data-res-per', { dia: diaRes, desde: desdeRes, hasta: hastaRes, filtrarAttr: secciones().some(x => x[0] === 'consultar') ? 'data-res-filtrar="1"' : '' })
       + `<p class="meta res-rango">${esH(per.etiqueta)}</p>`;
+    if ((esJefe() || esGerente()) && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
+      const resC = window.Cuadre.revisarEquipos({ equipos: D().equipos, hojas: D().hojas }, { sede: sedeCons });
+      h += window.Cuadre.lineaResumenHtml(resC, { alcance: sedeTxt });
+    }
     h += `<div class="resumen-grid">
       ${Det.tarjetaHtml({ detId: idEqCard, titulo: 'Equipos (hoy)', valor: String(act.length), valorMono: false, metas: [`${asigList.length} asignados · ${bodList.length} en bodega · ${recList.length} en Recibidos${baj.length ? ` · ${baj.length} de baja (fuera de la cifra)` : ''}`] })}
       ${Det.tarjetaHtml({ detId: idActasPer, titulo: `Actas ${per.sufijo}`, valor: String(actasPerLista.length), valorMono: false, metas: [`${entPer.length} entregas · ${devPer.length} devoluciones`] })}
@@ -767,6 +771,25 @@
     return window.Consultar.render({
       clave: 'equipos',
       titulo: 'Consultar equipos',
+      cuadre: st => {
+        if (!window.Cuadre) return null;
+        const sd = !todasSedes ? miSede : (st && st.valores && SEDES.includes(st.valores.sede) ? st.valores.sede : '');
+        const res = window.Cuadre.revisarEquipos({ equipos: D().equipos, hojas: D().hojas }, { sede: sd });
+        return {
+          res,
+          alcance: sd ? `Sede ${sd}` : 'Todas las sedes',
+          abrirProblema: p => {
+            if (!p || !p.abrir) return;
+            if (p.abrir.tipo === 'acta') {
+              const h = hojaPorId(p.abrir.id);
+              if (h) verActa(h);
+            } else if (p.abrir.tipo === 'equipo') {
+              const e = eqPorId(p.abrir.id);
+              if (e) ver(e);
+            }
+          }
+        };
+      },
       registros: construirRegistros,
       fecha: r => r.fecha,
       filtros: [
@@ -1538,6 +1561,14 @@
     if (pr) { perRes = pr.dataset.resPer; A().pintarTodo(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
+      abrirConsultarCon({
+        per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
+        valores: { sede: veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona()) }
+      });
+      return;
+    }
+    const ci = e.target.closest('[data-cuadre-ir="equipos"]');
+    if (ci) {
       abrirConsultarCon({
         per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
         valores: { sede: veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona()) }

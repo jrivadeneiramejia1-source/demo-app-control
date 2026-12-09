@@ -811,6 +811,10 @@
 
     let h = `<div class="section-label">Período</div>` + Det.periodosHtml(perRes, 'data-res-per', { dia: diaRes, desde: desdeRes, hasta: hastaRes, filtrarAttr: secciones().some(x => x[0] === 'consultar') ? 'data-res-filtrar="1"' : '' })
       + `<p class="meta res-rango">${esH(per.etiqueta)}</p>`;
+    if ((esJefe() || miRol() === 'gerente') && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
+      const resC = window.Cuadre.revisarVehiculos({ vehiculos: D().vehiculos, entregas: D().entregas, tanqueos: D().tanqueos, novedades: D().novedades }, { sede: sedeCons });
+      h += window.Cuadre.lineaResumenHtml(resC, { alcance: sedeTxt });
+    }
     h += `<div class="resumen-grid">
       ${Det.tarjetaHtml({ detId: idCostoTot, titulo: `Costo total de los carros ${per.sufijo}`, valor: App.cop(tot.total), valorMono: false, metas: [`Novedades ${App.cop(tot.nov)} · mantenimientos ${App.cop(tot.mtt)} · combustible ${App.cop(tot.comb)}`] })}
       ${Det.tarjetaHtml({ detId: idNovCard, titulo: `Costo de novedades ${per.sufijo}`, valor: App.cop(tot.nov), valorMono: false, metas: [`${nNov} ${nNov === 1 ? 'novedad' : 'novedades'} de carros${sinCarro.length ? ` · aparte, sin carro: ${sinCarro.length} (${App.cop(sinCarro.reduce((s, n) => s + num(n.costo), 0))}), fuera del total` : ''}`] })}
@@ -1058,6 +1062,22 @@
     return window.Consultar.render({
       clave: 'vehiculos',
       titulo: 'Consultar vehículos',
+      cuadre: st => {
+        if (!window.Cuadre) return null;
+        const sd = !todasSedes ? miSede : (st && st.valores && SEDES.includes(st.valores.sede) ? st.valores.sede : '');
+        const res = window.Cuadre.revisarVehiculos({ vehiculos: D().vehiculos, entregas: D().entregas, tanqueos: D().tanqueos, novedades: D().novedades }, { sede: sd });
+        return {
+          res,
+          alcance: sd ? `Sede ${sd}` : 'Todas las sedes',
+          abrirProblema: p => {
+            if (!p || !p.abrir) return;
+            if (p.abrir.tipo === 'carro') {
+              const v = vehPorId(p.abrir.id);
+              if (v) ver(v);
+            }
+          }
+        };
+      },
       registros: construirRegistros,
       fecha: r => r.fecha,
       filtros: [
@@ -1972,6 +1992,14 @@
     if (pr) { perRes = pr.dataset.resPer; A().pintarTodo(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
+      abrirConsultarCon({
+        per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
+        valores: { sede: veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona()) }
+      });
+      return;
+    }
+    const ci = e.target.closest('[data-cuadre-ir="vehiculos"]');
+    if (ci) {
       abrirConsultarCon({
         per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
         valores: { sede: veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona()) }

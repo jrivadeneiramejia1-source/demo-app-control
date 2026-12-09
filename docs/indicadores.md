@@ -96,6 +96,34 @@ Reúne las áreas que la persona marque (Vehículos, Inventario, Equipos, Reunio
 
 ---
 
+## 7. Cuadre: revisiones automáticas de coherencia (`cuadre.js`)
+
+Herramienta de solo lectura (nunca modifica datos guardados) disponible arriba de los totales en **Consultar** (los 3 módulos) y como línea de acceso rápido en el **Resumen / Panorama** de Jefe y Gerente. Respeta el filtro de bodega o sede permitido para cada persona, trabaja con enteros en pesos y unidades (tolerancia `0`) y agrupa con `Map` en una sola pasada.
+
+### Inventario (`Cuadre.revisarInventario`)
+1. **Cantidad distinta a la historia** (`alta`): la cantidad actual del artículo ≠ suma de su historia (inicial + entradas − salidas ± traslados ± ajustes).
+2. **Saldo negativo en la historia** (`alta`): en algún momento cronológico el saldo acumulado bajó de 0.
+3. **Traslado sin su pareja** (`alta`): salida por traslado sin su entrada correspondiente en la otra bodega, entrada sin salida, o cantidades distintas entre origen y destino.
+4. **Compra recibida sin entrada en bodega** (`alta`): compra para bodega (`articuloId` o líneas de bodega) marcada `recibido` sin movimiento de entrada ligado por `compraId`.
+5. **Movimiento de artículo inexistente, cantidad inválida o sin fecha** (`alta`/`media`): `articuloId` inexistente, cantidad ≤ 0 en entradas/salidas o 0 en ajustes que no son cambio de precio, o fecha faltante/inválida.
+6. **Movimiento sin valor ni costo** (`baja`): movimiento con cantidad distinta de 0 que no tiene `valor`, `costoUnit` ni `costo` en su artículo para sumarlo en pesos.
+
+### Vehículos (`Cuadre.revisarVehiculos`)
+1. **Kilometraje fuera de orden** (`alta`): salida con menos km que la llegada anterior, o llegada con menos km que su salida.
+2. **Km del carro menor que el último registro** (`alta`): `vehiculo.km` menor que el mayor km registrado en salidas/llegadas, tanqueos, novedades o mantenimientos.
+3. **Tanqueo repetido, inválido o sin carro** (`alta`/`media`): dos o más tanqueos iguales (mismo carro, día Colombia, valor y galones), galones o valor ≤ 0, o `vehiculoId` que no existe.
+4. **Carro en uso hace más de 3 días** (`media`): estado `en-uso` con salida abierta de hace más de 3 días sin llegada registrada.
+5. **Novedad sin carro o con costo negativo** (`alta`/`media`): novedad cuyo `vehiculoId` no existe o con `costo < 0`.
+
+### Equipos (`Cuadre.revisarEquipos`)
+1. **Equipo asignado sin acta o acta sin firma** (`alta`/`media`): equipo `asignado` sin acta de entrega, o con acta abierta sin `firmaPersona`.
+2. **Equipo entregado a dos personas a la vez** (`alta`): dos o más actas abiertas sin devolución para el mismo equipo.
+3. **Devolución sin entrega previa** (`alta`/`media`): devolución en un acta para un equipo que no estaba entregado ahí (o con fecha anterior a la entrega), o paso `devolucion` en historial sin entrega previa.
+4. **Estado distinto a su última acta** (`alta`): equipo `bodega`/`recibido` con entrega abierta, o `asignado` cuya última acta ya tiene devolución.
+5. **Equipo de baja con entrega abierta** (`alta`): equipo en estado `baja` que todavía figura con entrega abierta en un acta.
+
+---
+
 ## Correcciones de la fase D1
 
 Durante la auditoría contra los datos y las pantallas «Resumen» se encontraron y corrigieron estos problemas:
