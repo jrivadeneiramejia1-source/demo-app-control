@@ -254,15 +254,36 @@
 
   /* --- Equipos --- */
   const buscador = (id, valor, ph, aria) => `<input class="search" id="${id}" type="search" placeholder="${esH(ph)}" autocomplete="off" aria-label="${esH(aria)}" value="${esH(valor)}">`;
-  const cardEquipo = e => {
-    const App = A(), st = EST[e.estado] || ['Sin estado', 'none', 'pend'];
-    return `<button type="button" class="card st-${st[2]}" data-accion="ver" data-id="${esH(e.id)}">
-        <span class="card-head"><span class="card-title"><small>${esH(e.serial)}</small>${esH(e.tipo)} ${esH(e.marca)}</span>${App.pill(st[0], st[1])}</span>
-        <span class="card-sub">${esH(e.modelo)}</span>
+  const duenosPorEq = () => { const m = new Map(); personas().forEach(p => p.equipos.forEach(x => m.set(x.id, p))); return m; };
+  const cardEquipo = (e, duenos) => {
+    const App = A(), st = EST[e.estado] || ['Sin estado', 'none', 'pend'], b = bajaDe(e), enBaja = e.estado === 'baja';
+    const dueno = e.estado === 'asignado' ? (duenos ? duenos.get(e.id) : personas().find(p => p.equipos.some(y => y.id === e.id))) : null;
+    let principal = '';
+    if (esEncargado() && !enBaja) {
+      if (e.estado === 'bodega' && !b) principal = boton('entregar', 'Entregar', 'entrega', e.id, 'primary small');
+      else if (e.estado === 'asignado' && dueno) principal = boton('devolver', 'Recibir', 'devolucion', '', 'primary small', ` data-clave="${esH(dueno.clave)}"`);
+    }
+    const mas = [boton('ver', 'Hoja de vida', '', e.id, 'ghost small')];
+    if (esEncargado() && !enBaja) {
+      if (e.estado === 'recibido' && pend(e).mtto) mas.push(boton('mtto', 'Mantenimiento hecho', 'mantenimiento', e.id, 'ghost small'));
+      if (e.estado === 'recibido' && pend(e).backup) mas.push(boton('backup', 'Backup hecho', 'backup', e.id, 'ghost small'));
+      if (e.estado === 'recibido' && !pend(e).mtto && !pend(e).backup && !b) mas.push(boton('abodega', 'Pasar a bodega', 'bolsa', e.id, 'ghost small'));
+      mas.push(boton('datoscompra', 'Compra y garantía', 'lapiz', e.id, 'ghost small'));
+      if (['bodega', 'recibido'].includes(e.estado) && !b) mas.push(boton('pedirbaja', apruebaBajas() ? 'Dar de baja' : 'Pedir la baja', 'borrar', e.id, 'ghost small'));
+    }
+    if (apruebaBajas() && !enBaja) mas.push(boton('cambiarsede', 'Cambiar de sede', 'flecha', e.id, 'ghost small'));
+    if (apruebaBajas() && b && !enBaja) mas.push(boton('aprobarbaja', 'Aprobar la baja', 'check', e.id, 'ghost small'), boton('noaprobarbaja', 'No aprobar', 'x', e.id, 'ghost small'));
+    if (programa() && !enBaja) mas.push(boton('programar', 'Programar tarea', 'programar', e.id, 'ghost small'));
+    const menuMas = mas.length > 1
+      ? `<details class="menu-mas"><summary class="btn ghost small">Más</summary><div class="menu-mas-lista">${mas.join('')}</div></details>`
+      : mas[0];
+    return `<div class="card eq-card st-${st[2]}" data-id="${esH(e.id)}">
+        <div class="card-head"><button type="button" class="eq-ver" data-accion="ver" data-id="${esH(e.id)}"><span class="card-title"><small>${esH(e.serial)}</small>${esH(e.tipo)} ${esH(e.marca)}${e.modelo ? ' · ' + esH(e.modelo) : ''}</span></button>${App.pill(st[0], st[1])}</div>
         <span class="facts"><span>${window.ico('persona')} <b>${esH(quienTiene(e))}</b></span>${e.proyecto ? `<span>${esH(e.proyecto)}</span>` : ''}</span>
-        <span class="docs">${pillSede(e)}${e.estado === 'baja' ? '' : (e.ultimoMtto ? App.pill('Mantenimiento ' + App.fechaCorta(e.ultimoMtto), viejoMtto(e) ? 's-warn' : 's-pend', 'mantenimiento') : App.pill('Sin mantenimiento', 's-warn', 'mantenimiento')) + (e.ultimoBackup ? App.pill('Backup ' + App.fechaCorta(e.ultimoBackup), 's-pend', 'backup') : '')}${e.estado !== 'baja' && bajaDe(e) ? App.pill('Baja pedida', 's-org', 'aviso') : ''}${e.estado !== 'baja' && garantiaPronto(e) ? App.pill('Garantía ' + textoGarantia(e), 's-warn', 'aviso') : ''}${e.estado === 'baja' && bajaDe(e) ? App.pill(MOTIVO_BAJA[bajaDe(e).motivo] || 'De baja', 's-warn', 'aviso') : ''}</span>
+        <span class="docs">${pillSede(e)}${e.estado === 'recibido' && pend(e).mtto ? App.pill('Falta mantenimiento', 's-org', 'mantenimiento') : ''}${e.estado === 'recibido' && pend(e).backup ? App.pill('Falta backup', 's-org', 'backup') : ''}${!enBaja && b ? App.pill('Baja pedida', 's-org', 'aviso') : ''}${!enBaja && garantiaPronto(e) ? App.pill('Garantía ' + textoGarantia(e), 's-warn', 'aviso') : ''}${enBaja && b ? App.pill(MOTIVO_BAJA[b.motivo] || 'De baja', 's-warn', 'aviso') : ''}</span>
         ${e.obs ? `<span class="meta">${esH(e.obs)}</span>` : ''}
-      </button>`;
+        <div class="tarea-pie">${principal}${menuMas}</div>
+      </div>`;
   };
   /** «De baja»: los equipos retirados quedan fuera de las cifras y de la lista; su hoja de vida se sigue pudiendo abrir. */
   function seccionBaja(f, q) {
@@ -270,27 +291,30 @@
     const bs = deBaja().filter(e => pasaSede(e) && (!q || [e.serial, e.asignadoA, e.marca, e.modelo, e.tipo, sedeDe(e)].join(' ').toLowerCase().includes(q)));
     if (!bs.length) return '';
     const abierta = bajasAbiertas || !!q;
-    return `<div class="section-label">De baja (${bs.length})</div>` + (abierta ? `<div class="list">${bs.map(cardEquipo).join('')}</div>` : '') +
+    return `<div class="section-label">De baja (${bs.length})</div>` + (abierta ? `<div class="list">${bs.map(e => cardEquipo(e)).join('')}</div>` : '') +
       (q ? '' : `<div class="barra-botones">${boton('verbaja', abierta ? 'Ocultar los de baja' : 'Ver los de baja', abierta ? 'arriba' : 'abajo', '', 'ghost small')}</div>`);
   }
   function htmlEquipos(f) {
     const q = buscar.trim().toLowerCase();
     const base = activos().filter(e => pasaSede(e) && (!['asignado', 'bodega', 'recibido'].includes(f) || e.estado === f) && (!q || [e.serial, e.asignadoA, e.marca, e.modelo, e.tipo, e.proyecto, sedeDe(e)].join(' ').toLowerCase().includes(q)));
     const vis = tipoEq ? base.filter(e => e.tipo === tipoEq) : base;
-    // Chips por tipo: solo los tipos que hay (con su número), más el escogido aunque ya no tenga equipos.
+    // Filtro por tipo: desplegable con 5 opciones o más, chips si son 4 o menos.
     const tipos = Array.from(new Set(base.map(e => e.tipo).concat(tipoEq ? [tipoEq] : []))).sort((a, b) => String(a).localeCompare(String(b)));
-    const chipTipo = (t, txt, n) => `<button type="button" class="chip" data-accion="tipoeq" data-id="${esH(t)}" aria-pressed="${tipoEq === t}">${esH(txt)} <span class="n">${n}</span></button>`;
     const rotuloEstado = { asignado: 'Asignados', bodega: 'En bodega', recibido: 'En Recibidos' }[f];
     const filtros = [veTodasSedes() && filtroSede !== 'todas' ? filtroSede : '', rotuloEstado, tipoEq].filter(Boolean);
     let h = `<div class="con-scan"><input class="search" id="qEq" type="search" placeholder="Buscar serial, persona o modelo" autocomplete="off" aria-label="Buscar equipo" value="${esH(buscar)}"><button type="button" class="btn-scan" data-accion="escanear" data-id="" aria-label="Escanear el serial con la cámara" title="Escanear el serial"><span data-ico="codigo"></span></button></div>`;
     h += window.ExcelBD.html(cfgEquipos());
     if (programa()) h += `<div class="barra-botones">${botonVerificar('small')}</div>`;
-    if (tipos.length > 1 || tipoEq) h += `<div class="chips" role="group" aria-label="Filtrar por tipo de equipo">${chipTipo('', 'Todos', base.length)}${tipos.map(t => chipTipo(t, t, base.filter(e => e.tipo === t).length)).join('')}</div>`;
+    if (tipos.length > 1 || tipoEq) {
+      h += window.UI.filtroDesp({ etiqueta: 'Tipo', aria: 'Filtrar por tipo de equipo', actual: tipoEq, attrs: k => `data-accion="tipoeq" data-id="${esH(k)}"`,
+        ops: [{ k: '', t: 'Todos', n: base.length }].concat(tipos.map(t => ({ k: t, t, n: base.filter(e => e.tipo === t).length }))) });
+    }
     if (filtros.length) h += `<div class="filtro-activo"><span>Filtro: <b>${esH(filtros.join(' · '))}</b></span>${boton('quitarfiltro', 'Quitar', 'x', '', 'ghost small')}</div>`;
     if (veTodasSedes() && !f && !q && !tipoEq && filtroSede === 'todas') h += tarjetasSede();
     h += `<div class="count" aria-live="polite">${vis.length} de ${activos().length} equipos</div>`;
     if (!vis.length) return h + UI.vacio('equipos', 'No hay equipos con ese filtro', '') + (filtros.length || q ? `<div class="barra-botones">${boton('quitarfiltro', 'Quitar filtro', 'x', '', 'primary', ' data-modo="todo"')}</div>` : '') + seccionBaja(f, q);
-    return h + `<div class="list">${vis.map(cardEquipo).join('')}</div>` + seccionBaja(f, q);
+    const duenos = duenosPorEq();
+    return h + `<div class="list">${vis.map(e => cardEquipo(e, duenos)).join('')}</div>` + seccionBaja(f, q);
   }
   /* --- Actas --- */
   function htmlActas(f) {
@@ -952,7 +976,15 @@
     if (sd && (sd.dataset.sede === 'todas' || SEDES.includes(sd.dataset.sede))) { filtroSede = sd.dataset.sede; A().pintarTodo(); return; }
     const si = e.target.closest('[data-sede-ir]');
     if (si && SEDES.includes(si.dataset.sedeIr)) { seccion = 'equipos'; filtroSede = si.dataset.sedeIr; A().S.filtro.equipos = ''; A().pintarTodo(); return; }
-    const b = e.target.closest('[data-accion]'); if (!b || b.disabled) return;
+    const b = e.target.closest('[data-accion]');
+    if (!b) {
+      if (!e.target.closest('summary, details.menu-mas, .tarea-pie')) {
+        const c = e.target.closest('.eq-card[data-id]');
+        if (c) { const eq0 = eqPorId(c.dataset.id); if (eq0) ver(eq0); }
+      }
+      return;
+    }
+    if (b.disabled) return;
     const id = b.dataset.id, eq = eqPorId(id), h = hojaPorId(id), t = D().tareasEq.find(x => x.id === id);
     const desde = $('eqCampos').contains(b) && accion ? accion.volverA : '';
     const mapa = {

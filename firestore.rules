@@ -493,7 +493,7 @@ service cloud.firestore {
       let i = nuevo().get('fotoInfo', null);
       return i == null || (i is map && i.keys().hasOnly(['tomadaEn', 'lat', 'lon', 'precision', 'gps', 'origen']) && i.keys().hasAll(['tomadaEn', 'lat', 'lon', 'precision', 'gps', 'origen'])
         && i.tomadaEn is string && i.tomadaEn.size() <= 40 && numOpc(i, 'lat', -90, 90) && numOpc(i, 'lon', -180, 180) && numOpc(i, 'precision', 0, 100000)
-        && i.gps in ['ok', 'negado', 'sin-senal', 'no-hay'] && i.origen in ['camara', 'archivo']);
+        && i.gps in ['ok', 'negado', 'sin-senal', 'no-hay'] && i.origen in ['camara', 'archivo', 'telefono']);
     }
     function servidorEnOk() { return nuevo().get('servidorEn', request.time) == request.time; }
     function fotoDatosOk() { return fotoInfoOk() && servidorEnOk(); }

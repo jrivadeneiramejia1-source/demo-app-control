@@ -727,11 +727,13 @@
   function pintarFalta() {
     const c = $('vsFalta'); if (!c) return;
     const hechos = revisionMarcada(), faltan = REVISION.filter(([k]) => !(k in hechos));
-    c.innerHTML = faltan.length ? `<div class="aviso"><span><b>Faltan ${faltan.length} de ${REVISION.length} puntos</b> por marcar en la revisión.</span> ${boton('irpunto', 'Ir al primero', 'flecha', '', 'small')}</div>` : `<p class="meta">Los ${REVISION.length} puntos de la revisión están marcados.</p>`;
+    const opc = accion && !accion.esSalida ? ' (al llegar son opcionales)' : '';
+    c.innerHTML = faltan.length ? `<div class="aviso"><span><b>Faltan ${faltan.length} de ${REVISION.length} puntos</b> por marcar en la revisión${opc}.</span> ${boton('irpunto', 'Ir al primero', 'flecha', '', 'small')}</div>` : `<p class="meta">Los ${REVISION.length} puntos de la revisión están marcados.</p>`;
     window.llenarIconos(c);
   }
   function alCambiarRevision() {
-    if (!accion || !accion.esSalida) return;
+    if (!accion || accion.esSalida === undefined) return;
+    if (!accion.esSalida) { pintarFalta(); return; }   // al llegar solo cuenta cuántos puntos van marcados (no hay aviso de «no debe salir»)
     const mal = REV_CRITICOS.filter(([k]) => revisionMarcada()[k] === false).map(([, t]) => t.toLowerCase());
     const al = $('vsAlerta'), pri = $('vePrimario');
     if ($('vsFotoProbBox')) $('vsFotoProbBox').hidden = !mal.length;
@@ -806,7 +808,7 @@
   // Fotos: la cámara (o, si no abre, el campo de archivo de respaldo) deja la foto en «fotos» (en fotoNov la de la novedad, en fotoTan la del recibo)
   // y sus datos (fotoInfos) para guardarlos con el registro.
   let preparando = 0;   // fotos que todavía se están achicando: mientras tanto no se guarda (si no, se guardaría sin la foto)
-  const esGrande = id => id === 'vnFoto' || id === 'vqFoto';   // la novedad y el recibo llevan una sola foto más grande; las 5 de la salida, pequeñas
+  const esGrande = id => id === 'vnFoto' || id === 'vqFoto' || id === 'vf_problema';   // las fotos sueltas (novedad, recibo, problema): lado 1600 y hasta 350.000 caracteres (la regla deja 400.000); las 5 de la salida: lado 1280 y cada una menos de 170.000
   const placaForm = idSel => { const v = vehPorId(valor(idSel)); return v ? v.placa : ''; };
   const contextoFoto = id => {
     const placa = id === 'vnFoto' ? placaForm('vnVeh') : id === 'vqFoto' ? placaForm('vqVeh') : accion && accion.placa || '';
@@ -828,9 +830,9 @@
     const primero = serie ? 'vf_' + LADOS[0][0] : id;
     if (!$(primero)) return;
     const opc = serie
-      ? { titulo: `Fotos de la ${accion && accion.esSalida ? 'salida' : 'llegada'}`, contexto: contextoFoto(primero), serie: LADOS.map(([k, t]) => ['vf_' + k, t]), lado: 720, maximo: 100000, respaldo: $(primero) }
+      ? { titulo: `Fotos de la ${accion && accion.esSalida ? 'salida' : 'llegada'}`, contexto: contextoFoto(primero), serie: LADOS.map(([k, t]) => ['vf_' + k, t]), lado: 1280, maximo: 165000, respaldo: $(primero) }
       : { titulo: id === 'vnFoto' ? 'Foto de la novedad' : id === 'vqFoto' ? 'Foto del recibo' : (LADOS.find(([k]) => 'vf_' + k === id) || [0, 'Foto del problema'])[1], contexto: contextoFoto(id),
-        lado: esGrande(id) ? 1280 : 720, maximo: esGrande(id) ? 300000 : 100000, respaldo: $(id) };
+        lado: esGrande(id) ? 1600 : 1280, maximo: esGrande(id) ? 350000 : 165000, respaldo: $(id) };
     let r;
     try { r = await window.Camara.tomar(opc); }
     catch (er) { return fallar('No se pudo abrir la cámara. Intenta otra vez.'); }
@@ -853,7 +855,7 @@
     txt.textContent = 'Preparando…';
     preparando++; if ($('vePrimario')) $('vePrimario').disabled = true;
     try {
-      const dato = await window.UI.leerFoto(f, esGrande(id) ? 1280 : 720, esGrande(id) ? 300000 : 100000);
+      const dato = await window.UI.leerFoto(f, esGrande(id) ? 1600 : 1280, esGrande(id) ? 350000 : 165000);
       ponerFoto(id, dato, window.UI.infoArchivo(f));
     } catch (er) { txt.textContent = (id === 'vnFoto' ? fotoNov : id === 'vqFoto' ? fotoTan : fotos[id]) ? 'Cambiar' : 'Tomar foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto.'); }
     finally { preparando = Math.max(0, preparando - 1); if (!preparando && $('vePrimario') && !guardando) $('vePrimario').disabled = false; }
@@ -1152,9 +1154,10 @@
         `<div class="field"><label for="vsCon">${salida ? 'Quién entrega el carro' : 'Quién recibe el carro'}</label><input id="vsCon" list="vsConLista" maxlength="60" autocomplete="off" value="${esH(miRol() === 'conductor' ? QUIEN_ENTREGA[0] : persona().nombre)}"><datalist id="vsConLista">${QUIEN_ENTREGA.map(x => `<option value="${esH(x)}">`).join('')}</datalist></div>` +
         `<div class="field"><span class="lbl">Fotos (todas obligatorias)</span><button type="button" class="btn foto-btn" data-tomar="serie"><span data-ico="camara"></span><span>Tomar las 5 fotos seguidas</span></button><p class="meta">O toca cada foto para tomar solo esa.</p><div class="fotos-grid">${LADOS.map(([k, t]) => campoFoto('vf_' + k, t)).join('')}</div></div>` +
         (salida ? '' : '<p class="meta">Revisión al llegar: marca solo lo que notes (los puntos que no marques no se cuentan).</p>') +
+        `<div class="barra-botones rev-botones" role="group" aria-label="Marcar toda la revisión">${boton('revtodo', 'Todo bien', 'check', '', 'small')}${boton('revlimpiar', 'Limpiar', 'x', '', 'ghost small')}</div><div id="vsFalta" role="status"></div>` +
         `<div class="field"><span class="lbl">${salida ? 'Revisión antes de salir: lo más importante' : 'Revisión: lo más importante'}</span>${REV_CRITICOS.map(filaRev).join('')}</div>` +
         `<div class="field"><span class="lbl">${salida ? 'Revisión antes de salir: lo demás' : 'Revisión: lo demás'}</span>${REV_OTROS.map(filaRev).join('')}</div><div id="vsAlerta"></div>` +
-        (salida ? `<div id="vsFalta" role="status"></div><div id="vsFotoProbBox" hidden>${campoFoto('vf_problema', 'Foto del problema (obligatoria si el carro no sale)')}</div>` : '') +
+        (salida ? `<div id="vsFotoProbBox" hidden>${campoFoto('vf_problema', 'Foto del problema (obligatoria si el carro no sale)')}</div>` : '') +
         `<div class="field"><label for="vsObs">Observaciones</label><textarea id="vsObs" rows="2" maxlength="300" placeholder="Ej: llegó con poco combustible"></textarea></div>`,
       primario: salida ? 'Registrar salida' : 'Registrar llegada', icono: 'llave', listo: salida ? 'Listo: salida registrada. Transporte ya sabe.' : 'Listo: llegada registrada. El carro quedó disponible.',
       base: Object.assign({}, v), esSalida: salida, placa: v.placa,
@@ -1201,7 +1204,7 @@
         if (malos.length) ['jefe', 'gerente'].forEach(rol => ops.push(aviso(rol, 'Un carro tiene problemas', `${txt} ${obs}`)));
         return ops;
       } });
-    if (salida) pintarFalta();
+    pintarFalta();
   }
   /** Asignar el conductor de un carro (nombre y correo juntos). Cada conductor tiene UN solo carro: si ese conductor ya tenía otro, ese otro carro queda sin conductor en
       la misma escritura. Un carro en uso no se reasigna (quien lo lleva perdería el permiso de registrar su llegada). */
@@ -1285,7 +1288,7 @@
     return `<div class="section-label">Quién lo ha tenido</div>` + (quien.length ? `<div class="list">${quien.map(x => `<div class="card"><span class="card-head"><span class="card-title">${esH(x.c)}</span>${x.ahora ? App.pill('Lo tiene ahora', 's-listo', 'listo') : ''}</span>
         <span class="facts"><span>${x.veces} ${x.veces === 1 ? 'vez' : 'veces'}</span><span>${x.km ? esH(km(x.km)) + ' recorridos' : 'sin llegada todavía'}</span><span>última vez ${esH(cuandoFue(x.ultima))}</span></span></div>`).join('')}</div>` : '<p class="meta">Todavía nadie ha salido con este carro.</p>')
       + `<div class="section-label">Historial completo</div>
-        <div class="chips sub" role="group" aria-label="Filtrar el historial">${LINEA_FILTROS.map(([k, t]) => chip('lineafiltro', k, t, cuantos(k), lineaFiltro === k)).join('')}</div>
+        ${window.UI.filtroDesp({ etiqueta: 'Mostrar', aria: 'Filtrar el historial', actual: lineaFiltro, attrs: k => `data-accion="lineafiltro" data-id="${esH(k)}" data-veh="${esH(v.id)}"`, ops: LINEA_FILTROS.map(([k, t]) => ({ k, t, n: cuantos(k) })) })}
         <div class="chips sub" role="group" aria-label="Orden del historial">${chip('lineaorden', 'nuevo', 'Lo más nuevo primero', null, lineaOrden === 'nuevo')}${chip('lineaorden', 'viejo', 'Desde el comienzo', null, lineaOrden === 'viejo')}</div>
         <p class="meta" role="status">${r.total ? `${r.total} ${r.total === 1 ? 'registro' : 'registros'}${r.primera ? ' desde el ' + esH(r.primera) : ''}` : 'Sin registros en este filtro.'}</p>
         ${r.ol}`
@@ -1390,6 +1393,8 @@
       mttonuevo: () => v && esAdmin() && mttosDe(v).length < 10 ? mttoNuevo(v) : null,
       mttoquitar: () => v && esAdmin() ? mttoQuitar(v, b.dataset.mtto) : null,
       mttoeditar: () => v && esAdmin() ? mttoEditar(v, b.dataset.mtto) : null,
+      revtodo: () => accion && accion.esSalida !== undefined ? (document.querySelectorAll('#veCampos input[name^="vr_"][value="bien"]').forEach(r => { r.checked = true; }), alCambiarRevision(), true) : null,
+      revlimpiar: () => accion && accion.esSalida !== undefined ? (document.querySelectorAll('#veCampos input[name^="vr_"]').forEach(r => { r.checked = false; }), alCambiarRevision(), true) : null,
       irpunto: () => {
         const hechos = revisionMarcada(), k = (REVISION.find(([x]) => !(x in hechos)) || [])[0], r = k && document.querySelector(`#veCampos input[name="vr_${k}"]`);
         if (!r) return true;

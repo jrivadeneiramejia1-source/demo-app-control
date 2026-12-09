@@ -475,3 +475,11 @@ main:has(> #vInventario.ancha:not([hidden])) { max-width: min(1240px, 100%); }
 .vista-der { display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .btn-ayuda { min-height: 40px; }
 .ayuda-cuerpo p { margin: 0 0 10px; line-height: 1.45; }
+
+/* Equipos: tarjeta simple (código grande, estado, sede, quién lo tiene, Entregar o Recibir y un menú «Más») */
+.eq-card { cursor: pointer; }
+.eq-ver { flex: 1 1 auto; min-width: 0; min-height: 44px; border: 0; background: transparent; padding: 0; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.eq-card .card-title small { display: block; margin: 0 0 2px; font-size: 1.3rem; letter-spacing: .02em; color: var(--fg); }
+.eq-card .tarea-pie { margin-top: 2px; }
+.eq-card .menu-mas[open] { flex-basis: 100%; }
+.eq-card .menu-mas > summary { display: inline-flex; align-items: center; gap: 6px; }

@@ -48,6 +48,12 @@
   - **Aviso:** **los datos de ejemplo suben a la versión 27** (7 carros, 57 personas y `sede` en todos los documentos de Vehículos y Equipos): la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación).
   - Sin probar con servicios reales: las reglas en Firebase real, el Worker `avisos/worker.js` desplegado en Cloudflare, y el cambio de sede con cuentas propias y teléfonos reales.
 
+- **Revisión rápida, desplegables, Equipos más simple y cámara del teléfono — Fase 2 (plan `.planes/plan-sedes-perfiles-camara.md`, sección 3):**
+  - **Revisión preoperacional rápida:** botones **«Todo bien»** y **«Limpiar»** en salida y llegada de carros, actualizando el contador «Faltan N de 15» y manteniendo los 4 críticos y sus alertas.
+  - **Fotos con la cámara del teléfono primero:** `Camara.tomar()` abre la cámara nativa del teléfono con lector EXIF propio (< 3 min → `origen: 'telefono'` y sello «Tomada con la cámara del teléfono»; más vieja → `origen: 'archivo'` y aviso de galería), orientación automática, serie guiada «Foto 2 de 5» con miniaturas y repetir, cámara en vivo de la app como segunda opción con `ImageCapture.takePhoto()`, y tamaños nuevos (suelta 1600 px; serie 1280 px y < 170.000 caracteres por foto).
+  - **Desplegables y Equipos más simple:** filtros de 5 opciones o más pasan a desplegable (tipo en Equipos, historial en Vehículos, categoría en Bodega y estado en Compras); las tarjetas de Equipos muestran código grande, estado, sede, quién lo tiene, botón principal «Entregar» / «Recibir» y menú «Más».
+  - **Reglas y app se publican JUNTAS: pegar `firestore.rules` en Firebase antes de pasar a `main`** (`fotoInfoOk` ahora acepta `'telefono'`; los datos de ejemplo siguen en la versión 27). Sin probar en teléfonos reales (cámara nativa Android/iOS, EXIF de cámara real y GPS en campo) ni en el emulador de reglas (lo corre Claude).
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.

@@ -55,6 +55,14 @@ const visible = (page, sel) => page.locator(sel).first().isVisible().catch(() =>
 const texto = (page, sel) => page.locator(sel).first().innerText().catch(() => '');
 const cifra = (page, caja, i) => page.evaluate(([c, i]) => { const n = document.querySelectorAll(`#${c} .sum .num`)[i]; return n ? Number(n.textContent) : NaN; }, [caja, i]);
 const hasta = (page, fn, arg, ms = 6000) => page.waitForFunction(fn, arg, { timeout: ms }).then(() => true, () => false);
+async function elegirFiltro(page, cont, sel) {
+  const desp = page.locator(`${cont} details.filtro-desp`).filter({ has: page.locator(sel) }).first();
+  if (await desp.count()) {
+    const abierto = await desp.evaluate(d => d.open);
+    if (!abierto) await desp.locator('summary').click();
+  }
+  await page.click(`${cont} ${sel}`);
+}
 async function entrar(page, rol) {
   await page.click(`#entradaLista [data-rol="${rol}"]`);
   return hasta(page, r => !document.getElementById('vInicio').hidden && document.getElementById('avatarTop').classList.contains('av-' + r), rol);
@@ -124,29 +132,29 @@ try {
   await t.page.click('.tab[data-vista="equipos"]');
   log('Equipos: la Jefe ve Recibidos (3), el acta con problema, la agenda (4) y las actas por revisar (3)', await hasta(t.page, () => { const x = document.getElementById('eqContenido').textContent; return /Recibidos: mantenimiento y backup \(3\)/.test(x) && /Actas con problema \(1\)/.test(x) && /Agenda \(4\)/.test(x) && /Actas por revisar \(3\)/.test(x); }), await texto(t.page, '#eqContenido'));
   await t.page.click('#eqSecciones [data-sec="equipos"]');
-  log('Equipos: lista de 12 con seriales DEMO', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length === 21 && document.getElementById('eqContenido').textContent.includes('DEMO-0001')));
+  log('Equipos: lista de 21 con seriales DEMO', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21 && document.getElementById('eqContenido').textContent.includes('DEMO-0001')));
   await t.page.click('#sumEquipos button.sum[data-filtro="recibido"]');
-  log('Equipos: tocar "En Recibidos" filtra a 3', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length === 3 && /3 de 21 equipos/.test(document.getElementById('eqContenido').textContent)));
+  log('Equipos: tocar "En Recibidos" filtra a 3', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 3 && /3 de 21 equipos/.test(document.getElementById('eqContenido').textContent)));
   await t.page.click('#sumEquipos button.sum[data-filtro="recibido"]');
-  log('Equipos: tocarla otra vez quita el filtro', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length === 21));
+  log('Equipos: tocarla otra vez quita el filtro', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21));
   await t.page.fill('#qEq', 'thinkpad');
-  log('Equipos: la búsqueda encuentra ThinkPad', await hasta(t.page, () => { const n = document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length; return n >= 1 && n < 21; }));
+  log('Equipos: la búsqueda encuentra ThinkPad', await hasta(t.page, () => { const n = document.querySelectorAll('#eqContenido .card.eq-card').length; return n >= 1 && n < 21; }));
   await t.page.fill('#qEq', '');
-  // Filtros y vistas de Equipos (Fase 3)
+  // Filtros y vistas de Equipos (Fase 3 + Fase 2 desplegables)
   const eqDatos = () => t.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('__fb_datos')).equipos));
   const nPort = (await eqDatos()).filter(e => e.tipo === 'Portátil' && e.estado !== 'baja').length;
-  log('Equipos: hay chips por tipo con su número («Todos 21» y los tipos que sí existen)', await hasta(t.page, () => { const c = [...document.querySelectorAll('#eqContenido .chip[data-accion="tipoeq"]')]; const n = x => Number(x.querySelector('.n').textContent); return c.length >= 3 && /^Todos/.test(c[0].textContent) && n(c[0]) === 21 && c.slice(1).reduce((s, x) => s + n(x), 0) === 21; }));
-  await t.page.click('#eqContenido .chip[data-id="Portátil"]');
-  log('Equipos: escoger «Portátil» deja solo los portátiles, dice «Filtro: Portátil» y cuenta bien', await hasta(t.page, n => document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length === n && new RegExp(`${n} de 21 equipos`).test(document.getElementById('eqContenido').textContent) && /Filtro: Portátil/.test(document.getElementById('eqContenido').textContent) && document.querySelector('#eqContenido .chip[data-id="Portátil"]').getAttribute('aria-pressed') === 'true', nPort));
+  log('Equipos: el filtro de tipo (5 opciones o más) es un desplegable con «Tipo: Todos» y las cuentas suman 21', await hasta(t.page, () => { const d = document.querySelector('#eqContenido details.filtro-desp'); const c = [...document.querySelectorAll('#eqContenido .chip[data-accion="tipoeq"]')]; const n = x => Number(x.querySelector('.n').textContent); return !!d && /Tipo:\s*Todos/.test(d.querySelector('summary').textContent) && c.length >= 5 && /^Todos/.test(c[0].textContent) && n(c[0]) === 21 && c.slice(1).reduce((s, x) => s + n(x), 0) === 21; }));
+  await elegirFiltro(t.page, '#eqContenido', '.chip[data-id="Portátil"]');
+  log('Equipos: escoger «Portátil» deja solo los portátiles, dice «Tipo: Portátil» y «Filtro: Portátil» y cuenta bien', await hasta(t.page, n => document.querySelectorAll('#eqContenido .card.eq-card').length === n && new RegExp(`${n} de 21 equipos`).test(document.getElementById('eqContenido').textContent) && /Filtro: Portátil/.test(document.getElementById('eqContenido').textContent) && /Tipo:\s*Portátil/.test(document.querySelector('#eqContenido details.filtro-desp summary').textContent) && document.querySelector('#eqContenido .chip[data-id="Portátil"]').getAttribute('aria-pressed') === 'true', nPort));
   await t.page.click('#sumEquipos button.sum[data-filtro="bodega"]');
-  log('Equipos: el filtro del tablero y el del tipo se suman («Filtro: En bodega · Portátil»)', await hasta(t.page, () => /Filtro: En bodega · Portátil/.test(document.getElementById('eqContenido').textContent) && [...document.querySelectorAll('#eqContenido .card[data-accion="ver"]')].every(c => /Portátil/.test(c.textContent))));
+  log('Equipos: el filtro del tablero y el del tipo se suman («Filtro: En bodega · Portátil»)', await hasta(t.page, () => /Filtro: En bodega · Portátil/.test(document.getElementById('eqContenido').textContent) && [...document.querySelectorAll('#eqContenido .card.eq-card')].every(c => /Portátil/.test(c.textContent))));
   await t.page.click('#eqContenido [data-accion="quitarfiltro"]:not([data-modo])');
-  log('Equipos: «Quitar» deja otra vez los 21 y la línea del filtro desaparece', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length === 21 && !/Filtro:/.test(document.getElementById('eqContenido').textContent)));
+  log('Equipos: «Quitar» deja otra vez los 21 y la línea del filtro desaparece', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21 && !/Filtro:/.test(document.getElementById('eqContenido').textContent)));
   await t.page.screenshot({ path: path.join(CAPTURAS, '15-equipos-chips.png') });
-  await t.page.click('#eqContenido .chip[data-id="Impresora"]'); await t.page.fill('#qEq', 'thinkpad');
+  await elegirFiltro(t.page, '#eqContenido', '.chip[data-id="Impresora"]'); await t.page.fill('#qEq', 'thinkpad');
   log('Equipos: sin resultados dice «No hay equipos con ese filtro» y ofrece «Quitar filtro»', await hasta(t.page, () => /No hay equipos con ese filtro/.test(document.getElementById('eqContenido').textContent) && !!document.querySelector('#eqContenido [data-accion="quitarfiltro"][data-modo="todo"]')));
   await t.page.click('#eqContenido [data-accion="quitarfiltro"][data-modo="todo"]');
-  log('Equipos: «Quitar filtro» limpia el tipo y la búsqueda', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length === 21 && document.getElementById('qEq').value === ''));
+  log('Equipos: «Quitar filtro» limpia el tipo y la búsqueda', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21 && document.getElementById('qEq').value === ''));
   await t.page.click('#eqSecciones [data-sec="actas"]'); await t.page.waitForSelector('#qAc');
   await t.page.fill('#qAc', 'demo-0004');
   log('Actas: el buscador encuentra el acta por un serial', await hasta(t.page, () => { const c = [...document.querySelectorAll('#eqContenido .card.tarea')]; return c.length === 1 && /Liliana Torres/.test(c[0].textContent); }));
@@ -459,7 +467,7 @@ try {
   log('el detalle del artículo dice en qué bodega está y el Resumen suma el valor de cada bodega', await t.page.evaluate(async () => { document.querySelector('#invSecciones [data-sec="resumen"]').click(); await new Promise(r => setTimeout(r, 300)); const x = document.getElementById('invContenido').textContent; return /Riohacha: \$[\s\d.]+ · Guamal: \$[\s\d.]+ · Bogotá: \$[\s\d.]+/.test(x); }), (await texto(t.page, '#invContenido')).slice(0, 400));
   await t.page.click('#invSecciones [data-sec="resumen"]');
   await t.page.click('#invSecciones [data-sec="compras"]');
-  await t.page.click('#invContenido .chip[data-val="todas"]');
+  await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]');
   await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-007"]');
   log('el detalle de una compra muestra cómo va (historial)', await hasta(t.page, () => !document.getElementById('shAccion').hidden && document.querySelectorAll('#acCampos .linea li').length >= 3 && /Recibido en bodega/.test(document.getElementById('acCampos').textContent)));
   await t.page.keyboard.press('Escape');
@@ -1065,7 +1073,7 @@ try {
   await t.page.keyboard.press('Escape');
   // Cuadro Autorizado · Pagado · Recibido en el detalle de la compra
   await t.page.click('#invSecciones [data-sec="compras"]');
-  await t.page.click('#invContenido .chip[data-sub="compras"][data-val="todas"]').catch(() => {});
+  await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]');
   await t.page.click(`#invContenido [data-accion="vercompra"][data-id="${cv.id}"]`); await hasta(t.page, () => !document.getElementById('shAccion').hidden);
   log('el detalle de una compra pagada y recibida trae el cuadro Autorizado · Pagado · Recibido, una fila por artículo', await hasta(t.page, () => { const th = [...document.querySelectorAll('#acCampos .cuadro-compra thead th')].map(x => x.textContent); return th.join() === 'Qué,Autorizado,Pagado,Recibido' && document.querySelectorAll('#acCampos .cuadro-compra tbody tr').length === 2; }));
   log('lo pagado se reparte por artículo (+25 %) y lo que no va a bodega dice a quién se entregó', await hasta(t.page, () => { const f = [...document.querySelectorAll('#acCampos .cuadro-compra tbody tr')].map(r => r.textContent); return /Taladro percutor/.test(f[0]) && /\$\s?5\.875\.000/.test(f[0]) && /\+25 %/.test(f[0]) && /No va a bodega: se entregó a Mauricio Giraldo/.test(f[0]) && /\$\s?1\.625\.000/.test(f[1]); }));
@@ -1642,7 +1650,7 @@ try {
     log('cambia a Carolina Castillo (Jefe) otra vez', await cambiar(t.page, 'jefe'));
     await t.page.click('.tab[data-vista="inventario"]');
     // Compras: la bodega a la vista, el filtro y la línea de una compra nueva
-    await secInv('compras'); await t.page.click('#invContenido .chip[data-sub="compras"][data-val="todas"]'); await esp(250);
+    await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
     log('la compra co-003 (resmas) dice «va a Guamal» y lleva su etiqueta de bodega', (await filas('#invContenido [data-accion="vercompra"][data-id="co-003"]')).some(x => /va a Guamal/.test(x) && /Guamal/.test(x)));
     await t.page.click('#invContenido .chip[data-sub="bodCom"][data-val="Guamal"]'); await esp(250);
     const idsG = await t.page.evaluate(() => [...document.querySelectorAll('#invContenido [data-accion="vercompra"]')].map(c => c.dataset.id));
@@ -1657,7 +1665,7 @@ try {
     // Compra recibida en otra bodega (compra creada aquí)
     await t.page.evaluate(() => window.nube.lote([['set', 'compras', 'co-p8', { que: 'Botas de seguridad talla 40', cantidad: 6, unidad: 'pares', categoria: 'EPP', valorAprox: 510000, paraQue: 'Reponer la bodega', proyecto: 'Proyecto Costa Norte', pide: 'Andrés Beltrán', pideRol: 'asistente', autoriza: 'Mauricio Giraldo', autorizaJefe: '', estado: 'comprado', proveedor: 'Ferretería El Faro', valorReal: 480000, fechaPedido: '2026-11-10', fechaCompra: '2026-11-12', entregadoA: '', motivoRechazo: '', articuloId: 'ar-001', factura: '', revisada: false, historial: [{ fecha: '2026-11-10T10:00:00.000Z', texto: 'Pidió la compra', por: 'Andrés Beltrán' }],
       lineas: [{ que: 'Botas de seguridad talla 40', cantidad: 6, unidad: 'pares', valor: 510000, articuloId: 'ar-001', bodega: 'Riohacha' }] }]]));
-    await secInv('compras'); await t.page.click('#invContenido .chip[data-sub="compras"][data-val="todas"]'); await esp(250);
+    await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
     await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-p8"]'); await hojaAb();
     await t.page.evaluate(() => { window.print = () => {}; });
     await t.page.click('#acCampos [data-accion="imprimirorden"]'); await esp(400);
@@ -1712,7 +1720,7 @@ try {
     log('su movimiento es una entrada «compra» en Guamal con la compra, el costo, el saldo y «partes», y sin lineaArticuloId', mCas.length === 1 && mCas[0].articuloId === aCas[0].id && mCas[0].tipo === 'entrada' && mCas[0].motivo === 'compra' && mCas[0].bodega === 'Guamal' && mCas[0].cantidad === 5 && mCas[0].saldo === 5 && mCas[0].costoUnit === 20000 && JSON.stringify(mCas[0].partes) === '[{"i":0,"cantidad":5}]' && !('lineaArticuloId' in mCas[0]) && !('bodegaPedida' in mCas[0]) && aCas[0].ultimoMov === Object.entries(dCas.movimientos).find(([, m]) => m.compraId === cCas.id)[0], JSON.stringify(mCas));
     const hCas = dCas.compras[cCas.id].historial.map(h => h.texto).pop(), avCas = Object.values(dCas.avisos).find(a => a.titulo === 'Llegó tu compra' && /Cascos blancos/.test(a.texto));
     log('el historial de la compra y el aviso a quien la pidió dicen que se creó el artículo nuevo en la bodega de Guamal', /^Artículo nuevo creado en la bodega de Guamal: 5 unidades/.test(hCas) && !!avCas && avCas.para === 'jefe' && /bodega de Guamal \(artículo nuevo creado\)/.test(avCas.texto), JSON.stringify([hCas, avCas]));
-    await secInv('compras'); await t.page.click('#invContenido .chip[data-sub="compras"][data-val="todas"]'); await esp(250);
+    await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
     await t.page.click('#invContenido [data-accion="vercompra"][data-id="' + cCas.id + '"]'); await hojaAb();
     log('el cuadro de la compra cuenta la línea nueva (5 unidades recibidas) y no dice «faltan»', await hasta(t.page, () => { const x = document.getElementById('acCampos').querySelector('.cuadro-compra').textContent; return /5 unidades/.test(x) && !/faltan|No va a bodega/.test(x); }));
     await cerrarHoja();
@@ -1725,7 +1733,7 @@ try {
     // Llega a otra bodega que la pedida: pide el motivo y el artículo nace allí
     await t.page.evaluate(() => window.nube.lote([['set', 'compras', 'co-p9', { que: 'Overoles azules', cantidad: 4, unidad: 'unidades', categoria: 'EPP', valorAprox: 200000, paraQue: 'Prueba de artículo nuevo', proyecto: 'Oficina', pide: 'Andrés Beltrán', pideRol: 'asistente', autoriza: 'Mauricio Giraldo', autorizaJefe: '', estado: 'comprado', proveedor: 'Ferretería El Faro', valorReal: 180000, fechaPedido: '2026-11-10', fechaCompra: '2026-11-12', entregadoA: '', motivoRechazo: '', articuloId: '', factura: '', revisada: false,
       historial: [{ fecha: '2026-11-10T10:00:00.000Z', texto: 'Pidió la compra', por: 'Andrés Beltrán' }], cotizaciones: [], lineas: [{ que: 'Overoles azules', cantidad: 4, unidad: 'unidades', valor: 200000, articuloId: '', bodega: 'Guamal', nuevo: true, categoria: 'EPP' }] }]]));
-    await secInv('compras'); await t.page.click('#invContenido .chip[data-sub="compras"][data-val="todas"]'); await esp(250);
+    await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
     await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-p9"]'); await hojaAb();
     await t.page.click('#acCampos [data-accion="recibir"]'); await hasta(t.page, () => !!document.getElementById('acBodLlego'));
     await t.page.selectOption('#acBodLlego', 'Riohacha'); await esp(200); await t.page.click('#acPrimario');
@@ -1739,7 +1747,7 @@ try {
     // Una compra con 2 líneas (una nueva y una de la bodega) se recibe de una vez
     await t.page.evaluate(() => window.nube.lote([['set', 'compras', 'co-p10', { que: 'Gafas claras y 1 más', cantidad: 2, unidad: 'artículos', categoria: 'EPP', valorAprox: 100000, paraQue: 'Prueba de artículo nuevo', proyecto: 'Oficina', pide: 'Andrés Beltrán', pideRol: 'asistente', autoriza: 'Mauricio Giraldo', autorizaJefe: '', estado: 'comprado', proveedor: 'Ferretería El Faro', valorReal: 100000, fechaPedido: '2026-11-10', fechaCompra: '2026-11-12', entregadoA: '', motivoRechazo: '', articuloId: '', factura: '', revisada: false,
       historial: [{ fecha: '2026-11-10T10:00:00.000Z', texto: 'Pidió la compra', por: 'Andrés Beltrán' }], cotizaciones: [], lineas: [{ que: 'Gafas claras', cantidad: 3, unidad: 'unidades', valor: 90000, articuloId: '', bodega: 'Riohacha', nuevo: true, categoria: 'EPP' }, { que: 'Cinta aislante', cantidad: 2, unidad: 'rollos', valor: 10000, articuloId: 'ar-009', bodega: 'Riohacha' }] }]]));
-    await secInv('compras'); await t.page.click('#invContenido .chip[data-sub="compras"][data-val="todas"]'); await esp(250);
+    await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
     const cinta0 = await art('ar-009');
     await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-p10"]'); await hojaAb();
     await t.page.click('#acCampos [data-accion="recibir"]'); await hasta(t.page, () => !!document.getElementById('rb0'));
@@ -1847,10 +1855,10 @@ try {
     log('«Quién lo ha tenido» dice «última vez» con día, hora y «hace…» (sin inventar hora si no la hay)', /última vez \d{1,2} \S+(?: \d{4})?, \d{1,2}:\d{2} [ap]\. m\. · /.test(await texto(t.page, '#veCampos')), (await texto(t.page, '#veCampos')).match(/última vez[^\n]*/g)?.join(' | '));
     const t0 = await todosH(), hist0 = (await datosApp()).vehiculos['ve-abc123'].historial.length;
     log('con «Ver más» sale todo (46): las 8 salidas (cada una una sola vez), las novedades, los 14 tanqueos y los mantenimientos', t0.length === 46 && t0.filter(x => x === 'Salió con Oscar Farfán').length === 8 && t0.filter(x => x === 'Llegó con Oscar Farfán').length === 8 && t0.filter(x => /^Novedad: /.test(x)).length === 5 && t0.filter(x => /^Tanqueo: /.test(x)).length === 14 && t0.filter(x => /^Mantenimiento hecho/.test(x)).length === 5, JSON.stringify(t0));
-    await t.page.click('#veCampos [data-accion="lineafiltro"][data-id="combustible"]'); await esp(250);
+    await elegirFiltro(t.page, '#veCampos', '[data-accion="lineafiltro"][data-id="combustible"]'); await esp(250);
     const tc = await titulosH();
     log('el filtro «Combustible» deja solo los 14 tanqueos', tc.length === 14 && tc.every(x => /^Tanqueo: /.test(x)), JSON.stringify(tc));
-    await t.page.click('#veCampos [data-accion="lineafiltro"][data-id="todo"]'); await esp(200);
+    await elegirFiltro(t.page, '#veCampos', '[data-accion="lineafiltro"][data-id="todo"]'); await esp(200);
     await t.page.click('#veCampos [data-accion="lineaorden"][data-id="viejo"]'); await esp(250);
     const tv = await todosH();
     log('«Desde el comienzo» invierte el orden', tv.length === t0.length && tv[0] === t0[t0.length - 1] && tv[tv.length - 1] === t0[0], JSON.stringify([tv[0], t0[t0.length - 1]]));
@@ -1862,7 +1870,7 @@ try {
     await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
     await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-def456"]'); await abiertaVeh(); await esp(250);
     log('al abrir otro carro el filtro vuelve a «Todo»', await t.page.evaluate(() => document.querySelector('#veCampos [data-accion="lineafiltro"][data-id="todo"]').getAttribute('aria-pressed') === 'true' && document.querySelector('#veCampos [data-accion="lineaorden"][data-id="nuevo"]').getAttribute('aria-pressed') === 'true'));
-    await t.page.click('#veCampos [data-accion="lineafiltro"][data-id="mtto"]'); await esp(250);
+    await elegirFiltro(t.page, '#veCampos', '[data-accion="lineafiltro"][data-id="mtto"]'); await esp(250);
     const tm = await titulosH();
     log('«Mantenimiento y llantas» del DEF 456 trae la novedad de la llanta y el cambio de aceite', tm.some(x => /^Novedad: /.test(x)) && tm.some(x => /^Mantenimiento hecho: Cambio de aceite/.test(x)) && tm.every(x => /^(Novedad|Mantenimiento|Plan de mantenimiento)/.test(x)), JSON.stringify(tm));
     await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
@@ -2558,7 +2566,7 @@ try {
   const cerrarEq = async () => { await esp(700); if (!(await t.page.evaluate(() => document.getElementById('shEq').hidden))) await t.page.keyboard.press('Escape'); return hasta(t.page, () => document.getElementById('shEq').hidden); };
   const txtEq = () => texto(t.page, '#eqContenido');
   await t.page.click('.tab[data-vista="equipos"]'); await t.page.click('#eqSecciones [data-sec="equipos"]'); await t.page.waitForSelector('#qEq'); await t.page.fill('#qEq', '');
-  log('Equipos: los 21 en uso o en bodega salen en la lista y los 2 de baja quedan aparte, en «De baja (2)» (no cuentan en «21 de 21 equipos»)', await hasta(t.page, () => { const x = document.getElementById('eqContenido').textContent; return document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length === 21 && /21 de 21 equipos/.test(x) && /De baja \(2\)/.test(x) && !!document.querySelector('#eqContenido [data-accion="verbaja"]'); }), await txtEq());
+  log('Equipos: los 21 en uso o en bodega salen en la lista y los 2 de baja quedan aparte, en «De baja (2)» (no cuentan en «21 de 21 equipos»)', await hasta(t.page, () => { const x = document.getElementById('eqContenido').textContent; return document.querySelectorAll('#eqContenido .card.eq-card').length === 21 && /21 de 21 equipos/.test(x) && /De baja \(2\)/.test(x) && !!document.querySelector('#eqContenido [data-accion="verbaja"]'); }), await txtEq());
   await t.page.click('#eqContenido [data-accion="verbaja"]');
   log('«Ver los de baja» muestra la tarjeta del DEMO-0013 con su estado «De baja» y el motivo', await hasta(t.page, () => { const c = document.querySelector('#eqContenido .card[data-id="eq-013"]'); return !!c && /De baja/.test(c.textContent) && /Obsoleto/.test(c.textContent) && !/Mantenimiento/.test(c.textContent); }));
   await t.page.click('#eqContenido .card[data-id="eq-013"]'); await abiertaEq();
@@ -2861,7 +2869,7 @@ try {
       return hasta(s.page, c => document.getElementById('shPersona').hidden && window.nube && window.nube.correo() === c && window.App && window.App.S.persona && window.App.S.persona.correo === c, correo);
     };
     const placasVeh = () => s.page.evaluate(() => [...document.querySelectorAll('#vehContenido .card .placa')].map(x => x.textContent.trim()).sort());
-    const serialesEq = () => s.page.evaluate(() => [...document.querySelectorAll('#eqContenido .card[data-accion="ver"] .card-title small')].map(x => x.textContent.trim()).sort());
+    const serialesEq = () => s.page.evaluate(() => [...document.querySelectorAll('#eqContenido .card.eq-card .card-title small')].map(x => x.textContent.trim()).sort());
 
     await s.page.goto(URL);
     await s.page.waitForSelector('#entradaLista .agrupar-personas');
@@ -2962,7 +2970,7 @@ try {
         && !document.querySelector('#eqContenido [data-accion="hecha"][data-id="ta-001"]')));
     await s.page.click('#eqSecciones [data-sec="equipos"]');
     log('Sedes Kevin Solano: ve solo los 5 equipos de Riohacha (DEMO-0014 a DEMO-0018), nada de Bogotá ni Guamal',
-      await hasta(s.page, () => [...document.querySelectorAll('#eqContenido .card[data-accion="ver"] .card-title small')].map(x => x.textContent.trim()).sort().join(',') === 'DEMO-0014,DEMO-0015,DEMO-0016,DEMO-0017,DEMO-0018'),
+      await hasta(s.page, () => [...document.querySelectorAll('#eqContenido .card.eq-card .card-title small')].map(x => x.textContent.trim()).sort().join(',') === 'DEMO-0014,DEMO-0015,DEMO-0016,DEMO-0017,DEMO-0018'),
       JSON.stringify(await serialesEq()));
     await s.page.screenshot({ path: path.join(CAPTURAS, '56-kevin-equipos-riohacha.png'), fullPage: true });
     await s.page.click('#eqContenido .card[data-id="eq-018"]'); await s.page.waitForSelector('#shEq:not([hidden])');
@@ -2976,7 +2984,7 @@ try {
     log('Sedes Fabián Barbosa (Equipos Bogotá): ve solo «Solo tu sede: Bogotá» y los 12 equipos activos de Bogotá (DEMO-0001 a DEMO-0012)',
       (await texto(s.page, '#rolTop')) === 'Encargado de equipos · Bogotá'
       && await hasta(s.page, () => {
-        const ser = [...document.querySelectorAll('#eqContenido .card[data-accion="ver"] .card-title small')].map(x => x.textContent.trim()).sort();
+        const ser = [...document.querySelectorAll('#eqContenido .card.eq-card .card-title small')].map(x => x.textContent.trim()).sort();
         return /Solo tu sede: Bogotá/.test(document.getElementById('eqContenido').textContent) && ser.length === 12 && ser.includes('DEMO-0001') && !ser.some(x => /DEMO-001[4-9]|DEMO-002/.test(x));
       }), JSON.stringify(await serialesEq()));
     await s.page.screenshot({ path: path.join(CAPTURAS, '57-fabian-equipos-bogota.png'), fullPage: true });
@@ -2986,7 +2994,7 @@ try {
     await s.page.click('.tab[data-vista="equipos"]');
     await s.page.click('#eqSecciones [data-sec="equipos"]');
     log('Sedes Ángel Ortiz (Soporte): ve los 21 equipos de las 3 sedes, filtro por sede y «Cómo está cada sede»',
-      await hasta(s.page, () => document.querySelectorAll('#eqContenido .card[data-accion="ver"]').length === 21
+      await hasta(s.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21
         && [...document.querySelectorAll('#eqContenido [data-sede]')].map(b => b.dataset.sede).join(',') === 'todas,Bogotá,Riohacha,Guamal'
         && /Cómo está cada sede/.test(document.getElementById('eqContenido').textContent)));
     await s.page.screenshot({ path: path.join(CAPTURAS, '58-angel-soporte-todas-sedes.png'), fullPage: true });
@@ -3022,6 +3030,139 @@ try {
 
     log('Sedes (Fase 1): sin errores de consola', s.errores.length === 0, s.errores.join(' | '));
     await s.ctx.close();
+  }
+
+  console.log('10. Fase 2: revisión rápida, desplegables y Equipos más simple');
+  {
+    const f2 = await telefono();
+    await f2.page.goto(URL);
+    await entrar(f2.page, 'jefe'); await datosListos(f2.page);
+
+    // 10.1 Revisión rápida en salida y llegada (Todo bien / Limpiar / contador)
+    await f2.page.click('.tab[data-vista="vehiculos"]');
+    await f2.page.click('#vehSecciones [data-sec="carros"]');
+    await f2.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]');
+    await f2.page.waitForSelector('#shVeh:not([hidden])');
+    await f2.page.click('#veCampos [data-accion="salida"]');
+    await hasta(f2.page, () => !!document.querySelector('#veCampos [data-accion="revtodo"]'));
+    log('Fase 2 revisión salida: empieza con «Faltan 15 de 15 puntos» y trae los botones «Todo bien» y «Limpiar»',
+      await hasta(f2.page, () => /Faltan 15 de 15 puntos/.test(document.getElementById('vsFalta').textContent)
+        && !!document.querySelector('#veCampos [data-accion="revtodo"]')
+        && !!document.querySelector('#veCampos [data-accion="revlimpiar"]')));
+    await f2.page.click('#veCampos [data-accion="revtodo"]');
+    log('Fase 2 revisión salida: «Todo bien» marca los 15 puntos en Bien y actualiza el contador',
+      await hasta(f2.page, () => document.querySelectorAll('#veCampos input[name^="vr_"][value="bien"]:checked').length === 15
+        && /Los 15 puntos de la revisión están marcados/.test(document.getElementById('vsFalta').textContent)));
+    await f2.page.check('#veCampos input[name="vr_frenos"][value="mal"]', { force: true });
+    log('Fase 2 revisión salida: después de «Todo bien», cambiar frenos a Mal muestra el aviso «Este carro no debe salir»',
+      await hasta(f2.page, () => /Este carro no debe salir/.test(document.getElementById('vsAlerta').textContent)));
+    await f2.page.click('#veCampos [data-accion="revlimpiar"]');
+    log('Fase 2 revisión salida: «Limpiar» desmarca los 15 puntos, quita el aviso y vuelve a «Faltan 15 de 15 puntos»',
+      await hasta(f2.page, () => document.querySelectorAll('#veCampos input[name^="vr_"]:checked').length === 0
+        && /Faltan 15 de 15 puntos/.test(document.getElementById('vsFalta').textContent)
+        && !/Este carro no debe salir/.test(document.getElementById('vsAlerta').textContent)));
+    // Registrar salida para probar los mismos botones en la llegada
+    await f2.page.fill('#vsKm', '45210');
+    const IMG2 = path.join(RAIZ, 'iconos', 'control-512.png');
+    for (const k of ['frente', 'atras', 'izquierda', 'derecha', 'llantas']) await f2.page.setInputFiles('#vf_' + k, IMG2);
+    await hasta(f2.page, () => [...document.querySelectorAll('#veCampos .fotos-grid img')].every(i => !i.hidden));
+    await f2.page.click('#veCampos [data-accion="revtodo"]');
+    await f2.page.click('#vePrimario');
+    await hasta(f2.page, () => document.getElementById('shVeh').hidden);
+    await f2.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]');
+    await f2.page.waitForSelector('#shVeh:not([hidden])');
+    await f2.page.click('#veCampos [data-accion="llegada"]');
+    await hasta(f2.page, () => !!document.querySelector('#veCampos [data-accion="revtodo"]'));
+    log('Fase 2 revisión llegada: también trae «Todo bien», «Limpiar» y el contador de 15 puntos',
+      await hasta(f2.page, () => /Faltan 15 de 15 puntos/.test(document.getElementById('vsFalta').textContent)));
+    await f2.page.click('#veCampos [data-accion="revtodo"]');
+    const lleBien = await hasta(f2.page, () => document.querySelectorAll('#veCampos input[name^="vr_"][value="bien"]:checked').length === 15
+      && /Los 15 puntos de la revisión están marcados/.test(document.getElementById('vsFalta').textContent));
+    await f2.page.click('#veCampos [data-accion="revlimpiar"]');
+    const lleLimp = await hasta(f2.page, () => document.querySelectorAll('#veCampos input[name^="vr_"]:checked').length === 0
+      && /Faltan 15 de 15 puntos/.test(document.getElementById('vsFalta').textContent));
+    log('Fase 2 revisión llegada: «Todo bien» marca los 15 y «Limpiar» los desmarca', lleBien && lleLimp);
+    await f2.page.keyboard.press('Escape');
+    if (await visible(f2.page, '#cfSi')) await f2.page.click('#cfSi');
+    await hasta(f2.page, () => document.getElementById('shVeh').hidden);
+
+    // 10.2 Desplegables (≥5 opciones) y chips (≤4 opciones + pestañas)
+    log('Fase 2 desplegables Vehículos: el filtro de carros (estado) sigue como chips y el historial (7 opciones) es desplegable',
+      await f2.page.evaluate(() => !document.querySelector('#vehContenido details.filtro-desp') && document.querySelectorAll('#vehContenido .chip[data-accion="filtroveh"]').length === 5));
+    await f2.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]');
+    await f2.page.waitForSelector('#shVeh:not([hidden])');
+    const histSum = await texto(f2.page, '#veCampos details.filtro-desp summary');
+    await f2.page.focus('#veCampos details.filtro-desp summary');
+    await f2.page.keyboard.press('Enter');
+    const histAbrio = await f2.page.evaluate(() => document.querySelector('#veCampos details.filtro-desp').open === true);
+    await f2.page.click('#veCampos [data-accion="lineafiltro"][data-id="combustible"]');
+    const histElegido = await hasta(f2.page, () => /Mostrar:\s*Combustible/.test(document.querySelector('#veCampos details.filtro-desp summary').textContent));
+    log('Fase 2 desplegables Vehículos: historial abre con teclado, al escoger actualiza el resumen a «Mostrar: Combustible»',
+      /Mostrar:\s*Todo/.test(histSum) && histAbrio && histElegido, `${histSum} | ${histAbrio} | ${histElegido}`);
+    await f2.page.keyboard.press('Escape'); await hasta(f2.page, () => document.getElementById('shVeh').hidden);
+
+    await f2.page.click('.tab[data-vista="inventario"]');
+    await f2.page.click('#invSecciones [data-sec="existencias"]');
+    log('Fase 2 desplegables Inventario: Existencias trae desplegable «Categoría: Todas» y bodega (4 opciones) sigue como chips',
+      await hasta(f2.page, () => /Categoría:\s*Todas/.test(document.querySelector('#invContenido details.filtro-desp summary')?.textContent || '')
+        && document.querySelectorAll('#invContenido .chips .chip[data-sub="bodega"]').length === 4));
+    await elegirFiltro(f2.page, '#invContenido', '.chip[data-sub="categoria"][data-val="EPP"]');
+    log('Fase 2 desplegables Inventario: escoger «EPP» filtra los artículos y el resumen dice «Categoría: EPP»',
+      await hasta(f2.page, () => /Categoría:\s*EPP/.test(document.querySelector('#invContenido details.filtro-desp summary').textContent)
+        && document.querySelectorAll('#invContenido .card.art').length >= 1
+        && [...document.querySelectorAll('#invContenido .card.art')].every(c => /EPP/.test(c.textContent))));
+    await elegirFiltro(f2.page, '#invContenido', '.chip[data-sub="categoria"][data-val="todas"]');
+    await f2.page.click('#invSecciones [data-sec="compras"]');
+    log('Fase 2 desplegables Inventario: Compras (5 estados) usa desplegable «Estado: En curso» y bodegas (4) siguen como chips',
+      await hasta(f2.page, () => /Estado:\s*En curso/.test(document.querySelector('#invContenido details.filtro-desp summary')?.textContent || '')
+        && document.querySelectorAll('#invContenido .chips .chip[data-sub="bodCom"]').length === 4));
+
+    // 10.3 Equipos más simple (código grande, estado, sede, quién lo tiene, Entregar / Recibir y «Más»)
+    await f2.page.click('.tab[data-vista="equipos"]');
+    await f2.page.click('#eqSecciones [data-sec="equipos"]');
+    await hasta(f2.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21);
+    log('Fase 2 Equipos: código grande (≥ 18 px), estado, sede, quién lo tiene, «Entregar» en bodega, «Recibir» en asignado y menú «Más»',
+      await f2.page.evaluate(() => {
+        const bod = document.querySelector('#eqContenido .card.eq-card[data-id="eq-007"]');
+        const asig = document.querySelector('#eqContenido .card.eq-card[data-id="eq-001"]');
+        const tam = bod ? parseFloat(getComputedStyle(bod.querySelector('.card-title small')).fontSize) : 0;
+        return !!bod && !!asig && tam >= 18
+          && /DEMO-0007/.test(bod.textContent) && /En bodega/.test(bod.textContent) && /Sede Bogotá/.test(bod.textContent)
+          && !!bod.querySelector('[data-accion="entregar"][data-id="eq-007"]')
+          && !!bod.querySelector('details.menu-mas summary')
+          && /DEMO-0001/.test(asig.textContent) && /Asignado/.test(asig.textContent) && /Jorge Ibarra/.test(asig.textContent)
+          && !!asig.querySelector('[data-accion="devolver"]')
+          && !!asig.querySelector('details.menu-mas summary');
+      }));
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '60-equipos-tarjetas-simples.png'), fullPage: true });
+    await f2.page.click('#eqContenido .card.eq-card[data-id="eq-007"] [data-accion="entregar"]');
+    log('Fase 2 Equipos: «Entregar» en la tarjeta abre el acta con ese equipo marcado',
+      await hasta(f2.page, () => !document.getElementById('shEq').hidden && document.getElementById('ehEq_eq-007')?.checked === true));
+    await f2.page.keyboard.press('Escape');
+    if (await visible(f2.page, '#cfSi')) await f2.page.click('#cfSi');
+    await hasta(f2.page, () => document.getElementById('shEq').hidden);
+    await f2.page.click('#eqContenido .card.eq-card[data-id="eq-001"] [data-accion="devolver"]');
+    log('Fase 2 Equipos: «Recibir» en un equipo asignado abre la devolución con esa persona',
+      await hasta(f2.page, () => !document.getElementById('shEq').hidden && !!document.getElementById('ehEqD_eq-001')));
+    await f2.page.keyboard.press('Escape');
+    if (await visible(f2.page, '#cfSi')) await f2.page.click('#cfSi');
+    await hasta(f2.page, () => document.getElementById('shEq').hidden);
+    await f2.page.click('#eqContenido .card.eq-card[data-id="eq-007"] details.menu-mas summary');
+    log('Fase 2 Equipos: el menú «Más» trae Hoja de vida, Compra y garantía, Dar de baja y Cambiar de sede',
+      await hasta(f2.page, () => {
+        const m = document.querySelector('#eqContenido .card.eq-card[data-id="eq-007"] details.menu-mas');
+        return m && m.open && !!m.querySelector('[data-accion="ver"]') && !!m.querySelector('[data-accion="datoscompra"]') && !!m.querySelector('[data-accion="pedirbaja"]') && !!m.querySelector('[data-accion="cambiarsede"]');
+      }));
+    await f2.page.keyboard.press('Escape');
+    log('Fase 2 Equipos: Escape cierra el menú «Más» y no abre ni cierra nada más',
+      await hasta(f2.page, () => document.querySelector('#eqContenido .card.eq-card[data-id="eq-007"] details.menu-mas').open === false));
+    // 360 px sin desborde
+    await f2.page.setViewportSize({ width: 360, height: 800 }); await esp(200);
+    log('Fase 2: en 360 px Equipos con desplegable y tarjetas nuevas no se sale de la pantalla',
+      await f2.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
+
+    log('Fase 2: sin errores de consola', f2.errores.length === 0, f2.errores.join(' | '));
+    await f2.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

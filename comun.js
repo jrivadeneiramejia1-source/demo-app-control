@@ -254,7 +254,7 @@
   /** Deja de `info` (lo que entrega Camara.tomar) solo lo que se guarda: cuándo, dónde, por qué no hay GPS y si se tomó en la app (sin el texto del sello). */
   const infoFoto = info => (info && typeof info === 'object' ? {
     tomadaEn: String(info.tomadaEn || new Date().toISOString()).slice(0, 40), lat: numONulo(info.lat), lon: numONulo(info.lon), precision: numONulo(info.precision),
-    gps: GPS_OK.includes(info.gps) ? info.gps : 'no-hay', origen: info.origen === 'archivo' ? 'archivo' : 'camara' } : null);
+    gps: GPS_OK.includes(info.gps) ? info.gps : 'no-hay', origen: ['archivo', 'telefono'].includes(info.origen) ? info.origen : 'camara' } : null);
   /** Info de una foto que NO se tomó en la app (un archivo de la galería o del respaldo): sin lugar y marcada como «archivo». */
   const infoArchivo = f => infoFoto({ tomadaEn: new Date(f && f.lastModified > 0 ? f.lastModified : Date.now()).toISOString(), lat: null, lon: null, precision: null, gps: 'no-hay', origen: 'archivo' });
   /** Campos para guardar junto a la foto: `fotoInfo` y `servidorEn` (la hora del servidor, que nadie puede inventar). Sin info, no agrega nada.
@@ -271,9 +271,10 @@
     if (!info || typeof info !== 'object') return '';
     const pildora = (t, c) => `<span class="pill ${c}">${esH(t)}</span>`, partes = [];
     const lat = numONulo(info.lat), lon = numONulo(info.lon), prec = numONulo(info.precision);
-    if (info.origen === 'archivo') partes.push(pildora('No se tomó en la app', 's-warn'));
+    if (info.origen === 'archivo') partes.push(pildora('Foto de la galería: no se tomó en el momento', 's-warn'));
     else if (info.gps === 'ok' && lat != null && lon != null) partes.push(pildora(prec != null ? `GPS ±${Math.round(prec)} m` : 'GPS', 's-disco'));
     else partes.push(pildora('Sin GPS', 's-warn'));
+    if (info.origen === 'telefono') partes.unshift(pildora('Cámara del teléfono', 's-pend'));
     if (info.origen !== 'archivo' && info.gps === 'ok' && lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) {
       const a = lat.toFixed(5), o = lon.toFixed(5);
       partes.push(`<a class="foto-mapa" href="https://www.openstreetmap.org/?mlat=${a}&amp;mlon=${o}#map=18/${a}/${o}" target="_blank" rel="noopener">Ver en el mapa</a>`);
@@ -286,8 +287,26 @@
     }
     return `<div class="foto-nota">${partes.join('')}</div>`;
   };
+  /** Filtro de 5 opciones o más: un desplegable «Etiqueta: Opción». Con 4 o menos se quedan los botones (chips). `ops`: [{ k, t, n }]; `attrs(k)`: atributos data-* de cada opción. */
+  const filtroDesp = ({ etiqueta, aria, ops, actual, attrs }) => {
+    const chip = o => `<button type="button" class="chip" ${attrs(o.k)} aria-pressed="${actual === o.k}">${esH(o.t)}${o.n != null ? ` <span class="n">${o.n}</span>` : ''}</button>`;
+    if (ops.length < 5) return `<div class="chips" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div>`;
+    const esc = ops.find(o => o.k === actual) || ops[0];
+    return `<details class="filtro-desp"><summary>${esH(etiqueta)}: <b>${esH(esc.t)}</b></summary><div class="filtro-desp-lista" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div></details>`;
+  };
+  // Desplegables de filtros y menús «Más»: se cierran al escoger una opción, al tocar fuera y con Escape.
+  document.addEventListener('click', e => {
+    document.querySelectorAll('details.filtro-desp[open], details.menu-mas[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.chip, .menu-mas-lista button')) d.open = false; });
+  });
+  document.addEventListener('keydown', e => {
+    if (e.key !== 'Escape' || document.querySelector('.cam, .visor')) return;
+    const d = [...document.querySelectorAll('details.filtro-desp[open], details.menu-mas[open]')].find(x => x.offsetParent !== null);
+    if (!d) return;
+    e.stopPropagation(); d.open = false;
+    const s = d.querySelector('summary'); if (s) s.focus();
+  }, true);
   window.UI = Object.freeze({
-    contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto,
+    filtroDesp, contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto,
     /** Una cifra del tablero. Con filtro, es un botón que filtra la lista al tocarlo. */
     cifra: ({ k, n, lbl, icono, tono, filtro, activo }) => {
       const dentro = `<span class="sum-ico" aria-hidden="true">${ico(icono)}</span><span class="num" data-k="${esH(k)}">${Number(n) || 0}</span><span class="sum-lbl">${esH(lbl)}</span>`;
@@ -370,12 +389,12 @@
     comprimir: (canvas, maximo, lado) => {
       const L = lado || 1280, M = maximo || 450000;
       let esc = Math.min(1, L / Math.max(canvas.width, canvas.height)), dato = '';
-      for (let vuelta = 0; vuelta < 5; vuelta++) {
+      // Primero baja la calidad (0,85 → 0,5) con el mismo tamaño; solo si aun así no cabe, achica la foto y repite.
+      for (let vuelta = 0; vuelta < 9; vuelta++) {
         const cv = document.createElement('canvas');
         cv.width = Math.max(1, Math.round(canvas.width * esc)); cv.height = Math.max(1, Math.round(canvas.height * esc));
         cv.getContext('2d').drawImage(canvas, 0, 0, cv.width, cv.height);
-        let q = 0.62; dato = cv.toDataURL('image/jpeg', q);
-        while (dato.length > M && q > 0.25) { q -= 0.08; dato = cv.toDataURL('image/jpeg', q); }
+        for (const q of [0.85, 0.78, 0.71, 0.64, 0.57, 0.5]) { dato = cv.toDataURL('image/jpeg', q); if (dato.length <= M) break; }
         if (dato.length <= M) break;
         esc *= 0.75;
       }

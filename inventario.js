@@ -46,7 +46,7 @@
   const EST_SOL = { pendiente: ['En espera', 's-org', 'org'], entregada: ['Entregado', 's-disco', 'disco'], rechazada: ['No se entregó', 's-peligro', 'peligro'] };
   const MOTIVO_MOV = { traslado: 'Traslado entre bodegas', inicial: 'Cantidad inicial', compra: 'Compra recibida', entrega: 'Entrega', devolucion: 'Devolución', conteo: 'Ajuste por conteo', dano: 'Daño o pérdida', precio: 'Cambio de precio' };
   let seccion = 'hacer';
-  const sub = { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas' };
+  const sub = { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', categoria: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas' };
   // Qué clave de filtro de bodega tiene cada parte (el Panorama la reinicia al llevar a una parte).
   const BOD_DE_SEC = { hacer: 'bodHacer', movimientos: 'bodMov', solicitudes: 'bodSol', compras: 'bodCom', conteo: 'bodCon', resumen: 'bodRes' };
   let guardando = false, preparando = 0, accion = null, pushPendientes = [], rolPintado = '';
@@ -354,6 +354,7 @@
       const bodIni = perm() === 'bodega' ? (leerMiBodega(true) || window.DEMO.sedeDe(S.persona)) : 'todas';
       sub.bodega = bodIni;
       sub.bodHacer = bodIni;
+      sub.categoria = 'todas';
     }
     const f = S.filtro.inventario;
     // Al tocar una cifra, al Gerente se le abre su lista ya filtrada; al soltar la cifra, el filtro vuelve a como estaba (antes se quedaba pegado).
@@ -555,7 +556,9 @@
     const orden = { agotado: 0, bajo: 1, bien: 2 };
     const todos = articulos().slice().sort((a, b) => (orden[estadoArt(a)] - orden[estadoArt(b)]) || String(a.nombre).localeCompare(String(b.nombre)));
     const nq = normCod(q);   // «BOT-040» o «bot 040» también encuentran el código BOT040
-    const vis = todos.filter(a => (!['agotado', 'bajo'].includes(f) || f === estadoArt(a)) && (sub.bodega === 'todas' || bodegaDe(a) === sub.bodega) && (!q || texto(a.nombre, a.categoria, bodegaDe(a), a.ubicacion, a.proveedor, a.codigo).includes(q) || (nq.length >= 3 && a.codigo && normCod(a.codigo).includes(nq))));
+    const baseBod = todos.filter(a => (!['agotado', 'bajo'].includes(f) || f === estadoArt(a)) && (sub.bodega === 'todas' || bodegaDe(a) === sub.bodega));
+    const cats = Array.from(new Set(baseBod.map(a => a.categoria).filter(Boolean).concat(sub.categoria !== 'todas' ? [sub.categoria] : []))).sort((a, b) => String(a).localeCompare(String(b), 'es'));
+    const vis = baseBod.filter(a => (sub.categoria === 'todas' || a.categoria === sub.categoria) && (!q || texto(a.nombre, a.categoria, bodegaDe(a), a.ubicacion, a.proveedor, a.codigo).includes(q) || (nq.length >= 3 && a.codigo && normCod(a.codigo).includes(nq))));
     const tabla = vistaTabla();
     let h = `<div class="row acciones-inv barra-vista">${boton('escanear', 'Escanear código', 'codigo', ' data-id=""')}${soloHay() ? '' : vistaToggle(tabla)}</div>`;
     h += barraBotones(esBodega() ? [boton('nuevoart', 'Agregar artículo', 'mas'), boton('entrada', 'Registrar entrada', 'importar'), boton('salida', 'Registrar salida', 'entrega'),
@@ -563,6 +566,10 @@
     if (esBodega() && errorEx) h += `<div class="err" role="alert">${esH(errorEx)}</div>`;
     if (esBodega() && previaEx) h += htmlPreviaEx();
     h += subChips('bodega', [['todas', 'Todas las bodegas', todos.length]].concat(BODEGAS.map(b => [b, b, todos.filter(a => bodegaDe(a) === b).length])));
+    if (cats.length > 1 || sub.categoria !== 'todas') {
+      h += window.UI.filtroDesp({ etiqueta: 'Categoría', aria: 'Filtrar por categoría', actual: sub.categoria, attrs: k => `data-sub="categoria" data-val="${esH(k)}"`,
+        ops: [{ k: 'todas', t: 'Todas', n: baseBod.length }].concat(cats.map(c => ({ k: c, t: c, n: baseBod.filter(a => a.categoria === c).length }))) });
+    }
     h += `<div class="count" aria-live="polite">${vis.length === todos.length ? todos.length + ' artículos' : vis.length + ' de ' + todos.length + ' artículos'}</div>`;
     if (!vis.length) return h + UI.vacio('vacio', 'No hay artículos con ese filtro', f ? 'Toca otra vez la cifra de arriba para ver todo.' : '');
     return h + (tabla ? htmlTabla(vis, verAbc() ? abcDe() : new Map()) : `<div class="list">${vis.map(tarjetaArt).join('')}</div>`);
@@ -683,7 +690,8 @@
     const vis = todas.filter(c => grupoOk(c) && bodOk(c) && (!q || texto(c.que, c.proveedor, c.pide, c.categoria, c.paraQue, ...bodegasCompra(c)).includes(q)));
     let h = barraBotones(puedoHacer('compras') ? [boton('sinaut', 'Registrar compra hecha sin autorización', 'aviso')] : []);
     h += window.ExcelBD.html(cfgCompras());
-    h += subChips('compras', [['curso', 'En curso', cuenta('curso')], ['recibidas', 'Recibidas', cuenta('recibidas')], ['rechazadas', 'Rechazadas', cuenta('rechazadas')], ['sin', 'Sin autorizar', cuenta('sin')], ['todas', 'Todas', todas.filter(bodOk).length]]);
+    h += window.UI.filtroDesp({ etiqueta: 'Estado', aria: 'Filtrar compras', actual: sub.compras, attrs: k => `data-sub="compras" data-val="${k}"`,
+      ops: [['curso', 'En curso', cuenta('curso')], ['recibidas', 'Recibidas', cuenta('recibidas')], ['rechazadas', 'Rechazadas', cuenta('rechazadas')], ['sin', 'Sin autorizar', cuenta('sin')], ['todas', 'Todas', todas.filter(bodOk).length]].map(([k, t, n]) => ({ k, t, n })) });
     h += chipsBodega('bodCom', todas.filter(grupoOk), bodegasCompra);
     return h + (vis.length ? `<div class="list">${vis.map(tarjetaCompra).join('')}</div>` : UI.vacio('carrito', 'No hay compras aquí', puedoPedirCompra() ? `Cambia el filtro o toca «${hagoCompras() ? 'Hacer' : 'Pedir'} una compra».` : 'Cambia el filtro para ver otras.'));
   }
@@ -1310,7 +1318,7 @@
       campos: (sinAutorizacion ? campoTxt('acQue', 'Qué se compró', '', 'Ej: garrafones de agua', 100) + `<div class="fields cols">${campoNum('acCant', 'Cantidad', 1, 1, 99999)}${campoSel('acUni', 'Unidad', UNIDADES.map(u => [u, u]), 'unidades')}</div>` + campoSel('acCat', 'Categoría', CATEGORIAS.map(x => [x, x]), 'Otro') + campoTxt('acPara', 'Para qué', '', 'Ej: para la reunión de hoy', 140) + campoTxt('acQuien', 'Quién compró', '', 'Nombre', 60) : '') +
         campoProv('acProv', 'Proveedor', (c && (c.proveedor || c.proveedorSug)) || (a && a.proveedor) || '', 'Escribe o escoge de la lista', 80, 'Si no está en la lista, se agrega solo a Proveedores.') +
         campoNum('acValor', 'Valor pagado (pesos)', c ? c.valorAprox : '', 0, null, c ? `Autorizado: aprox. ${A().cop(c.valorAprox)}.` : '') +
-        `<div class="field"><span class="lbl">Foto de la factura</span><button type="button" class="btn foto-btn" id="acTomar"><span data-ico="camara"></span><span id="acFotoTxt">Tomar foto</span></button><button type="button" class="btn ghost small" id="acGaleriaBtn">Escoger de la galería</button><p class="meta">Una foto de la galería queda marcada «No se tomó en la app».</p><input id="acFoto" class="archivo-oculto" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true"><input id="acGaleria" class="archivo-oculto" type="file" accept="image/*" tabindex="-1" aria-hidden="true"><img id="acFotoVer" class="factura-mini" alt="Foto de la factura" hidden></div>`,
+        `<div class="field"><span class="lbl">Foto de la factura</span><button type="button" class="btn foto-btn" id="acTomar"><span data-ico="camara"></span><span id="acFotoTxt">Tomar foto</span></button><button type="button" class="btn ghost small" id="acGaleriaBtn">Escoger de la galería</button><p class="meta">Una foto de la galería queda marcada «Foto de la galería: no se tomó en el momento».</p><input id="acFoto" class="archivo-oculto" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true"><input id="acGaleria" class="archivo-oculto" type="file" accept="image/*" tabindex="-1" aria-hidden="true"><img id="acFotoVer" class="factura-mini" alt="Foto de la factura" hidden></div>`,
       primario: 'Guardar compra', icono: 'check',
       listo: sinAutorizacion ? 'Listo: compra registrada. Quedó marcada sin autorización.' : `Listo: compra registrada. Le llegó el aviso a ${nombreRol('asistente')} para recibirla.`,
       ops: () => {
@@ -1351,7 +1359,7 @@
       const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
       $('acFotoTxt').textContent = 'Preparando la foto…';
       preparando++; if ($('acPrimario')) $('acPrimario').disabled = true;
-      try { verFactura(await leerFoto(f, 1280, 250000), window.UI.infoArchivo(f)); }
+      try { verFactura(await leerFoto(f, 1600, 350000), window.UI.infoArchivo(f)); }
       catch (er) { $('acFotoTxt').textContent = fotoFactura ? 'Cambiar foto' : 'Tomar foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge una imagen.'); }
       finally { preparando = Math.max(0, preparando - 1); if (!preparando && !guardando && $('acPrimario')) $('acPrimario').disabled = false; }
     };
@@ -1361,7 +1369,7 @@
     $('acTomar').addEventListener('click', async () => {
       if (preparando) return;
       const que = String((c && c.que) || valor('acQue') || 'sin autorización').slice(0, 40);
-      let r; try { r = await window.Camara.tomar({ titulo: 'Foto de la factura', contexto: 'Factura · ' + que, lado: 1280, maximo: 250000, respaldo: $('acFoto') }); } catch (er) { return fallar('No se pudo abrir la cámara. Intenta otra vez.'); }
+      let r; try { r = await window.Camara.tomar({ titulo: 'Foto de la factura', contexto: 'Factura · ' + que, lado: 1600, maximo: 350000, respaldo: $('acFoto') }); } catch (er) { return fallar('No se pudo abrir la cámara. Intenta otra vez.'); }
       if (r && $('acFotoVer') && $('acFotoVer').isConnected) verFactura(r.foto, r.info);
     });
   }
@@ -2474,7 +2482,7 @@
       if (ok) { editarArticulo(null, normCod(s)); return true; }
       // Si no se agrega, se hace lo de siempre: se dice y el código queda escrito en el buscador.
     }
-    $('qInventario').value = s; sub.bodega = 'todas'; A().S.filtro.inventario = ''; pintar();
+    $('qInventario').value = s; sub.bodega = 'todas'; sub.categoria = 'todas'; A().S.filtro.inventario = ''; pintar();
     A().toast(todos.length ? `Hay ${todos.length} artículos con el código ${s}: escoge el de tu bodega.` : `No hay un artículo con el código ${s}`);
     return true;
   }
@@ -2529,7 +2537,7 @@
       vista: () => { guardarVista(id); pintar(); return true; },
       ordenar: () => { ordenT = ordenT.col === id ? { col: id, dir: -ordenT.dir } : { col: id, dir: 1 }; pintar(); return true; },
       masLinea: () => masLinea(), quitarLinea: () => quitarLinea(b.dataset.n),
-      ir: () => { seccion = b.dataset.sec; if (BOD_DE_SEC[seccion]) sub[BOD_DE_SEC[seccion]] = 'todas'; if (b.dataset.subk) sub[b.dataset.subk] = b.dataset.subv; A().S.filtro.inventario = b.dataset.filtro || ''; $('qInventario').value = ''; A().pintarTodo(); }
+      ir: () => { seccion = b.dataset.sec; if (BOD_DE_SEC[seccion]) sub[BOD_DE_SEC[seccion]] = 'todas'; sub.categoria = 'todas'; if (b.dataset.subk) sub[b.dataset.subk] = b.dataset.subv; A().S.filtro.inventario = b.dataset.filtro || ''; $('qInventario').value = ''; A().pintarTodo(); }
     };
     const fn = mapa[b.dataset.accion];
     // Si el registro ya no existe (otra persona lo cambió o borró), se avisa en vez de no hacer nada.

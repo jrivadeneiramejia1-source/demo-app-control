@@ -546,7 +546,7 @@ try {
   // --- Orden de compra: se puede imprimir también la ya recibida, con su fecha real y el NIT del proveedor ---
   await inyectar([['set', 'compras', 'co-prueba-oc', { que: 'Cosa para la orden', cantidad: 2, unidad: 'unidades', categoria: 'Otro', valorAprox: 20000, paraQue: 'Prueba', proyecto: '', pide: 'Luis', pideRol: 'colaborador', autoriza: 'X', autorizaJefe: '', estado: 'recibido', proveedor: 'Ferretería El Faro', valorReal: 20000, fechaPedido: '2026-10-10', fechaCompra: '2026-10-12', entregadoA: 'Luis', motivoRechazo: '', articuloId: '', factura: '', revisada: false, lineas: [{ que: 'Cosa para la orden', cantidad: 2, unidad: 'unidades', valor: 20000, articuloId: '', bodega: '' }], cotizaciones: [], historial: [] }]]);
   await page.evaluate(() => { window.print = () => {}; });
-  await page.click('#invSecciones [data-sec="compras"]'); await page.click('#invContenido .chips.sub [data-val="todas"]').catch(() => {});
+  await page.click('#invSecciones [data-sec="compras"]'); await page.evaluate(() => { const d = document.querySelector('#invContenido details.filtro-desp'); if (d) d.open = true; }); await page.click('#invContenido [data-sub="compras"][data-val="todas"]').catch(() => {});
   await page.click('#invContenido [data-accion="vercompra"][data-id="co-prueba-oc"]').catch(async () => { await page.click('#invContenido .card[data-id="co-prueba-oc"]'); });
   await page.waitForSelector('#shAccion:not([hidden])');
   log('una compra ya recibida también ofrece «Orden de compra (imprimir o PDF)»', await visible(page, '#acCampos [data-accion="imprimirorden"]'));
@@ -884,7 +884,7 @@ try {
   log('los campos de las tablas y de las filas del conteo miden 16 px (el iPhone no agranda la pantalla al tocarlos)', await page.evaluate(() => getComputedStyle(document.querySelector('#acCampos .conteo-f input')).fontSize === '16px'));
   await cerrarHoja();
   // Tablas anchas con desplazamiento
-  await page.click('#invSecciones [data-sec="compras"]'); await page.click('#invContenido .chips.sub [data-val="todas"]').catch(() => {});
+  await page.click('#invSecciones [data-sec="compras"]'); await page.evaluate(() => { const d = document.querySelector('#invContenido details.filtro-desp'); if (d) d.open = true; }); await page.click('#invContenido [data-sub="compras"][data-val="todas"]').catch(() => {});
   await page.click('#invContenido [data-accion="vercompra"]').catch(async () => { await page.click('#invContenido .card[data-id]'); });
   await page.waitForSelector('#shAccion:not([hidden])');
   log('las tablas de las hojas (compras, kárdex) van dentro de un contenedor que se mueve de lado en el teléfono', await page.evaluate(() => [...document.querySelectorAll('#acCampos table')].every(t => t.parentElement.classList.contains('tabla-scroll'))));
@@ -896,7 +896,7 @@ try {
   log('cambia a Daniel (Encargado de equipos)', await cambiar('equipos'));
   await page.click('.tab[data-vista="equipos"]'); await page.click('#eqSecciones [data-sec="equipos"]').catch(() => {});
   await page.fill('#qEq', 'DEMO-000'); await esp(60);
-  await page.click('#eqContenido .card[data-accion="ver"]').catch(() => {});
+  await page.click('#eqContenido .card.eq-card .eq-ver').catch(() => {});
   await page.waitForSelector('#shEq:not([hidden])'); await esp(700);
   log('si se toca un resultado antes de que la lista termine de filtrarse, el buscador no le roba el foco a la hoja que se abrió', await page.evaluate(() => !document.getElementById('shEq').hidden && document.activeElement && document.activeElement.id !== 'qEq'));
   await cerrarEq();
