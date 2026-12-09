@@ -46,7 +46,8 @@
   const EST_SOL = { pendiente: ['En espera', 's-org', 'org'], entregada: ['Entregado', 's-disco', 'disco'], rechazada: ['No se entregó', 's-peligro', 'peligro'] };
   const MOTIVO_MOV = { traslado: 'Traslado entre bodegas', inicial: 'Cantidad inicial', compra: 'Compra recibida', entrega: 'Entrega', devolucion: 'Devolución', conteo: 'Ajuste por conteo', dano: 'Daño o pérdida', precio: 'Cambio de precio' };
   let seccion = 'hacer';
-  const sub = { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', categoria: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas' };
+  const sub = { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', categoria: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas', perRes: 'mes' };
+  let detReg = null;
   // Qué clave de filtro de bodega tiene cada parte (el Panorama la reinicia al llevar a una parte).
   const BOD_DE_SEC = { hacer: 'bodHacer', movimientos: 'bodMov', solicitudes: 'bodSol', compras: 'bodCom', conteo: 'bodCon', resumen: 'bodRes' };
   let guardando = false, preparando = 0, accion = null, pushPendientes = [], rolPintado = '';
@@ -165,7 +166,6 @@
     const d = new Date(t);
     return isNaN(d) ? t.slice(0, 10) : `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   };
-  const delMes = f => diaLocal(f).slice(0, 7) === A().hoyISO().slice(0, 7);
   const texto = (...partes) => partes.filter(Boolean).join(' ').toLowerCase();
 
   /* ---------- código del artículo, vista de tabla, clase ABC y qué contar hoy ---------- */
@@ -760,13 +760,21 @@
     return h;
   }
 
-  /* --- Resumen --- */
-  function barras(filas, fmt) {
-    const max = Math.max(1, ...filas.map(f => f[1]));
-    if (!filas.length) return '<p class="meta">Sin datos este mes.</p>';
-    return `<div class="barras">${filas.map(([n, v]) => `<div class="bf"><span class="bf-n">${esH(n)}</span><span class="bf-b"><i style="width:${Math.max(3, Math.round(v / max * 100))}%"></i></span><span class="bf-v">${esH(fmt(v))}</span></div>`).join('')}</div>`;
-  }
+  /* --- Resumen y Panorama (función común con período y detalle al tocar) --- */
   const agrupar = (lista, clave, valor) => Object.entries(lista.reduce((o, x) => { const k = clave(x) || 'Sin dato'; o[k] = (o[k] || 0) + valor(x); return o; }, {})).sort((a, b) => b[1] - a[1]);
+  function agruparConLista(lista, claveFn, valorFn) {
+    const m = new Map();
+    lista.forEach(x => {
+      const k = claveFn(x) || 'Sin dato';
+      let g = m.get(k);
+      if (!g) { g = { etiqueta: k, valor: 0, items: [] }; m.set(k, g); }
+      g.valor += valorFn(x);
+      g.items.push(x);
+    });
+    return Array.from(m.values()).sort((a, b) => b.valor - a.valor || b.items.length - a.items.length || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+  }
+  const fColInv = f => (window.Informes ? window.Informes.fechaCol(f) : diaLocal(f));
+  const enPerInv = (f, r) => { const d = fColInv(f); return !!d && d >= r.desde && d <= r.hasta; };
   /** «hoy», «ayer» o «hace 20 días» para una fecha sin hora (2026-11-06). */
   const haceFecha = f => { const n = -A().diasHasta(f); return n <= 0 ? 'hoy' : n === 1 ? 'ayer' : `hace ${n} días`; };
   /** Una tarjeta por bodega (Resumen y Panorama): lo que vale, cuántos artículos, agotados y bajos, pedidos por entregar, compras en curso y el último conteo. */
@@ -793,17 +801,275 @@
     const suma = ls.reduce((x, l) => x + num(l.valor), 0), pagado = num(c.valorReal), factor = pagado > 0 && suma > 0 ? pagado / suma : 1;
     return mias.reduce((x, l) => x + Math.round(num(l.valor) * factor), 0);
   }
-  function htmlResumen() {
-    const App = A(), cop = App.cop, d = D(), bod = sub.bodRes;
+  function abrirDetalleArticulos(titulo, lista, bodTxt, archivo) {
+    const App = A(), cop = App.cop;
+    const ord = lista.slice().sort((a, b) => num(b.cantidad) * num(b.costo) - num(a.cantidad) * num(a.costo) || String(a.nombre).localeCompare(String(b.nombre), 'es'));
+    const total = ord.reduce((s, a) => s + num(a.cantidad) * num(a.costo), 0);
+    window.Detalle.abrir({
+      titulo,
+      sub: `Foto de hoy · ${bodTxt} · ${pl(ord.length, 'artículo', 'artículos')} · ${cop(total)}`,
+      columnas: [
+        { t: 'Artículo', k: 'articulo' }, { t: 'Bodega', k: 'bodega' }, { t: 'Categoría', k: 'categoria' },
+        { t: 'Cantidad', k: 'cantidad', tipo: 'numero' }, { t: 'Unidad', k: 'unidad' },
+        { t: 'Precio aprox.', k: 'costo', tipo: 'dinero' }, { t: 'Valor en bodega', k: 'valor', tipo: 'dinero' },
+        { t: 'Estado', k: 'estado' }
+      ],
+      filas: ord.map(a => {
+        const e = EST_ART[estadoArt(a)] || ['Bien', 's-disco', 'disco'];
+        const val = num(a.cantidad) * num(a.costo);
+        return {
+          titulo: a.nombre,
+          sub: [a.categoria, `Hay ${cantTxt(a.cantidad, a.unidad)} (${cop(a.costo)} c/u)`, a.ubicacion].filter(Boolean).join(' · '),
+          valor: cop(val),
+          estado: e[0], estadoClase: e[1], tono: e[2],
+          sede: bodegaDe(a),
+          raw: a,
+          datos: { articulo: a.nombre, bodega: bodegaDe(a), categoria: a.categoria, cantidad: num(a.cantidad), unidad: a.unidad, costo: num(a.costo), valor: val, estado: e[0] }
+        };
+      }),
+      total: { etiqueta: 'Valor total en bodega', valor: cop(total) },
+      abrir: a => verArticulo(a),
+      excel: { archivo }
+    });
+  }
+  function abrirDetalleCompras(titulo, lista, bod, perTxt, bodTxt, archivo, incluirAprox) {
+    const App = A(), cop = App.cop;
+    const valFn = c => (incluirAprox && !HECHAS.includes(c.estado) ? num(c.valorAprox) : valorCompraEn(c, bod));
+    const ord = lista.slice().sort((a, b) => String(b.fechaCompra || b.fechaPedido).localeCompare(String(a.fechaCompra || a.fechaPedido)) || valFn(b) - valFn(a));
+    const total = ord.reduce((s, c) => s + valFn(c), 0);
+    window.Detalle.abrir({
+      titulo,
+      sub: `${perTxt} · ${bodTxt} · ${pl(ord.length, 'compra', 'compras')} · ${cop(total)}`,
+      columnas: [
+        { t: 'Qué', k: 'que' }, { t: 'Categoría', k: 'categoria' }, { t: 'Pidió', k: 'pide' },
+        { t: 'Proveedor', k: 'proveedor' }, { t: 'Fecha', k: 'fecha', tipo: 'fecha' },
+        { t: 'Estado', k: 'estado' }, { t: 'Bodega', k: 'bodega' }, { t: 'Valor', k: 'valor', tipo: 'dinero' }
+      ],
+      filas: ord.map(c => {
+        const e = EST_CO[c.estado] || [c.estado, 'none', 'pend'];
+        const v = valFn(c), f = c.fechaCompra || c.fechaPedido || '', bods = bodegasRealesCompra(c).join(', ') || bodegasCompra(c).join(', ') || 'No va a bodega';
+        return {
+          titulo: c.que,
+          sub: [lineasDe(c).length > 1 ? `${lineasDe(c).length} artículos` : cantTxt(c.cantidad, c.unidad), c.categoria, c.proveedor || c.proveedorSug || ''].filter(Boolean).join(' · '),
+          quien: `Pidió ${c.pide || 'Sin dato'}`,
+          fecha: f ? App.fechaCorta(f) : '',
+          valor: cop(v),
+          estado: e[0], estadoClase: e[1], tono: e[2],
+          sede: bods,
+          raw: c,
+          datos: { que: c.que, categoria: c.categoria || '', pide: c.pide || '', proveedor: c.proveedor || c.proveedorSug || '', fecha: f, estado: e[0], bodega: bods, valor: v }
+        };
+      }),
+      total: { etiqueta: 'Total', valor: cop(total) },
+      abrir: c => verCompra(c),
+      excel: { archivo }
+    });
+  }
+  function abrirDetalleMovimientos(titulo, lista, perTxt, bodTxt, archivo, opts) {
+    const App = A(), cop = App.cop, d = D(), o = opts || {};
+    const costoDe = m => (m.valor == null ? Math.abs(num(m.cantidad)) * num((artPorId(m.articuloId) || {}).costo) : num(m.valor));
+    const ord = lista.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const totalVal = ord.reduce((s, m) => s + costoDe(m), 0);
+    const totalUnid = ord.reduce((s, m) => s + Math.abs(num(m.cantidad)), 0);
+    window.Detalle.abrir({
+      titulo,
+      sub: `${perTxt} · ${bodTxt} · ${pl(ord.length, o.unidReg ? o.unidReg[0] : 'movimiento', o.unidReg ? o.unidReg[1] : 'movimientos')} · ${o.porUnidades ? `${totalUnid} unidades (${cop(totalVal)})` : cop(totalVal)}`,
+      columnas: [
+        { t: 'Fecha', k: 'fecha' }, { t: 'Bodega', k: 'bodega' }, { t: 'Artículo', k: 'articulo' },
+        { t: 'Categoría', k: 'categoria' }, { t: 'Motivo', k: 'motivo' }, { t: 'Cantidad', k: 'cantidad', tipo: 'numero' },
+        { t: 'Valor', k: 'valor', tipo: 'dinero' }, { t: 'Persona', k: 'persona' }, { t: 'Proyecto', k: 'proyecto' }
+      ],
+      filas: ord.map(m => {
+        const a = artPorId(m.articuloId), val = costoDe(m), cant = Math.abs(num(m.cantidad));
+        const mot = textoTraslado(m) || MOTIVO_MOV[m.motivo] || m.motivo || '';
+        const tono = m.tipo === 'entrada' ? 'disco' : m.tipo === 'salida' ? 'listo' : 'org';
+        const pillCl = m.tipo === 'entrada' ? 's-disco' : m.tipo === 'salida' ? 's-listo' : 's-org';
+        return {
+          titulo: m.articulo,
+          sub: [cantTxt(cant, a ? a.unidad : ''), m.proyecto, m.nota].filter(Boolean).join(' · '),
+          quien: m.persona ? (m.tipo === 'salida' ? `Recibió ${m.persona}` : `De ${m.persona}`) : (m.por ? `Registró ${m.por}` : ''),
+          fecha: App.fechaHora(m.fecha),
+          valor: o.porUnidades ? cantTxt(cant, a ? a.unidad : 'unidades') : cop(val),
+          estado: mot, estadoClase: pillCl, tono,
+          sede: bodegaMov(m),
+          raw: m,
+          sinAbrir: !m.compraId && !m.solicitudId && !a,
+          datos: { fecha: fechaLocal(m.fecha, true), bodega: bodegaMov(m), articulo: m.articulo, categoria: (a && a.categoria) || '', motivo: mot, cantidad: cant, valor: val, persona: m.persona || '', proyecto: m.proyecto || '' }
+        };
+      }),
+      total: o.porUnidades
+        ? { etiqueta: 'Total unidades', valor: `${totalUnid} (${cop(totalVal)})` }
+        : { etiqueta: 'Total valor', valor: cop(totalVal) },
+      abrir: m => {
+        if (m.compraId) { const c = d.compras.find(x => x.id === m.compraId); if (c) { verCompra(c); return; } }
+        if (m.solicitudId) { const s = d.solicitudes.find(x => x.id === m.solicitudId); if (s) { verSolicitud(s); return; } }
+        const a = artPorId(m.articuloId); if (a) verArticulo(a);
+      },
+      excel: { archivo }
+    });
+  }
+  function abrirDetalleSolicitudes(titulo, lista, perTxt, bodTxt, archivo) {
+    const App = A();
+    const ord = lista.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    window.Detalle.abrir({
+      titulo,
+      sub: `${perTxt} · ${bodTxt} · ${pl(ord.length, 'pedido', 'pedidos')}`,
+      columnas: [
+        { t: 'Fecha', k: 'fecha' }, { t: 'Artículo', k: 'articulo' }, { t: 'Cantidad', k: 'cantidad', tipo: 'numero' },
+        { t: 'Pidió', k: 'pide' }, { t: 'Proyecto', k: 'proyecto' }, { t: 'Estado', k: 'estado' },
+        { t: 'Bodega pedida', k: 'bodega' }, { t: 'Salió de', k: 'surte' }
+      ],
+      filas: ord.map(s => {
+        const a = artPorId(s.articuloId), e = EST_SOL[s.estado] || [s.estado, 'none', 'pend'];
+        const bod = bodegaSol(s), surte = bodegaSurteDe(s);
+        return {
+          titulo: s.articulo,
+          sub: [cantTxt(s.cantidad, a ? a.unidad : ''), s.paraQue, s.proyecto].filter(Boolean).join(' · '),
+          quien: `Pidió ${s.pide || 'Sin dato'}`,
+          fecha: App.fechaCorta(s.fecha),
+          valor: cantTxt(s.cantidad, a ? a.unidad : ''),
+          estado: e[0], estadoClase: e[1], tono: e[2],
+          sede: surte && surte !== bod ? `${bod} (salió de ${surte})` : bod,
+          raw: s,
+          datos: { fecha: fechaLocal(s.fecha, false), articulo: s.articulo, cantidad: num(s.cantidad), pide: s.pide || '', proyecto: s.proyecto || '', estado: e[0], bodega: bod, surte }
+        };
+      }),
+      total: { etiqueta: 'Total pedidos', valor: pl(ord.length, 'pedido', 'pedidos') },
+      abrir: s => verSolicitud(s),
+      excel: { archivo }
+    });
+  }
+  function htmlResumenComun({ esPanorama }) {
+    const App = A(), cop = App.cop, d = D(), Det = window.Detalle;
+    detReg = Det.registro();
+    const bod = sub.bodRes, bodTxt = bod === 'todas' ? 'Todas las bodegas' : `Bodega ${bod}`;
+    const per = Det.rango(sub.perRes);
     const artsB = articulos().filter(a => bod === 'todas' || bodegaDe(a) === bod);
     const valorBodega = artsB.reduce((s, a) => s + num(a.cantidad) * num(a.costo), 0);
-    const comprasMes = d.compras.filter(c => ['comprado', 'recibido', 'sin-autorizar'].includes(c.estado) && delMes(c.fechaCompra) && (bod === 'todas' || bodegasRealesCompra(c).includes(bod)));
     const valC = c => valorCompraEn(c, bod);
-    const totalMes = comprasMes.reduce((s, c) => s + valC(c), 0);
-    const sinAutMes = comprasMes.filter(c => c.estado === 'sin-autorizar').reduce((s, c) => s + valC(c), 0);
-    const salidas = d.movimientos.filter(m => m.tipo === 'salida' && m.motivo !== 'traslado' && delMes(m.fecha) && (bod === 'todas' || bodegaMov(m) === bod));   // un traslado entre bodegas no es consumo
-    const costoDe = m => (m.valor == null ? num(m.cantidad) * num((artPorId(m.articuloId) || {}).costo) : num(m.valor));
-    const catDe = m => (artPorId(m.articuloId) || {}).categoria;
+    const costoDe = m => (m.valor == null ? Math.abs(num(m.cantidad)) * num((artPorId(m.articuloId) || {}).costo) : num(m.valor));
+    const catDe = m => (artPorId(m.articuloId) || {}).categoria || 'Sin categoría';
+    const provEnt = m => {
+      if (m.motivo === 'compra' && m.compraId) {
+        const c = d.compras.find(x => x.id === m.compraId);
+        if (c && c.proveedor) return c.proveedor;
+      }
+      if (m.persona) return m.persona;
+      const a = artPorId(m.articuloId);
+      return (a && a.proveedor) || 'Sin proveedor';
+    };
+
+    const comprasPer = d.compras.filter(c => HECHAS.includes(c.estado) && enPerInv(c.fechaCompra, per) && (bod === 'todas' || bodegasRealesCompra(c).includes(bod)));
+    const comprasEstPer = d.compras.filter(c => enPerInv(c.fechaCompra || c.fechaPedido, per) && (bod === 'todas' || bodegasCompra(c).includes(bod)));
+    const totalCom = comprasPer.reduce((s, c) => s + valC(c), 0);
+    const sinAutPer = comprasPer.filter(c => c.estado === 'sin-autorizar').reduce((s, c) => s + valC(c), 0);
+
+    const movsBodPer = d.movimientos.filter(m => enPerInv(m.fecha, per) && (bod === 'todas' || bodegaMov(m) === bod));
+    const entradas = movsBodPer.filter(m => m.tipo === 'entrada' && m.motivo !== 'traslado');
+    const salidas = movsBodPer.filter(m => m.tipo === 'salida' && m.motivo !== 'traslado');
+    const totalEnt = entradas.reduce((s, m) => s + costoDe(m), 0);
+    const totalSal = salidas.reduce((s, m) => s + costoDe(m), 0);
+    const entUnid = entradas.reduce((s, m) => s + Math.abs(num(m.cantidad)), 0);
+    const salUnid = salidas.reduce((s, m) => s + Math.abs(num(m.cantidad)), 0);
+
+    // Traslados entre bodegas aparte (deduplicados por trasladoId para no contar doble salida y entrada)
+    const trasUnicos = [];
+    const vistosTr = new Set();
+    movsBodPer.filter(m => m.motivo === 'traslado').forEach(m => {
+      if (m.trasladoId) {
+        if (vistosTr.has(m.trasladoId)) return;
+        vistosTr.add(m.trasladoId);
+        trasUnicos.push(m);
+      } else if (m.tipo === 'salida' || bod !== 'todas') {
+        trasUnicos.push(m);
+      }
+    });
+    const parTraslado = m => {
+      const mia = bodegaMov(m), otra = BODEGAS.includes(m.bodegaOtra) ? m.bodegaOtra : '';
+      if (!mia || !otra) return 'Traslado entre bodegas';
+      return m.tipo === 'salida' ? `De ${mia} a ${otra}` : `De ${otra} a ${mia}`;
+    };
+
+    const solsBod = d.solicitudes.filter(s => bod === 'todas' || bodegasSol(s).includes(bod));
+    const solsPend = solsBod.filter(s => s.estado === 'pendiente');
+    const solsPendViejos = solsPend.filter(s => Date.now() - Date.parse(s.fecha) > 2 * 86400000);
+    const solsPer = solsBod.filter(s => enPerInv(s.fecha, per));
+
+    const barrasCom = (grupos, titBase, archBase, incluirAprox) => Det.barrasHtml(grupos.map(g => ({
+      etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
+      detId: detReg.poner(() => abrirDetalleCompras(`${titBase} · ${g.etiqueta}`, g.items, bod, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`, incluirAprox))
+    })), { fmt: cop, unidad: ['compra', 'compras'], vacio: 'Sin compras en este período.' });
+
+    const barrasMov = (grupos, titBase, archBase, o) => {
+      const op = o || {};
+      return Det.barrasHtml(grupos.map(g => ({
+        etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
+        detId: detReg.poner(() => abrirDetalleMovimientos(`${titBase} · ${g.etiqueta}`, g.items, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`, op))
+      })), { fmt: op.fmt || cop, unidad: op.unidad || ['movimiento', 'movimientos'], vacio: op.vacio || 'Sin movimientos en este período.' });
+    };
+
+    const barrasSol = (grupos, titBase, archBase) => Det.barrasHtml(grupos.map(g => ({
+      etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
+      detId: detReg.poner(() => abrirDetalleSolicitudes(`${titBase} · ${g.etiqueta}`, g.items, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`))
+    })), { fmt: v => pl(v, 'pedido', 'pedidos'), sinCantidad: true, unidad: ['pedido', 'pedidos'], vacio: 'Sin pedidos de material en este período.' });
+
+    let h = barraBotones((perm() !== 'pide' ? [boton('excel', 'Descargar Excel', 'excel', '', 'primary')] : []).concat(puedeInforme() ? [btnInforme()] : []));
+    if (!esPanorama) {
+      const etapa = (estado, lbl, quien) => {
+        const ls = d.compras.filter(c => c.estado === estado);
+        const detId = detReg.poner(() => abrirDetalleCompras(`Compras: ${lbl}`, ls, 'todas', 'En curso (hoy)', 'Todas las bodegas', `Compras ${lbl}`, true));
+        return `<button type="button" class="etapa${ls.length ? ' con' : ''}" data-det="${esH(detId)}" aria-label="${esH(`Ver detalle: ${lbl}, ${pl(ls.length, 'compra', 'compras')}`)}"><span class="rm-n">${ls.length}</span><b>${esH(lbl)}</b><span class="meta">${esH(quien)}</span></button>`;
+      };
+      h += `<div class="section-label">Cómo van las compras</div><div class="card etapas">
+        ${etapa('pedido', 'Por autorizar', 'Coordinador de compras')}${etapa('por-gerente', 'Falta el Gerente general', 'Gerente general')}${etapa('autorizado', 'Falta comprar', nombreRol('compras'))}${etapa('comprado', 'Falta recibir', nombreRol('asistente'))}
+      </div>`;
+    }
+    h += tarjetasBodega();
+    h += `<div class="section-label">Período y bodega</div>` + Det.periodosHtml(sub.perRes, 'data-res-per')
+      + `<p class="meta res-rango">${esH(per.etiqueta)}</p>`
+      + chipsBodega('bodRes', articulos(), a => [bodegaDe(a)]);
+
+    const idValBod = detReg.poner(() => abrirDetalleArticulos(`Valor en bodega (hoy)${bod === 'todas' ? '' : ' · ' + bod}`, artsB, bodTxt, `Valor bodega ${bod}`));
+    const titComCard = `${esPanorama ? 'Gastado' : 'Comprado'} ${per.sufijo}`;
+    const idComCard = detReg.poner(() => abrirDetalleCompras(titComCard, comprasPer, bod, per.etiqueta, bodTxt, `Compras ${per.clave}`, false));
+    const titEntCard = `Entró a bodega ${per.sufijo}`;
+    const idEntCard = detReg.poner(() => abrirDetalleMovimientos(titEntCard, entradas, per.etiqueta, bodTxt, `Entradas ${per.clave}`, { unidReg: ['entrada', 'entradas'] }));
+    const titSalCard = `Salió de bodega ${per.sufijo}`;
+    const idSalCard = detReg.poner(() => abrirDetalleMovimientos(titSalCard, salidas, per.etiqueta, bodTxt, `Salidas ${per.clave}`, { unidReg: ['salida', 'salidas'] }));
+    const idSolPend = detReg.poner(() => abrirDetalleSolicitudes('Pedidos de material pendientes (hoy)', solsPend, 'Foto de hoy', bodTxt, 'Pedidos pendientes'));
+
+    const desgloseBod = bod === 'todas' ? BODEGAS.map(b => `${b}: ${cop(articulos().filter(a => bodegaDe(a) === b).reduce((x, a) => x + num(a.cantidad) * num(a.costo), 0))}`).join(' · ') : '';
+    h += `<div class="resumen-grid">
+      ${Det.tarjetaHtml({ detId: idValBod, titulo: `Valor de lo que hay en bodega (hoy)${bod === 'todas' ? '' : ' (' + bod + ')'}`, valor: cop(valorBodega), metas: [pl(artsB.length, 'artículo', 'artículos'), desgloseBod] })}
+      ${Det.tarjetaHtml({ detId: idComCard, titulo: `${titComCard} (${comprasPer.length})`, valor: cop(totalCom), extraHtml: sinAutPer ? App.pill('Sin autorizar: ' + cop(sinAutPer), 's-peligro', 'aviso') : App.pill('Todo autorizado', 's-disco', 'check') })}
+      ${Det.tarjetaHtml({ detId: idEntCard, titulo: titEntCard, valor: cop(totalEnt), metas: [`${pl(entradas.length, 'entrada', 'entradas')} · ${entUnid} unidades (sin traslados)`] })}
+      ${Det.tarjetaHtml({ detId: idSalCard, titulo: titSalCard, valor: cop(totalSal), metas: [`${pl(salidas.length, 'salida', 'salidas')} · ${salUnid} unidades (sin traslados)`] })}
+      ${Det.tarjetaHtml({ detId: idSolPend, titulo: 'Pedidos de material pendientes (hoy)', valor: String(solsPend.length), valorMono: false, extraHtml: solsPendViejos.length ? App.pill(`${solsPendViejos.length} esperan hace > 2 días`, 's-org', 'reloj') : App.pill(solsPend.length ? 'En espera' : 'Al día', solsPend.length ? 's-listo' : 's-disco', 'check') })}
+    </div>`;
+
+    h += `<div class="section-label">Entradas ${esH(per.deSufijo)} por bodega</div><div class="card">${barrasMov(agruparConLista(entradas, m => bodegaMov(m) || 'Sin bodega', costoDe), `Entradas ${per.deSufijo}`, 'Entradas bodega', { unidReg: ['entrada', 'entradas'], unidad: ['entrada', 'entradas'], vacio: 'Sin entradas en este período.' })}</div>`;
+    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por bodega</div><div class="card">${barrasMov(agruparConLista(salidas, m => bodegaMov(m) || 'Sin bodega', costoDe), `Salidas ${per.deSufijo}`, 'Salidas bodega', { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
+    h += `<div class="section-label">Traslados entre bodegas (${esH(per.sufijo)})</div><div class="card">${barrasMov(agruparConLista(trasUnicos, parTraslado, m => Math.abs(num(m.cantidad))), `Traslados ${per.deSufijo}`, 'Traslados', { fmt: v => pl(v, 'unidad', 'unidades'), porUnidades: true, unidReg: ['traslado', 'traslados'], unidad: ['traslado', 'traslados'], vacio: 'Sin traslados entre bodegas en este período.' })}</div>`;
+
+    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por proyecto</div><div class="card">${barrasMov(agruparConLista(salidas, m => m.proyecto || 'Sin proyecto', costoDe), `Salidas ${per.deSufijo}`, 'Salidas proyecto', { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
+    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por categoría</div><div class="card">${barrasMov(agruparConLista(salidas, catDe, costoDe), `Salidas ${per.deSufijo}`, 'Salidas categoria', { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
+    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por persona que recibió</div><div class="card">${barrasMov(agruparConLista(salidas, m => m.persona || 'Sin persona', costoDe), `Salidas ${per.deSufijo}`, 'Salidas persona', { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
+    h += `<div class="section-label">Los 5 artículos que más salen (${esH(per.sufijo)})</div><div class="card">${barrasMov(agruparConLista(salidas, m => m.articulo, m => Math.abs(num(m.cantidad))).slice(0, 5), `Más salen ${per.deSufijo}`, 'Mas salen', { fmt: v => pl(v, 'unidad', 'unidades'), porUnidades: true, unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
+
+    h += `<div class="section-label">Entradas ${esH(per.deSufijo)} por categoría</div><div class="card">${barrasMov(agruparConLista(entradas, catDe, costoDe), `Entradas ${per.deSufijo}`, 'Entradas categoria', { unidReg: ['entrada', 'entradas'], unidad: ['entrada', 'entradas'], vacio: 'Sin entradas en este período.' })}</div>`;
+    h += `<div class="section-label">Entradas ${esH(per.deSufijo)} por proveedor</div><div class="card">${barrasMov(agruparConLista(entradas, provEnt, costoDe), `Entradas ${per.deSufijo}`, 'Entradas proveedor', { unidReg: ['entrada', 'entradas'], unidad: ['entrada', 'entradas'], vacio: 'Sin entradas en este período.' })}</div>`;
+
+    h += `<div class="section-label">Compras ${esH(per.deSufijo)} por persona que las pidió</div><div class="card">${barrasCom(agruparConLista(comprasPer, c => c.pide, valC), `Compras ${per.deSufijo}`, 'Compras persona', false)}</div>`;
+    h += `<div class="section-label">Compras ${esH(per.deSufijo)} por categoría</div><div class="card">${barrasCom(agruparConLista(comprasPer, c => c.categoria, valC), `Compras ${per.deSufijo}`, 'Compras categoria', false)}</div>`;
+    h += `<div class="section-label">Compras ${esH(per.deSufijo)} por proveedor</div><div class="card">${barrasCom(agruparConLista(comprasPer, c => c.proveedor || 'Sin proveedor', valC), `Compras ${per.deSufijo}`, 'Compras proveedor', false)}</div>`;
+    h += `<div class="section-label">Compras ${esH(per.deSufijo)} por estado</div><div class="card">${barrasCom(agruparConLista(comprasEstPer, c => (EST_CO[c.estado] || [c.estado])[0], c => (HECHAS.includes(c.estado) ? valC(c) : num(c.valorAprox))), `Compras ${per.deSufijo}`, 'Compras estado', true)}</div>`;
+
+    h += `<div class="section-label">Pedidos de material ${esH(per.deSufijo)} por estado</div><div class="card">${barrasSol(agruparConLista(solsPer, s => (EST_SOL[s.estado] || [s.estado])[0], () => 1), `Pedidos ${per.deSufijo}`, 'Pedidos estado')}</div>`;
+    h += `<div class="section-label">Pedidos de material ${esH(per.deSufijo)} por persona</div><div class="card">${barrasSol(agruparConLista(solsPer, s => s.pide || 'Sin dato', () => 1), `Pedidos ${per.deSufijo}`, 'Pedidos persona')}</div>`;
+    return h;
+  }
+  function htmlResumen() {
+    const App = A(), cop = App.cop;
     let h = '';
     if (esGerenteGeneral()) {
       // Lo que le toca al Gerente general: las compras de más del monto (ya pasadas por la Coordinadora) y las que pide la Coordinadora.
@@ -815,28 +1081,10 @@
     } else if (esGerente()) {
       h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autoriza el Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves los resúmenes y el detalle de cada cosa.</span></div>`;
     }
-    h += barraBotones((perm() !== 'pide' ? [boton('excel', 'Descargar Excel', 'excel', '', 'primary')] : []).concat(puedeInforme() ? [btnInforme()] : []));
-    // Cómo van las compras: cada paso con quién lo tiene.
-    const etapa = (estado, lbl, quien) => { const n = d.compras.filter(c => c.estado === estado).length; return `<div class="etapa${n ? ' con' : ''}"><span class="rm-n">${n}</span><b>${esH(lbl)}</b><span class="meta">${esH(quien)}</span></div>`; };
-    h += `<div class="section-label">Cómo van las compras</div><div class="card etapas">
-      ${etapa('pedido', 'Por autorizar', 'Coordinador de compras')}${etapa('por-gerente', 'Falta el Gerente general', 'Gerente general')}${etapa('autorizado', 'Falta comprar', nombreRol('compras'))}${etapa('comprado', 'Falta recibir', nombreRol('asistente'))}
-    </div>`;
-    h += tarjetasBodega();
-    h += `<div class="section-label">Valor y movimiento${bod === 'todas' ? '' : ' de ' + esH(bod)}</div>` + chipsBodega('bodRes', articulos(), a => [bodegaDe(a)]);
-    h += `<div class="resumen-grid">
-      <div class="card"><span class="meta">Valor de lo que hay en bodega${bod === 'todas' ? '' : ' (' + esH(bod) + ')'}</span><span class="rm-n valor">${esH(cop(valorBodega))}</span><span class="meta">${artsB.length} artículos</span>${bod === 'todas' ? `<span class="meta">${esH(BODEGAS.map(b => `${b}: ${cop(articulos().filter(a => bodegaDe(a) === b).reduce((x, a) => x + num(a.cantidad) * num(a.costo), 0))}`).join(' · '))}</span>` : ''}</div>
-      <div class="card"><span class="meta">Comprado este mes (${comprasMes.length})</span><span class="rm-n valor">${esH(cop(totalMes))}</span>${sinAutMes ? App.pill('Sin autorizar: ' + cop(sinAutMes), 's-peligro', 'aviso') : App.pill('Todo autorizado', 's-disco', 'check')}</div>
-      <div class="card"><span class="meta">Salió de bodega este mes</span><span class="rm-n valor">${esH(cop(salidas.reduce((s, m) => s + costoDe(m), 0)))}</span><span class="meta">${salidas.length} salidas</span></div>
-    </div>`;
-    h += `<div class="section-label">Compras del mes por categoría</div><div class="card">${barras(agrupar(comprasMes, c => c.categoria, valC), cop)}</div>`;
-    h += `<div class="section-label">Consumo del mes por proyecto</div><div class="card">${barras(agrupar(salidas, m => m.proyecto, costoDe), cop)}</div>`;
-    h += `<div class="section-label">Consumo del mes por categoría</div><div class="card">${barras(agrupar(salidas, catDe, costoDe), cop)}</div>`;
-    h += `<div class="section-label">Lo que más sale (unidades este mes)</div><div class="card">${barras(agrupar(salidas, m => m.articulo, m => num(m.cantidad)).slice(0, 5), v => String(v))}</div>`;
-    return h;
+    return h + htmlResumenComun({ esPanorama: false });
   }
 
-  /* --- Panorama de la Jefe: todo el inventario en una pantalla --- */
-  const mesAnterior = () => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 1); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`; };
+  /* --- Panorama de la Jefe: lo urgente + el mismo resumen detallado --- */
   function htmlPanorama() {
     const App = A(), cop = App.cop, d = D();
     const ir = (sec, subk, subv, filtro) => ` data-accion="ir" data-sec="${sec}" data-subk="${subk || ''}" data-subv="${subv || ''}" data-filtro="${filtro || ''}"`;
@@ -858,25 +1106,8 @@
     if (baj.length) u.push(item('org', 'caja', `${baj.length} ${baj.length === 1 ? 'artículo bajo del mínimo' : 'artículos bajos del mínimo'}`, nom(baj), ir('existencias', '', '', 'bajo')));
     if (falta.length) u.push(item('listo', 'carrito', `${falta.length} ${falta.length === 1 ? 'compra falta comprarla' : 'compras faltan por comprar'}`, `${cop(suma(falta))} autorizados`, ir('compras', 'compras', 'curso')));
     if (llegar.length) u.push(item('listo', 'caja', `${llegar.length} ${llegar.length === 1 ? 'compra falta recibirla' : 'compras faltan por recibir'}`, nom(llegar), ir('compras', 'compras', 'curso')));
-    const valorBodega = articulos().reduce((x, a) => x + num(a.cantidad) * num(a.costo), 0);
-    const gasto = mes => d.compras.filter(c => ['comprado', 'recibido', 'sin-autorizar'].includes(c.estado) && String(c.fechaCompra || '').slice(0, 7) === mes).reduce((x, c) => x + num(c.valorReal || c.valorAprox), 0);
-    const hoyMes = App.hoyISO().slice(0, 7), g1 = gasto(hoyMes), g0 = gasto(mesAnterior());
-    const delta = g0 > 0 ? Math.round((g1 / g0 - 1) * 100) : null;
-    const salidas = d.movimientos.filter(m => m.tipo === 'salida' && m.motivo !== 'traslado' && delMes(m.fecha));
-    const costoDe = m => (m.valor == null ? num(m.cantidad) * num((artPorId(m.articuloId) || {}).costo) : num(m.valor));
-    const comprasMes = d.compras.filter(c => ['comprado', 'recibido', 'sin-autorizar'].includes(c.estado) && delMes(c.fechaCompra));
-    let h = `<div class="section-label">Lo urgente</div>` + (u.length ? `<div class="list">${u.join('')}</div>` : UI.vacio('checkCirculo', 'Todo en orden', 'No hay nada urgente en el inventario.'));
-    h += barraBotones([boton('excel', 'Descargar Excel', 'excel', '', 'primary')].concat(puedeInforme() ? [btnInforme()] : []));
-    h += `<div class="resumen-grid">
-      <div class="card"><span class="meta">Valor de lo que hay en bodega</span><span class="rm-n valor">${esH(cop(valorBodega))}</span><span class="meta">${articulos().length} artículos</span></div>
-      <div class="card"><span class="meta">Gastado este mes</span><span class="rm-n valor">${esH(cop(g1))}</span><span class="meta">${delta == null ? 'El mes pasado no hubo compras' : `${delta > 0 ? '+' : ''}${delta} % frente al mes pasado (${esH(cop(g0))})`}</span></div>
-      <div class="card"><span class="meta">Salió de bodega este mes</span><span class="rm-n valor">${esH(cop(salidas.reduce((x, m) => x + costoDe(m), 0)))}</span><span class="meta">${salidas.length} salidas</span></div></div>`;
-    h += tarjetasBodega();
-    h += `<div class="section-label">Compras del mes por persona que las pidió</div><div class="card">${barras(agrupar(comprasMes, c => c.pide, c => num(c.valorReal || c.valorAprox)), cop)}</div>`;
-    h += `<div class="section-label">Lo que salió de bodega este mes por persona</div><div class="card">${barras(agrupar(salidas, m => m.persona, costoDe), cop)}</div>`;
-    h += `<div class="section-label">Lo que salió de bodega este mes por proyecto</div><div class="card">${barras(agrupar(salidas, m => m.proyecto, costoDe), cop)}</div>`;
-    h += `<div class="section-label">Compras del mes por categoría</div><div class="card">${barras(agrupar(comprasMes, c => c.categoria, c => num(c.valorReal || c.valorAprox)), cop)}</div>`;
-    return h;
+    const urg = `<div class="section-label">Lo urgente</div>` + (u.length ? `<div class="list">${u.join('')}</div>` : UI.vacio('checkCirculo', 'Todo en orden', 'No hay nada urgente en el inventario.'));
+    return urg + htmlResumenComun({ esPanorama: true });
   }
   /** El Gerente general fija desde cuánto autoriza él (además de lo que pide la Coordinadora). Solo con cuenta propia: las reglas no dejan a la persona de prueba. */
   function cambiarMonto() {
@@ -2190,7 +2421,8 @@
   const ETIQ_EX = { nombre: 'Nombre', codigo: 'Código', categoria: 'Categoría', unidad: 'Unidad', minimo: 'Mínimo', maximo: 'Máximo', ubicacion: 'Ubicación', costo: 'Precio', proveedor: 'Proveedor' };
   window.addEventListener('app:persona-cambio', () => {
     filtroGerente = {}; previaEx = null; errorEx = ''; accion = null; cotizaciones = []; fotoFactura = ''; fotoFacturaInfo = null; conteoEst = null; vistos = {}; preparando = 0;
-    Object.assign(sub, { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas' });
+    Object.assign(sub, { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas', perRes: 'mes' });
+    detReg = null;
     const q = $('qInventario'); if (q) q.value = '';
   });
   let previaEx = null, errorEx = '', aplicandoEx = false;   // previaEx: { crudas } = las filas del Excel, esperando el «Guardar»
@@ -2580,6 +2812,10 @@
   }
   const botonEscanear = modo => `<div class="acc-rap">${boton('escanearform', 'Escanear código del artículo', 'codigo', ` data-modo="${modo}" data-id=""`)}</div>`;
   function alTocar(e) {
+    const pr = e.target.closest('[data-res-per]');
+    if (pr) { sub.perRes = pr.dataset.resPer; pintar(); return; }
+    const dt = e.target.closest('[data-det]');
+    if (dt && detReg && detReg.abrir(dt.dataset.det)) return;
     const sb = e.target.closest('[data-sub]');
     if (sb) { sub[sb.dataset.sub] = sb.dataset.val; pintar(); return; }
     const b = e.target.closest('[data-accion]'); if (!b) return;

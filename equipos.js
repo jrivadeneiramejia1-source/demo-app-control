@@ -47,7 +47,7 @@
   const OTROS = ['Base portátil', 'Base monitor', 'Mouse', 'Teclado', 'Pad mouse', 'Pad teclado', 'Descansapiés', 'Morral', 'Diadema', 'Cargador'];
   const PROYECTOS = [['Proyecto Costa Norte', 'PCN-01'], ['Proyecto Ruta Alta', 'PRA-02']];
   const MAX_FIRMA = 79000;
-  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], buscar = '', tipoEq = '', filtroSede = 'todas', buscarActa = '', buscarPers = '', hechasAbiertas = false, bajasAbiertas = false, verif = null;
+  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], buscar = '', tipoEq = '', filtroSede = 'todas', perRes = 'mes', detReg = null, buscarActa = '', buscarPers = '', hechasAbiertas = false, bajasAbiertas = false, verif = null;
   const pasaSede = x => !veTodasSedes() || filtroSede === 'todas' || sedeDe(x) === filtroSede;
 
   /* ---------- datos derivados ---------- */
@@ -130,7 +130,7 @@
     finally { b.disabled = false; }
   }
   $('btnExcelEq').addEventListener('click', e => descargarExcel(e.currentTarget));
-  window.addEventListener('app:persona-cambio', () => { buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; rolPintado = ''; });
+  window.addEventListener('app:persona-cambio', () => { buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; detReg = null; rolPintado = ''; });
   /** Filtro de sede (para quien ve las 3 sedes) o etiqueta «Solo tu sede» (para el Encargado de una sola sede). */
   function htmlFiltroSede() {
     if (!veTodasSedes()) return `<div class="solo-sede">${A().pill('Solo tu sede: ' + sedeDe(persona()), 's-disco')}</div>`;
@@ -155,7 +155,7 @@
     const App = A(), S = App.S;
     if (!S.persona) return;
     const claveP = S.persona.rol + '/' + S.persona.correo;
-    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; }
+    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; detReg = null; }
     const f = S.filtro.equipos;
     if (['asignado', 'bodega', 'recibido'].includes(f)) seccion = 'equipos';
     if (f === 'actas') seccion = 'actas';
@@ -360,26 +360,210 @@
     </button>`).join('')}</div>`;
   }
   /* --- Resumen (Jefe y Gerente) --- */
+  const fColEq = f => (window.Informes ? window.Informes.fechaCol(f) : String(f || '').slice(0, 10));
+  const enPerEq = (f, r) => { const d = fColEq(f); return !!d && d >= r.desde && d <= r.hasta; };
+  const garantia90 = e => { const d = dias(e.garantiaHasta); return d != null && d >= 0 && d <= 90; };
+  function agruparEq(ls, claveFn) {
+    const m = new Map();
+    ls.forEach(e => {
+      const k = claveFn(e) || 'Sin dato';
+      let g = m.get(k);
+      if (!g) { g = { etiqueta: k, items: [] }; m.set(k, g); }
+      g.items.push(e);
+    });
+    return Array.from(m.values()).sort((a, b) => b.items.length - a.items.length || a.etiqueta.localeCompare(b.etiqueta, 'es'));
+  }
+  function abrirDetEquipos(titulo, ls, subExtra, sedeTxt, archivo, opts) {
+    const o = opts || {};
+    const ord = o.sinOrden ? ls.slice() : ls.slice().sort((a, b) => String(a.serial).localeCompare(String(b.serial)));
+    window.Detalle.abrir({
+      titulo,
+      sub: `${subExtra} · ${sedeTxt} · ${ord.length} ${ord.length === 1 ? 'equipo' : 'equipos'}`,
+      columnas: [
+        { t: 'Serial', k: 'serial' }, { t: 'Tipo', k: 'tipo' }, { t: 'Marca y modelo', k: 'marca' },
+        { t: 'Estado', k: 'estado' }, { t: 'Quién lo tiene', k: 'quien' }, { t: 'Proyecto', k: 'proyecto' },
+        { t: 'Sede', k: 'sede' }, { t: 'Último mtto', k: 'mtto' }, { t: 'Garantía hasta', k: 'garantia' }
+      ],
+      filas: ord.map(e => {
+        const st = EST[e.estado] || [e.estado, 'none', 'pend'];
+        const extraSub = o.subFn ? o.subFn(e) : '';
+        return {
+          titulo: `${e.serial} · ${e.tipo} ${e.marca}${e.modelo ? ' ' + e.modelo : ''}`,
+          sub: [extraSub, e.proyecto].filter(Boolean).join(' · '),
+          quien: quienTiene(e),
+          fecha: o.fechaFn ? o.fechaFn(e) : '',
+          estado: st[0], estadoClase: st[1], tono: st[2],
+          sede: 'Sede ' + sedeDe(e),
+          raw: e,
+          datos: { serial: e.serial, tipo: e.tipo, marca: `${e.marca || ''}${e.modelo ? ' ' + e.modelo : ''}`.trim(), estado: st[0], quien: quienTiene(e), proyecto: e.proyecto || '', sede: sedeDe(e), mtto: e.ultimoMtto || '', garantia: e.garantiaHasta || '' }
+        };
+      }),
+      total: { etiqueta: 'Total equipos', valor: `${ord.length} ${ord.length === 1 ? 'equipo' : 'equipos'}` },
+      abrir: e => ver(e),
+      excel: { archivo }
+    });
+  }
   function htmlResumen() {
-    const App = A(), mes = hoy().slice(0, 7), act = activos().filter(pasaSede), baj = deBaja().filter(pasaSede), hs = D().hojas.filter(pasaSede);
-    const asig = act.filter(e => e.estado === 'asignado').length, bod = act.filter(e => e.estado === 'bodega').length, rec = act.filter(e => e.estado === 'recibido').length;
-    const rev = hs.filter(h => h.revision === 'pendiente').length, prob = hs.filter(h => h.revision === 'problema').length;
+    const App = A(), Det = window.Detalle;
+    detReg = Det.registro();
+    const per = Det.rango(perRes);
+    const sedeTxt = !veTodasSedes() ? 'Sede ' + sedeDe(persona()) : filtroSede === 'todas' ? 'Todas las sedes' : 'Sede ' + filtroSede;
+    const act = activos().filter(pasaSede), baj = deBaja().filter(pasaSede), hs = D().hojas.filter(pasaSede);
+    const asigList = act.filter(e => e.estado === 'asignado'), bodList = act.filter(e => e.estado === 'bodega'), recList = act.filter(e => e.estado === 'recibido');
+    const actasRev = hs.filter(h => h.revision === 'pendiente'), actasProb = hs.filter(h => h.revision === 'problema');
     const ts = tareasPend().filter(pasaSede), atr = ts.filter(t => String(t.fecha) < hoy()).length;
-    const entregas = hs.filter(h => String(h.fecha).slice(0, 7) === mes).length;
-    const devs = hs.reduce((c, h) => c + lista(h.devoluciones).filter(d => String(d.fecha).slice(0, 7) === mes).length, 0);
-    const viejos = act.filter(viejoMtto), sv = act.filter(sinVerificar), gp = act.filter(garantiaPronto).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
+
+    const entPer = hs.filter(h => enPerEq(h.fecha || h.en, per)).map(h => ({ tipo: 'Entrega', fecha: h.fecha || fColEq(h.en), h, eqs: seriales(h) }));
+    const devPer = hs.flatMap(h => lista(h.devoluciones).filter(d => enPerEq(d.fecha || d.en, per)).map(d => ({
+      tipo: 'Devolución', fecha: d.fecha || fColEq(d.en), h,
+      eqs: (Array.isArray(d.equipos) ? d.equipos : []).map(id => (eqPorId(id) || {}).serial || id).join(', ')
+    })));
+    const actasPerLista = entPer.concat(devPer).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+
+    const viejos = act.filter(viejoMtto);
+    const sv = act.filter(sinVerificar);
+    const g90 = act.filter(garantia90).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
+
+    const idEqCard = detReg.poner(() => abrirDetEquipos('Equipos activos (hoy)', act, 'Foto de hoy', sedeTxt, 'Equipos activos'));
+    const idActasPer = detReg.poner(() => Det.abrir({
+      titulo: `Actas ${per.sufijo}`,
+      sub: `${per.etiqueta} · ${sedeTxt} · ${actasPerLista.length} ${actasPerLista.length === 1 ? 'movimiento' : 'movimientos'} (${entPer.length} entregas · ${devPer.length} devoluciones)`,
+      columnas: [
+        { t: 'Acta', k: 'acta' }, { t: 'Tipo', k: 'tipo' }, { t: 'Fecha', k: 'fecha', tipo: 'fecha' },
+        { t: 'Persona', k: 'persona' }, { t: 'Equipos', k: 'equipos' }, { t: 'Proyecto', k: 'proyecto' },
+        { t: 'Revisión', k: 'rev' }, { t: 'Sede', k: 'sede' }
+      ],
+      filas: actasPerLista.map(x => {
+        const rv = REV[x.h.revision] || [x.h.revision, 'none'];
+        return {
+          titulo: `${numActa(x.h)} · ${x.tipo}`,
+          sub: [x.eqs, x.h.proyecto].filter(Boolean).join(' · '),
+          quien: x.h.persona || 'Sin dato',
+          fecha: App.fechaCorta(x.fecha),
+          estado: rv[0], estadoClase: rv[1], tono: x.tipo === 'Entrega' ? 'disco' : 'listo',
+          sede: 'Sede ' + sedeDe(x.h),
+          raw: x.h,
+          datos: { acta: numActa(x.h), tipo: x.tipo, fecha: x.fecha, persona: x.h.persona || '', equipos: x.eqs, proyecto: x.h.proyecto || '', rev: rv[0], sede: sedeDe(x.h) }
+        };
+      }),
+      total: { etiqueta: 'Total del período', valor: `${actasPerLista.length} (${entPer.length} entregas · ${devPer.length} devoluciones)` },
+      abrir: h => verActa(h),
+      excel: { archivo: `Actas ${per.clave}` }
+    }));
+    const idActasRev = detReg.poner(() => Det.abrir({
+      titulo: 'Actas por revisar (hoy)',
+      sub: `Foto de hoy · ${sedeTxt} · ${actasRev.length} por revisar${actasProb.length ? ` · ${actasProb.length} con problema aparte` : ''}`,
+      columnas: [
+        { t: 'Acta', k: 'acta' }, { t: 'Fecha', k: 'fecha', tipo: 'fecha' }, { t: 'Persona', k: 'persona' },
+        { t: 'Equipos', k: 'equipos' }, { t: 'Proyecto', k: 'proyecto' }, { t: 'Revisión', k: 'rev' }, { t: 'Sede', k: 'sede' }
+      ],
+      filas: actasRev.map(h => {
+        const rv = REV[h.revision] || ['Por revisar', 's-org'];
+        return {
+          titulo: `${numActa(h)} · ${h.persona}`,
+          sub: [seriales(h), h.proyecto].filter(Boolean).join(' · '),
+          quien: `Entregó ${h.encargado || h.por || 'Sin dato'}`,
+          fecha: App.fechaCorta(h.fecha || h.en),
+          estado: rv[0], estadoClase: rv[1], tono: 'org',
+          sede: 'Sede ' + sedeDe(h),
+          raw: h,
+          datos: { acta: numActa(h), fecha: h.fecha || '', persona: h.persona || '', equipos: seriales(h), proyecto: h.proyecto || '', rev: rv[0], sede: sedeDe(h) }
+        };
+      }),
+      total: { etiqueta: 'Por revisar', valor: `${actasRev.length} ${actasRev.length === 1 ? 'acta' : 'actas'}` },
+      abrir: h => verActa(h),
+      excel: { archivo: 'Actas por revisar' }
+    }));
+    const idAgenda = detReg.poner(() => Det.abrir({
+      titulo: 'Agenda pendiente (hoy)',
+      sub: `Foto de hoy · ${sedeTxt} · ${ts.length} ${ts.length === 1 ? 'tarea' : 'tareas'}${atr ? ` · ${atr} atrasadas` : ''}`,
+      columnas: [
+        { t: 'Fecha', k: 'fecha', tipo: 'fecha' }, { t: 'Serial', k: 'serial' }, { t: 'Tipo', k: 'tipo' },
+        { t: 'Estado', k: 'estado' }, { t: 'Pidió', k: 'pidio' }, { t: 'Nota', k: 'nota' }, { t: 'Sede', k: 'sede' }
+      ],
+      filas: ts.map(t => {
+        const e = eqPorId(t.equipoId), esAtr = String(t.fecha) < hoy();
+        return {
+          titulo: `${t.serial} · ${TIPO_TAREA[t.tipo] || t.tipo}`,
+          sub: t.nota || '',
+          quien: t.pidio ? `Pidió ${t.pidio}` : '',
+          fecha: App.fechaCorta(t.fecha),
+          estado: esAtr ? 'Atrasada' : 'Pendiente',
+          estadoClase: esAtr ? 's-peligro' : 's-org',
+          tono: esAtr ? 'peligro' : 'org',
+          sede: 'Sede ' + sedeDe(t),
+          raw: e,
+          sinAbrir: !e,
+          datos: { fecha: t.fecha || '', serial: t.serial, tipo: TIPO_TAREA[t.tipo] || t.tipo, estado: esAtr ? 'Atrasada' : 'Pendiente', pidio: t.pidio || '', nota: t.nota || '', sede: sedeDe(t) }
+        };
+      }),
+      total: { etiqueta: 'Tareas pendientes', valor: `${ts.length}${atr ? ` (${atr} atrasadas)` : ''}` },
+      abrir: e => { if (e) ver(e); },
+      excel: { archivo: 'Agenda equipos' }
+    }));
+
+    const barrasEq = (grupos, titBase, archBase, o) => {
+      const op = o || {};
+      return Det.barrasHtml(grupos.map(g => ({
+        etiqueta: g.etiqueta, valor: g.items.length, cantidad: g.items.length, tono: g.tono || op.tono,
+        detId: detReg.poner(() => abrirDetEquipos(`${titBase} · ${g.etiqueta}`, g.items, op.subExtra || 'Foto de hoy', sedeTxt, `${archBase} ${g.etiqueta}`, op))
+      })), { fmt: v => `${v} ${v === 1 ? 'equipo' : 'equipos'}`, sinCantidad: true, unidad: ['equipo', 'equipos'], vacio: op.vacio || 'Sin equipos en esta categoría.' });
+    };
+
     let h = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
+    h += `<div class="section-label">Período (para actas)</div>` + Det.periodosHtml(perRes, 'data-res-per')
+      + `<p class="meta res-rango">${esH(per.etiqueta)}</p>`;
     h += `<div class="resumen-grid">
-      <div class="card"><span class="meta">Equipos</span><span class="rm-n">${act.length}</span><span class="meta">${asig} asignados · ${bod} en bodega · ${rec} en Recibidos${baj.length ? ` · ${baj.length} de baja (fuera de la cifra)` : ''}</span></div>
-      <div class="card"><span class="meta">Actas este mes</span><span class="rm-n">${entregas + devs}</span><span class="meta">${entregas} entregas · ${devs} devoluciones</span></div>
-      <div class="card"><span class="meta">Actas por revisar</span><span class="rm-n">${rev}</span>${prob ? App.pill(`${prob} con problema`, 's-peligro', 'aviso') : App.pill('Sin problemas', 's-disco', 'check')}</div>
-      <div class="card"><span class="meta">Agenda</span><span class="rm-n">${ts.length}</span>${atr ? App.pill(`${atr} atrasadas`, 's-peligro', 'aviso') : App.pill('Al día', 's-disco', 'check')}</div>
+      ${Det.tarjetaHtml({ detId: idEqCard, titulo: 'Equipos (hoy)', valor: String(act.length), valorMono: false, metas: [`${asigList.length} asignados · ${bodList.length} en bodega · ${recList.length} en Recibidos${baj.length ? ` · ${baj.length} de baja (fuera de la cifra)` : ''}`] })}
+      ${Det.tarjetaHtml({ detId: idActasPer, titulo: `Actas ${per.sufijo}`, valor: String(actasPerLista.length), valorMono: false, metas: [`${entPer.length} entregas · ${devPer.length} devoluciones`] })}
+      ${Det.tarjetaHtml({ detId: idActasRev, titulo: 'Actas por revisar (hoy)', valor: String(actasRev.length), valorMono: false, extraHtml: actasProb.length ? App.pill(`${actasProb.length} con problema`, 's-peligro', 'aviso') : App.pill('Sin problemas', 's-disco', 'check') })}
+      ${Det.tarjetaHtml({ detId: idAgenda, titulo: 'Agenda (hoy)', valor: String(ts.length), valorMono: false, extraHtml: atr ? App.pill(`${atr} atrasadas`, 's-peligro', 'aviso') : App.pill('Al día', 's-disco', 'check') })}
     </div>`;
     h += tarjetasSede();
-    h += `<div class="section-label">Sin mantenimiento hace más de 6 meses (${viejos.length})</div>` + (viejos.length ? `<div class="list">${viejos.map(e => `<button type="button" class="card" data-accion="ver" data-id="${esH(e.id)}"><span class="card-head"><span class="card-title"><small>${esH(e.serial)}</small>${esH(e.tipo)} ${esH(e.marca)}</span>${App.pill(e.ultimoMtto ? 'Último: ' + App.fechaCorta(e.ultimoMtto) : 'Nunca', 's-warn', 'mantenimiento')}</span><span class="meta">${esH(quienTiene(e))}</span></button>`).join('')}</div>` : '<p class="meta">Todos los equipos tienen mantenimiento reciente.</p>');
-    const fila = (e, pill) => `<button type="button" class="card" data-accion="ver" data-id="${esH(e.id)}"><span class="card-head"><span class="card-title"><small>${esH(e.serial)}</small>${esH(e.tipo)} ${esH(e.marca)}</span>${pill}</span><span class="meta">${esH(quienTiene(e))}</span></button>`;
-    h += `<div class="section-label">Sin verificar hace más de 6 meses (${sv.length})</div>` + (sv.length ? `<div class="list">${sv.map(e => fila(e, App.pill(e.verificadoEn ? 'Verificado: ' + App.fechaCorta(e.verificadoEn) : 'Nunca verificado', 's-warn', 'codigo'))).join('')}</div>` : '<p class="meta">Todos los equipos se verificaron en los últimos 6 meses.</p>');
-    h += `<div class="section-label">Garantías que vencen en 30 días (${gp.length})</div>` + (gp.length ? `<div class="list">${gp.map(e => fila(e, App.pill('Garantía ' + textoGarantia(e), 's-warn', 'aviso'))).join('')}</div>` : '<p class="meta">Ninguna garantía vence en los próximos 30 días.</p>');
+
+    // 1. Equipos por tipo
+    h += `<div class="section-label">Equipos por tipo (hoy)</div><div class="card">${barrasEq(agruparEq(act, e => e.tipo || 'Otro'), 'Equipos por tipo', 'Equipos tipo')}</div>`;
+    // 2. Equipos por sede
+    const porSede = SEDES.map(s => ({ etiqueta: s, items: act.filter(e => sedeDe(e) === s) })).filter(g => g.items.length > 0).sort((a, b) => b.items.length - a.items.length);
+    h += `<div class="section-label">Equipos por sede (hoy)</div><div class="card">${barrasEq(porSede, 'Equipos por sede', 'Equipos sede')}</div>`;
+    // 3. Equipos por estado
+    const porEst = [
+      { etiqueta: 'Asignado', items: asigList, tono: 'disco' },
+      { etiqueta: 'En bodega', items: bodList, tono: 'listo' },
+      { etiqueta: 'En Recibidos', items: recList, tono: 'org' }
+    ].concat(baj.length ? [{ etiqueta: 'De baja (fuera de activos)', items: baj, tono: 'peligro' }] : []).filter(g => g.items.length > 0);
+    h += `<div class="section-label">Equipos por estado (hoy)</div><div class="card">${barrasEq(porEst, 'Equipos por estado', 'Equipos estado')}</div>`;
+    // 4. Asignados por persona
+    h += `<div class="section-label">Asignados por persona (hoy)</div><div class="card">${barrasEq(agruparEq(asigList, e => e.asignadoA || 'Sin nombre'), 'Asignados a', 'Equipos persona', { vacio: 'No hay equipos asignados.' })}</div>`;
+    // 5. Asignados por proyecto
+    h += `<div class="section-label">Asignados por proyecto (hoy)</div><div class="card">${barrasEq(agruparEq(asigList, e => e.proyecto || 'Sin proyecto'), 'Asignados por proyecto', 'Equipos proyecto', { vacio: 'No hay equipos asignados.' })}</div>`;
+    // 6. Garantías que vencen en 90 días (y lista urgente de ≤ 30 días)
+    const gp = act.filter(garantiaPronto).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
+    const gTramos = [
+      { etiqueta: 'Vencen en 30 días o menos', items: g90.filter(e => dias(e.garantiaHasta) <= 30), tono: 'peligro' },
+      { etiqueta: 'Vencen entre 31 y 60 días', items: g90.filter(e => { const d = dias(e.garantiaHasta); return d > 30 && d <= 60; }), tono: 'org' },
+      { etiqueta: 'Vencen entre 61 y 90 días', items: g90.filter(e => { const d = dias(e.garantiaHasta); return d > 60 && d <= 90; }), tono: 'listo' }
+    ].filter(g => g.items.length > 0);
+    h += `<div class="section-label">Garantías que vencen en 90 días (${g90.length})</div><div class="card">${barrasEq(gTramos, 'Garantías por vencer', 'Garantias 90d', {
+      sinOrden: true,
+      subFn: e => `Garantía ${textoGarantia(e)}`,
+      fechaFn: e => (e.garantiaHasta ? `Vence ${App.fechaCorta(e.garantiaHasta)}` : ''),
+      vacio: 'Ninguna garantía vence en los próximos 90 días.'
+    })}</div>`;
+    const filaEq = (e, pill) => `<button type="button" class="card" data-accion="ver" data-id="${esH(e.id)}"><span class="card-head"><span class="card-title"><small>${esH(e.serial)}</small>${esH(e.tipo)} ${esH(e.marca)}</span>${pill}</span><span class="meta">${esH(quienTiene(e))}</span></button>`;
+    h += `<div class="section-label">Garantías que vencen en 30 días (${gp.length})</div>` + (gp.length ? `<div class="list">${gp.map(e => filaEq(e, App.pill('Garantía ' + textoGarantia(e), 's-warn', 'aviso'))).join('')}</div>` : '<p class="meta">Ninguna garantía vence en los próximos 30 días.</p>');
+    // 7. Sin mantenimiento hace más de 6 meses
+    h += `<div class="section-label">Sin mantenimiento hace más de 6 meses (${viejos.length})</div><div class="card">${barrasEq(agruparEq(viejos, e => e.tipo || 'Otro'), 'Sin mantenimiento > 6 meses', 'Sin mtto', {
+      tono: 'org',
+      subFn: e => (e.ultimoMtto ? `Último mantenimiento: ${App.fechaCorta(e.ultimoMtto)}` : 'Nunca ha tenido mantenimiento'),
+      vacio: 'Todos los equipos tienen mantenimiento reciente.'
+    })}</div>`;
+    // Sin verificar hace más de 6 meses (barras tocables)
+    h += `<div class="section-label">Sin verificar hace más de 6 meses (${sv.length})</div><div class="card">${barrasEq(agruparEq(sv, e => e.tipo || 'Otro'), 'Sin verificar > 6 meses', 'Sin verificar', {
+      tono: 'org',
+      subFn: e => (e.verificadoEn ? `Verificado: ${App.fechaCorta(e.verificadoEn)}` : 'Nunca verificado'),
+      vacio: 'Todos los equipos se verificaron en los últimos 6 meses.'
+    })}</div>`;
     return h;
   }
 
@@ -982,6 +1166,10 @@
     A().pintarTodo();
   });
   function alTocar(e) {
+    const pr = e.target.closest('[data-res-per]');
+    if (pr) { perRes = pr.dataset.resPer; A().pintarTodo(); return; }
+    const dt = e.target.closest('[data-det]');
+    if (dt && detReg && detReg.abrir(dt.dataset.det)) return;
     const sd = e.target.closest('[data-sede]');
     if (sd && (sd.dataset.sede === 'todas' || SEDES.includes(sd.dataset.sede))) { filtroSede = sd.dataset.sede; A().pintarTodo(); return; }
     const si = e.target.closest('[data-sede-ir]');

@@ -476,10 +476,15 @@ La parte **Proveedores** es la lista de a quién se le compra. Cada tarjeta dice
 - El Excel del Resumen trae una hoja **Proveedores** (NIT, contacto, compras hechas, pagado este año y última compra).
 
 ### 8.5 El Panorama (solo la Jefe)
-Lo urgente en un solo lugar: artículos agotados, compras que esperan a la Coordinadora y al Gerente general, compras hechas sin autorización, compras pagadas con más de lo autorizado, pedidos de material que llevan más de 2 días esperando, artículos bajos del mínimo, compras por comprar y por recibir. Más gráficos: gastado este mes, por persona que pidió, por categoría, por proyecto. Trae **«Cómo está cada bodega»**: una tarjeta por bodega con su valor, artículos, agotados, bajos del mínimo, pedidos por entregar, compras en curso y último conteo.
+Lo urgente en un solo lugar: artículos agotados, compras que esperan a la Coordinadora y al Gerente general, compras hechas sin autorización, compras pagadas con más de lo autorizado, pedidos de material que llevan más de 2 días esperando, artículos bajos del mínimo, compras por comprar y por recibir. Debajo trae exactamente las mismas secciones detalladas del **Resumen** (ver 8.6), con selector de período, filtro por bodega y tarjetas y barras tocables para ver y descargar el detalle.
 
 ### 8.6 El Resumen
-Para quien lo ve: valor de lo que hay en bodega, gastado este mes (y lo «sin autorizar»), compras por etapa, las mismas **tarjetas por bodega** del Panorama y botón de **descargar Excel**. Con el filtro **«Todas las bodegas · Riohacha · Guamal · Bogotá»** cambian el valor, lo comprado y lo que salió del mes (en una compra de varias líneas solo cuentan las de esa bodega).
+Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanzas y Consulta):
+- **Selector de período arriba:** **Este mes** (por defecto), **Mes anterior**, **Semana de la reunión** (miércoles a martes) y **Últimos 3 meses**. Las cifras «a hoy» (valor en bodega, pedidos pendientes) dicen **(hoy)** y no cambian con el período.
+- **Todo se puede tocar para ver el detalle y descargarlo:** al tocar cualquier **tarjeta de cifra**, etapa de compra o **barra de gráfica** se abre una hoja con la lista de los registros que la forman, su total y el botón **«Descargar este detalle»** (Excel). Desde ahí puedes tocar cualquier compra, artículo, movimiento o pedido para abrir su vista.
+- **Tarjetas tocables:** Valor en bodega (hoy), Comprado/Gastado en el período (y lo sin autorizar), Entró a bodega en el período (sin traslados), Salió de bodega en el período (sin traslados) y Pedidos de material pendientes (hoy), además de las etapas de compras y **«Cómo está cada bodega»**.
+- **Gráficas de barras tocables:** Entradas por bodega, Salidas por bodega, Traslados entre bodegas (aparte), Salidas por proyecto, Salidas por categoría, Salidas por persona que recibió, Los 5 artículos que más salen, Entradas por categoría, Entradas por proveedor, Compras por persona que las pidió, Compras por categoría, Compras por proveedor, Compras por estado, Pedidos de material por estado y Pedidos de material por persona.
+- Con el filtro **«Todas las bodegas · Riohacha · Guamal · Bogotá»** cambian todas las cifras, barras y detalles (en una compra de varias líneas solo cuentan las de esa bodega). Trae también botón de **descargar Excel** e **Informe**.
 
 ### 8.7 Lo que nadie puede hacer en Inventario
 - Borrar compras ni movimientos (son el rastro de lo gastado).
@@ -515,7 +520,9 @@ Para quien lo ve: valor de lo que hay en bodega, gastado este mes (y lo «sin au
 - **Actas:** las actas de entrega con su revisión, con **buscador** (persona, serial o número de acta).
 - **Agenda:** mantenimientos y backups programados, en grupos: **Atrasadas** (en rojo, solo si hay), **Esta semana** (hasta el domingo) y **Después**. Las ya hechas están plegadas en **«Ver hechas»**.
 - **Personas:** quién tiene qué equipo, con **buscador** (nombre, cédula o serial).
-- **Resumen:** solo la Jefe (y el Gerente en su versión). Además de las cifras trae **«Sin verificar hace más de 6 meses»** y **«Garantías que vencen en 30 días»**.
+- **Resumen:** solo la Jefe y los Gerentes. Trae selector de período (**Este mes**, **Mes anterior**, **Semana de la reunión**, **Últimos 3 meses**) para las actas, y **todo se puede tocar** para ver el detalle, abrir cada equipo o acta y descargarlo en Excel con **«Descargar este detalle»**.
+  - **Tarjetas tocables:** Equipos (hoy), Actas del período (entregas y devoluciones), Actas por revisar (hoy) y Agenda (hoy).
+  - **Barras tocables:** Equipos por tipo, Equipos por sede, Equipos por estado, Asignados por persona, Asignados por proyecto, Garantías que vencen en 90 días, Sin mantenimiento hace más de 6 meses y Sin verificar hace más de 6 meses.
 
 ### 9.2.1 Baja, verificación y garantía de cada equipo
 - **Baja (dar de baja un equipo).** Los motivos son **dañado sin arreglo, robado, perdido u obsoleto**, y siempre lleva una **nota** (qué pasó, al menos unas palabras).
@@ -567,7 +574,9 @@ El **Encargado de equipos** puede tocar el botón de **códigos de barras** que 
 - **Lo que me toca**, **Carros**, **Novedades**, **Tanqueos**. En «Lo que me toca» de Transporte, Bodega y la Jefe sale **«Mantenimientos por hacer»**, y todos los que reportan tienen el botón **«Registrar tanqueo»**.
 - En **Carros** hay un **buscador** (placa, marca, modelo o conductor) y botones **Todos · Disponible · En uso · En taller · Documentos**, cada uno con cuántos hay. Se suman al buscador y a las cifras de arriba (tocar «En uso» arriba o en los botones es lo mismo). Si no hay resultados, sale **«Quitar filtro»**.
 - **Tanqueos** lista los últimos 40 (el más nuevo primero), cada uno con la foto del recibo, y avisa cuántos tienen consumo raro.
-- **Resumen** y **Reportes** (Transporte, Jefe, y solo ver para el Gerente y Consulta). El Resumen trae el **costo total de los carros este mes** y **el de cada carro**; Reportes lo trae por periodo (este mes, 3 meses o todo).
+- **Resumen** y **Reportes** (Transporte, Jefe, y solo ver para el Gerente y Consulta). El Resumen trae selector de período (**Este mes**, **Mes anterior**, **Semana de la reunión**, **Últimos 3 meses**) y **todo se puede tocar** para abrir el detalle de lo que hay detrás, abrir la hoja de vida de cada carro y descargarlo en Excel con **«Descargar este detalle»**:
+  - **Tarjetas tocables:** Costo total de los carros (detalle por carro), Costo de novedades (lista), Carros (hoy), Documentos por vencer o vencidos (hoy, con fechas) y Salidas del período.
+  - **Barras tocables:** Kilómetros por carro, Kilómetros por conductor, Salidas por sede, Tanqueos por carro (valor y galones), Novedades por tipo y Costo por carro (cada gasto del período), además del desglose por carro o por conductor. Reportes lo trae por período (este mes, 3 meses o todo).
 
 ### 10.2.1 Pedir un carro (viajes que no son reuniones)
 Para un viaje que no es una reunión (por ejemplo, llevar documentos a Maicao o recoger material) se **pide un carro** desde **«Lo que me toca»** con el botón **«Pedir un carro»**. Lo pueden pedir quienes tienen **nivel de trabajo en Vehículos**: el Conductor, Transporte y la Jefe. Quien solo ve (Gerente, Consulta) o no tiene Vehículos no lo pide; si hace falta, la Jefe le da el nivel «Conductor» o la función **«Puede pedir un carro»** (sirve si la persona ve Vehículos).
