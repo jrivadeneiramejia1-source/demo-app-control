@@ -3403,7 +3403,7 @@ try {
         semaforos: doc.querySelectorAll('.inf-sem').length,
         graficas: svgs.length,
         grafAria: svgs.every(s => !!s.getAttribute('aria-label')),
-        grafTablas: doc.querySelectorAll('.inf-graf-alt table').length,
+        grafTablas: doc.querySelectorAll('.inf-graf-alt').length,
         hecho: /Lo que se hizo/.test(txt),
         alertas: doc.querySelectorAll('.inf-alerta').length,
         recs: doc.querySelectorAll('.inf-recs li').length,
@@ -3527,7 +3527,7 @@ try {
         semaforos: doc.querySelectorAll('.inf-sem').length,
         graficas: svgs.length,
         grafAria: svgs.every(s => !!s.getAttribute('aria-label')),
-        grafTablas: doc.querySelectorAll('.inf-graf-alt table').length,
+        grafTablas: doc.querySelectorAll('.inf-graf-alt').length,
         hecho: /Lo que se hizo/.test(txt),
         alertas: doc.querySelectorAll('.inf-alerta').length,
         recs: recs.length,
@@ -4070,8 +4070,8 @@ try {
     });
     await irVistaD1('vehiculos', '#vehSecciones', 'carros');
     await d1.page.click('#vehContenido [data-accion="informe"]');
-    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-per="mes"]'));
-    await d1.page.click('#infCuerpo [data-inf-per="mes"]');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo select[data-inf-persel]'));
+    await d1.page.selectOption('#infCuerpo select[data-inf-persel]', 'mes');
     await d1.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const revVehD1 = await d1.page.evaluate(() => {
@@ -4143,8 +4143,8 @@ try {
       return { compras, salidas };
     });
     await d1.page.click('#invContenido [data-accion="informe"]');
-    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-per="mes"]'));
-    await d1.page.click('#infCuerpo [data-inf-per="mes"]');
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo select[data-inf-persel]'));
+    await d1.page.selectOption('#infCuerpo select[data-inf-persel]', 'mes');
     await d1.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const revInvD1 = await d1.page.evaluate(() => {
@@ -4219,6 +4219,9 @@ try {
     await irVistaD1('inicio');
     await d1.page.click('#btnInformeGeneral');
     await hasta(d1.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-area]').length === 5);
+    // «Áreas» tiene 5 opciones: es un desplegable de varias marcas; se abre y se queda abierto mientras se marca.
+    await d1.page.click('#infCuerpo details[data-inf-ab="areas"] > summary');
+    await hasta(d1.page, () => document.querySelector('#infCuerpo details[data-inf-ab="areas"]')?.open === true);
     await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '83-informe-chips-partes.png') });
     await d1.page.click('#infCuerpo [data-inf-area="inventario"]');
     await d1.page.click('#infCuerpo [data-inf-area="equipos"]');
@@ -4402,8 +4405,8 @@ try {
     const entEsteMes = await probarTarjetaInv(/Entró a bodega este mes/, 'Entró a bodega');
 
     // 14.3 Cambiar período a «Mes anterior» cambia cifras y detalle de forma coherente
-    await d2.page.click('#invContenido [data-res-per="mesAnt"]');
-    await hasta(d2.page, () => document.querySelector('#invContenido [data-res-per="mesAnt"]')?.getAttribute('aria-pressed') === 'true' && /el mes anterior/.test(document.getElementById('invContenido').textContent));
+    await d2.page.selectOption('#invContenido select[data-res-persel]', 'mesAnt');
+    await hasta(d2.page, () => document.querySelector('#invContenido select[data-res-persel]')?.value === 'mesAnt' && /el mes anterior/.test(document.getElementById('invContenido').textContent));
     const salMesAnt = await d2.page.evaluate(() => {
       const b = [...document.querySelectorAll('#invContenido .resumen-grid button.card[data-det]')].find(c => /Salió de bodega el mes anterior/i.test(c.textContent));
       return b ? { det: b.dataset.det, val: parseInt((b.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0 } : null;
@@ -4424,8 +4427,8 @@ try {
     log('14. Cambiar período a «Mes anterior» actualiza etiquetas, cifras y detalle de forma coherente',
       !!salMesAnt && mesAntCuadra && (salMesAnt.val !== salEsteMes || salMesAnt.val >= 0),
       JSON.stringify({ salEsteMes, entEsteMes, salMesAnt, mesAntCuadra }));
-    await d2.page.click('#invContenido [data-res-per="mes"]');
-    await hasta(d2.page, () => document.querySelector('#invContenido [data-res-per="mes"]')?.getAttribute('aria-pressed') === 'true');
+    await d2.page.selectOption('#invContenido select[data-res-persel]', 'mes');
+    await hasta(d2.page, () => document.querySelector('#invContenido select[data-res-persel]')?.value === 'mes');
 
     // 14.4 Paginación >50 filas en Detalle («Ver más»)
     const pagOk = await d2.page.evaluate(() => {
@@ -4884,17 +4887,17 @@ try {
       JSON.stringify({ nGrafInv, barrasAntesEnt, entProvInfo }));
 
     // 16.2 Cambiar un chip no cambia el período ni la bodega escogida, y recuerda selección
-    await e1.page.click('#invContenido [data-res-per="tres"]');
-    await hasta(e1.page, () => document.querySelector('#invContenido [data-res-per="tres"]')?.getAttribute('aria-pressed') === 'true');
+    await e1.page.selectOption('#invContenido select[data-res-persel]', 'tres');
+    await hasta(e1.page, () => document.querySelector('#invContenido select[data-res-persel]')?.value === 'tres');
     await e1.page.click('#invContenido [data-sub="bodRes"][data-val="Riohacha"]');
     await hasta(e1.page, () => document.querySelector('#invContenido [data-sub="bodRes"][data-val="Riohacha"]')?.getAttribute('aria-pressed') === 'true');
     await e1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-grupo="salidas"]');
-    await e1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-op="articulo"]');
+    await e1.page.selectOption('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]', 'articulo');
     await e1.page.click('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]');
     const filtrosIntactos = await e1.page.evaluate(() =>
-      document.querySelector('#invContenido [data-res-per="tres"]')?.getAttribute('aria-pressed') === 'true'
+      document.querySelector('#invContenido select[data-res-persel]')?.value === 'tres'
       && document.querySelector('#invContenido [data-sub="bodRes"][data-val="Riohacha"]')?.getAttribute('aria-pressed') === 'true'
-      && document.querySelector('#invContenido [data-graf="inv-mov"] [data-graf-op="articulo"]')?.getAttribute('aria-pressed') === 'true'
+      && document.querySelector('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]')?.value === 'articulo'
       && document.querySelector('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]')?.getAttribute('aria-pressed') === 'true'
     );
     log('16. Cambiar chips de las gráficas no altera el período ni la bodega escogida', filtrosIntactos);
@@ -4920,8 +4923,8 @@ try {
       JSON.stringify(verTodosInv));
 
     // 16.4 Detalle compacto: línea de resumen arriba, tarjetas ≤ 76 px a 390 px, y sigue abriendo el registro
-    await e1.page.click('#invContenido [data-res-per="mes"]');
-    await hasta(e1.page, () => document.querySelector('#invContenido [data-res-per="mes"]')?.getAttribute('aria-pressed') === 'true');
+    await e1.page.selectOption('#invContenido select[data-res-persel]', 'mes');
+    await hasta(e1.page, () => document.querySelector('#invContenido select[data-res-persel]')?.value === 'mes');
     const cardSalE1 = await e1.page.evaluate(() => {
       const b = [...document.querySelectorAll('#invContenido .resumen-grid button.card[data-det]')].find(c => /Comprado este mes|Salió de bodega este mes/i.test(c.textContent));
       return b ? b.dataset.det : null;
@@ -5041,7 +5044,7 @@ try {
     });
     // Leer barra «Proyecto Ruta Alta» en Salidas del Resumen
     await f1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-grupo="salidas"]');
-    await f1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-op="proyecto"]');
+    await f1.page.selectOption('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]', 'proyecto');
     await esp(120);
     const barraRutaAlta = await f1.page.evaluate(() => {
       const box = document.querySelector('#invContenido [data-graf="inv-mov"]');
@@ -5194,7 +5197,7 @@ try {
 
     // 17.6 Botón «Filtrar» en Resumen (Inventario) abre Consultar con el mismo período y bodega; y «Ver en Consultar» en Detalle funciona
     await irVistaF1('inventario', '#invSecciones', 'resumen');
-    await f1.page.click('#invContenido [data-res-per="tres"]');
+    await f1.page.selectOption('#invContenido select[data-res-persel]', 'tres');
     await f1.page.click('#invContenido [data-sub="bodRes"][data-val="Riohacha"]');
     await esp(120);
     await f1.page.click('#invContenido [data-res-filtrar]');
@@ -6036,6 +6039,167 @@ try {
     log('19. Informe semanal automático (Fase F3): sin errores de consola ni salidas a internet',
       f3.errores.length === 0, f3.errores.join(' | '));
     await f3.ctx.close();
+  }
+  console.log('20. Detalle en informes y desplegables (Fase G)');
+  {
+    const g1 = await telefono({ ancho: 960 });
+    const irG = async (vista, secSel, sec) => {
+      await g1.page.click(`.tab[data-vista="${vista}"]`);
+      const idMap = { vehiculos: 'vVehiculos', inventario: 'vInventario', equipos: 'vEquipos' };
+      await hasta(g1.page, ([id, v]) => !document.getElementById(id).hidden && window.App.S.llegaron.has(v), [idMap[vista], vista]);
+      if (secSel && sec) { const loc = g1.page.locator(`${secSel} [data-sec="${sec}"]`); if (await loc.count()) { await loc.click(); await esp(250); } }
+    };
+    const abrirInformeG = async (contSel, per) => {
+      await g1.page.click(`${contSel} [data-accion="informe"]`);
+      await hasta(g1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo select[data-inf-persel]'));
+      await g1.page.selectOption('#infCuerpo select[data-inf-persel]', per || 'mes');
+      await g1.page.click('#infCuerpo [data-inf="ver"]');
+      await hasta(g1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    };
+    // Abre «Ver detalle» de una gráfica por su título y escoge una barra; devuelve lo que muestra la lista.
+    const verDetalleG = (titulo, idx) => g1.page.evaluate(([t, i]) => {
+      const fig = [...document.querySelectorAll('#infCuerpo figure.inf-graf')].find(f => (f.querySelector('figcaption')?.textContent || '').trim() === t);
+      if (!fig) return { error: 'sin gráfica ' + t };
+      const det = fig.querySelector('details.inf-graf-det');
+      if (!det) return { error: 'sin Ver detalle', tieneTabla: !!fig.querySelector('details.inf-graf-alt table') };
+      det.open = true;
+      const sel = det.querySelector('select[data-gdet-sel]');
+      const ops = [...sel.options].map(o => o.textContent);
+      if (i != null) { sel.value = String(i); sel.dispatchEvent(new Event('change', { bubbles: true })); }
+      const filas = [...det.querySelectorAll('.inf-det-fila')];
+      return { resumen: det.querySelector('summary')?.textContent.trim(), ops, sel: sel.value, total: det.querySelector('.inf-det-total')?.textContent || '',
+        titulos: filas.map(f => f.querySelector('b')?.textContent || ''), suma: filas.reduce((s, f) => s + (Number(f.dataset.n) || 0), 0),
+        mas: det.querySelector('[data-gdet-mas]')?.textContent || '', cons: !!det.querySelector('[data-gdet-cons]') };
+    }, [titulo, idx == null ? null : idx]);
+    const numDe = txt => Number(String(txt || '').replace(/[^\d]/g, '')) || 0;
+
+    await g1.page.goto(URL);
+    await entrar(g1.page, 'jefe');
+    await datosListos(g1.page);
+
+    // 20.1 Vehículos: «Salidas por día de la semana» y «Carros por estado (hoy)»
+    await irG('vehiculos', '#vehSecciones', 'carros');
+    await abrirInformeG('#vehContenido', 'mes');
+    const diaBase = await verDetalleG('Salidas por día de la semana');
+    const idxDia = (diaBase.ops || []).findIndex(o => /\((\d+)\)/.test(o) && Number(o.match(/\((\d+)\)/)[1]) > 0);
+    const nDia = idxDia >= 0 ? Number(diaBase.ops[idxDia].match(/\((\d+)\)/)[1]) : -1;
+    const dia = idxDia >= 0 ? await verDetalleG('Salidas por día de la semana', idxDia) : {};
+    const diaOk = diaBase.resumen === 'Ver detalle' && idxDia >= 0 && dia.sel === String(idxDia)
+      && (nDia <= 10 ? dia.titulos.length === nDia : (dia.titulos.length === 10 && /Ver todos/.test(dia.mas))) && numDe(dia.total.split('·')[0]) === nDia;
+    log('20. Vehículos: «Salidas por día de la semana» tiene «Ver detalle» y el día escogido lista exactamente sus salidas (= valor de la barra)', diaOk, JSON.stringify({ diaBase, idxDia, nDia, dia }));
+    await g1.page.locator('#infCuerpo figure.inf-graf').filter({ hasText: 'Salidas por día de la semana' }).screenshot({ path: path.join(CAPTURAS, '115-informe-ver-detalle-dia.png') });
+    const disp = await verDetalleG('Carros por estado actual (hoy)', 0);
+    const taller = await verDetalleG('Carros por estado actual (hoy)', 2);
+    const placasEsperadas = await g1.page.evaluate(() => window.App.S.datos.vehiculos.filter(v => v.estado === 'disponible').map(v => v.placa).sort());
+    const placasLista = (disp.titulos || []).map(t => t.split(' · ')[0]).sort();
+    log('20. Vehículos: «Carros por estado › Disponible» lista los carros disponibles y «En taller» lista el PQR 678',
+      JSON.stringify(placasLista) === JSON.stringify(placasEsperadas) && (taller.titulos || []).some(t => /PQR 678/.test(t)), JSON.stringify({ placasLista, placasEsperadas, taller: taller.titulos }));
+    const sinTablaVieja = await g1.page.evaluate(() => [...document.querySelectorAll('#infCuerpo figure.inf-graf')].every(f => !f.querySelector('details.inf-graf-det') || !/Ver datos en tabla/.test(f.textContent)));
+    log('20. Las gráficas con detalle ya no muestran «Ver datos en tabla»', sinTablaVieja);
+
+    // 20.2 «Ver en Consultar» cierra el informe y abre Consultar con el período del informe, sin quedar tapado
+    await verDetalleG('Salidas por día de la semana', idxDia >= 0 ? idxDia : 0);
+    await g1.page.locator('#infCuerpo figure.inf-graf').filter({ hasText: 'Salidas por día de la semana' }).locator('[data-gdet-cons]').click();
+    await hasta(g1.page, () => document.getElementById('shInforme').hidden && /Consultar vehículos/.test(document.getElementById('vehContenido').textContent));
+    const consOk = await g1.page.evaluate(() => {
+      const st = JSON.parse(sessionStorage.getItem('consultar.vehiculos') || 'null') || {};
+      const t = [...document.querySelectorAll('#vehContenido *')].find(e => e.children.length === 0 && /Consultar vehículos/.test(e.textContent));
+      if (!t) return { ok: false };
+      const r = t.getBoundingClientRect(); const enCima = document.elementFromPoint(r.left + 5, r.top + r.height / 2);
+      return { ok: !!enCima && !!enCima.closest('#vehContenido'), per: st.per, tipo: st.valores && st.valores.tipo };
+    });
+    log('20. «Ver en Consultar» cierra el informe y abre Consultar (período del informe, tipo Salidas) a la vista', consOk.ok && (consOk.per === undefined || consOk.per === 'fechas') && (consOk.tipo === undefined || consOk.tipo === 'salidas'), JSON.stringify(consOk));
+
+    // 20.3 Inventario: la suma de la lista = valor de la barra; «Ver todos (n)» y «Ver menos»
+    await irG('inventario', '#invSecciones', 'existencias');
+    await abrirInformeG('#invContenido', 'mes');
+    const valBod = await verDetalleG('Valor del inventario por bodega (hoy)', 0);
+    const valorBarra = numDe(((valBod.ops || [])[0] || '').split('(').pop());
+    const sumaOk = valBod.suma === valorBarra || (/Ver todos/.test(valBod.mas));
+    let verTodosOk = true;
+    if (/Ver todos/.test(valBod.mas)) {
+      await g1.page.locator('#infCuerpo figure.inf-graf').filter({ hasText: 'Valor del inventario por bodega (hoy)' }).locator('[data-gdet-mas]').click();
+      const todos = await g1.page.evaluate(() => { const f = [...document.querySelectorAll('#infCuerpo figure.inf-graf')].find(x => /Valor del inventario por bodega/.test(x.textContent)); const filas = [...f.querySelectorAll('.inf-det-fila')]; return { n: filas.length, suma: filas.reduce((s, x) => s + (Number(x.dataset.n) || 0), 0), mas: f.querySelector('[data-gdet-mas]')?.textContent || '' }; });
+      await g1.page.locator('#infCuerpo figure.inf-graf').filter({ hasText: 'Valor del inventario por bodega (hoy)' }).locator('[data-gdet-mas]').click();
+      const menos = await g1.page.evaluate(() => { const f = [...document.querySelectorAll('#infCuerpo figure.inf-graf')].find(x => /Valor del inventario por bodega/.test(x.textContent)); return f.querySelectorAll('.inf-det-fila').length; });
+      verTodosOk = todos.n > 10 && todos.suma === valorBarra && /Ver menos/.test(todos.mas) && menos === 10;
+    }
+    log('20. Inventario: la suma de la lista de una barra = valor de la barra, con «Ver todos (n)» y «Ver menos»', sumaOk && verTodosOk, JSON.stringify({ valBod: { ops: valBod.ops, suma: valBod.suma, mas: valBod.mas }, valorBarra, verTodosOk }));
+    await g1.page.locator('#infCuerpo figure.inf-graf').filter({ hasText: 'Valor del inventario por bodega (hoy)' }).screenshot({ path: path.join(CAPTURAS, '116-informe-ver-detalle-inventario.png') });
+    const estArt = await verDetalleG('Estado actual de los artículos (hoy)', 2);
+    const agotEsp = await g1.page.evaluate(() => window.App.S.datos.articulos.filter(a => Number(a.cantidad) <= 0).length);
+    log('20. Inventario: «Estado de los artículos › Agotado» lista los artículos agotados', (estArt.titulos || []).length === agotEsp, JSON.stringify({ estArt: estArt.titulos, agotEsp }));
+    await g1.page.keyboard.press('Escape');
+    await hasta(g1.page, () => document.getElementById('shInforme').hidden);
+
+    // 20.4 Equipos: «Equipos por estado › Asignado» lista los seriales correctos
+    await irG('equipos', '#eqSecciones', 'resumen');
+    await abrirInformeG('#eqContenido', 'mes');
+    const eqAsig = await verDetalleG('Equipos por estado (hoy)', 0);
+    const serEsp = await g1.page.evaluate(() => window.App.S.datos.equipos.filter(e => e.estado === 'asignado').map(e => e.serial).sort());
+    const serLista = (eqAsig.titulos || []).map(t => t.split(' · ')[0]).sort();
+    const serOk = serEsp.length <= 10 ? JSON.stringify(serLista) === JSON.stringify(serEsp) : (serLista.length === 10 && serLista.every(s => serEsp.includes(s)) && new RegExp(`Ver todos \\(${serEsp.length}\\)`).test(eqAsig.mas));
+    log('20. Equipos: «Equipos por estado › Asignado» lista los seriales de los equipos asignados', serOk, JSON.stringify({ serLista, serEsp, mas: eqAsig.mas }));
+
+    // 20.5 PDF: sin «Ver detalle»; con la parte «Detalle» marcada aparece el anexo compacto
+    await g1.page.evaluate(() => { window._printG = 0; window.print = () => { window._printG++; }; });
+    await g1.page.click('#infCuerpo [data-inf="pdf"]');
+    await g1.page.emulateMedia({ media: 'print' });
+    await esp(200);
+    const impG = await g1.page.evaluate(() => { const i = document.getElementById('impresion'); return { hay: !!i, sinVerDetalle: !!i && !i.querySelector('.inf-graf-det'), anexo: !!i && !!i.querySelector('.inf-det-anexo') && getComputedStyle(i.querySelector('.inf-det-anexo')).display !== 'none' }; });
+    await g1.page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
+    await g1.page.emulateMedia({ media: 'screen' });
+    log('20. PDF: no lleva «Ver detalle» y, con la parte «Detalle» marcada, trae el anexo compacto de las gráficas', impG.hay && impG.sinVerDetalle && impG.anexo, JSON.stringify(impG));
+    await g1.page.keyboard.press('Escape');
+    await hasta(g1.page, () => document.getElementById('shInforme').hidden);
+
+    // 20.6 Desplegables: período del informe y de los Resúmenes son <select>; Sede/Bodega con 4 siguen como botones; Consultar no cambió
+    await irG('inventario', '#invSecciones', 'resumen');
+    const despRes = await g1.page.evaluate(() => ({
+      perSelect: !!document.querySelector('#invContenido select[data-res-persel]'),
+      sinChipsPer: !document.querySelector('#invContenido [data-res-per]'),
+      bodegaBotones: document.querySelectorAll('#invContenido [data-sub="bodRes"]').length >= 2,
+      verPorSalidas: !!document.querySelector('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]')
+    }));
+    const antesSal = await g1.page.evaluate(() => document.getElementById('invContenido').textContent.match(/Salió de bodega[^$]*\$\s?([\d.]+)/)?.[1] || '');
+    await g1.page.selectOption('#invContenido select[data-res-persel]', 'tres');
+    await hasta(g1.page, () => document.querySelector('#invContenido select[data-res-persel]')?.value === 'tres');
+    const despuesSal = await g1.page.evaluate(() => document.getElementById('invContenido').textContent.match(/Salió de bodega[^$]*\$\s?([\d.]+)/)?.[1] || '');
+    await g1.page.selectOption('#invContenido select[data-res-persel]', 'mes');
+    await irG('inventario', '#invSecciones', 'consultar');
+    const consChips = await g1.page.evaluate(() => !!document.querySelector('#invContenido .cons-panel .chip, #invContenido [data-cons-per], #invContenido .chip[data-cons-v]') || document.querySelectorAll('#invContenido .chip').length > 4);
+    log('20. Período del Resumen es lista desplegable (cambia las cifras), «Ver por» de 5 opciones también, Bodega sigue con botones y Consultar conserva sus botones',
+      despRes.perSelect && despRes.sinChipsPer && despRes.bodegaBotones && despRes.verPorSalidas && antesSal !== '' && despuesSal !== '' && consChips,
+      JSON.stringify({ despRes, antesSal, despuesSal, consChips }));
+    await irG('vehiculos', '#vehSecciones', 'carros');
+    await g1.page.click('#vehContenido [data-accion="informe"]');
+    await hasta(g1.page, () => !document.getElementById('shInforme').hidden);
+    const infDesp = await g1.page.evaluate(() => ({ per: !!document.querySelector('#infCuerpo select[data-inf-persel]'), sinChips: !document.querySelector('#infCuerpo [data-inf-per]'), sedeBotones: document.querySelectorAll('#infCuerpo [data-inf-sede]').length >= 2 }));
+    log('20. Período del informe es lista desplegable y Sede (4 opciones) sigue con botones', infDesp.per && infDesp.sinChips && infDesp.sedeBotones, JSON.stringify(infDesp));
+    await g1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '117-informe-periodo-desplegable.png') });
+    await g1.page.keyboard.press('Escape');
+    await g1.ctx.close();
+
+    // 20.7 360 px y tema oscuro
+    const g2 = await telefono({ ancho: 360, oscuro: true });
+    await g2.page.goto(URL);
+    await entrar(g2.page, 'jefe');
+    await datosListos(g2.page);
+    await g2.page.click('.tab[data-vista="vehiculos"]');
+    await hasta(g2.page, () => !document.getElementById('vVehiculos').hidden && window.App.S.llegaron.has('vehiculos'));
+    const locCarros = g2.page.locator('#vehSecciones [data-sec="carros"]'); if (await locCarros.count()) { await locCarros.click(); await esp(250); }
+    await g2.page.click('#vehContenido [data-accion="informe"]');
+    await hasta(g2.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo select[data-inf-persel]'));
+    await g2.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(g2.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    await g2.page.evaluate(() => { const d = document.querySelector('#infCuerpo details.inf-graf-det'); if (d) d.open = true; });
+    await esp(150);
+    const anchoG2 = await g2.page.evaluate(() => { const c = document.querySelector('#shInforme .sheet'); return { doc: document.documentElement.scrollWidth, vw: innerWidth, sheet: c ? c.scrollWidth - c.clientWidth : 0 }; });
+    log('20. «Ver detalle» y desplegables caben a 360 px y en tema oscuro sin desborde', anchoG2.doc <= anchoG2.vw + 1 && anchoG2.sheet <= 1, JSON.stringify(anchoG2));
+    await g2.page.screenshot({ path: path.join(CAPTURAS, '118-ver-detalle-360px-oscuro.png') });
+    log('20. Detalle en informes y desplegables (Fase G): sin errores de consola ni salidas a internet',
+      g1.errores.length === 0 && g2.errores.length === 0, g1.errores.concat(g2.errores).join(' | '));
+    await g2.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

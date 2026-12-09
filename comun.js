@@ -294,9 +294,16 @@
     const esc = ops.find(o => o.k === actual) || ops[0];
     return `<details class="filtro-desp"><summary>${esH(etiqueta)}: <b>${esH(esc.t)}</b></summary><div class="filtro-desp-lista" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div></details>`;
   };
-  // Desplegables de filtros y menús «Más»: se cierran al escoger una opción, al tocar fuera y con Escape.
+  /** Lista desplegable de verdad (<select>) con su etiqueta visible. Para grupos de 5 opciones o más donde se escoge UNA sola (período, «Ver por», «Ver»…).
+      `ops`: [{ k, t, n }]; `attrs`: atributos del <select> (por ejemplo data-res-persel). El cambio se atiende con el evento «change». */
+  let seqDesp = 0;
+  const selectDesp = ({ etiqueta, ops, actual, attrs, id, clase }) => {
+    const i = id || ('desp-' + (++seqDesp));
+    return `<div class="desp-sel${clase ? ' ' + clase : ''}"><label for="${esH(i)}">${esH(etiqueta)}</label><select id="${esH(i)}" ${attrs || ''}>${ops.map(o => `<option value="${esH(o.k)}"${o.k === actual ? ' selected' : ''}>${esH(o.t)}${o.n != null ? ` (${o.n})` : ''}</option>`).join('')}</select></div>`;
+  };
+  // Desplegables de filtros y menús «Más»: se cierran al escoger una opción, al tocar fuera y con Escape. Los de varias marcas (.multi) se quedan abiertos al marcar.
   document.addEventListener('click', e => {
-    document.querySelectorAll('details.filtro-desp[open], details.menu-mas[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.chip, .menu-mas-lista button')) d.open = false; });
+    document.querySelectorAll('details.filtro-desp:not(.multi)[open], details.menu-mas[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.chip, .menu-mas-lista button')) d.open = false; });
   });
   document.addEventListener('keydown', e => {
     if (e.key !== 'Escape' || document.querySelector('.cam, .visor')) return;
@@ -306,7 +313,7 @@
     const s = d.querySelector('summary'); if (s) s.focus();
   }, true);
   window.UI = Object.freeze({
-    filtroDesp, contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto,
+    filtroDesp, selectDesp, contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto,
     /** Una cifra del tablero. Con filtro, es un botón que filtra la lista al tocarlo. */
     cifra: ({ k, n, lbl, icono, tono, filtro, activo }) => {
       const dentro = `<span class="sum-ico" aria-hidden="true">${ico(icono)}</span><span class="num" data-k="${esH(k)}">${Number(n) || 0}</span><span class="sum-lbl">${esH(lbl)}</span>`;

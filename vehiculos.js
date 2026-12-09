@@ -1988,8 +1988,6 @@
     A().pintarTodo();
   });
   function alTocar(e) {
-    const pr = e.target.closest('[data-res-per]');
-    if (pr) { perRes = pr.dataset.resPer; A().pintarTodo(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
       abrirConsultarCon({
@@ -2106,6 +2104,13 @@
   }, 300);
   $('vehContenido').addEventListener('input', e => { if (e.target.id === 'qVeh') { buscar = e.target.value; buscarLuego(); } });
   $('vehContenido').addEventListener('change', e => {
+    const ps = e.target.closest('select[data-res-persel]');
+    if (ps) {
+      // El período del Resumen es una lista desplegable: escoger una opción hace lo mismo que el botón de antes.
+      perRes = ps.value; A().pintarTodo();
+      const n = $('vehContenido').querySelector('select[data-res-persel]'); if (n) n.focus();
+      return;
+    }
     const rf = e.target.closest('[data-res-fecha]');
     if (!rf) return;
     const c = rf.dataset.resFecha;
@@ -2340,14 +2345,31 @@
     // 3. Gráficas SVG con frase de lectura debajo
     const ORDEN_DIAS = [[3, 'Miércoles'], [4, 'Jueves'], [5, 'Viernes'], [6, 'Sábado'], [0, 'Domingo'], [1, 'Lunes'], [2, 'Martes']];
     const cuentaDia = new Map(ORDEN_DIAS.map(([d]) => [d, 0]));
+    const salidasDia = new Map(ORDEN_DIAS.map(([d]) => [d, []]));
     salPer.forEach(x => {
       const f = fCol(x.salida.fecha);
       if (!f) return;
       const [yy, mm, dd] = f.split('-').map(Number);
       const dw = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
       cuentaDia.set(dw, (cuentaDia.get(dw) || 0) + 1);
+      salidasDia.get(dw).push(x);
     });
-    const datosDia = ORDEN_DIAS.map(([d, t]) => ({ t, n: cuentaDia.get(d) || 0 }));
+    const datosDia = ORDEN_DIAS.map(([d, t]) => ({ t, n: cuentaDia.get(d) || 0, items: salidasDia.get(d).slice().sort((a, b) => String(a.salida.fecha).localeCompare(String(b.salida.fecha))) }));
+    // «Ver detalle» de cada barra: qué salidas o qué carros hay detrás (los mismos registros con que se contó la barra).
+    const nomCond = x => {
+      const k = claveConductor(x.salida.conductorCorreo, x.salida.conductor, mapaN) || 'sin';
+      return k === 'sin' ? 'Sin conductor anotado' : (nomK.get(k) || String(x.salida.conductor || '').trim() || k);
+    };
+    const filaSalida = x => ({
+      titulo: `${x.v.placa} · ${nomCond(x)}`,
+      sub: [App.fechaHora(x.salida.fecha), x.reunion ? '→ ' + x.reunion : '', x.llegada ? '' : 'sin llegada registrada'].filter(Boolean).join(' · '),
+      valor: x.llegada ? km(x.km) : '', n: 1
+    });
+    const filaSalidaKm = x => Object.assign(filaSalida(x), { n: x.km });
+    const EST_TXT = { disponible: 'Disponible', 'en-uso': 'En uso', 'en-taller': 'En taller' };
+    const filaCarro = v => ({ titulo: `${v.placa} · ${v.marca || ''} ${v.modelo || ''}`.trim(), sub: [`Sede ${sedeDe(v)}`, v.conductor || 'Sin conductor asignado'].join(' · '), valor: EST_TXT[v.estado] || '', n: 1 });
+    const sedeCons = sedeReal === 'Todas' ? '' : sedeReal;
+    const consPer = tipo => () => () => abrirConsultarCon({ per: 'fechas', desde: per.desde, hasta: per.hasta, valores: { sede: sedeCons, tipo } });
     const topDia = datosDia.slice().sort((a, b) => b.n - a.n)[0];
     const lecturaDia = salPer.length
       ? `El día con más salidas fue ${topDia.t.toLowerCase()} con ${pl(topDia.n, 'salida', 'salidas')} (${Math.round((topDia.n / salPer.length) * 100)} % del total de ${salPer.length}).`
@@ -2357,18 +2379,21 @@
       ? `Hoy ${nDisp} de ${pl(vehs.length, 'carro está', 'carros están')} disponibles (${pctDisp} %), ${nUso} en uso y ${nTaller} en taller${enTallerLista.length ? ` (${enTallerLista.map(x => x.v.placa).join(', ')})` : ''}.`
       : 'No hay carros registrados en esta vista.';
     const graficas = [
-      { titulo: 'Salidas por día de la semana', tipo: 'barras', formato: 'entero', lectura: lecturaDia, datos: datosDia },
+      { titulo: 'Salidas por día de la semana', tipo: 'barras', formato: 'entero', lectura: lecturaDia, datos: datosDia,
+        unidad: ['salida', 'salidas'], fila: filaSalida, consultar: consPer('salidas'),
+        resumen: items => `${pl(items.length, 'salida', 'salidas')} · ${km(items.reduce((t, x) => t + x.km, 0))}` },
       { titulo: 'Carros por estado actual (hoy)', tipo: 'barras', formato: 'entero', lectura: lecturaEst,
+        unidad: ['carro', 'carros'], fila: filaCarro,
         datos: [
-          { t: 'Disponible', n: nDisp, tono: 'verde' },
-          { t: 'En uso', n: nUso, tono: 'azul' },
-          { t: 'En taller', n: nTaller, tono: 'naranja' }
+          { t: 'Disponible', n: nDisp, tono: 'verde', items: vehs.filter(v => v.estado === 'disponible') },
+          { t: 'En uso', n: nUso, tono: 'azul', items: vehs.filter(v => v.estado === 'en-uso') },
+          { t: 'En taller', n: nTaller, tono: 'naranja', items: vehs.filter(v => v.estado === 'en-taller') }
         ] }
     ];
     if (sedeReal === 'Todas') {
-      const salSede = SEDES.map(s => ({ t: s, n: salPer.filter(x => sedeDe(x.v) === s).length }));
+      const salSede = SEDES.map(s => { const items = salPer.filter(x => sedeDe(x.v) === s); return { t: s, n: items.length, items }; });
       const haySalSede = salSede.some(x => x.n > 0);
-      const datosSede = haySalSede ? salSede : SEDES.map(s => ({ t: s, n: vehs.filter(v => sedeDe(v) === s).length }));
+      const datosSede = haySalSede ? salSede : SEDES.map(s => { const items = vehs.filter(v => sedeDe(v) === s); return { t: s, n: items.length, items }; });
       const topS = datosSede.slice().sort((a, b) => b.n - a.n)[0];
       const totS = datosSede.reduce((s, x) => s + x.n, 0);
       const lectS = totS
@@ -2378,7 +2403,10 @@
         : 'Sin carros registrados en las sedes.';
       graficas.push({
         titulo: haySalSede ? 'Salidas por sede' : 'Carros por sede (hoy)',
-        tipo: 'barras', formato: 'entero', lectura: lectS, datos: datosSede
+        tipo: 'barras', formato: 'entero', lectura: lectS, datos: datosSede,
+        unidad: haySalSede ? ['salida', 'salidas'] : ['carro', 'carros'], fila: haySalSede ? filaSalida : filaCarro,
+        consultar: haySalSede ? (d => () => abrirConsultarCon({ per: 'fechas', desde: per.desde, hasta: per.hasta, valores: { sede: d.t, tipo: 'salidas' } })) : null,
+        resumen: haySalSede ? (items => `${pl(items.length, 'salida', 'salidas')} · ${km(items.reduce((t, x) => t + x.km, 0))}`) : null
       });
     } else if (porConductor.length) {
       const topC = porConductor[0];
@@ -2387,7 +2415,9 @@
         : `${topC.nombre} encabezó las salidas del período (${pl(topC.salidas, 'salida', 'salidas')}).`;
       graficas.push({
         titulo: 'Kilómetros por conductor', tipo: 'barras', formato: 'km', lectura: lectC,
-        datos: porConductor.slice(0, 8).map(c => ({ t: c.nombre, n: c.km }))
+        datos: porConductor.slice(0, 8).map(c => ({ t: c.nombre, n: c.km, items: salPer.filter(x => nomCond(x) === c.nombre) })),
+        unidad: ['salida', 'salidas'], fila: filaSalidaKm, consultar: consPer('salidas'),
+        resumen: items => `${pl(items.length, 'salida', 'salidas')} · ${km(items.reduce((t, x) => t + x.km, 0))}`
       });
     }
 

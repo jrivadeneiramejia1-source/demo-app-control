@@ -59,11 +59,11 @@
   function periodosHtml(actual, attr, opts) {
     const k = PERIODOS_RES.some(([c]) => c === actual) ? actual : 'mes';
     const a = attr || 'data-res-per';
+    void a;   // el período ahora es una lista desplegable (select data-res-persel): se atiende con el evento «change»
     const o = opts || {};
     const fAttr = o.fechaAttr || 'data-res-fecha';
     const hoy = hoyCol();
-    const chips = `<div class="chips sub" role="group" aria-label="Período del resumen">${PERIODOS_RES.map(([c, t]) =>
-      `<button type="button" class="chip" ${a}="${c}" aria-pressed="${k === c}">${esH(t)}</button>`).join('')}</div>`;
+    const chips = window.UI.selectDesp({ etiqueta: 'Período', id: 'resPerSel', ops: PERIODOS_RES.map(([c, t]) => ({ k: c, t })), actual: k, attrs: 'data-res-persel', clase: 'res-per-sel' });
     const btnFil = o.filtrarAttr ? `<button type="button" class="btn small ghost res-btn-filtrar" ${o.filtrarAttr} aria-label="Abrir Consultar con estos filtros">${ico('filtro')}Filtrar</button>` : '';
     let fechasHtml = '';
     if (k === 'dia') {
@@ -190,6 +190,10 @@
     if (ops.length <= 1) return '';
     const lbl = cfg.opcionLabel || 'Ver por';
     const ariaLbl = `${cfg.titulo || 'Gráfica'}: ${lbl}`;
+    // 5 opciones o más: lista desplegable; con 4 o menos, botones.
+    if (ops.length >= 5) {
+      return `<div class="graf-fila">${window.UI.selectDesp({ etiqueta: lbl, ops: ops.map(o => ({ k: o.k, t: o.t })), actual: opActual.k, attrs: `data-graf-opsel aria-label="${esH(ariaLbl)}"`, clase: 'desp-bloque' })}</div>`;
+    }
     return `<div class="graf-fila"><span class="graf-lbl">${esH(lbl)}</span><div class="chips sub graf-chips" role="group" aria-label="${esH(ariaLbl)}">${ops.map(o =>
       `<button type="button" class="chip" data-graf-op="${esH(o.k)}" aria-pressed="${opActual.k === o.k}">${esH(o.t)}</button>`).join('')}</div></div>`;
   }
@@ -218,7 +222,9 @@
     const def = Object.assign({}, cfg, { grupos, top: Math.max(1, Number(cfg.top) || 5) });
     grafDefs.set(def.id, def);
     const { st, g, op } = leerEstadoGraf(def.id, grupos);
-    const filaGrupos = grupos.length > 1
+    const filaGrupos = grupos.length > 4
+      ? `<div class="graf-fila graf-fila-tipo">${window.UI.selectDesp({ etiqueta: def.grupoLabel || 'Tipo', ops: grupos.map(gr => ({ k: gr.k, t: gr.t })), actual: g.k, attrs: `data-graf-gruposel aria-label="${esH(`${def.titulo || 'Gráfica'}: ${def.grupoLabel || 'Tipo'}`)}"`, clase: 'desp-bloque' })}</div>`
+      : grupos.length > 1
       ? `<div class="graf-fila graf-fila-tipo"><span class="graf-lbl">${esH(def.grupoLabel || 'Tipo')}</span><div class="chips sub graf-chips" role="group" aria-label="${esH(`${def.titulo || 'Gráfica'}: ${def.grupoLabel || 'Tipo'}`)}">${grupos.map(gr =>
         `<button type="button" class="chip" data-graf-grupo="${esH(gr.k)}" aria-pressed="${g.k === gr.k}">${esH(gr.t)}</button>`).join('')}</div></div>`
       : '';
@@ -232,11 +238,15 @@
     </section>`;
   }
 
-  function manejarClickGraf(e) {
-    const btnGrupo = e.target.closest('[data-graf-grupo]');
-    const btnOp = !btnGrupo ? e.target.closest('[data-graf-op]') : null;
-    const btnMas = !btnGrupo && !btnOp ? e.target.closest('[data-graf-mas]') : null;
-    const trigger = btnGrupo || btnOp || btnMas;
+  function manejarGraf(e) {
+    // Clic en un botón (4 opciones o menos) o cambio en una lista desplegable (5 opciones o más): hacen lo mismo.
+    const esCambio = e.type === 'change';
+    const selG = esCambio ? e.target.closest('[data-graf-gruposel]') : null;
+    const selO = esCambio && !selG ? e.target.closest('[data-graf-opsel]') : null;
+    const btnGrupo = !esCambio ? e.target.closest('[data-graf-grupo]') : null;
+    const btnOp = !esCambio && !btnGrupo ? e.target.closest('[data-graf-op]') : null;
+    const btnMas = !esCambio && !btnGrupo && !btnOp ? e.target.closest('[data-graf-mas]') : null;
+    const trigger = selG || selO || btnGrupo || btnOp || btnMas;
     if (!trigger) return;
     const box = trigger.closest('[data-graf]');
     if (!box) return;
@@ -245,8 +255,8 @@
     if (!def) return;
     const { st } = leerEstadoGraf(id, def.grupos);
 
-    if (btnGrupo) {
-      const nk = btnGrupo.dataset.grafGrupo;
+    if (btnGrupo || selG) {
+      const nk = selG ? selG.value : btnGrupo.dataset.grafGrupo;
       if (nk === st.grupo) return;
       st.grupo = nk;
       st.verTodos = false;
@@ -266,8 +276,8 @@
       return;
     }
 
-    if (btnOp) {
-      const nk = btnOp.dataset.grafOp;
+    if (btnOp || selO) {
+      const nk = selO ? selO.value : btnOp.dataset.grafOp;
       if (nk === st.opcion) return;
       st.opcion = nk;
       st.verTodos = false;
@@ -518,7 +528,8 @@
     }
     if (!document._detGrafConectado) {
       document._detGrafConectado = true;
-      document.addEventListener('click', manejarClickGraf);
+      document.addEventListener('click', manejarGraf);
+      document.addEventListener('change', manejarGraf);
     }
   }
 

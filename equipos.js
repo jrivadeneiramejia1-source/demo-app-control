@@ -1557,8 +1557,6 @@
     A().pintarTodo();
   });
   function alTocar(e) {
-    const pr = e.target.closest('[data-res-per]');
-    if (pr) { perRes = pr.dataset.resPer; A().pintarTodo(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
       abrirConsultarCon({
@@ -1641,6 +1639,13 @@
     cajaBuscando = id; buscarLuego();
   });
   $('eqContenido').addEventListener('change', e => {
+    const ps = e.target.closest('select[data-res-persel]');
+    if (ps) {
+      // El período del Resumen es una lista desplegable: escoger una opción hace lo mismo que el botón de antes.
+      perRes = ps.value; A().pintarTodo();
+      const n = $('eqContenido').querySelector('select[data-res-persel]'); if (n) n.focus();
+      return;
+    }
     const rf = e.target.closest('[data-res-fecha]');
     if (!rf) return;
     const c = rf.dataset.resFecha;
@@ -1854,22 +1859,27 @@
 
     // 3. Gráficas SVG con frase de lectura debajo
     const pctAsig = act.length ? Math.round((nAsig / act.length) * 100) : 0;
+    // «Ver detalle» de cada barra: qué equipos hay detrás (los mismos con que se contó la barra).
+    const ordSerial = l => l.slice().sort((a, b) => String(a.serial).localeCompare(String(b.serial), 'es'));
+    const filaEqInf = e => ({ titulo: `${e.serial} · ${e.tipo || ''} ${e.marca || ''}${e.modelo ? ' ' + e.modelo : ''}`.trim(), sub: [quienTiene(e), e.proyecto || '', `Sede ${sedeDe(e)}`].filter(Boolean).join(' · '), valor: (EST[e.estado] || [e.estado])[0], n: 1 });
     const graficas = [
       { titulo: 'Equipos por estado (hoy)', tipo: 'barras', formato: 'entero',
         lectura: act.length
           ? `De ${pl(act.length, 'equipo activo', 'equipos activos')}, ${nAsig} están asignados (${pctAsig} %), ${nBod} en bodega y ${nRec} en Recibidos (${baj.length} de baja fuera de la cifra).`
           : 'No hay equipos activos registrados en esta vista.',
+        unidad: ['equipo', 'equipos'], fila: filaEqInf,
         datos: [
-          { t: 'Asignado', n: nAsig, tono: 'verde' },
-          { t: 'En bodega', n: nBod, tono: 'azul' },
-          { t: 'En Recibidos', n: nRec, tono: 'naranja' },
-          { t: 'De baja', n: baj.length, tono: 'rojo' }
+          { t: 'Asignado', n: nAsig, tono: 'verde', items: ordSerial(act.filter(e => e.estado === 'asignado')) },
+          { t: 'En bodega', n: nBod, tono: 'azul', items: ordSerial(act.filter(e => e.estado === 'bodega')) },
+          { t: 'En Recibidos', n: nRec, tono: 'naranja', items: ordSerial(act.filter(e => e.estado === 'recibido')) },
+          { t: 'De baja', n: baj.length, tono: 'rojo', items: ordSerial(baj) }
         ] },
       { titulo: 'Equipos activos por tipo (hoy)', tipo: 'barras', formato: 'entero',
         lectura: porTipo.length && act.length
           ? `El tipo más numeroso es ${porTipo[0][0]}: ${porTipo[0][1]} de ${act.length} equipos activos (${Math.round((porTipo[0][1] / act.length) * 100)} %).`
           : 'Sin equipos activos clasificados por tipo.',
-        datos: porTipo.slice(0, 8).map(([t, n]) => ({ t, n })) }
+        unidad: ['equipo', 'equipos'], fila: filaEqInf,
+        datos: porTipo.slice(0, 8).map(([t, n]) => ({ t, n, items: ordSerial(act.filter(e => (e.tipo || 'Otro') === t)) })) }
     ];
     if (sedeReal === 'Todas') {
       const topS = porSede.slice().sort((a, b) => b.activos - a.activos)[0];
@@ -1877,7 +1887,8 @@
       graficas.push({
         titulo: 'Equipos activos por sede (hoy)', tipo: 'barras', formato: 'entero',
         lectura: totS && topS ? `${topS.sede} concentra la mayoría de equipos activos: ${topS.activos} de ${totS} (${Math.round((topS.activos / totS) * 100)} %).` : 'Sin equipos activos en las sedes.',
-        datos: porSede.map(x => ({ t: x.sede, n: x.activos, tono: 'azul' }))
+        datos: porSede.map(x => ({ t: x.sede, n: x.activos, tono: 'azul', items: ordSerial(act.filter(e => sedeDe(e) === x.sede)) })),
+        unidad: ['equipo', 'equipos'], fila: filaEqInf
       });
     }
 

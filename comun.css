@@ -643,3 +643,15 @@ body.con-chat { overflow: hidden; }
 .menu-mas-lista { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-control); box-shadow: var(--shadow-md); }
 .menu-mas-lista .btn { justify-content: flex-start; width: 100%; }
 @media (prefers-reduced-motion: reduce) { .filtro-desp > summary::after { transition: none; } }
+
+/* ---------- Lista desplegable (<select>) con etiqueta visible: período, «Ver por» y «Ver» (5 opciones o más) ---------- */
+.desp-sel { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.desp-sel > label { flex: none; font-size: .84rem; font-weight: 650; color: var(--muted); }
+.desp-sel > select {
+  flex: 1 1 auto; min-width: 0; max-width: 100%; min-height: 44px; padding: 0 36px 0 14px; border: 1.5px solid var(--line); border-radius: var(--r-control);
+  background-color: var(--surface); color: var(--fg); font-size: .9rem; font-weight: 700; appearance: none; text-overflow: ellipsis;
+  background-image: var(--flecha); background-repeat: no-repeat; background-position: calc(100% - 12px) 50%; background-size: 16px 16px;
+}
+.desp-sel > select:focus-visible { outline: none; border-color: var(--accent); box-shadow: 0 0 0 4px var(--accent-soft); }
+.desp-sel.desp-bloque { flex-direction: column; align-items: stretch; gap: 5px; }
+.filtro-desp.multi > summary b { font-weight: 700; }
