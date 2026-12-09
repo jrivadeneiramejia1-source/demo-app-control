@@ -367,6 +367,8 @@ button.card .card-title { text-align: left; }
   .inf-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .inf-cab, .inf-cifra, .inf-graf, .inf-alerta, .inf-acuerdos, .inf-resumen { break-inside: avoid; page-break-inside: avoid; }
   .inf-area-salto { break-before: page; page-break-before: always; }
+  .inf-area { border-top: 0; padding-top: 0; }
+  .inf-indice-link { text-decoration: none; color: #102A38 !important; }
   .inf-cifras { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; }
   .inf-graficas { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
   .inf-tabla { font-size: 8pt; }
@@ -635,3 +637,26 @@ main:has(> #vInventario.ancha:not([hidden])) { max-width: min(1240px, 100%); }
 .inf-acuerdos-tabla .col-fec { width: 18%; }
 .inf-nota-corte { margin: 6px 0 0; }
 .inf-pie { margin-top: 4px; padding-top: 8px; border-top: 1px solid var(--line); font-size: .78rem; color: var(--muted); text-align: center; }
+
+/* Informe general: portada con índice, secciones por área y tarjeta en Inicio */
+.inf-portada { display: flex; flex-direction: column; gap: 14px; }
+.inf-indice-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.inf-indice-link {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 12px;
+  border: 1px solid var(--line); background: var(--surface); color: var(--fg); text-decoration: none; min-height: 44px;
+}
+.inf-indice-link:hover { border-color: var(--accent); background: var(--surface-2); }
+.inf-indice-n { font-weight: 760; font-size: .94rem; }
+.inf-indice-d { font-size: .82rem; color: var(--muted); margin-right: auto; }
+.inf-area { display: flex; flex-direction: column; gap: 12px; padding-top: 14px; border-top: 2px solid var(--line); min-width: 0; max-width: 100%; }
+.inf-area-cab { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px; padding-bottom: 6px; border-bottom: 2px solid var(--accent); }
+.inf-area-cab h3 { margin: 0; font-family: var(--f-display); font-size: 1.15rem; font-weight: 760; color: var(--fg); }
+.inf-area .inf-sec > h4 { margin: 0; font-size: .92rem; font-weight: 760; color: var(--fg); }
+.inf-general-card {
+  width: 100%; display: flex; align-items: center; gap: 12px; text-align: left; margin-top: 4px;
+  border-left: 4px solid var(--accent);
+}
+.inf-general-card .ico { flex: none; width: 42px; height: 42px; border-radius: 12px; background: var(--accent-soft); color: var(--accent-txt, var(--accent)); display: inline-flex; align-items: center; justify-content: center; }
+.inf-general-card .ico .ph { width: 22px; height: 22px; }
+.inf-general-card .ig-t { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.inf-general-card .ig-ir { flex: none; color: var(--accent-txt, var(--accent)); }

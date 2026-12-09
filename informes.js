@@ -196,7 +196,10 @@
     const k = meta && meta.periodo ? meta.periodo.clave : 'semana';
     const freq = k === 'semana' || k === 'semanaAnt' ? 'semanal' : k === 'mes' || k === 'mesAnt' ? 'mensual' : k === 'tres' ? 'trimestral' : '';
     const base = meta && meta.tituloCompleto ? meta.tituloCompleto : `Informe${freq ? ' ' + freq : ''} de ${(meta && meta.titulo) || 'Área'}`;
-    const sede = meta && meta.sede ? (meta.sede === 'Todas' ? 'Todas las sedes' : `Sede ${meta.sede}`) : '';
+    if (meta && meta.sinSede) return base;
+    const lbl = (meta && meta.sedeLabel) || 'Sede';
+    const plTodas = lbl === 'Bodega' ? 'Todas las bodegas' : 'Todas las sedes';
+    const sede = meta && meta.sede ? (meta.sede === 'Todas' ? plTodas : `${lbl} ${meta.sede}`) : '';
     return sede ? `${base} · ${sede}` : base;
   }
 
@@ -237,6 +240,92 @@
   /* ---------- 10 partes del informe (HTML para pantalla e impresión A4) ---------- */
   const MAX_ANEXO_PDF = 40;
   let seqHtml = 0;
+  function htmlCifras(cifras) {
+    return `<div class="inf-cifras">${cifras.map(c => {
+      const sem = ['verde', 'naranja', 'rojo'].includes(c.semaforo) ? c.semaforo : 'verde';
+      const cam = cambioCifra(c);
+      return `<article class="inf-cifra sem-${sem}" data-cifra="${esH(c.k || '')}">
+        <div class="inf-cifra-cab">
+          <span class="inf-cifra-t">${esH(c.t)}</span>
+          <span class="inf-sem sem-${sem}"><i aria-hidden="true"></i>${esH(SEM_TXT[sem])}</span>
+        </div>
+        <div class="inf-cifra-v num">${esH(formatoValor(c.valor, c.formato))}</div>
+        <div class="inf-cifra-c cam-${cam.clase}">${cam.flecha ? `<span class="inf-flecha" aria-hidden="true">${esH(cam.flecha)}</span> ` : ''}${esH(cam.texto)}</div>
+        ${c.detalle ? `<div class="inf-cifra-d">${esH(c.detalle)}</div>` : ''}
+      </article>`;
+    }).join('')}</div>`;
+  }
+  function htmlAlertasLista(alertas) {
+    return alertas.length ? `<ul class="inf-alertas">${alertas.map(a => {
+      const nv = a.nivel === 'rojo' ? 'rojo' : 'naranja';
+      return `<li class="inf-alerta nv-${nv}"><span class="inf-alerta-etq">${ico('aviso')}${nv === 'rojo' ? 'Urgente' : 'Atención'}</span><span>${esH(a.txt)}</span></li>`;
+    }).join('')}</ul>` : `<div class="inf-ok">${ico('checkCirculo')}<span>Sin alertas pendientes en este período.</span></div>`;
+  }
+  function htmlRecsLista(recs) {
+    return recs.length ? `<ol class="inf-recs">${recs.map(r => `<li><b>${esH(r.txt)}</b>${r.porque ? `<span class="inf-rec-por">Por qué: ${esH(r.porque)}</span>` : ''}</li>`).join('')}</ol>` : '<p class="meta">No hay acciones pendientes sugeridas por las reglas automáticas en este período.</p>';
+  }
+  function htmlAcuerdos() {
+    return `<div class="inf-acuerdos">
+      <h4>Acuerdos de la reunión</h4>
+      <div class="tabla-scroll"><table class="inf-tabla inf-acuerdos-tabla">
+        <thead><tr><th>Acuerdo / compromiso</th><th class="col-resp">Responsable</th><th class="col-fec">Fecha</th></tr></thead>
+        <tbody>${Array.from({ length: 5 }, () => '<tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>').join('')}</tbody>
+      </table></div>
+    </div>`;
+  }
+  function htmlGeneral(inf, m, idP, per, quien, genEn, tit) {
+    const areas = Array.isArray(inf.areas) ? inf.areas : [];
+    const cab = `<header class="inf-cab">
+      <div class="inf-cab-izq">
+        <img class="inf-logo" src="iconos/logo-empresa.png?v=6" alt="Geocol Consultores S.A." width="110" height="100">
+        <div class="inf-cab-t">
+          <h2 class="inf-titulo">${esH(tit)}</h2>
+          <p class="inf-periodo">${esH(per.etiqueta)}</p>
+          <p class="inf-meta">Preparado por: <b>${esH(quien)}</b> · Generado el ${esH(genEn)}</p>
+        </div>
+      </div>
+      <span class="pill s-pend inf-demo">Datos de ejemplo</span>
+    </header>`;
+    const frases = Array.isArray(inf.resumen) ? inf.resumen.filter(Boolean) : [];
+    const resGen = frases.length ? `<section class="inf-sec inf-resumen" aria-labelledby="${idP}res">
+      <h3 id="${idP}res">Resumen general</h3>
+      <ul class="inf-res-lista">${frases.map(f => `<li>${esH(f)}</li>`).join('')}</ul>
+    </section>` : '';
+    const idxItems = areas.map((ar, k) => {
+      const aInf = ar.informe || {};
+      const nAl = (aInf.alertas || []).length, nUrg = (aInf.alertas || []).filter(x => x.nivel === 'rojo').length;
+      const nRec = (aInf.recomendaciones || []).length;
+      const sem = nUrg ? 'rojo' : nAl ? 'naranja' : 'verde';
+      const nota = nUrg ? `${nUrg} ${nUrg === 1 ? 'alerta urgente' : 'alertas urgentes'}` : nAl ? `${nAl} ${nAl === 1 ? 'alerta' : 'alertas'}` : 'Sin alertas';
+      return `<li><a class="inf-indice-link" href="#${idP}a${k}"><span class="inf-indice-n">${k + 1}. ${esH(ar.titulo)}</span><span class="inf-indice-d">${esH(nota)} · ${nRec} ${nRec === 1 ? 'recomendación' : 'recomendaciones'}</span><span class="inf-sem sem-${sem}"><i aria-hidden="true"></i>${esH(SEM_TXT[sem])}</span></a></li>`;
+    }).join('') + `<li><a class="inf-indice-link" href="#${idP}temas"><span class="inf-indice-n">${areas.length + 1}. Temas y acuerdos de la reunión</span><span class="inf-indice-d">${(inf.temas || []).length} temas para decidir</span></a></li>`;
+    const portada = `<div class="inf-portada">${cab}${resGen}<nav class="inf-sec inf-indice" aria-labelledby="${idP}idx"><h3 id="${idP}idx">Índice</h3><ol class="inf-indice-lista">${idxItems}</ol></nav></div>`;
+
+    const secAreas = areas.map((ar, k) => {
+      const aInf = ar.informe || {};
+      const aRes = Array.isArray(aInf.resumen) ? aInf.resumen.filter(Boolean) : [];
+      const aCif = Array.isArray(aInf.cifras) ? aInf.cifras : [];
+      const aAl = Array.isArray(aInf.alertas) ? aInf.alertas.slice(0, 3) : [];
+      const aRec = Array.isArray(aInf.recomendaciones) ? aInf.recomendaciones : [];
+      const alcance = ar.sedeAplica === false ? 'Todas las sedes (módulo general)' : (m.sede && m.sede !== 'Todas' ? `${ar.sedeLabel || 'Sede'} ${m.sede}` : 'Todas las sedes');
+      return `<section class="inf-area inf-area-salto" id="${idP}a${k}" data-area="${esH(ar.k || '')}" aria-labelledby="${idP}at${k}">
+        <header class="inf-area-cab"><h3 id="${idP}at${k}">${k + 1}. ${esH(ar.titulo)}</h3><span class="meta">${esH(alcance)} · ${esH(per.etiqueta)}</span></header>
+        ${aRes.length ? `<div class="inf-sec inf-resumen"><ul class="inf-res-lista">${aRes.slice(0, 4).map(f => `<li>${esH(f)}</li>`).join('')}</ul></div>` : ''}
+        <div class="inf-sec"><h4>Cifras clave</h4>${htmlCifras(aCif)}</div>
+        <div class="inf-sec"><h4>Alertas principales${aInf.alertas && aInf.alertas.length > 3 ? ` (3 de ${aInf.alertas.length})` : ''}</h4>${htmlAlertasLista(aAl)}</div>
+        <div class="inf-sec"><h4>Recomendaciones</h4>${htmlRecsLista(aRec)}</div>
+      </section>`;
+    }).join('');
+
+    const temas = Array.isArray(inf.temas) ? inf.temas.filter(Boolean) : [];
+    const secFin = `<section class="inf-area inf-area-salto inf-reunion" id="${idP}temas" aria-labelledby="${idP}tfin">
+      <header class="inf-area-cab"><h3 id="${idP}tfin">${areas.length + 1}. Temas y acuerdos de la reunión</h3><span class="meta">${esH(per.etiqueta)}</span></header>
+      <div class="inf-sec">${temas.length ? `<div class="inf-temas"><h4>Temas para la reunión</h4><ol>${temas.map(t => `<li>${esH(t)}</li>`).join('')}</ol></div>` : '<p class="meta">Sin temas urgentes para decidir en esta reunión.</p>'}${htmlAcuerdos()}</div>
+    </section>`;
+    const pie = `<footer class="inf-pie">Generado con Control · datos de ejemplo · ${esH(genEn)}</footer>`;
+    return `<article class="inf-doc inf-doc-general">${portada}${secAreas}${secFin}${pie}</article>`;
+  }
+
   function html(informe, meta) {
     const inf = informe || {};
     const m = meta || {};
@@ -246,6 +335,7 @@
     const quien = p.cargo && p.cargo !== p.rolTxt ? `${p.nombre} (${p.cargo})` : `${p.nombre}${p.rolTxt ? ' (' + p.rolTxt + ')' : ''}`;
     const genEn = fechaHoraCol(m.generadoEn || new Date());
     const tit = tituloDeInforme(m);
+    if (Array.isArray(inf.areas)) return htmlGeneral(inf, m, idP, per, quien, genEn, tit);
 
     // 1. Encabezado
     const s1 = `<header class="inf-cab">
@@ -271,19 +361,7 @@
     const cifras = Array.isArray(inf.cifras) ? inf.cifras : [];
     const s3 = `<section class="inf-sec" aria-labelledby="${idP}s3">
       <h3 id="${idP}s3">Cifras clave</h3>
-      <div class="inf-cifras">${cifras.map(c => {
-        const sem = ['verde', 'naranja', 'rojo'].includes(c.semaforo) ? c.semaforo : 'verde';
-        const cam = cambioCifra(c);
-        return `<article class="inf-cifra sem-${sem}" data-cifra="${esH(c.k || '')}">
-          <div class="inf-cifra-cab">
-            <span class="inf-cifra-t">${esH(c.t)}</span>
-            <span class="inf-sem sem-${sem}"><i aria-hidden="true"></i>${esH(SEM_TXT[sem])}</span>
-          </div>
-          <div class="inf-cifra-v num">${esH(formatoValor(c.valor, c.formato))}</div>
-          <div class="inf-cifra-c cam-${cam.clase}">${cam.flecha ? `<span class="inf-flecha" aria-hidden="true">${esH(cam.flecha)}</span> ` : ''}${esH(cam.texto)}</div>
-          ${c.detalle ? `<div class="inf-cifra-d">${esH(c.detalle)}</div>` : ''}
-        </article>`;
-      }).join('')}</div>
+      ${htmlCifras(cifras)}
     </section>`;
 
     // 4. Gráficas SVG
@@ -304,17 +382,14 @@
     const alertas = Array.isArray(inf.alertas) ? inf.alertas : [];
     const s6 = `<section class="inf-sec" aria-labelledby="${idP}s6">
       <h3 id="${idP}s6">Pendiente y alertas</h3>
-      ${alertas.length ? `<ul class="inf-alertas">${alertas.map(a => {
-        const nv = a.nivel === 'rojo' ? 'rojo' : 'naranja';
-        return `<li class="inf-alerta nv-${nv}"><span class="inf-alerta-etq">${ico('aviso')}${nv === 'rojo' ? 'Urgente' : 'Atención'}</span><span>${esH(a.txt)}</span></li>`;
-      }).join('')}</ul>` : `<div class="inf-ok">${ico('checkCirculo')}<span>Sin alertas pendientes en este período.</span></div>`}
+      ${htmlAlertasLista(alertas)}
     </section>`;
 
     // 7. Recomendaciones automáticas
     const recs = Array.isArray(inf.recomendaciones) ? inf.recomendaciones : [];
     const s7 = `<section class="inf-sec" aria-labelledby="${idP}s7">
       <h3 id="${idP}s7">Recomendaciones</h3>
-      ${recs.length ? `<ol class="inf-recs">${recs.map(r => `<li><b>${esH(r.txt)}</b>${r.porque ? `<span class="inf-rec-por">Por qué: ${esH(r.porque)}</span>` : ''}</li>`).join('')}</ol>` : '<p class="meta">No hay acciones pendientes sugeridas por las reglas automáticas en este período.</p>'}
+      ${htmlRecsLista(recs)}
     </section>`;
 
     // 8. Para la reunión (temas + cuadro Acuerdos de la reunión)
@@ -322,13 +397,7 @@
     const s8 = `<section class="inf-sec inf-reunion" aria-labelledby="${idP}s8">
       <h3 id="${idP}s8">Para la reunión</h3>
       ${temas.length ? `<div class="inf-temas"><h4>Temas para decidir</h4><ol>${temas.map(t => `<li>${esH(t)}</li>`).join('')}</ol></div>` : '<p class="meta">Sin temas urgentes para decidir en esta reunión.</p>'}
-      <div class="inf-acuerdos">
-        <h4>Acuerdos de la reunión</h4>
-        <div class="tabla-scroll"><table class="inf-tabla inf-acuerdos-tabla">
-          <thead><tr><th>Acuerdo / compromiso</th><th class="col-resp">Responsable</th><th class="col-fec">Fecha</th></tr></thead>
-          <tbody>${Array.from({ length: 5 }, () => '<tr><td>&nbsp;</td><td>&nbsp;</td><td>&nbsp;</td></tr>').join('')}</tbody>
-        </table></div>
-      </div>
+      ${htmlAcuerdos()}
     </section>`;
 
     // 9. Anexo (máximo 40 filas en HTML/PDF; Excel lleva todo)
@@ -373,6 +442,28 @@
   }
 
   /* ---------- Excel ---------- */
+  const RESALTAR_SEM = [
+    { texto: 'Bien', fondo: 'FFD8EFE1', letra: 'FF136A42' },
+    { texto: 'Ojo', fondo: 'FFFBEBD0', letra: 'FF8F5200' },
+    { texto: 'Atención', fondo: 'FFFBE4E1', letra: 'FFB0281F' }
+  ];
+  const RESALTAR_TIPO = [
+    { texto: 'Alerta urgente', fondo: 'FFFBE4E1', letra: 'FFB0281F' },
+    { texto: 'Alerta', fondo: 'FFFBEBD0', letra: 'FF8F5200' },
+    { texto: 'Recomendación', fondo: 'FFDCEBF2', letra: 'FF084A63' }
+  ];
+  function nombreHojaUnico(usados, base, pref) {
+    const limpio = String(base || 'Detalle').replace(/[:\\/?*[\]]/g, ' ').replace(/\s+/g, ' ').trim() || 'Detalle';
+    let cand = limpio.slice(0, 31);
+    if (usados.has(cand.toLowerCase()) && pref) cand = `${pref} ${limpio}`.slice(0, 31);
+    let i = 2;
+    while (usados.has(cand.toLowerCase())) {
+      const suf = ' ' + i++;
+      cand = cand.slice(0, 31 - suf.length) + suf;
+    }
+    usados.add(cand.toLowerCase());
+    return cand;
+  }
   async function excel(informe, meta) {
     const inf = informe || {};
     const m = meta || {};
@@ -380,6 +471,59 @@
     const p = m.persona || (A() && A().S && A().S.persona) || { nombre: '' };
     const tit = tituloDeInforme(m);
     const sub = `${per.etiqueta} · Preparado por ${p.nombre}${p.cargo ? ' (' + p.cargo + ')' : ''} · Generado el ${fechaHoraCol(m.generadoEn || new Date())} · Datos de ejemplo.`;
+
+    if (Array.isArray(inf.areas)) {
+      const usados = new Set();
+      const filasGen = [], filasAl = [];
+      inf.areas.forEach(ar => {
+        const aInf = ar.informe || {};
+        (aInf.cifras || []).forEach(c => {
+          const sem = ['verde', 'naranja', 'rojo'].includes(c.semaforo) ? c.semaforo : 'verde';
+          const cam = cambioCifra(c);
+          filasGen.push([ar.titulo, c.t, formatoValor(c.valor, c.formato), c.antes != null ? formatoValor(c.antes, c.formato) : 'Sin comparación', cam.excel, SEM_TXT[sem], c.detalle || '']);
+        });
+        (aInf.alertas || []).forEach(a => filasAl.push([ar.titulo, a.nivel === 'rojo' ? 'Alerta urgente' : 'Alerta', a.txt, '']));
+        (aInf.recomendaciones || []).forEach(r => filasAl.push([ar.titulo, 'Recomendación', r.txt, r.porque || '']));
+      });
+      (inf.temas || []).forEach(t => filasAl.push(['Reunión', 'Tema para la reunión', t, '']));
+      if (!filasGen.length) filasGen.push(['General', 'Sin cifras en este período', '', '', '', '', '']);
+      if (!filasAl.length) filasAl.push(['General', 'Sin alertas', 'No hubo alertas ni recomendaciones pendientes en este período.', '']);
+      const hojas = [
+        {
+          nombre: nombreHojaUnico(usados, 'Resumen general'),
+          titulo: tit,
+          subtitulo: `${sub}${Array.isArray(inf.resumen) && inf.resumen.length ? ' ' + inf.resumen.join(' ') : ''}`,
+          columnas: [
+            { t: 'Área', ancho: 16 }, { t: 'Indicador', ancho: 32 }, { t: 'Valor', ancho: 18 },
+            { t: 'Período anterior', ancho: 18 }, { t: 'Cambio', ancho: 22 },
+            { t: 'Semáforo', ancho: 14, resaltar: RESALTAR_SEM }, { t: 'Detalle', ancho: 40 }
+          ],
+          filas: filasGen
+        },
+        {
+          nombre: nombreHojaUnico(usados, 'Alertas y recomendaciones'),
+          titulo: `Alertas y recomendaciones · ${tit}`,
+          subtitulo: sub,
+          columnas: [
+            { t: 'Área', ancho: 16 },
+            { t: 'Tipo', ancho: 22, resaltar: RESALTAR_TIPO },
+            { t: 'Descripción', ancho: 56 },
+            { t: 'Por qué / nota', ancho: 48 }
+          ],
+          filas: filasAl
+        }
+      ];
+      inf.areas.forEach(ar => {
+        const aInf = ar.informe || {}, pref = String(ar.titulo || '').slice(0, 3);
+        const dets = Array.isArray(aInf.hojasExcel) && aInf.hojasExcel.length ? aInf.hojasExcel
+          : (aInf.anexo && Array.isArray(aInf.anexo.columnas) ? [{ nombre: aInf.anexo.titulo || ar.titulo, titulo: aInf.anexo.titulo || ar.titulo, subtitulo: sub, columnas: aInf.anexo.columnas.map(t => ({ t })), filas: aInf.anexo.filas || [] }] : []);
+        dets.forEach(h => {
+          if (h) hojas.push(Object.assign({}, h, { nombre: nombreHojaUnico(usados, h.nombre, pref) }));
+        });
+      });
+      const archivo = `Informe General ${per.desde} a ${per.hasta}`;
+      return window.Excel.descargar({ archivo, hojas });
+    }
 
     const cifras = Array.isArray(inf.cifras) ? inf.cifras : [];
     const hojaResumen = {
@@ -391,14 +535,7 @@
         { t: 'Valor', ancho: 18 },
         { t: 'Período anterior', ancho: 18 },
         { t: 'Cambio', ancho: 22 },
-        {
-          t: 'Semáforo', ancho: 14,
-          resaltar: [
-            { texto: 'Bien', fondo: 'FFD8EFE1', letra: 'FF136A42' },
-            { texto: 'Ojo', fondo: 'FFFBEBD0', letra: 'FF8F5200' },
-            { texto: 'Atención', fondo: 'FFFBE4E1', letra: 'FFB0281F' }
-          ]
-        },
+        { t: 'Semáforo', ancho: 14, resaltar: RESALTAR_SEM },
         { t: 'Detalle', ancho: 40 }
       ],
       filas: cifras.length ? cifras.map(c => {
@@ -418,26 +555,20 @@
       titulo: `Alertas y recomendaciones · ${m.titulo || ''}`,
       subtitulo: sub,
       columnas: [
-        {
-          t: 'Tipo', ancho: 22,
-          resaltar: [
-            { texto: 'Alerta urgente', fondo: 'FFFBE4E1', letra: 'FFB0281F' },
-            { texto: 'Alerta', fondo: 'FFFBEBD0', letra: 'FF8F5200' },
-            { texto: 'Recomendación', fondo: 'FFDCEBF2', letra: 'FF084A63' }
-          ]
-        },
+        { t: 'Tipo', ancho: 22, resaltar: RESALTAR_TIPO },
         { t: 'Descripción', ancho: 56 },
         { t: 'Por qué / nota', ancho: 48 }
       ],
       filas: filasAl
     };
 
+    const usados = new Set(['resumen', 'alertas y recomendaciones']);
     const hojas = [hojaResumen, hojaAlertas];
     if (Array.isArray(inf.hojasExcel) && inf.hojasExcel.length) {
-      inf.hojasExcel.forEach(h => { if (h) hojas.push(h); });
+      inf.hojasExcel.forEach(h => { if (h) hojas.push(Object.assign({}, h, { nombre: nombreHojaUnico(usados, h.nombre) })); });
     } else if (inf.anexo && Array.isArray(inf.anexo.columnas)) {
       hojas.push({
-        nombre: String(inf.anexo.titulo || 'Detalle').slice(0, 31),
+        nombre: nombreHojaUnico(usados, inf.anexo.titulo || 'Detalle'),
         titulo: inf.anexo.titulo || 'Detalle',
         subtitulo: sub,
         columnas: inf.anexo.columnas.map(t => ({ t })),
@@ -453,6 +584,7 @@
   let estado = null;   // { cfg, clave, desde, hasta, sede, vista: 'config'|'ver', informe, meta }
 
   function sedesValidas(cfg) {
+    if (cfg.sinSede) return [];
     if (Array.isArray(cfg.sedes) && cfg.sedes.length) return cfg.sedes.slice();
     if (typeof cfg.sedes === 'string' && cfg.sedes) return [cfg.sedes];
     return ['Todas'];
@@ -465,6 +597,9 @@
     const meta = {
       modulo: estado.cfg.modulo || '',
       titulo: estado.cfg.titulo || 'Área',
+      tituloCompleto: estado.cfg.tituloCompleto || '',
+      sinSede: !!estado.cfg.sinSede,
+      sedeLabel: estado.cfg.sedeLabel || 'Sede',
       sede: estado.sede,
       periodo: per,
       persona: A() && A().S ? A().S.persona : null,
@@ -479,8 +614,10 @@
     const bd = $('shInforme'), cont = $('infCuerpo'), sh = bd && bd.querySelector('.sheet');
     if (!bd || !cont || !estado) return;
     const per = periodoActual(), sedes = sedesValidas(estado.cfg), variasSedes = sedes.length > 1;
+    const lblSede = estado.cfg.sedeLabel || 'Sede';
+    const plTodas = lblSede === 'Bodega' ? 'Todas las bodegas' : 'Todas las sedes';
     $('shInformeT').textContent = estado.vista === 'ver' ? 'Vista previa del informe' : `Informe: ${estado.cfg.titulo}`;
-    $('shInformeSub').textContent = estado.vista === 'ver' ? '' : 'Escoge el período' + (variasSedes ? ' y la sede' : '') + ' para ver el informe, guardarlo en PDF o bajarlo en Excel.';
+    $('shInformeSub').textContent = estado.vista === 'ver' ? '' : 'Escoge el período' + (variasSedes ? ` y la ${lblSede.toLowerCase()}` : '') + ' para ver el informe, guardarlo en PDF o bajarlo en Excel.';
     $('shInformeSub').hidden = estado.vista === 'ver';
     bd.classList.toggle('con-vista', estado.vista === 'ver');
     if (sh) sh.classList.toggle('sheet-informe', estado.vista === 'ver');
@@ -491,10 +628,12 @@
       const fechas = estado.clave === 'fechas'
         ? `<div class="inf-fechas"><div class="field"><label for="infDesde">Desde</label><input id="infDesde" type="date" value="${esH(estado.desde)}"></div><div class="field"><label for="infHasta">Hasta</label><input id="infHasta" type="date" value="${esH(estado.hasta)}"></div></div>`
         : '';
-      const bloqueSede = variasSedes
-        ? `<div class="section-label">Sede</div><div class="chips sub" role="group" aria-label="Sede del informe">${sedes.map(s =>
-            `<button type="button" class="chip" data-inf-sede="${esH(s)}" aria-pressed="${estado.sede === s}">${esH(s === 'Todas' ? 'Todas las sedes' : s)}</button>`).join('')}</div>`
-        : `<div class="solo-sede">${A().pill('Solo tu sede: ' + estado.sede, 's-disco')}</div>`;
+      const bloqueSede = estado.cfg.sinSede
+        ? ''
+        : variasSedes
+          ? `<div class="section-label">${esH(lblSede)}</div><div class="chips sub" role="group" aria-label="${esH(lblSede)} del informe">${sedes.map(s =>
+              `<button type="button" class="chip" data-inf-sede="${esH(s)}" aria-pressed="${estado.sede === s}">${esH(s === 'Todas' ? plTodas : s)}</button>`).join('')}</div>`
+          : `<div class="solo-sede">${A().pill(`Solo tu ${lblSede.toLowerCase()}: ` + estado.sede, 's-disco')}</div>`;
       cont.innerHTML = `<div class="section-label">Período</div>${chipsPer}${fechas}
         <p class="meta inf-rango-prev" role="status">${esH(per.etiqueta)}</p>
         ${bloqueSede}
@@ -522,12 +661,13 @@
   function abrir(cfg) {
     if (!cfg || typeof cfg.construir !== 'function') return;
     const def = periodo('semana'), sedes = sedesValidas(cfg);
+    const sedeDef = cfg.sedeDefecto && sedes.includes(cfg.sedeDefecto) ? cfg.sedeDefecto : (sedes[0] || 'Todas');
     estado = {
       cfg,
       clave: 'semana',
       desde: def.desde,
       hasta: def.hasta,
-      sede: sedes[0],
+      sede: sedeDef,
       vista: 'config',
       informe: null,
       meta: null

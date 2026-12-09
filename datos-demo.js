@@ -37,11 +37,13 @@
 
     const equipos = {
       'eq-001': equipo('DEMO-0001', 'Portátil', 'Lenovo', 'ThinkPad E14', 'asignado', 'Jorge Ibarra', 'Proyecto Costa Norte',
-        dias(-40), dias(-12), '', [
+        dias(-3), dias(-2), '', [
           H(-120, 'mantenimiento', 'Fabián Barbosa', 'Limpieza general y cambio de pasta térmica'),
           H(-60, 'entrega', 'Jorge Ibarra', 'Entregado para el trabajo de campo', 'ac1'),
           H(-40, 'mantenimiento', 'Fabián Barbosa', 'Revisión de rutina y actualización del sistema'),
-          H(-12, 'backup', 'Fabián Barbosa', 'Copia de las carpetas de reuniones')
+          H(-12, 'backup', 'Fabián Barbosa', 'Copia de las carpetas de reuniones'),
+          H(-3, 'mantenimiento', 'Fabián Barbosa', 'Limpieza preventiva y revisión de teclado'),
+          H(-2, 'backup', 'Fabián Barbosa', 'Copia semanal de actas e informes')
         ]),
       'eq-002': equipo('DEMO-0002', 'Portátil', 'HP', 'ProBook 440', 'asignado', 'Paola Ríos', 'Proyecto Costa Norte',
         dias(-210), dias(-30), 'Batería dura poco, revisar en el próximo mantenimiento', [
@@ -50,10 +52,11 @@
           H(-30, 'backup', 'Fabián Barbosa', 'Copia de fotos y listas de asistencia')
         ]),
       'eq-003': equipo('DEMO-0003', 'Portátil', 'Dell', 'Latitude 5420', 'asignado', 'Andrés Mendoza', 'Proyecto Ruta Alta',
-        dias(-95), dias(-20), '', [
+        dias(-10), dias(-20), '', [
           H(-95, 'mantenimiento', 'Fabián Barbosa', 'Mantenimiento preventivo'),
           H(-90, 'entrega', 'Andrés Mendoza', 'Entregado para el Proyecto Ruta Alta'),
-          H(-20, 'backup', 'Fabián Barbosa', 'Copia de documentos del proyecto')
+          H(-20, 'backup', 'Fabián Barbosa', 'Copia de documentos del proyecto'),
+          H(-10, 'mantenimiento', 'Fabián Barbosa', 'Actualización de antivirus y limpieza preventiva')
         ]),
       'eq-004': equipo('DEMO-0004', 'Tableta', 'Samsung', 'Galaxy Tab A8', 'asignado', 'Liliana Torres', 'Proyecto Ruta Alta',
         dias(-70), '', 'Se usa para tomar fotos y firmas en las reuniones', [
@@ -92,7 +95,7 @@
           H(-190, 'mantenimiento', 'Fabián Barbosa', 'Mantenimiento preventivo'),
           H(-130, 'entrega', 'Liliana Torres', 'Entregado para el Proyecto Ruta Alta', 'ac4'),
           H(-75, 'backup', 'Fabián Barbosa', 'Copia de documentos'),
-          H(-2, 'devolucion', 'Liliana Torres', 'Traído para mantenimiento por la tecla floja', 'ac4')
+          H(-9, 'devolucion', 'Liliana Torres', 'Traído para mantenimiento por la tecla floja', 'ac4')
         ]),
       'eq-011': equipo('DEMO-0011', 'Tableta', 'Lenovo', 'Tab M10', 'recibido', 'Jorge Ibarra', 'Proyecto Costa Norte',
         dias(-80), '', 'No carga bien, probar el cable y el puerto', [
@@ -135,11 +138,13 @@
     const ENC_R = 'Kevin Solano', ENC_G = 'Mónica Rangel';
     const encDeSede = s => (s === 'Riohacha' ? ENC_R : s === 'Guamal' ? ENC_G : 'Fabián Barbosa');
     Object.assign(equipos, {
-      'eq-014': equipo('DEMO-0014', 'Portátil', 'Dell', 'Latitude 5420', 'asignado', 'Margaret Pulido', 'Proyecto Costa Norte', dias(-95), dias(-40), 'Teclado nuevo desde la reparación', [
+      'eq-014': equipo('DEMO-0014', 'Portátil', 'Dell', 'Latitude 5420', 'asignado', 'Margaret Pulido', 'Proyecto Costa Norte', dias(-4), dias(-2), 'Teclado nuevo desde la reparación', [
         H(-205, 'mantenimiento', ENC_R, 'Mantenimiento preventivo y actualización'),
         H(-160, 'entrega', 'Margaret Pulido', 'Entregado a la Coordinadora SGI para sus visitas', 'ac10'),
         H(-95, 'mantenimiento', ENC_R, 'Reparación: se cambió el teclado por un derrame de café'),
-        H(-40, 'backup', ENC_R, 'Copia de informes y fotos de las visitas')], 'Riohacha'),
+        H(-40, 'backup', ENC_R, 'Copia de informes y fotos de las visitas'),
+        H(-4, 'mantenimiento', ENC_R, 'Actualización del sistema y limpieza de ventilador'),
+        H(-2, 'backup', ENC_R, 'Copia semanal de fotos y registros de campo')], 'Riohacha'),
       'eq-015': equipo('DEMO-0015', 'Portátil', 'HP', 'ProBook 440', 'asignado', 'Milena Bermúdez', 'Proyecto Ruta Alta', dias(-60), dias(-25), '', [
         H(-190, 'mantenimiento', ENC_R, 'Mantenimiento preventivo'),
         H(-120, 'entrega', 'Milena Bermúdez', 'Entregado para las visitas de la ruta alta', 'ac11'),
@@ -149,16 +154,18 @@
         H(-130, 'mantenimiento', ENC_R, 'Actualización y limpieza de archivos'),
         H(-75, 'entrega', 'Viviana Ardila', 'Entregada para los contratos de la ruta alta', 'ac12'),
         H(-15, 'mantenimiento', ENC_R, 'Reparación: se cambió el vidrio de la pantalla')], 'Riohacha'),
-      'eq-017': equipo('DEMO-0017', 'Celular', 'Motorola', 'Moto G54', 'asignado', 'Elkin Bruno', 'Proyecto Costa Norte', dias(-60), '', '', [
+      'eq-017': equipo('DEMO-0017', 'Celular', 'Motorola', 'Moto G54', 'asignado', 'Elkin Bruno', 'Proyecto Costa Norte', dias(-60), dias(-11), '', [
         H(-60, 'mantenimiento', ENC_R, 'Limpieza de memoria y actualización'),
-        H(-55, 'entrega', 'Elkin Bruno', 'Entregado a logística para hablar con los conductores', 'ac13')], 'Riohacha'),
+        H(-55, 'entrega', 'Elkin Bruno', 'Entregado a logística para hablar con los conductores', 'ac13'),
+        H(-11, 'backup', ENC_R, 'Copia de contactos y registros de ruta')], 'Riohacha'),
       'eq-018': equipo('DEMO-0018', 'Proyector', 'Epson', 'EB-X06', 'bodega', 'Bodega', '', dias(-60), '', 'Lámpara nueva. Listo para entregar', [
         H(-180, 'mantenimiento', ENC_R, 'Limpieza del lente y revisión del cable'),
         H(-110, 'entrega', 'Luis Humberto López', 'Entregado para las charlas con la comunidad', 'ac14'),
         H(-62, 'devolucion', 'Luis Humberto López', 'Devuelto: la imagen salía oscura', 'ac14'),
         H(-60, 'mantenimiento', ENC_R, 'Reparación: se cambió la lámpara y se limpió el lente')], 'Riohacha'),
-      'eq-019': equipo('DEMO-0019', 'Impresora', 'HP', 'LaserJet Pro M404', 'bodega', 'Bodega', '', dias(-90), '', 'Tiene tóner nuevo', [
-        H(-90, 'mantenimiento', ENC_G, 'Cambio de tóner y limpieza de rodillos')], 'Guamal'),
+      'eq-019': equipo('DEMO-0019', 'Impresora', 'HP', 'LaserJet Pro M404', 'bodega', 'Bodega', '', dias(-9), '', 'Tiene tóner nuevo', [
+        H(-90, 'mantenimiento', ENC_G, 'Cambio de tóner y limpieza de rodillos'),
+        H(-9, 'mantenimiento', ENC_G, 'Limpieza de rodillos y prueba de impresión')], 'Guamal'),
       'eq-020': equipo('DEMO-0020', 'Disco duro externo', 'WD', 'Elements 1 TB', 'bodega', 'Bodega', '', dias(-99), dias(-99), 'Disco con los videos de las reuniones de ruta alta', [
         H(-140, 'entrega', 'Viviana Ardila', 'Entregado para guardar los videos de las reuniones', 'ac15'),
         H(-100, 'devolucion', 'Viviana Ardila', 'Devuelto con los videos copiados', 'ac15'),
@@ -168,9 +175,10 @@
         H(-250, 'mantenimiento', ENC_G, 'Reparación: se cambió el disco y la batería'),
         H(-26, 'baja-pedida', ENC_G, 'Dañado sin arreglo: Se mojó con agua y la placa no enciende; el arreglo cuesta más que uno nuevo.'),
         H(-24, 'baja', 'Carolina Castillo', 'Dañado sin arreglo: Se mojó con agua y la placa no enciende; el arreglo cuesta más que uno nuevo.')], 'Guamal'),
-      'eq-022': equipo('DEMO-0022', 'Cámara', 'Canon', 'PowerShot SX430', 'asignado', 'Julio Flórez', 'Proyecto Costa Norte', dias(-70), '', 'Con su estuche y tarjeta de memoria', [
+      'eq-022': equipo('DEMO-0022', 'Cámara', 'Canon', 'PowerShot SX430', 'asignado', 'Julio Flórez', 'Proyecto Costa Norte', dias(-5), '', 'Con su estuche y tarjeta de memoria', [
         H(-70, 'mantenimiento', ENC_G, 'Limpieza del lente y revisión de la batería'),
-        H(-45, 'entrega', 'Julio Flórez', 'Entregada para tomar las fotos de las reuniones', 'ac16')], 'Guamal'),
+        H(-45, 'entrega', 'Julio Flórez', 'Entregada para tomar las fotos de las reuniones', 'ac16'),
+        H(-5, 'mantenimiento', ENC_G, 'Revisión de lente, batería y limpieza general')], 'Guamal'),
       'eq-023': equipo('DEMO-0023', 'Portátil', 'Lenovo', 'IdeaPad 3', 'bodega', 'Bodega', '', dias(-68), dias(-66), 'Pantalla nueva. Listo para entregar', [
         H(-200, 'entrega', 'Camilo Suárez', 'Entregado para el trabajo de campo', 'ac17'),
         H(-70, 'devolucion', 'Camilo Suárez', 'Devuelto con la pantalla rota', 'ac17'),
@@ -205,7 +213,7 @@
       ac1: acta(1, -60, 'Jorge Ibarra', 'Proyecto Costa Norte', 'PCN-01', [['eq-001']], [['Cargador', 1], ['Mouse', 1], ['Morral', 1]], 'ok'),
       ac2: acta(2, -35, 'Liliana Torres', 'Proyecto Ruta Alta', 'PRA-02', [['eq-004', 'Con funda']], [['Cargador', 1]], 'ok'),
       ac3: acta(3, -25, 'Camilo Suárez', 'Proyecto Costa Norte', 'PCN-01', [['eq-005']], [['Cable USB', 1]], 'problema', { notaRevision: 'La cédula no coincide con la del contrato. Hay que corregirla.' }),
-      ac4: acta(4, -130, 'Liliana Torres', 'Proyecto Ruta Alta', 'PRA-02', [['eq-010']], [['Cargador', 1], ['Mouse', 1]], 'pendiente', { devoluciones: [dev(-2, ['eq-010'], 'Liliana Torres', 'DEMO-0010: una tecla floja')] }),
+      ac4: acta(4, -130, 'Liliana Torres', 'Proyecto Ruta Alta', 'PRA-02', [['eq-010']], [['Cargador', 1], ['Mouse', 1]], 'pendiente', { devoluciones: [dev(-9, ['eq-010'], 'Liliana Torres', 'DEMO-0010: una tecla floja')] }),
       ac5: acta(5, -45, 'Jorge Ibarra', 'Proyecto Costa Norte', 'PCN-01', [['eq-011']], [['Cargador', 1]], 'pendiente', { devoluciones: [dev(-1, ['eq-011'], 'Jorge Ibarra', 'DEMO-0011: no carga bien')] }),
       // Las actas de entrega que faltaban para los equipos que ya están asignados (así «Recibir» siempre encuentra su acta abierta).
       ac7: acta(7, -150, 'Paola Ríos', 'Proyecto Costa Norte', 'PCN-01', [['eq-002']], [['Cargador', 1]], 'ok'),
@@ -222,7 +230,12 @@
       ac14: acta(14, -110, 'Luis Humberto López', 'Proyecto Costa Norte', 'PCN-01', [['eq-018']], [['Cable HDMI', 1], ['Control remoto', 1]], 'ok', { devoluciones: [dev(-62, ['eq-018'], 'Luis Humberto López', 'DEMO-0018: la imagen salía oscura')] }),
       ac15: acta(15, -140, 'Viviana Ardila', 'Proyecto Ruta Alta', 'PRA-02', [['eq-020']], [['Cable USB', 1]], 'ok', { devoluciones: [dev(-100, ['eq-020'], 'Viviana Ardila', 'DEMO-0020: sin novedad')] }),
       ac16: acta(16, -45, 'Julio Flórez', 'Proyecto Costa Norte', 'PCN-01', [['eq-022', 'Con estuche']], [['Tarjeta de memoria', 1]], 'ok'),
-      ac17: acta(17, -200, 'Camilo Suárez', 'Proyecto Costa Norte', 'PCN-01', [['eq-023']], [['Cargador', 1], ['Morral', 1]], 'ok', { devoluciones: [dev(-70, ['eq-023'], 'Camilo Suárez', 'DEMO-0023: pantalla rota')] })
+      ac17: acta(17, -200, 'Camilo Suárez', 'Proyecto Costa Norte', 'PCN-01', [['eq-023']], [['Cargador', 1], ['Morral', 1]], 'ok', { devoluciones: [dev(-70, ['eq-023'], 'Camilo Suárez', 'DEMO-0023: pantalla rota')] }),
+      // Actas recientes en las 3 sedes (últimos 14 días, versión 29): entregas y devoluciones ya revisadas para los informes semanales.
+      ac18: acta(18, -4, 'Jorge Ibarra', 'Proyecto Costa Norte', 'PCN-01', [['eq-007']], [['Cargador', 1], ['Morral', 1]], 'ok', { devoluciones: [dev(-2, ['eq-007'], 'Jorge Ibarra', 'DEMO-0007: devuelto sin novedad')] }),
+      ac19: acta(19, -3, 'Luis Humberto López', 'Proyecto Costa Norte', 'PCN-01', [['eq-018']], [['Cable HDMI', 1]], 'ok', { devoluciones: [dev(-1, ['eq-018'], 'Luis Humberto López', 'DEMO-0018: proyector devuelto limpio')] }),
+      ac20: acta(20, -11, 'Viviana Ardila', 'Proyecto Ruta Alta', 'PRA-02', [['eq-020']], [['Cable USB', 1]], 'ok', { devoluciones: [dev(-9, ['eq-020'], 'Viviana Ardila', 'DEMO-0020: copias guardadas')] }),
+      ac21: acta(21, -5, 'Camilo Suárez', 'Proyecto Costa Norte', 'PCN-01', [['eq-023']], [['Cargador', 1]], 'ok', { devoluciones: [dev(-2, ['eq-023'], 'Camilo Suárez', 'DEMO-0023: devuelto después de brigada')] })
     });
     // ---------- AGENDA DE EQUIPOS (mantenimientos y backups que Soporte o la Jefe le programan al Encargado) ----------
     function tarea(equipoId, tipo, n, nota, pidio, pidioRol, estado, extra) {
@@ -237,7 +250,13 @@
       'ta-005': tarea('eq-018', 'mantenimiento', -60, 'Cambiar la lámpara: la imagen sale oscura', 'Carolina Castillo', 'jefe', 'hecha', { hechaPor: ENC_R, hechaEn: iso(-60, 15, 0), resultado: 'Lámpara nueva y lente limpio' }),
       'ta-006': tarea('eq-023', 'mantenimiento', -68, 'Cambiar la pantalla antes de volver a entregarlo', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: ENC_G, hechaEn: iso(-68, 16, 30), resultado: 'Pantalla nueva instalada' }),
       'ta-007': tarea('eq-015', 'mantenimiento', 1, 'Revisar que la batería nueva esté cargando bien', 'Ángel Ortiz', 'soporte', 'pendiente'),
-      'ta-008': tarea('eq-022', 'backup', 3, 'Copiar las fotos de las últimas reuniones de Guamal', 'Carolina Castillo', 'jefe', 'pendiente')
+      'ta-008': tarea('eq-022', 'backup', 3, 'Copiar las fotos de las últimas reuniones de Guamal', 'Carolina Castillo', 'jefe', 'pendiente'),
+      // Tareas hechas en los últimos 14 días en las 3 sedes (versión 29).
+      'ta-009': tarea('eq-001', 'mantenimiento', -3, 'Limpieza preventiva y revisión de teclado', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: 'Fabián Barbosa', hechaEn: iso(-3, 15, 30), resultado: 'Equipo limpio y teclado ajustado' }),
+      'ta-010': tarea('eq-014', 'backup', -2, 'Copia semanal de fotos y registros de campo', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: ENC_R, hechaEn: iso(-2, 16, 0), resultado: 'Copia completa en disco externo' }),
+      'ta-011': tarea('eq-022', 'mantenimiento', -5, 'Revisión de lente, batería y limpieza general', 'Carolina Castillo', 'jefe', 'hecha', { hechaPor: ENC_G, hechaEn: iso(-5, 14, 30), resultado: 'Cámara revisada y lista para campo' }),
+      'ta-012': tarea('eq-003', 'mantenimiento', -10, 'Actualización de antivirus y limpieza preventiva', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: 'Fabián Barbosa', hechaEn: iso(-10, 15, 0), resultado: 'Antivirus al día y limpieza hecha' }),
+      'ta-013': tarea('eq-019', 'mantenimiento', -9, 'Limpieza de rodillos y prueba de impresión', 'Carolina Castillo', 'jefe', 'hecha', { hechaPor: ENC_G, hechaEn: iso(-9, 16, 0), resultado: 'Impresión limpia sin atascos' })
     };
 
     // Correo (inventado) de una persona de prueba por su rol y nombre; vacío si no es una de ellas. Los pedidos y las compras llevan el correo de quien los pidió (pideCorreo):
@@ -306,7 +325,14 @@
       'co-021': compra('Papel higiénico', 8, 'paquetes', 'Aseo', 192000, 'Para las sedes de Guamal',
         'Andrés Beltrán', 'Mauricio Giraldo', 'recibido', { fechaPedido: dias(-84), proveedor: 'Distribuidora Agua Clara', proveedorId: 'pv-aguaclara', valorReal: 188000, fechaCompra: dias(-80), articuloId: 'ar-015' }),
       'co-022': compra('Cascos de seguridad', 6, 'unidades', 'EPP', 168000, 'Para la cuadrilla nueva de campo',
-        'Fredy Torres', '', 'pedido', { fechaPedido: dias(-1), articuloId: 'ar-005' })
+        'Fredy Torres', '', 'pedido', { fechaPedido: dias(-1), articuloId: 'ar-005' }),
+      // Compras recibidas en los últimos 14 días en las 3 bodegas (versión 29, para informes semanales).
+      'co-023': compra('Tapabocas', 6, 'cajas', 'EPP', 108000, 'Reposición semanal para visitas de campo en Riohacha',
+        'Andrés Beltrán', 'Mauricio Giraldo', 'recibido', { fechaPedido: dias(-5), proveedor: 'Ferretería El Faro', proveedorId: 'pv-elfaro', valorReal: 108000, fechaCompra: dias(-3), articuloId: 'ar-006', recibioPor: 'Daniela Gómez' }),
+      'co-024': compra('Papel higiénico', 6, 'paquetes', 'Aseo', 144000, 'Reposición semanal para la sede de Guamal',
+        'Andrés Beltrán', 'Mauricio Giraldo', 'recibido', { fechaPedido: dias(-4), proveedor: 'Distribuidora Agua Clara', proveedorId: 'pv-aguaclara', valorReal: 144000, fechaCompra: dias(-2), articuloId: 'ar-015', recibioPor: 'Jhon Ruiz' }),
+      'co-025': compra('Vasos desechables', 6, 'paquetes', 'Cafetería', 42000, 'Reposición para reuniones en Bogotá',
+        'Andrés Beltrán', 'Mauricio Giraldo', 'recibido', { fechaPedido: dias(-12), proveedor: 'Distribuidora Agua Clara', proveedorId: 'pv-aguaclara', valorReal: 42000, fechaCompra: dias(-10), articuloId: 'ar-017' })
     };
     // ---------- PROVEEDORES (todo inventado: NIT con su dígito de verificación bien calculado, teléfonos y correos de ejemplo) ----------
     const proveedores = {
@@ -474,7 +500,17 @@
       ['so-031', 'ar-014', 'Harold Beltrán', 1, 'Jabón líquido para el baño del segundo piso', 'Oficina', 'pendiente', 1, 0, 0, ''],
       ['so-032', 'ar-006', 'Camila Santana', 1, 'Tapabocas para la visita a una comunidad', 'Proyecto Costa Norte', 'pendiente', 1, 0, 0, ''],
       ['so-033', 'ar-006', 'Daniela Gómez', 2, 'Tapabocas para la jornada de campo en Riohacha', 'Proyecto Costa Norte', 'entregada', 15, 14, 2, ANDRES],
-      ['so-034', 'ar-015', 'Jhon Ruiz', 2, 'Papel higiénico para la sede de Guamal', 'Oficina', 'entregada', 12, 11, 2, ANDRES]
+      ['so-034', 'ar-015', 'Jhon Ruiz', 2, 'Papel higiénico para la sede de Guamal', 'Oficina', 'entregada', 12, 11, 2, ANDRES],
+      // Pedidos recientes en los últimos 14 días repartidos en las 3 bodegas (versión 29).
+      ['so-035', 'ar-006', 'Elkin Bruno', 2, 'Tapabocas para visitas en Riohacha', 'Proyecto Costa Norte', 'entregada', 5, 4, 2, 'Daniela Gómez'],
+      ['so-036', 'ar-007', 'Milena Bermúdez', 1, 'Extensión para jornada en comunidad', 'Proyecto Ruta Alta', 'entregada', 4, 3, 1, 'Daniela Gómez'],
+      ['so-037', 'ar-015', 'Julio Flórez', 2, 'Papel higiénico para la sede de Guamal', 'Oficina', 'entregada', 3, 2, 2, 'Jhon Ruiz'],
+      ['so-038', 'ar-017', 'Paola Martínez', 3, 'Vasos desechables para reuniones de seguimiento', 'Oficina', 'entregada', 2, 1, 3, ANDRES],
+      ['so-039', 'ar-019', 'Natalia Herrera', 2, 'Botas de seguridad para visita de campo', 'Proyecto Ruta Alta', 'entregada', 3, 2, 2, ANDRES],
+      ['so-040', 'ar-009', 'Camila Santana', 4, 'Cinta aislante para equipo de sonido', 'Oficina', 'entregada', 11, 10, 4, 'Daniela Gómez'],
+      ['so-041', 'ar-015', 'Viviana Ardila', 2, 'Papel higiénico para brigada en Guamal', 'Proyecto Ruta Alta', 'entregada', 10, 9, 2, 'Jhon Ruiz'],
+      ['so-042', 'ar-017', 'Solanyi Surquira', 2, 'Vasos desechables para sala de juntas', 'Oficina', 'entregada', 12, 11, 2, ANDRES],
+      ['so-043', 'ar-011', 'Edisson Suesca', 3, 'Mouse inalámbrico para puesto temporal', 'Oficina', 'rechazada', 2, 1, 0, 'Daniela Gómez', 'Se revisa inventario de equipos primero']
     ];
     PEDIDOS.forEach(([id, art, pide, cant, para, proy, est, dPed, dResp, entregada, por, nota, extra]) => {
       const q = quien(pide), a = articulos[art], ex = extra || {};
@@ -486,14 +522,21 @@
         ex.bodegaSurte && ex.bodegaSurte !== ex.bodega ? { bodegaPedida: ex.bodega, motivoBodega: ex.motivoBodega } : {}));
     });
     // Compras recibidas en bodega: entran por su compra, al precio que se pagó por unidad.
-    Object.values({ a: ['co-015', 'ar-002'], b: ['co-016', 'ar-011'], c: ['co-017', 'ar-019'], d: ['co-021', 'ar-015'] }).forEach(([cid, art]) => {
+    Object.values({ a: ['co-015', 'ar-002'], b: ['co-016', 'ar-011'], c: ['co-017', 'ar-019'], d: ['co-021', 'ar-015'], e: ['co-023', 'ar-006'], f: ['co-024', 'ar-015'], g: ['co-025', 'ar-017'] }).forEach(([cid, art]) => {
       const c = compras[cid], u = Math.round(c.valorReal / c.cantidad);
       fila(art, -desfase(c.fechaCompra), 16, 0, 'entrada', 'compra', c.cantidad, c.proveedor, '', `Llegó la compra: ${c.que}`,
         { compraId: cid, costoUnit: u, valor: c.valorReal, por: c.recibioPor || ANDRES, porRol: c.recibioPor === CAROLINA ? 'jefe' : 'asistente' });
     });
-    // Un daño y un conteo con diferencia (los registra Bodega y la Jefe).
+    // Un daño, un traslado reciente y conteos con diferencia (los registra Bodega y la Jefe).
     fila('ar-015', 33, 11, 30, 'salida', 'dano', 2, '', '', 'Se mojaron 2 paquetes por una gotera en la bodega');
     fila('ar-009', 30, 16, 20, 'ajuste', 'conteo', -2, '', '', 'Conteo físico: faltaban 2 rollos', { por: CAROLINA, porRol: 'jefe' });
+    fila('ar-008', 9, 15, 40, 'ajuste', 'conteo', -1, '', '', 'Conteo físico semanal: faltaba una multitoma en estante B1', { por: 'Daniela Gómez', porRol: 'asistente' });
+    fila('ar-006', 4, 14, 0, 'salida', 'traslado', 1, '', '', 'Traslado a Guamal: reposición semanal de tapabocas', { trasladoId: 'tr-demo2', bodegaOtra: 'Guamal', por: 'Daniela Gómez', porRol: 'asistente' });
+    // Entrada y entrega reciente en Guamal (ar-020 queda con saldo 2, igual que su cantidad actual).
+    movimientos['mo-tr2-in'] = mov('ar-020', 'entrada', 'traslado', 1, 3, '', '', iso(-4, 14, 0), 'Traslado desde Riohacha: reposición semanal de tapabocas',
+      { trasladoId: 'tr-demo2', bodega: 'Guamal', bodegaOtra: 'Riohacha', por: 'Jhon Ruiz', porRol: 'asistente' });
+    movimientos['mo-tr2-out'] = mov('ar-020', 'salida', 'entrega', 1, 2, 'Julio Flórez', 'Proyecto Costa Norte', iso(-2, 11, 15), 'Tapabocas para reunión en Guamal',
+      { bodega: 'Guamal', por: 'Jhon Ruiz', porRol: 'asistente' });
     // Los artículos que ya traían movimientos (tapabocas de Riohacha y linternas de Bogotá) solo reciben lo que les falta antes de lo que ya tenían.
     const YA_TENIAN = { 'ar-006': -2, 'ar-018': -1 };   // lo que ya sumaban sus movimientos de antes
     filasMov['ar-018'] = filasMov['ar-018'] || [];   // solo le falta su cantidad inicial (ya tenía la salida de la linterna)
@@ -646,7 +689,12 @@
         actaPor: 'Solanyi Surquira', asist: 15, inicio: '10:05', fin: '12:00', obs: 'Reunión corta de seguimiento. Todos los asistentes firmaron la lista.' },
       { id: 're-010', com: 'Comunidad Ejemplo Ribera', n: -30, hora: '08:00', lugar: 'Iglesia de Ejemplo Ribera', pers: 40, proy: 'Proyecto Costa Norte', carros: [['ve-abc123', 'Oscar Farfán']], profes: ['Margaret Pulido', 'Viviana Ardila'], noVa: ['Luis Humberto López'], logi: 'Julio Flórez',
         actaPor: 'Paola Martínez', asist: 36, inicio: '08:15', fin: '12:30', obs: 'Reunión de dos días de viaje: se salió el día anterior por la distancia. Llegó más gente de la esperada.' },
-      { id: 're-011', com: 'Comunidad Ejemplo Lomas', n: -20, hora: '15:00', lugar: 'Cancha de Ejemplo Lomas', pers: 12, proy: 'Proyecto Ruta Alta', carros: [], profes: [], logi: '', cancelada: 'La comunidad pidió cambiarla por la lluvia y todavía no fija otra fecha' }
+      { id: 're-011', com: 'Comunidad Ejemplo Lomas', n: -20, hora: '15:00', lugar: 'Cancha de Ejemplo Lomas', pers: 12, proy: 'Proyecto Ruta Alta', carros: [], profes: [], logi: '', cancelada: 'La comunidad pidió cambiarla por la lluvia y todavía no fija otra fecha' },
+      // Reuniones realizadas en la semana actual (versión 29, con foto de lista firmada).
+      { id: 're-012', com: 'Comunidad Ejemplo Brisa', n: -4, hora: '09:00', lugar: 'Salón comunal de Ejemplo Brisa', pers: 24, proy: 'Proyecto Costa Norte', carros: [['ve-def456', 'Hernán Brito']], profes: ['Margaret Pulido'], logi: 'Elkin Bruno',
+        actaPor: 'Paola Martínez', asist: 22, inicio: '09:10', fin: '11:30', obs: 'Se revisaron los avances del proyecto y se firmó la lista de asistencia.', conFoto: true },
+      { id: 're-013', com: 'Comunidad Ejemplo Palma', n: -2, hora: '08:30', lugar: 'Escuela de Ejemplo Palma', pers: 19, proy: 'Proyecto Ruta Alta', carros: [['ve-stu901', 'Luis Mendoza']], profes: ['Milena Bermúdez'], logi: 'Julio Flórez',
+        actaPor: 'Solanyi Surquira', asist: 18, inicio: '08:40', fin: '11:00', obs: 'Se concertó el cronograma de visitas de campo.', conFoto: true }
     ];
     const CORREO_DE = { 'Oscar Farfán': CORREO_OSCAR, 'Camilo Rojas': CORREO_CAMILO, 'Rafael Ospino': CORREO_RAFAEL, 'Hernán Brito': CORREO_HERNAN, 'Yesid Pabón': CORREO_YESID, 'Luis Mendoza': CORREO_LUIS };
     const COND = { oscar: ['Oscar Farfán', CORREO_OSCAR], camilo: ['Camilo Rojas', CORREO_CAMILO], rafael: ['Rafael Ospino', CORREO_RAFAEL], hernan: ['Hernán Brito', CORREO_HERNAN], yesid: ['Yesid Pabón', CORREO_YESID], luis: ['Luis Mendoza', CORREO_LUIS], nadie: ['', ''] };
@@ -684,12 +732,35 @@
     viaje('ve-ghi789', 'yesid', [1, 7, 0, 88420, 'lleno'], [1, 16, 30, 88450, '3/4'], { con: 'Edwin Castaño' });
     viaje('ve-mno345', 'camilo', [14, 7, 0, 17960, 'lleno'], [14, 17, 15, 18210, '1/2']);
     viaje('ve-stu901', 'luis', [8, 6, 45, 31180, 'lleno'], [8, 17, 10, 31440, '1/2'], { con: 'Edwin Castaño' });
+    // Salidas y llegadas recientes en las 3 sedes (últimos 14 días, versión 29; kilómetros siempre crecientes en cada carro).
+    viaje('ve-abc123', 'oscar', [13, 7, 0, 44740, 'lleno'], [13, 16, 30, 44840, '3/4']);
+    viaje('ve-abc123', 'oscar', [8, 7, 15, 45015, 'lleno'], [8, 16, 45, 45045, '3/4']);
+    viaje('ve-abc123', 'oscar', [5, 7, 0, 45055, 'lleno'], [5, 17, 0, 45095, '3/4']);
+    viaje('ve-abc123', 'oscar', [4, 7, 15, 45100, '3/4'], [4, 16, 40, 45130, '1/2']);
+    viaje('ve-abc123', 'oscar', [3, 7, 30, 45132, '1/2'], [3, 16, 20, 45148, '1/2']);
+    viaje('ve-mno345', 'camilo', [11, 7, 10, 18235, 'lleno'], [11, 16, 50, 18290, '3/4']);
+    viaje('ve-mno345', 'camilo', [9, 7, 20, 18295, '3/4'], [9, 17, 0, 18340, '1/2']);
+    viaje('ve-mno345', 'camilo', [6, 7, 0, 18345, 'lleno'], [6, 17, 15, 18405, '1/2']);
+    viaje('ve-mno345', 'camilo', [3, 7, 30, 18410, 'lleno'], [3, 16, 15, 18420, '3/4']);
+    viaje('ve-def456', 'hernan', [13, 6, 45, 62505, 'lleno'], [13, 17, 20, 62555, '3/4'], { con: 'Ana Fuentes' });
+    viaje('ve-def456', 'hernan', [10, 7, 0, 62560, '3/4'], [10, 16, 45, 62598, '1/2'], { con: 'Ana Fuentes' });
+    viaje('ve-def456', 'hernan', [6, 6, 50, 62605, 'lleno'], [6, 17, 30, 62655, '3/4'], { con: 'Ana Fuentes' });
+    viaje('ve-def456', 'hernan', [5, 7, 10, 62658, '3/4'], [5, 16, 50, 62688, '1/2'], { con: 'Ana Fuentes' });
+    viaje('ve-jkl012', 'rafael', [12, 7, 0, 21105, 'lleno'], [12, 16, 40, 21145, '3/4'], { con: 'Ana Fuentes' });
+    viaje('ve-jkl012', 'rafael', [5, 7, 15, 21292, 'lleno'], [5, 16, 55, 21320, '3/4'], { con: 'Ana Fuentes' });
+    viaje('ve-jkl012', 'rafael', [4, 7, 30, 21322, '3/4'], [4, 16, 10, 21338, '1/2'], { con: 'Ana Fuentes' });
+    viaje('ve-ghi789', 'yesid', [2, 13, 0, 88410, '3/4'], [2, 17, 30, 88419, '3/4'], { con: 'Edwin Castaño' });
+    viaje('ve-stu901', 'luis', [12, 6, 50, 31125, 'lleno'], [12, 16, 30, 31175, '3/4'], { con: 'Edwin Castaño' });
+    viaje('ve-stu901', 'luis', [6, 6, 45, 31455, 'lleno'], [6, 17, 20, 31520, '3/4'], { con: 'Edwin Castaño' });
+    viaje('ve-stu901', 'luis', [5, 7, 0, 31525, '3/4'], [5, 16, 50, 31575, '1/2'], { con: 'Edwin Castaño' });
+    viaje('ve-stu901', 'luis', [4, 7, 15, 31580, 'lleno'], [4, 16, 40, 31618, '3/4'], { con: 'Edwin Castaño' });
+    viaje('ve-stu901', 'luis', [2, 7, 0, 31622, 'lleno'], [2, 16, 45, 31648, '3/4'], { con: 'Edwin Castaño', reunion: 're-013' });
 
     // Tanqueos: [días atrás, hora, km, galones, tanque lleno]. Cada uno lo anota el conductor que tenía el carro ese día (y cada cuarto Transporte);
     // si el carro no tenía conductor, todos son de Transporte. El valor sale del precio del galón de cada carro (un poco más barato mientras más viejo).
-    const tanqueosHist = (veh, placa, precio, quienEn, lista) => lista.forEach(([haceDias, hora, km, galones, lleno], i) => {
+    const tanqueosHist = (veh, placa, precio, quienEn, lista, pref = 'h') => lista.forEach(([haceDias, hora, km, galones, lleno], i) => {
       const c = COND[quienEn(haceDias)], porCarros = !c[0] || i % 4 === 3;
-      tanqueos['ta-' + veh.slice(3, 6) + '-h' + (i + 1)] = { vehiculoId: veh, placa, fecha: iso(-haceDias, hora, 10), km, galones,
+      tanqueos['ta-' + veh.slice(3, 6) + '-' + pref + (i + 1)] = { vehiculoId: veh, placa, fecha: iso(-haceDias, hora, 10), km, galones,
         valor: Math.round(galones * (precio - Math.floor(haceDias / 45) * 120 + (i % 3) * 150) / 100) * 100, lleno: lleno !== false,
         foto: FOTO, por: porCarros ? 'Wilson Muñoz' : c[0], porRol: porCarros ? 'carros' : 'conductor', conductorCorreo: c[1], sede: vehiculos[veh].sede };
     });
@@ -703,6 +774,10 @@
     // El GHI 789 lo llevó Rafael hasta hace 46 días; trae un consumo raro (300 km con 20 galones).
     tanqueosHist('ve-ghi789', 'GHI 789', 12900, d => (d > 46 ? 'rafael' : 'nadie'), [[165, 16, 83300, 19.0], [150, 17, 83790, 19.6], [136, 16, 84300, 20.4], [122, 17, 84800, 20.0], [108, 16, 85280, 19.2],
       [93, 17, 85580, 20.0], [79, 16, 86080, 20.0], [64, 17, 86500, 16.8], [52, 16, 86770, 10.8]]);
+    // Tanqueos parciales recientes en las 3 sedes (versión 29, no alteran los rendimientos normales de los carros).
+    tanqueosHist('ve-mno345', 'MNO 345', 12900, () => 'camilo', [[2, 17, 18420, 6.0, false]], 'r');
+    tanqueosHist('ve-ghi789', 'GHI 789', 12900, () => 'yesid', [[1, 17, 88450, 6.5, false]], 'r');
+    tanqueosHist('ve-stu901', 'STU 901', 12900, () => 'luis', [[1, 17, 31650, 5.5, false]], 'r');
 
     // Novedades: [id, carro, conductor de ese día, días atrás, hora, tipo, km, descripción, quién reporta, costo, revisó (vacío = sin revisar), nota]. El conductor las reporta sin costo y quien revisa
     // (Transporte o la Jefe, nunca quien reportó) escribe el costo; las que no tienen quien las revise están «sin revisar».
@@ -728,6 +803,10 @@
     nov('no-mno1', 've-mno345', 'camilo', 12, 16, 'rayon', 18230, 'Rayón pequeño en el espejo derecho al parquear', 'conductor', 55000, 'Wilson Muñoz', 'Se pulió en el taller');
     nov('no-pqr1', 've-pqr678', 'nadie', 6, 10, 'mantenimiento', 74580, 'Revisión del sistema de refrigeración en el taller', 'Ana Fuentes|carros', 290000, 'Carolina Castillo', 'Se cambió una manguera en el taller');
     nov('no-stu1', 've-stu901', 'luis', 7, 15, 'llanta', 31450, 'Se revisó la presión y se rotaron las llantas delanteras', 'conductor', 45000, 'Edwin Castaño', 'Listo en la vulcanizadora de Guamal');
+    // Novedades recientes en los últimos 14 días repartidas en las 3 sedes (versión 29).
+    nov('no-v29-1', 've-stu901', 'luis', 5, 17, 'mantenimiento', 31575, 'Cambio de plumillas del limpiabrisas por lluvia en vía', 'conductor', 65000, 'Edwin Castaño', 'Se cambiaron las dos plumillas en Guamal');
+    nov('no-v29-2', 've-jkl012', 'rafael', 3, 14, 'llanta', 21340, 'Calibración y revisión de válvula en llanta trasera', 'conductor', 30000, 'Ana Fuentes', 'Revisada sin fuga en Riohacha');
+    nov('no-v29-3', 've-mno345', 'camilo', 11, 17, 'otro', 18290, 'Bombillo de luz media izquierda fundido', 'conductor', 48000, 'Wilson Muñoz', 'Se reemplazó el bombillo el mismo día');
 
     // Plan de mantenimiento: cada tarea con las veces que se hizo [días atrás (negativo), km, costo]. Todo queda «al día» (los 2 que ya tocaban siguen siendo los mismos).
     const mttoH = (id, tarea, cadaKm, cadaDias, hechos) => { const u = hechos[hechos.length - 1]; return { id, tarea, cadaKm, cadaDias, ultimoKm: u[1], ultimaFecha: dias(u[0]), ultimoCosto: u[2],
@@ -775,7 +854,12 @@
       're-003': reunion('Comunidad Ejemplo Centro', -10, '10:00', 'Escuela de Ejemplo Centro', 15, 'realizada',
         [{ fecha: iso(-18, 8, 45), texto: 'Reunión creada desde el correo recibido', por: 'Agente' }, { fecha: iso(-10, 16, 0), texto: 'Acta registrada: 14 asistentes', por: 'Paola Martínez' }]),
       're-004': reunion('Comunidad Ejemplo Occidente', -1, '14:00', 'Cancha de Ejemplo Occidente', 25, 'programada',
-        [{ fecha: iso(-7, 11, 0), texto: 'Reunión creada desde el correo recibido', por: 'Agente' }], { proyecto: 'Proyecto Ruta Alta' })
+        [{ fecha: iso(-7, 11, 0), texto: 'Reunión creada desde el correo recibido', por: 'Agente' }], { proyecto: 'Proyecto Ruta Alta' }),
+      // Reuniones programadas para la semana próxima (versión 29).
+      're-014': reunion('Comunidad Ejemplo Arroyo', 2, '09:00', 'Casa comunal de Ejemplo Arroyo', 26, 'programada',
+        [{ fecha: iso(-3, 9, 0), texto: 'Reunión creada desde el correo recibido', por: 'Agente' }, { fecha: iso(-3, 10, 15), texto: 'La Jefe la revisó y repartió las tareas', por: 'Carolina Castillo' }], { proyecto: 'Proyecto Costa Norte' }),
+      're-015': reunion('Comunidad Ejemplo Sierra', 5, '10:00', 'Kiosco de Ejemplo Sierra', 22, 'programada',
+        [{ fecha: iso(-2, 11, 0), texto: 'Reunión creada desde el correo recibido', por: 'Agente' }, { fecha: iso(-2, 14, 0), texto: 'La Jefe la revisó y repartió las tareas', por: 'Carolina Castillo' }], { proyecto: 'Proyecto Ruta Alta' })
     };
     const ITEMS_LOG = ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'];
     const items = marcados => ITEMS_LOG.map((t, k) => ({ t, ok: marcados.includes(k) }));
@@ -818,7 +902,18 @@
       'ne-021': nec('re-004', 'refrigerios', 'Refrigerios para 25 personas', 25, 'jefe', 'autorizado', hecho('Carolina Castillo', -6, 11)),
       'ne-022': nec('re-004', 'logistica', 'Alistar la cancha para 25 personas', 25, 'logistica', 'listo', Object.assign({ items: items([0, 1, 2, 3]) }, hecho('Elkin Bruno', -2, 15))),
       'ne-023': nec('re-004', 'asistencia', 'Confirmar si vas a la reunión', 0, 'profesional', 'listo', Object.assign(deProf('Margaret Pulido'), hecho('Margaret Pulido', -4, 9))),
-      'ne-024': nec('re-004', 'acta', 'Registrar el acta y el formato diario', 0, 'administrativo', 'pendiente')
+      'ne-024': nec('re-004', 'acta', 'Registrar el acta y el formato diario', 0, 'administrativo', 'pendiente'),
+      // Necesidades de las reuniones programadas de la próxima semana (versión 29).
+      'ne-014-carros': nec('re-014', 'carros', 'Una camioneta para el equipo', 1, 'jefe', 'pendiente'),
+      'ne-014-ref': nec('re-014', 'refrigerios', 'Refrigerios para 26 personas', 26, 'jefe', 'pendiente'),
+      'ne-014-log': nec('re-014', 'logistica', 'Alistar la casa comunal para 26 personas', 26, 'logistica', 'pendiente', { items: items([0, 1]) }),
+      'ne-014-asist': nec('re-014', 'asistencia', 'Confirmar si vas a la reunión', 0, 'profesional', 'listo', Object.assign(deProf('Milena Bermúdez'), hecho('Milena Bermúdez', -1, 14))),
+      'ne-014-acta': nec('re-014', 'acta', 'Registrar el acta y el formato diario', 0, 'administrativo', 'pendiente'),
+      'ne-015-carros': nec('re-015', 'carros', 'Una camioneta para el equipo', 1, 'jefe', 'pendiente'),
+      'ne-015-ref': nec('re-015', 'refrigerios', 'Refrigerios para 22 personas', 22, 'jefe', 'autorizado', hecho('Carolina Castillo', -1, 11)),
+      'ne-015-log': nec('re-015', 'logistica', 'Alistar el kiosco para 22 personas', 22, 'logistica', 'pendiente', { items: items([0]) }),
+      'ne-015-asist': nec('re-015', 'asistencia', 'Confirmar si vas a la reunión', 0, 'profesional', 'pendiente', deProf('Viviana Ardila')),
+      'ne-015-acta': nec('re-015', 'acta', 'Registrar el acta y el formato diario', 0, 'administrativo', 'pendiente')
     };
 
     // Historia ampliada (versión 25): reuniones pasadas con todas sus tareas hechas (carros, viaje de cada conductor, comida, logística, asistencia de cada profesional y acta).
@@ -853,7 +948,7 @@
         necesidades[b + '-nova' + (i + 1)] = nec(p.id, 'asistencia', 'Confirmar si vas a la reunión', 0, 'profesional', 'no-va', Object.assign(deProf(nombre), hecho(nombre, n - 3, 9), { motivo: 'Tiene otra visita ese día' }));
       });
       necesidades[b + '-acta'] = nec(p.id, 'acta', 'Registrar el acta y el formato diario', 0, 'administrativo', 'listo',
-        Object.assign({ acta: { asistentes: p.asist, inicio: p.inicio, fin: p.fin, observaciones: p.obs, foto: '' } }, hecho(p.actaPor, n, 16)));
+        Object.assign({ acta: { asistentes: p.asist, inicio: p.inicio, fin: p.fin, observaciones: p.obs, foto: p.conFoto ? FOTO : '' } }, hecho(p.actaPor, n, 16)));
     });
 
     // ---------- AVISOS ----------
@@ -887,5 +982,5 @@
     return { equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad };
   }
 
-  window.DatosDemo = Object.freeze({ VERSION: 28, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
+  window.DatosDemo = Object.freeze({ VERSION: 29, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
 })();

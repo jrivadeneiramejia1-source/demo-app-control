@@ -640,7 +640,7 @@ await prueba('la Jefe de prueba carga TODOS los datos de ejemplo (versión actua
   const datos = globalThis.window.DatosDemo.generar(new Date()), cols = Object.keys(datos), jefe = prueba_('jefe'), ops = [];
   for (const col of cols) for (const [id, v] of Object.entries(datos[col])) ops.push([col, id, v]);
   if (!ops.length) throw new Error('los datos de ejemplo salieron vacíos');
-  if (globalThis.window.DatosDemo.VERSION !== 28) throw new Error('se esperaba DatosDemo.VERSION 28 y salió ' + globalThis.window.DatosDemo.VERSION);
+  if (globalThis.window.DatosDemo.VERSION !== 29) throw new Error('se esperaba DatosDemo.VERSION 29 y salió ' + globalThis.window.DatosDemo.VERSION);
   for (const m of Object.values(datos.movimientos)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('movimiento sin bodega válida: ' + (m.articulo || ''));
   for (const m of Object.values(datos.solicitudes)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('pedido sin bodega válida: ' + (m.articulo || ''));
   for (const col of ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'equipos', 'hojas', 'tareasEq'])

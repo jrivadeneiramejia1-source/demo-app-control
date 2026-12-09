@@ -505,6 +505,17 @@
     sum.className = 'summary' + (todas.length === 2 || todas.length === 4 ? ' dos' : '');
     sum.innerHTML = algoCargando ? UI.esqueletoCifras(todas.length) : todas.map(c => UI.cifra({ k: c.k, n: c.n, lbl: c.lbl, icono: c.icono, tono: c.tono, filtro: c.mod, activo: false })).join('');
     UI.contar(sum);
+    const boxInf = $('inicioInforme');
+    if (boxInf) {
+      const verInf = puedeInformeGeneral();
+      boxInf.hidden = !verInf;
+      UI.poner(boxInf, verInf ? `<div class="section-label">Reunión de los miércoles</div>
+        <button type="button" class="card clic inf-general-card" id="btnInformeGeneral" data-accion="informe-general">
+          <span class="ico">${ico('hojas')}</span>
+          <span class="ig-t"><b>Informe para la reunión del miércoles</b><span class="meta">Vehículos, Inventario, Equipos y Reuniones en un solo informe (ver, PDF y Excel)</span></span>
+          <span class="ig-ir" aria-hidden="true">${ico('flecha')}</span>
+        </button>` : '');
+    }
     // En Inicio salen SOLO los módulos que la persona puede usar (lo que no puede usar no se muestra: ni tarjeta con candado ni aviso de «sin permiso»).
     UI.poner($('modulosLista'), MODULOS.filter(m => puedeVer(m.k)).map(m => `<button type="button" class="card modulo" data-ir="${m.k}">
         <span class="ico">${ico(m.ico)}</span><b>${esH(m.n)}</b>
@@ -718,6 +729,7 @@
       finally { b.disabled = false; S.entrando = false; document.querySelectorAll('#personaLista .persona-card').forEach(x => x.removeAttribute('aria-disabled')); }
     };
     document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('.tab[data-vista]'); if (t) irA(t.dataset.vista); });
+    if ($('inicioInforme')) $('inicioInforme').addEventListener('click', e => { if (e.target.closest('[data-accion="informe-general"]')) abrirInformeGeneral(); });
     $('modulosLista').addEventListener('click', e => {
       const b = e.target.closest('[data-ir]'); if (!b) return;
       irA(b.dataset.ir);   // (irA no deja entrar a un módulo sin permiso: solo pasa si alguien llega por un enlace)
@@ -789,10 +801,51 @@
     };
   };
 
+  /* ---------- informe general para la reunión del miércoles (Jefe y Gerente) ---------- */
+  const puedeInformeGeneral = () => !!S.persona && ['jefe', 'gerente'].includes(S.persona.rol);
+  function construirInformeGeneral({ periodo, sede }) {
+    const lista = [
+      { k: 'vehiculos', titulo: 'Vehículos', sedeAplica: true, sedeLabel: 'Sede', fn: window.Vehiculos && window.Vehiculos.informe },
+      { k: 'inventario', titulo: 'Inventario', sedeAplica: true, sedeLabel: 'Bodega', fn: window.Inventario && window.Inventario.informe },
+      { k: 'equipos', titulo: 'Equipos', sedeAplica: true, sedeLabel: 'Sede', fn: window.Equipos && window.Equipos.informe },
+      { k: 'reuniones', titulo: 'Reuniones', sedeAplica: false, sedeLabel: '', fn: window.Reuniones && window.Reuniones.informe }
+    ].filter(a => typeof a.fn === 'function');
+    const areas = lista.map(a => ({
+      k: a.k, titulo: a.titulo, sedeAplica: a.sedeAplica, sedeLabel: a.sedeLabel,
+      informe: a.fn({ periodo, sede: a.sedeAplica ? sede : 'Todas' })
+    }));
+    const totAl = areas.reduce((s, a) => s + ((a.informe && a.informe.alertas) || []).length, 0);
+    const totUrg = areas.reduce((s, a) => s + ((a.informe && a.informe.alertas) || []).filter(x => x.nivel === 'rojo').length, 0);
+    const resumen = [
+      `Consolidado de las ${areas.length} áreas operativas (${areas.map(a => a.titulo).join(', ')}) con ${totAl} ${totAl === 1 ? 'alerta abierta' : 'alertas abiertas'} (${totUrg} ${totUrg === 1 ? 'urgente' : 'urgentes'}).`
+    ];
+    areas.forEach(a => {
+      const f0 = a.informe && Array.isArray(a.informe.resumen) && a.informe.resumen[0];
+      if (f0) resumen.push(`${a.titulo}: ${f0}`);
+    });
+    const temas = [];
+    areas.forEach(a => {
+      ((a.informe && a.informe.alertas) || []).slice(0, 3).forEach(al => {
+        temas.push(`${a.titulo}: ${al.txt}`);
+      });
+    });
+    return { general: true, resumen, areas, temas: temas.slice(0, 12) };
+  }
+  function abrirInformeGeneral() {
+    if (!puedeInformeGeneral() || !window.Informes) return;
+    window.Informes.abrir({
+      modulo: 'general',
+      titulo: 'Reunión del miércoles',
+      tituloCompleto: 'Informe general para la reunión',
+      sedes: ['Todas'].concat(window.DEMO.SEDES),
+      construir: construirInformeGeneral
+    });
+  }
+
   /* ---------- ayudas para inventario.js ---------- */
   window.App = Object.freeze({
     S, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, tablero, cargando, iniciales, montoGerente,
-    abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, diasHasta, lineaTiempo
+    abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, diasHasta, lineaTiempo, informeGeneral: construirInformeGeneral
   });
 
   /* ---------- arranque ---------- */
