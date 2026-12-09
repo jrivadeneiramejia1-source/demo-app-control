@@ -717,24 +717,45 @@ button.etapa:focus-visible { outline: 3px solid var(--accent); outline-offset: 2
 .bf-b i.t-listo { background: var(--listo); }
 .bf-sub { grid-column: 1 / -1; font-size: .78rem; }
 
-/* Hoja de detalle (#shDetalle) */
+/* Gráfica con selector de chips (Detalle.grafica) */
+.graf-box { display: flex; flex-direction: column; gap: 6px; min-width: 0; max-width: 100%; }
+.graf-card { gap: 10px; min-width: 0; max-width: 100%; }
+.graf-fila { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.graf-fila-tipo { padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.graf-lbl { font-size: .76rem; font-weight: 750; color: var(--muted); text-transform: none; letter-spacing: .01em; }
+.graf-chips { gap: 6px; }
+.graf-chips .chip { min-height: 38px; padding: 6px 12px; font-size: .84rem; white-space: normal; text-align: left; line-height: 1.2; max-width: 100%; }
+.graf-cuerpo { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.graf-mas { width: 100%; justify-content: center; margin-top: 2px; }
+.graf-lectura { margin: 2px 0 0; padding-top: 6px; border-top: 1px dashed var(--line); font-size: .84rem; color: var(--fg); line-height: 1.35; }
+
+/* Hoja de detalle (#shDetalle) — lista compacta de 2 líneas */
 .sheet.sheet-detalle { max-width: 720px; }
 #shDetalle .sheet-actions { flex-wrap: wrap; gap: 8px; }
-.det-lista { gap: 8px; }
-.det-card { flex-direction: row; align-items: center; gap: 10px; padding: 12px 14px; min-height: 44px; }
-.det-card-in { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; width: 100%; }
-.det-card .card-head { align-items: baseline; gap: 8px; }
-.det-card .card-title { font-size: .96rem; }
-.det-val { flex: none; font-weight: 700; color: var(--fg); }
+.det-resumen {
+  margin: 0 0 8px; padding: 7px 10px; border-radius: 10px; background: var(--surface-2);
+  font-size: .86rem; color: var(--fg); display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 6px;
+}
+.det-resumen .valor { color: var(--accent-txt, var(--accent)); font-weight: 700; }
+.det-lista { gap: 6px; }
+.det-card { flex-direction: row; align-items: center; gap: 8px; padding: 8px 12px; min-height: 44px; border-radius: 14px; }
+.det-card.st-peligro, .det-card.st-org, .det-card.st-listo, .det-card.st-disco, .det-card.st-pend { padding-left: 14px; }
+.det-card-in { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 3px; width: 100%; }
+.det-l1 { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; min-width: 0; width: 100%; }
+.det-l1 .card-title { font-size: .92rem; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; text-align: left; }
+.det-val { flex: none; font-size: .86rem; font-weight: 700; color: var(--fg); line-height: 1.25; }
+.det-l2 { display: flex; align-items: center; justify-content: space-between; gap: 6px; min-width: 0; width: 100%; }
+.det-meta { font-size: .78rem; line-height: 1.25; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; text-align: left; }
+.det-pill { flex: none; font-size: .7rem; line-height: 1.15; padding: 2px 7px; min-height: 20px; white-space: nowrap; }
 .det-ir { flex: none; color: var(--muted); display: inline-flex; align-items: center; }
-.det-ir .ph { width: 17px; height: 17px; }
+.det-ir .ph { width: 16px; height: 16px; }
 button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: var(--accent-txt, var(--accent)); }
 .det-mas { width: 100%; margin-top: 8px; justify-content: center; }
 .det-total {
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
-  margin-top: 12px; padding: 12px 14px; border-radius: 14px; background: var(--surface-2); font-weight: 760;
+  margin-top: 10px; padding: 10px 12px; border-radius: 12px; background: var(--surface-2); font-weight: 760; font-size: .92rem;
 }
-.det-total .valor { font-size: 1.05rem; color: var(--accent-txt, var(--accent)); }
+.det-total .valor { font-size: 1rem; color: var(--accent-txt, var(--accent)); }
 @media (prefers-reduced-motion: reduce) {
   .bf-btn, button.etapa { transition: none; }
 }
@@ -775,8 +796,8 @@ button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: va
 .sem-cnt { font-size: .76rem; font-variant-numeric: tabular-nums; }
 #semForm textarea { min-height: 76px; resize: vertical; }
 .sem-cifras-lista { display: flex; flex-direction: column; gap: 8px; margin: 4px 0 6px; }
-.sem-cifra-fila { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 40px; gap: 6px; align-items: center; }
-@media (max-width: 420px) { .sem-cifra-fila { grid-template-columns: minmax(0, 1fr) 88px 36px; } }
+.sem-cifra-fila { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) 44px;   /* 44px: en pantallas táctiles el botón × mide mínimo 44 */ gap: 6px; align-items: center; }
+@media (max-width: 420px) { .sem-cifra-fila { grid-template-columns: minmax(0, 1fr) 80px 44px; } }
 .sem-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .sem-botones .btn { flex: 1 1 140px; justify-content: center; }
 .sem-descargas { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; padding-top: 10px; border-top: 1px solid var(--line); }

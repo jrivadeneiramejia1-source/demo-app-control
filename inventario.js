@@ -995,23 +995,35 @@
     const solsPendViejos = solsPend.filter(s => Date.now() - Date.parse(s.fecha) > 2 * 86400000);
     const solsPer = solsBod.filter(s => enPerInv(s.fecha, per));
 
-    const barrasCom = (grupos, titBase, archBase, incluirAprox) => Det.barrasHtml(grupos.map(g => ({
-      etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
-      detId: detReg.poner(() => abrirDetalleCompras(`${titBase} · ${g.etiqueta}`, g.items, bod, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`, incluirAprox))
-    })), { fmt: cop, unidad: ['compra', 'compras'], vacio: 'Sin compras en este período.' });
-
-    const barrasMov = (grupos, titBase, archBase, o) => {
-      const op = o || {};
-      return Det.barrasHtml(grupos.map(g => ({
+    const opCom = (k, t, grupos, titBase, archBase, incluirAprox, lecturaEn) => ({
+      k, t, lecturaEn: lecturaEn || 'de las compras',
+      filas: grupos.map(g => ({
         etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
-        detId: detReg.poner(() => abrirDetalleMovimientos(`${titBase} · ${g.etiqueta}`, g.items, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`, op))
-      })), { fmt: op.fmt || cop, unidad: op.unidad || ['movimiento', 'movimientos'], vacio: op.vacio || 'Sin movimientos en este período.' });
+        detId: detReg.poner(() => abrirDetalleCompras(`${titBase} · ${g.etiqueta}`, g.items, bod, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`, incluirAprox))
+      })),
+      barraOpts: { fmt: cop, unidad: ['compra', 'compras'], vacio: 'Sin compras en este período.' }
+    });
+
+    const opMov = (k, t, grupos, titBase, archBase, o) => {
+      const op = o || {};
+      return {
+        k, t, lecturaEn: op.lecturaEn || 'de los movimientos',
+        filas: grupos.map(g => ({
+          etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
+          detId: detReg.poner(() => abrirDetalleMovimientos(`${titBase} · ${g.etiqueta}`, g.items, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`, op))
+        })),
+        barraOpts: { fmt: op.fmt || cop, unidad: op.unidad || ['movimiento', 'movimientos'], vacio: op.vacio || 'Sin movimientos en este período.' }
+      };
     };
 
-    const barrasSol = (grupos, titBase, archBase) => Det.barrasHtml(grupos.map(g => ({
-      etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
-      detId: detReg.poner(() => abrirDetalleSolicitudes(`${titBase} · ${g.etiqueta}`, g.items, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`))
-    })), { fmt: v => pl(v, 'pedido', 'pedidos'), sinCantidad: true, unidad: ['pedido', 'pedidos'], vacio: 'Sin pedidos de material en este período.' });
+    const opSol = (k, t, grupos, titBase, archBase) => ({
+      k, t, lecturaEn: 'de los pedidos',
+      filas: grupos.map(g => ({
+        etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
+        detId: detReg.poner(() => abrirDetalleSolicitudes(`${titBase} · ${g.etiqueta}`, g.items, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`))
+      })),
+      barraOpts: { fmt: v => pl(v, 'pedido', 'pedidos'), sinCantidad: true, unidad: ['pedido', 'pedidos'], vacio: 'Sin pedidos de material en este período.' }
+    });
 
     let h = barraBotones((perm() !== 'pide' ? [boton('excel', 'Descargar Excel', 'excel', '', 'primary')] : []).concat(puedeInforme() ? [btnInforme()] : []));
     if (!esPanorama) {
@@ -1047,25 +1059,71 @@
       ${Det.tarjetaHtml({ detId: idSolPend, titulo: 'Pedidos de material pendientes (hoy)', valor: String(solsPend.length), valorMono: false, extraHtml: solsPendViejos.length ? App.pill(`${solsPendViejos.length} esperan hace > 2 días`, 's-org', 'reloj') : App.pill(solsPend.length ? 'En espera' : 'Al día', solsPend.length ? 's-listo' : 's-disco', 'check') })}
     </div>`;
 
-    h += `<div class="section-label">Entradas ${esH(per.deSufijo)} por bodega</div><div class="card">${barrasMov(agruparConLista(entradas, m => bodegaMov(m) || 'Sin bodega', costoDe), `Entradas ${per.deSufijo}`, 'Entradas bodega', { unidReg: ['entrada', 'entradas'], unidad: ['entrada', 'entradas'], vacio: 'Sin entradas en este período.' })}</div>`;
-    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por bodega</div><div class="card">${barrasMov(agruparConLista(salidas, m => bodegaMov(m) || 'Sin bodega', costoDe), `Salidas ${per.deSufijo}`, 'Salidas bodega', { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
-    h += `<div class="section-label">Traslados entre bodegas (${esH(per.sufijo)})</div><div class="card">${barrasMov(agruparConLista(trasUnicos, parTraslado, m => Math.abs(num(m.cantidad))), `Traslados ${per.deSufijo}`, 'Traslados', { fmt: v => pl(v, 'unidad', 'unidades'), porUnidades: true, unidReg: ['traslado', 'traslados'], unidad: ['traslado', 'traslados'], vacio: 'Sin traslados entre bodegas en este período.' })}</div>`;
+    const optsSal = { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.', lecturaEn: 'de las salidas' };
+    const optsEnt = { unidReg: ['entrada', 'entradas'], unidad: ['entrada', 'entradas'], vacio: 'Sin entradas en este período.', lecturaEn: 'de las entradas' };
+    const optsTras = { fmt: v => pl(v, 'unidad', 'unidades'), porUnidades: true, unidReg: ['traslado', 'traslados'], unidad: ['traslado', 'traslados'], vacio: 'Sin traslados entre bodegas en este período.', lecturaEn: 'de los traslados' };
 
-    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por proyecto</div><div class="card">${barrasMov(agruparConLista(salidas, m => m.proyecto || 'Sin proyecto', costoDe), `Salidas ${per.deSufijo}`, 'Salidas proyecto', { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
-    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por categoría</div><div class="card">${barrasMov(agruparConLista(salidas, catDe, costoDe), `Salidas ${per.deSufijo}`, 'Salidas categoria', { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
-    h += `<div class="section-label">Salidas ${esH(per.deSufijo)} por persona que recibió</div><div class="card">${barrasMov(agruparConLista(salidas, m => m.persona || 'Sin persona', costoDe), `Salidas ${per.deSufijo}`, 'Salidas persona', { unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
-    h += `<div class="section-label">Los 5 artículos que más salen (${esH(per.sufijo)})</div><div class="card">${barrasMov(agruparConLista(salidas, m => m.articulo, m => Math.abs(num(m.cantidad))).slice(0, 5), `Más salen ${per.deSufijo}`, 'Mas salen', { fmt: v => pl(v, 'unidad', 'unidades'), porUnidades: true, unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' })}</div>`;
+    h += Det.grafica({
+      id: 'inv-mov',
+      titulo: `Movimiento de bodega (${per.sufijo})`,
+      grupoLabel: 'Tipo',
+      opcionLabel: 'Ver por',
+      top: 5,
+      grupos: [
+        {
+          k: 'salidas', t: 'Salidas',
+          opciones: [
+            opMov('bodega', 'Bodega', agruparConLista(salidas, m => bodegaMov(m) || 'Sin bodega', costoDe), `Salidas ${per.deSufijo}`, 'Salidas bodega', optsSal),
+            opMov('proyecto', 'Proyecto', agruparConLista(salidas, m => m.proyecto || 'Sin proyecto', costoDe), `Salidas ${per.deSufijo}`, 'Salidas proyecto', optsSal),
+            opMov('categoria', 'Categoría', agruparConLista(salidas, catDe, costoDe), `Salidas ${per.deSufijo}`, 'Salidas categoria', optsSal),
+            opMov('persona', 'Persona que recibió', agruparConLista(salidas, m => m.persona || 'Sin persona', costoDe), `Salidas ${per.deSufijo}`, 'Salidas persona', optsSal),
+            opMov('articulo', 'Artículo (unidades)', agruparConLista(salidas, m => m.articulo, m => Math.abs(num(m.cantidad))), `Más salen ${per.deSufijo}`, 'Mas salen', {
+              fmt: v => pl(v, 'unidad', 'unidades'), porUnidades: true, unidReg: ['salida', 'salidas'], unidad: ['salida', 'salidas'],
+              vacio: 'Sin salidas en este período.', lecturaEn: 'de las unidades que salieron'
+            })
+          ]
+        },
+        {
+          k: 'entradas', t: 'Entradas',
+          opciones: [
+            opMov('bodega', 'Bodega', agruparConLista(entradas, m => bodegaMov(m) || 'Sin bodega', costoDe), `Entradas ${per.deSufijo}`, 'Entradas bodega', optsEnt),
+            opMov('categoria', 'Categoría', agruparConLista(entradas, catDe, costoDe), `Entradas ${per.deSufijo}`, 'Entradas categoria', optsEnt),
+            opMov('proveedor', 'Proveedor', agruparConLista(entradas, provEnt, costoDe), `Entradas ${per.deSufijo}`, 'Entradas proveedor', optsEnt)
+          ]
+        },
+        {
+          k: 'traslados', t: 'Traslados',
+          opciones: [
+            opMov('ruta', 'Ruta (origen → destino)', agruparConLista(trasUnicos, parTraslado, m => Math.abs(num(m.cantidad))), `Traslados ${per.deSufijo}`, 'Traslados ruta', optsTras),
+            opMov('articulo', 'Artículo', agruparConLista(trasUnicos, m => m.articulo || 'Sin artículo', m => Math.abs(num(m.cantidad))), `Traslados ${per.deSufijo}`, 'Traslados articulo', Object.assign({}, optsTras, { lecturaEn: 'de las unidades trasladadas' }))
+          ]
+        }
+      ]
+    });
 
-    h += `<div class="section-label">Entradas ${esH(per.deSufijo)} por categoría</div><div class="card">${barrasMov(agruparConLista(entradas, catDe, costoDe), `Entradas ${per.deSufijo}`, 'Entradas categoria', { unidReg: ['entrada', 'entradas'], unidad: ['entrada', 'entradas'], vacio: 'Sin entradas en este período.' })}</div>`;
-    h += `<div class="section-label">Entradas ${esH(per.deSufijo)} por proveedor</div><div class="card">${barrasMov(agruparConLista(entradas, provEnt, costoDe), `Entradas ${per.deSufijo}`, 'Entradas proveedor', { unidReg: ['entrada', 'entradas'], unidad: ['entrada', 'entradas'], vacio: 'Sin entradas en este período.' })}</div>`;
+    h += Det.grafica({
+      id: 'inv-com',
+      titulo: `Compras (${per.sufijo})`,
+      opcionLabel: 'Ver por',
+      top: 5,
+      opciones: [
+        opCom('persona', 'Persona que pidió', agruparConLista(comprasPer, c => c.pide, valC), `Compras ${per.deSufijo}`, 'Compras persona', false, 'de las compras'),
+        opCom('categoria', 'Categoría', agruparConLista(comprasPer, c => c.categoria, valC), `Compras ${per.deSufijo}`, 'Compras categoria', false, 'de las compras'),
+        opCom('proveedor', 'Proveedor', agruparConLista(comprasPer, c => c.proveedor || 'Sin proveedor', valC), `Compras ${per.deSufijo}`, 'Compras proveedor', false, 'de las compras'),
+        opCom('estado', 'Estado', agruparConLista(comprasEstPer, c => (EST_CO[c.estado] || [c.estado])[0], c => (HECHAS.includes(c.estado) ? valC(c) : num(c.valorAprox))), `Compras ${per.deSufijo}`, 'Compras estado', true, 'del valor en compras')
+      ]
+    });
 
-    h += `<div class="section-label">Compras ${esH(per.deSufijo)} por persona que las pidió</div><div class="card">${barrasCom(agruparConLista(comprasPer, c => c.pide, valC), `Compras ${per.deSufijo}`, 'Compras persona', false)}</div>`;
-    h += `<div class="section-label">Compras ${esH(per.deSufijo)} por categoría</div><div class="card">${barrasCom(agruparConLista(comprasPer, c => c.categoria, valC), `Compras ${per.deSufijo}`, 'Compras categoria', false)}</div>`;
-    h += `<div class="section-label">Compras ${esH(per.deSufijo)} por proveedor</div><div class="card">${barrasCom(agruparConLista(comprasPer, c => c.proveedor || 'Sin proveedor', valC), `Compras ${per.deSufijo}`, 'Compras proveedor', false)}</div>`;
-    h += `<div class="section-label">Compras ${esH(per.deSufijo)} por estado</div><div class="card">${barrasCom(agruparConLista(comprasEstPer, c => (EST_CO[c.estado] || [c.estado])[0], c => (HECHAS.includes(c.estado) ? valC(c) : num(c.valorAprox))), `Compras ${per.deSufijo}`, 'Compras estado', true)}</div>`;
-
-    h += `<div class="section-label">Pedidos de material ${esH(per.deSufijo)} por estado</div><div class="card">${barrasSol(agruparConLista(solsPer, s => (EST_SOL[s.estado] || [s.estado])[0], () => 1), `Pedidos ${per.deSufijo}`, 'Pedidos estado')}</div>`;
-    h += `<div class="section-label">Pedidos de material ${esH(per.deSufijo)} por persona</div><div class="card">${barrasSol(agruparConLista(solsPer, s => s.pide || 'Sin dato', () => 1), `Pedidos ${per.deSufijo}`, 'Pedidos persona')}</div>`;
+    h += Det.grafica({
+      id: 'inv-sol',
+      titulo: `Pedidos de material (${per.sufijo})`,
+      opcionLabel: 'Ver por',
+      top: 5,
+      opciones: [
+        opSol('estado', 'Estado', agruparConLista(solsPer, s => (EST_SOL[s.estado] || [s.estado])[0], () => 1), `Pedidos ${per.deSufijo}`, 'Pedidos estado'),
+        opSol('persona', 'Persona', agruparConLista(solsPer, s => s.pide || 'Sin dato', () => 1), `Pedidos ${per.deSufijo}`, 'Pedidos persona')
+      ]
+    });
     return h;
   }
   function htmlResumen() {
