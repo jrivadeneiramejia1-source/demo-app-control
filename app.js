@@ -540,7 +540,14 @@
     const modOk = a => !a.modulo || a.modulo === 'inicio' || !VISTAS[a.modulo] || puedeVer(a.modulo);
     const ROL_MOD_OP = { coordcompras: ['inventario', 'coordina'], compras: ['inventario', 'compra'], asistente: ['inventario', 'bodega'], equipos: ['equipos', 'encargado'], soporte: ['equipos', 'soporte'], carros: ['vehiculos', 'autoriza'] };
     const rebajado = a => { const reg = ROL_MOD_OP[a.para]; return !!(reg && a.para === rol && ['ver', 'no'].includes(permiso(reg[0]))); };
-    return S.datos.avisos.filter(a => modOk(a) && !rebajado(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
+    const soloMiSede = mod => {
+      if (!S.persona) return false;
+      if (mod === 'vehiculos' || mod === 'equipos') return window.DEMO.veSede(S.persona, mod) === 'propia';
+      if (mod === 'inventario') return permiso('inventario') === 'bodega';
+      return false;
+    };
+    const sedeOk = a => !a.sede || !window.DEMO.SEDES.includes(a.sede) || !soloMiSede(a.modulo) || a.sede === window.DEMO.sedeDe(S.persona);
+    return S.datos.avisos.filter(a => modOk(a) && !rebajado(a) && sedeOk(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
   };
   // Cada persona marca SUS avisos como leídos (la marca es su id de cuenta), aunque haya varias personas con el mismo rol.
   const yo = () => nube.uid();
@@ -555,8 +562,9 @@
     $('shAvisosSub').textContent = lst.length ? `Avisos para ${S.persona.nombre} (${S.persona.rolTxt}).` : '';
     $('avisosLista').innerHTML = lst.length ? lst.map(a => {
       const nuevo = S.vistos.has(a.id) || !(a.leido && a.leido[u]);
+      const meta = [a.sede, hace(a.en)].filter(Boolean).join(' · ');
       return `<div class="card aviso-it ${nuevo ? 'nuevo' : ''}"><span class="ico">${ico(ICO_MOD[a.modulo] || 'campana')}</span>
-        <span class="ai-t"><b>${esH(a.titulo)}</b><span>${esH(a.texto)}</span><span class="meta">${esH(hace(a.en))}</span></span>
+        <span class="ai-t"><b>${esH(a.titulo)}</b><span>${esH(a.texto)}</span><span class="meta">${esH(meta)}</span></span>
         ${nuevo ? '<span class="punto" aria-hidden="true"></span><span class="sr">Nuevo</span>' : ''}</div>`;
     }).join('') : UI.vacio('campana', 'Sin avisos', 'Aquí llegan los avisos de los módulos que te tocan.');
   }

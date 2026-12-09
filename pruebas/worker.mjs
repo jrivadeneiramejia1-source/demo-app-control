@@ -53,7 +53,9 @@ const PERFILES = {
   'uid-bodega': { rol: 'asistente', activo: true, extras: ['compra'] }, 'uid-bodega2': { rol: 'asistente', activo: true, extras: [] }, 'uid-pausada': { rol: 'jefe', activo: false, extras: [] },
   'uid-gerenta': { rol: 'gerente', activo: true, extras: [] }, 'uid-rara': { rol: 'dios', activo: true, extras: [] },
   'uid-coord-perm': { rol: 'logistica', activo: true, extras: [], permisos: { inventario: 'coordina' } },
-  'uid-sin-inv': { rol: 'compras', activo: true, extras: [], permisos: { inventario: 'no' } }
+  'uid-sin-inv': { rol: 'compras', activo: true, extras: [], permisos: { inventario: 'no' } },
+  'uid-propia-gua': { rol: 'asistente', activo: true, extras: [], sede: 'Guamal' },
+  'uid-propia-perm-bod': { rol: 'logistica', activo: true, extras: [], sede: 'Riohacha', permisos: { inventario: 'bodega' } }
 };
 const quien = {
   jefe: () => token({ sub: 'uid-jefe', email: 'jefe.carolina.castillo@example.com' }),
@@ -95,6 +97,7 @@ globalThis.fetch = async (url, o = {}) => {
     if (!f) return new Response('{}', { status: 403 });
     const fields = { rol: { stringValue: f.rol }, activo: { booleanValue: f.activo }, extras: { arrayValue: { values: f.extras.map(x => ({ stringValue: x })) } } };
     if (f.permisos) fields.permisos = { mapValue: { fields: Object.fromEntries(Object.entries(f.permisos).map(([k, v]) => [k, { stringValue: v }])) } };
+    if (f.sede) fields.sede = { stringValue: f.sede };
     return new Response(JSON.stringify({ fields }), { status: 200 });
   }
   llamadas.push({ url, o });
@@ -129,7 +132,7 @@ const telCompras = crear('https://fcm.googleapis.com/fcm/send/compras1');
 await guardar(telCompras, quien.compras());
 const telBodega = crear('https://updates.push.services.mozilla.com/wpush/v2/bodega1');
 ({ r } = await guardar(telBodega, quien.bodega()));
-t('una cuenta propia (Bodega con permiso extra «compra») guarda su teléfono con el rol y los extras de SU perfil', r.status === 200 && JSON.stringify(kv.m.get(clavesDe('u:uid-bodega:')[0]).metadata) === JSON.stringify({ uid: 'uid-bodega', rol: 'asistente', extras: ['compra'] }));
+t('una cuenta propia (Bodega con permiso extra «compra») guarda su teléfono con el rol, extras y sede de SU perfil', r.status === 200 && JSON.stringify(kv.m.get(clavesDe('u:uid-bodega:')[0]).metadata) === JSON.stringify({ uid: 'uid-bodega', rol: 'asistente', extras: ['compra'], sede: 'Bogotá' }));
 
 console.log('2. Quién puede pedir (token y cuenta)');
 llamadas = [];
@@ -350,6 +353,118 @@ const entorno = extra => Object.assign({}, env, extra);
   t('/avisar que se pasa del límite (429): ninguna lectura de Firestore', r.status === 429 && nFS === antes, `${r.status} ${nFS - antes} lecturas`);
   const antes2 = nFS; const { r: r2 } = await pedir('/suscribir', { sub: { endpoint: 'https://fcm.googleapis.com/fcm/send/enlace2', keys: { p256dh: PUB.toString('base64url'), auth: 'AAAAAAAAAAAAAAAAAAAAAA' } }, navegador: 'x' }, { env: entorno({ LIMITE }), tok: quien.bodega() });
   t('/suscribir no usa el límite de avisos (sigue funcionando y lee el perfil)', r2.status === 200 && nFS > antes2, `${r2.status}`);
+}
+
+console.log('7. Sedes en los avisos (Fase 3)');
+{
+  const kvS = new KV();
+  const envS = { VAPID_D: jwk.d, VAPID_PUB: PUB.toString('base64url'), AVISOS: kvS };
+  const guardarS = (tel, tok) => pedir('/suscribir', { sub: tel.sub, navegador: 'Chrome en Android' }, { tok, env: envS });
+  const avisarS = (para, extra = {}) => pedir('/avisar', Object.assign({ para, titulo: 'Prueba sede', texto: 'Aviso de prueba', url: './#inventario', etiqueta: 'sede-1' }, extra), { tok: fresco(), env: envS });
+
+  // Bodega: Jhon Ruiz (Guamal), Daniela Gómez (Riohacha), Andrés Beltrán (Bogotá) + cuenta propia en Guamal + teléfono viejo sin sede en metadata (Bogotá) + cuenta propia con permiso bodega en Riohacha.
+  const telJhon = crear('https://fcm.googleapis.com/fcm/send/jhon-gua');
+  const telDani = crear('https://fcm.googleapis.com/fcm/send/dani-rio');
+  const telAndr = crear('https://fcm.googleapis.com/fcm/send/andr-bog');
+  const telPropGua = crear('https://fcm.googleapis.com/fcm/send/prop-gua');
+  const telPermRio = crear('https://fcm.googleapis.com/fcm/send/perm-rio');
+  const telViejoBog = crear('https://fcm.googleapis.com/fcm/send/viejo-bog');
+  await guardarS(telJhon, token({ sub: 'uid-jhon', email: 'asistente.guamal.jhon.ruiz@example.com' }));
+  await guardarS(telDani, token({ sub: 'uid-dani', email: 'asistente.riohacha.daniela.gomez@example.com' }));
+  await guardarS(telAndr, token({ sub: 'uid-andr', email: 'asistente.andres.beltran@example.com' }));
+  await guardarS(telPropGua, token({ sub: 'uid-propia-gua', email: 'propia.guamal@correo-inventado.test', email_verified: true }));
+  await guardarS(telPermRio, token({ sub: 'uid-propia-perm-bod', email: 'perm.rio@correo-inventado.test', email_verified: true }));
+  // Teléfono guardado antes de Fase 3 (sin campo sede en metadata): cuenta como Bogotá.
+  await kvS.put('u:uid-viejo:tel1', JSON.stringify({ sub: telViejoBog.sub, navegador: 'Chrome', en: new Date().toISOString() }), { metadata: { uid: 'uid-viejo', rol: 'asistente', extras: [] } });
+
+  const metaDe = uid => { const k = [...kvS.m.keys()].find(x => x.startsWith(`u:${uid}:`)); return k ? kvS.m.get(k).metadata : null; };
+  t('personas de prueba guardan su sede del correo (Guamal, Riohacha y sin sede = Bogotá)',
+    metaDe('uid-jhon')?.sede === 'Guamal' && metaDe('uid-dani')?.sede === 'Riohacha' && metaDe('uid-andr')?.sede === 'Bogotá',
+    JSON.stringify([metaDe('uid-jhon'), metaDe('uid-dani'), metaDe('uid-andr')]));
+  t('cuenta propia con sede Guamal en usuarios/<uid> guarda metadata.sede = Guamal',
+    metaDe('uid-propia-gua')?.sede === 'Guamal', JSON.stringify(metaDe('uid-propia-gua')));
+
+  llamadas = [];
+  ({ j } = await avisarS('asistente', { sede: 'Guamal' }));
+  const urls = () => llamadas.map(l => l.url);
+  t('aviso para «asistente» con sede Guamal llega a Jhon Ruiz y a la cuenta propia de Guamal, NO a Daniela ni a Andrés ni al teléfono viejo',
+    j.destinatarios === 2 && urls().includes(telJhon.sub.endpoint) && urls().includes(telPropGua.sub.endpoint)
+    && !urls().includes(telDani.sub.endpoint) && !urls().includes(telAndr.sub.endpoint) && !urls().includes(telViejoBog.sub.endpoint),
+    JSON.stringify(urls()));
+
+  llamadas = [];
+  ({ j } = await avisarS('asistente', { sede: 'Riohacha' }));
+  t('aviso para «asistente» con sede Riohacha llega a Daniela y a la cuenta con permiso bodega en Riohacha, NO a Guamal ni Bogotá',
+    j.destinatarios === 2 && urls().includes(telDani.sub.endpoint) && urls().includes(telPermRio.sub.endpoint)
+    && !urls().includes(telJhon.sub.endpoint) && !urls().includes(telAndr.sub.endpoint), JSON.stringify(urls()));
+
+  llamadas = [];
+  ({ j } = await avisarS('asistente', { sede: 'Bogotá' }));
+  t('teléfonos guardados antes sin sede cuentan como Bogotá (reciben Bogotá junto con Andrés)',
+    j.destinatarios === 2 && urls().includes(telAndr.sub.endpoint) && urls().includes(telViejoBog.sub.endpoint), JSON.stringify(urls()));
+
+  llamadas = [];
+  ({ j } = await avisarS('asistente'));
+  t('aviso para «asistente» sin sede (general) les llega a todos (los 6 de bodega)',
+    j.destinatarios === 6 && [telJhon, telDani, telAndr, telPropGua, telPermRio, telViejoBog].every(x => urls().includes(x.sub.endpoint)), JSON.stringify(j));
+
+  llamadas = [];
+  ({ j } = await avisarS('asistente', { sede: 'Cali' }));
+  t('una sede inválida («Cali») se ignora y se envía como aviso general', j.destinatarios === 6, JSON.stringify(j));
+
+  // Transporte: Ana Fuentes (Riohacha), Edwin Castaño (Guamal) y Wilson Muñoz (Bogotá + todasSedes).
+  const telAna = crear('https://fcm.googleapis.com/fcm/send/ana-rio');
+  const telEdwin = crear('https://fcm.googleapis.com/fcm/send/edwin-gua');
+  const telWilson = crear('https://fcm.googleapis.com/fcm/send/wilson-todas');
+  await guardarS(telAna, token({ sub: 'uid-ana', email: 'carros.riohacha.ana.fuentes@example.com' }));
+  await guardarS(telEdwin, token({ sub: 'uid-edwin', email: 'carros.guamal.edwin.castano@example.com' }));
+  await guardarS(telWilson, token({ sub: 'uid-wilson', email: 'carros.wilson.munoz@example.com' }));
+
+  llamadas = [];
+  ({ j } = await avisarS('carros', { sede: 'Riohacha' }));
+  t('aviso para «carros» con sede Riohacha llega a Ana Fuentes y a Wilson Muñoz (todasSedes), NO a Edwin Castaño',
+    j.destinatarios === 2 && urls().includes(telAna.sub.endpoint) && urls().includes(telWilson.sub.endpoint) && !urls().includes(telEdwin.sub.endpoint),
+    JSON.stringify(urls()));
+
+  llamadas = [];
+  ({ j } = await avisarS('carros', { sede: 'Guamal' }));
+  t('aviso para «carros» con sede Guamal llega a Edwin Castaño y a Wilson Muñoz (todasSedes), NO a Ana Fuentes',
+    j.destinatarios === 2 && urls().includes(telEdwin.sub.endpoint) && urls().includes(telWilson.sub.endpoint) && !urls().includes(telAna.sub.endpoint),
+    JSON.stringify(urls()));
+
+  // Equipos y Conductor por sede; Jefe y Soporte sin filtro de sede.
+  const telKevin = crear('https://fcm.googleapis.com/fcm/send/kevin-rio');
+  const telMonica = crear('https://fcm.googleapis.com/fcm/send/monica-gua');
+  const telHernan = crear('https://fcm.googleapis.com/fcm/send/hernan-rio');
+  const telYesid = crear('https://fcm.googleapis.com/fcm/send/yesid-gua');
+  const telCaro = crear('https://fcm.googleapis.com/fcm/send/caro-jefe');
+  const telSop = crear('https://fcm.googleapis.com/fcm/send/angel-sop');
+  await guardarS(telKevin, token({ sub: 'uid-kevin', email: 'equipos.riohacha.kevin.solano@example.com' }));
+  await guardarS(telMonica, token({ sub: 'uid-monica', email: 'equipos.guamal.monica.rangel@example.com' }));
+  await guardarS(telHernan, token({ sub: 'uid-hernan', email: 'conductor.riohacha.hernan.brito@example.com' }));
+  await guardarS(telYesid, token({ sub: 'uid-yesid', email: 'conductor.guamal.yesid.pabon@example.com' }));
+  await guardarS(telCaro, token({ sub: 'uid-caro', email: 'jefe.carolina.castillo@example.com' }));
+  await guardarS(telSop, token({ sub: 'uid-angel-s', email: 'soporte.angel.ortiz@example.com' }));
+
+  llamadas = [];
+  ({ j } = await avisarS('equipos', { sede: 'Riohacha' }));
+  t('aviso para «equipos» con sede Riohacha llega a Kevin y NO a Mónica',
+    j.destinatarios === 1 && urls()[0] === telKevin.sub.endpoint, JSON.stringify(urls()));
+
+  llamadas = [];
+  ({ j } = await avisarS('conductor', { sede: 'Guamal' }));
+  t('aviso para «conductor» con sede Guamal llega a Yesid y NO a Hernán',
+    j.destinatarios === 1 && urls()[0] === telYesid.sub.endpoint, JSON.stringify(urls()));
+
+  llamadas = [];
+  ({ j } = await avisarS('jefe', { sede: 'Guamal' }));
+  t('para «jefe» la sede no filtra (Carolina en Bogotá recibe un aviso de Guamal)',
+    j.destinatarios === 1 && urls()[0] === telCaro.sub.endpoint, JSON.stringify(urls()));
+
+  llamadas = [];
+  ({ j } = await avisarS('soporte', { sede: 'Guamal' }));
+  t('para «soporte» la sede no filtra (Ángel en Bogotá recibe un aviso de Guamal)',
+    j.destinatarios === 1 && urls()[0] === telSop.sub.endpoint, JSON.stringify(urls()));
 }
 
 console.log(`\n${ok} bien, ${mal} mal`);

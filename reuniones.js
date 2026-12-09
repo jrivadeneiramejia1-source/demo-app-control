@@ -372,7 +372,7 @@
   }
   function notificar(envios) {
     if (!window.Push || !envios.length) return;
-    envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { titulo: e.titulo, texto: e.texto, url: './#reuniones', etiqueta: window.Push.etiqueta('reuniones', e.titulo, e.texto) })).catch(() => {}));
+    envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { titulo: e.titulo, texto: e.texto, url: './#reuniones', etiqueta: window.Push.etiqueta('reuniones', e.titulo, e.texto), sede: e.sede })).catch(() => {}));
   }
 
   /* ---------- el agente ---------- */

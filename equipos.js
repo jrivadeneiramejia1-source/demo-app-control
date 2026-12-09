@@ -397,11 +397,14 @@
     A().vigilar('shEq', () => $('eqForm'), () => Object.keys(pads).filter(id => $(id) && $('eqCampos').contains($(id))).map(id => pads[id].puntos).join());
     const sh = $('shEq').querySelector('.sheet'); if (sh) sh.scrollTop = 0;
   }
-  function aviso(para, titulo, txt, soloActas) {
+  function aviso(para, titulo, txt, soloActas, sede) {
     if (!para || para === miRol()) return null;
     txt = String(txt || ''); if (txt.length > 780) txt = txt.slice(0, 777) + '…';   // las reglas no dejan avisos de más de 800 letras: un acta grande no debe fallar por esto
-    pushPendientes.push({ para, titulo, texto: txt, soloActas: !!soloActas });
-    return ['set', 'avisos', window.nube.idNuevo('av'), { para, titulo, texto: txt, en: ahora(), modulo: 'equipos', leido: {}, deUid: window.nube.uid() }];
+    const s = SEDES.includes(sede) ? sede : '';
+    pushPendientes.push(s ? { para, titulo, texto: txt, soloActas: !!soloActas, sede: s } : { para, titulo, texto: txt, soloActas: !!soloActas });
+    const doc = { para, titulo, texto: txt, en: ahora(), modulo: 'equipos', leido: {}, deUid: window.nube.uid() };
+    if (s) doc.sede = s;
+    return ['set', 'avisos', window.nube.idNuevo('av'), doc];
   }
   /** ¿Cambió alguno de estos equipos mientras la hoja estaba abierta? (otra persona actuó) */
   const cambiaron = ids => ids.some(id => { const e = eqPorId(id), b = (accion.base || {})[id]; return !e || !b || e.estado !== b.estado || historial(e).length !== historial(b).length; });
@@ -433,7 +436,7 @@
   }
   function notificar(envios) {
     if (!window.Push || !envios.length) return;
-    envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { titulo: e.titulo, texto: e.texto, url: './#equipos', etiqueta: window.Push.etiqueta('equipos', e.titulo, e.texto), exige: e.soloActas && e.para === 'soporte' ? 'actas' : undefined })).catch(() => {}));
+    envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { titulo: e.titulo, texto: e.texto, url: './#equipos', etiqueta: window.Push.etiqueta('equipos', e.titulo, e.texto), exige: e.soloActas && e.para === 'soporte' ? 'actas' : undefined, sede: e.sede })).catch(() => {}));
   }
 
   /* ---------- firma en la pantalla ---------- */
@@ -514,7 +517,7 @@
           equipos: es.map(e => ({ id: e.id, serial: e.serial, tipo: e.tipo, marca: e.marca, modelo: e.modelo || '', cantidad: 1, obs: valor('ehObs_' + e.id) })), otros: leerOtros(),
           firmaPersona: fp, encargado: persona().nombre, por: persona().nombre, porRol: miRol(), en: ahora(), devoluciones: [], revision: 'pendiente', revisadaPor: '', revisadaEn: '', notaRevision: '' }]];
         es.forEach(e => ops.push(['mezclar', 'equipos', e.id, { estado: 'asignado', asignadoA: p, asignadoCedula: ced, proyecto: proy, pendientes: { mtto: false, backup: false }, historial: conPaso(e, { fecha, tipo: 'entrega', persona: p, nota: `Acta ${numActa({ numero })} (${proy})`, hojaId: hid }) }]));
-        return ops.concat([aviso('soporte', 'Acta de entrega para revisar', `${persona().nombre} le entregó a ${p}: ${es.map(e => e.serial).join(', ')} (acta ${numActa({ numero })}).`, true)]);
+        return ops.concat([aviso('soporte', 'Acta de entrega para revisar', `${persona().nombre} le entregó a ${p}: ${es.map(e => e.serial).join(', ')} (acta ${numActa({ numero })}).`, true, sedeActa)]);
       } });
     activarFirma('ehFirmaP');
   }
@@ -548,7 +551,8 @@
           ops.push(['mezclar', 'hojas', hid, { devoluciones: lista(h.devoluciones).concat([{ fecha, equipos: ids, firma: fp, obs, recibio: persona().nombre, en: ahora() }]), revision: 'pendiente', revisadaPor: '', revisadaEn: '', notaRevision: '' }]);
           ids.forEach(id => { const e = eqPorId(id), o = valor('ehObsD_' + id); ops.push(['mezclar', 'equipos', id, { estado: 'recibido', obs: o || e.obs || '', pendientes: { mtto: true, backup: true }, historial: conPaso(e, { fecha, tipo: 'devolucion', persona: p.nombre, nota: o || `Devuelto (acta ${numActa(h)})`, hojaId: hid }) }]); });
         }
-        return ops.concat([aviso('soporte', 'Devolución para revisar', `${p.nombre} devolvió ${marcados.map(m => (eqPorId(m.id) || {}).serial).join(', ')}. Quedaron en Recibidos.`, true)]);
+        const sedesDev = Array.from(new Set(Object.keys(porHoja).map(hid => sedeDe(hojaPorId(hid) || {}))));
+        return ops.concat([aviso('soporte', 'Devolución para revisar', `${p.nombre} devolvió ${marcados.map(m => (eqPorId(m.id) || {}).serial).join(', ')}. Quedaron en Recibidos.`, true, sedesDev.length === 1 ? sedesDev[0] : '')]);
       } });
     pintarListaDevolucion();
     activarFirma('ehFirmaP');
@@ -576,7 +580,7 @@
         // Si la agenda tenía esa misma tarea para el equipo, queda hecha también.
         tareasPend().filter(t => t.equipoId === e.id && t.tipo === (mtto ? 'mantenimiento' : 'backup')).forEach(t => {
           ops.push(['mezclar', 'tareasEq', t.id, { estado: 'hecha', hechaPor: persona().nombre, hechaEn: ahora(), resultado: nota }]);
-          ops.push(aviso(t.pidioRol, `${TIPO_TAREA[t.tipo]} hecho`, `${persona().nombre} hizo ${TIPO_TAREA[t.tipo].toLowerCase()} del ${t.serial}: ${nota}`));
+          ops.push(aviso(t.pidioRol, `${TIPO_TAREA[t.tipo]} hecho`, `${persona().nombre} hizo ${TIPO_TAREA[t.tipo].toLowerCase()} del ${t.serial}: ${nota}`, false, sedeDe(e)));
         });
         return ops;
       } });
@@ -596,7 +600,7 @@
         const r = ($('eqCampos').querySelector('input[name="ehRev"]:checked') || {}).value, nota = valor('ehNotaRev');
         if (r === 'problema' && nota.length < 5) return fallar('Cuenta qué está mal para que el Encargado lo corrija.', 'ehNotaRev');
         return [['mezclar', 'hojas', h.id, { revision: r === 'problema' ? 'problema' : 'ok', revisadaPor: persona().nombre, revisadaEn: ahora(), notaRevision: r === 'problema' ? nota : '' }],
-          r === 'problema' ? aviso('equipos', 'Un acta tiene un problema', `${persona().nombre}: acta ${numActa(h)} de ${h.persona}. ${nota}`) : null];
+          r === 'problema' ? aviso('equipos', 'Un acta tiene un problema', `${persona().nombre}: acta ${numActa(h)} de ${h.persona}. ${nota}`, false, sedeDe(h)) : null];
       } });
   }
   function corregir(h) {
@@ -613,7 +617,7 @@
         const ops = [['mezclar', 'hojas', h.id, cambio]];
         // Si cambió el nombre o la cédula, los equipos que siguen con esa persona quedan con el dato corregido.
         porDevolver(h).forEach(x => { const e = eqPorId(x.id); if (e && e.estado === 'asignado' && (e.asignadoA !== p || e.asignadoCedula !== ced || (e.proyecto || '') !== valor('ehProy'))) ops.push(['mezclar', 'equipos', e.id, { asignadoA: p, asignadoCedula: ced, proyecto: valor('ehProy'), historial: conPaso(e, { tipo: 'correccion', persona: p, nota: `Se corrigió el acta ${numActa(h)}`, hojaId: h.id }) }]); });
-        return ops.concat([aviso('soporte', 'Acta corregida para revisar', `${persona().nombre} corrigió el acta ${numActa(h)} de ${p}.`, true)]);
+        return ops.concat([aviso('soporte', 'Acta corregida para revisar', `${persona().nombre} corrigió el acta ${numActa(h)} de ${p}.`, true, sedeDe(h))]);
       } });
     activarFirma('ehFirmaP');
   }
@@ -631,7 +635,7 @@
         if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha < hoy()) return fallar('Escoge una fecha de hoy en adelante.', 'ehFecha');
         if (D().tareasEq.some(t => t.estado === 'pendiente' && t.equipoId === eq.id && t.tipo === tipo)) return fallar('Ese equipo ya tiene esa tarea pendiente.');
         return [['set', 'tareasEq', window.nube.idNuevo('ta'), { equipoId: eq.id, serial: eq.serial, sede: sedeDe(eq), tipo, fecha, nota, pidio: persona().nombre, pidioRol: miRol(), estado: 'pendiente', hechaPor: '', hechaEn: '', resultado: '', en: ahora() }],
-          aviso('equipos', `${TIPO_TAREA[tipo]} programado`, `${persona().nombre}: ${TIPO_TAREA[tipo].toLowerCase()} del ${eq.serial} para el ${A().fechaCorta(fecha)}.${nota ? ' ' + nota : ''}`)];
+          aviso('equipos', `${TIPO_TAREA[tipo]} programado`, `${persona().nombre}: ${TIPO_TAREA[tipo].toLowerCase()} del ${eq.serial} para el ${A().fechaCorta(fecha)}.${nota ? ' ' + nota : ''}`, false, sedeDe(eq))];
       } });
   }
   function hecha(t) {
@@ -652,7 +656,7 @@
           if (e.estado === 'recibido' && tipo !== 'revision') cambio.pendientes = Object.assign({ mtto: false, backup: false }, pend(e), { [tipo === 'backup' ? 'backup' : 'mtto']: false });
           ops.push(['mezclar', 'equipos', e.id, cambio]);
         }
-        ops.push(aviso(t.pidioRol, `${TIPO_TAREA[t.tipo] || 'Tarea'} hecho`, `${persona().nombre} hizo ${(TIPO_TAREA[t.tipo] || 'la tarea').toLowerCase()} del ${t.serial}: ${nota}`));
+        ops.push(aviso(t.pidioRol, `${TIPO_TAREA[t.tipo] || 'Tarea'} hecho`, `${persona().nombre} hizo ${(TIPO_TAREA[t.tipo] || 'la tarea').toLowerCase()} del ${t.serial}: ${nota}`, false, sedeDe(e || t)));
         return ops;
       } });
   }
@@ -727,7 +731,7 @@
         if (cambiaron([e.id])) return fallar('El equipo cambió mientras tenías esto abierto. Ciérralo y ábrelo otra vez.');
         const pedida = { motivo, nota, por: persona().nombre, porRol: miRol(), en: hoy() }, texto = `${MOTIVO_BAJA[motivo]}: ${nota}`;
         if (!directa) return [['mezclar', 'equipos', e.id, { bajaPedida: pedida, historial: conPaso(e, { tipo: 'baja-pedida', persona: persona().nombre, nota: texto }) }],
-          aviso('jefe', 'Piden la baja de un equipo', `${persona().nombre} pide dar de baja el ${e.serial} (${e.tipo} ${e.marca}). ${texto}`)];
+          aviso('jefe', 'Piden la baja de un equipo', `${persona().nombre} pide dar de baja el ${e.serial} (${e.tipo} ${e.marca}). ${texto}`, false, sedeDe(e))];
         return cerrarBaja(e, pedida, texto);
       } });
   }
@@ -735,7 +739,7 @@
   function cerrarBaja(e, pedida, texto) {
     const ops = [['mezclar', 'equipos', e.id, { estado: 'baja', bajaPedida: pedida, bajaPor: persona().nombre, bajaEn: hoy(), historial: conPaso(e, { tipo: 'baja', persona: persona().nombre, nota: texto }) }]];
     tareasPend().filter(t => t.equipoId === e.id).forEach(t => ops.push(['mezclar', 'tareasEq', t.id, { estado: 'hecha', hechaPor: persona().nombre, hechaEn: ahora(), resultado: 'El equipo se dio de baja' }]));
-    if (pedida.porRol && pedida.porRol !== miRol()) ops.push(aviso(pedida.porRol, 'Aprobaron la baja', `${persona().nombre} aprobó la baja del ${e.serial}. ${texto}`));
+    if (pedida.porRol && pedida.porRol !== miRol()) ops.push(aviso(pedida.porRol, 'Aprobaron la baja', `${persona().nombre} aprobó la baja del ${e.serial}. ${texto}`, false, sedeDe(e)));
     return ops;
   }
   function aprobarBaja(e) {
@@ -754,7 +758,7 @@
         const por = valor('ebPorque'); if (por.length < 5) return fallar('Cuenta por qué no se aprueba.', 'ebPorque');
         if (cambiaron([e.id])) return fallar('El equipo cambió mientras tenías esto abierto. Ciérralo y ábrelo otra vez.');
         return [['mezclar', 'equipos', e.id, { bajaPedida: null, historial: conPaso(e, { tipo: 'baja-no', persona: persona().nombre, nota: `No se aprobó la baja (${MOTIVO_BAJA[b.motivo] || b.motivo}): ${por}` }) }],
-          b.porRol && b.porRol !== miRol() ? aviso(b.porRol, 'No aprobaron la baja', `${persona().nombre} no aprobó la baja del ${e.serial}: ${por}`) : null];
+          b.porRol && b.porRol !== miRol() ? aviso(b.porRol, 'No aprobaron la baja', `${persona().nombre} no aprobó la baja del ${e.serial}: ${por}`, false, sedeDe(e)) : null];
       } });
   }
 

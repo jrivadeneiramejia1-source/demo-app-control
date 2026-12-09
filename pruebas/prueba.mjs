@@ -3164,6 +3164,118 @@ try {
     log('Fase 2: sin errores de consola', f2.errores.length === 0, f2.errores.join(' | '));
     await f2.ctx.close();
   }
+
+  console.log('11. Fase 3: avisos y notificaciones por sede');
+  {
+    const f3 = await telefono();
+    const cambiarCorreo3 = async correo => {
+      await f3.page.click('#btnPersona'); await f3.page.waitForSelector('#shPersona:not([hidden])');
+      await f3.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await f3.page.click(`#personaLista [data-correo="${correo}"]`);
+      return hasta(f3.page, c => document.getElementById('shPersona').hidden && window.nube && window.nube.correo() === c && window.App && window.App.S.persona && window.App.S.persona.correo === c, correo);
+    };
+    const abrirCampana3 = async () => {
+      await f3.page.click('#btnAvisos');
+      await hasta(f3.page, () => !document.getElementById('shAvisos').hidden);
+      const txt = await f3.page.evaluate(() => document.getElementById('avisosLista').textContent || '');
+      await f3.page.keyboard.press('Escape');
+      await hasta(f3.page, () => document.getElementById('shAvisos').hidden);
+      return txt;
+    };
+
+    await f3.page.goto(URL);
+    await entrar(f3.page, 'jefe'); await datosListos(f3.page);
+
+    // Sembrar avisos de prueba para validar filtrado por sede en Bodega, Jefe, Transporte y Equipos.
+    await f3.page.evaluate(async () => {
+      const en = new Date().toISOString(), u = window.nube.uid();
+      await window.nube.lote([
+        ['set', 'avisos', 'av-f3-bod-bog', { para: 'asistente', titulo: 'Pedido F3 Bogotá', texto: 'Material para bodega Bogotá.', en, modulo: 'inventario', sede: 'Bogotá', leido: {}, deUid: u }],
+        ['set', 'avisos', 'av-f3-bod-rio', { para: 'asistente', titulo: 'Pedido F3 Riohacha', texto: 'Material para bodega Riohacha.', en, modulo: 'inventario', sede: 'Riohacha', leido: {}, deUid: u }],
+        ['set', 'avisos', 'av-f3-bod-gen', { para: 'asistente', titulo: 'Compra F3 general', texto: 'Compra para varias bodegas.', en, modulo: 'inventario', leido: {}, deUid: u }],
+        ['set', 'avisos', 'av-f3-jef-bog', { para: 'jefe', titulo: 'Jefe F3 Bogotá', texto: 'Aviso de Bogotá para Jefe.', en, modulo: 'inventario', sede: 'Bogotá', leido: {}, deUid: u }],
+        ['set', 'avisos', 'av-f3-jef-rio', { para: 'jefe', titulo: 'Jefe F3 Riohacha', texto: 'Aviso de Riohacha para Jefe.', en, modulo: 'inventario', sede: 'Riohacha', leido: {}, deUid: u }],
+        ['set', 'avisos', 'av-f3-jef-gen', { para: 'jefe', titulo: 'Jefe F3 general', texto: 'Aviso general para Jefe.', en, modulo: 'inventario', leido: {}, deUid: u }],
+        ['set', 'avisos', 'av-f3-veh-gua', { para: 'carros', titulo: 'Novedad F3 Guamal', texto: 'Novedad en el GHI 789 de Guamal.', en, modulo: 'vehiculos', sede: 'Guamal', leido: {}, deUid: u }],
+        ['set', 'avisos', 'av-f3-eq-rio', { para: 'equipos', titulo: 'Tarea F3 Riohacha', texto: 'Mantenimiento DEMO-0014 en Riohacha.', en, modulo: 'equipos', sede: 'Riohacha', leido: {}, deUid: u }]
+      ]);
+    });
+
+    // 11.1 Carolina (Jefe): ve los 3 avisos (Bogotá, Riohacha y general).
+    const txtJefe = await abrirCampana3();
+    log('Fase 3 campana Jefe (Carolina): muestra avisos de Bogotá, Riohacha y general (los 3)',
+      /Jefe F3 Bogotá/.test(txtJefe) && /Jefe F3 Riohacha/.test(txtJefe) && /Jefe F3 general/.test(txtJefe), txtJefe.slice(0, 300));
+
+    // 11.2 Daniela Gómez (Bodega Riohacha): NO ve el de Bogotá, SÍ ve el de Riohacha y el general; Inicio solo cuenta pedidos de Riohacha.
+    await cambiarCorreo3('asistente.riohacha.daniela.gomez@example.com');
+    await hasta(f3.page, () => window.App.S.llegaron.has('avisos') && window.App.S.llegaron.has('solicitudes') && window.App.S.llegaron.has('articulos') && document.getElementById('badgeAvisos').textContent === '4' && Number(document.querySelectorAll('#sumInicio .sum .num')[1]?.textContent) === window.Inventario.resumen().porEntregar && window.Inventario.resumen().porEntregar > 0);
+    const antesEnt = await cifra(f3.page, 'sumInicio', 1);
+    const badgeDaniAntes = await texto(f3.page, '#badgeAvisos');
+    const txtDani = await abrirCampana3();
+    log('Fase 3 campana Daniela (Bodega Riohacha): NO muestra el aviso de Bogotá y SÍ muestra el de Riohacha y el general',
+      !/Pedido F3 Bogotá/.test(txtDani) && /Pedido F3 Riohacha/.test(txtDani) && /Compra F3 general/.test(txtDani) && Number(badgeDaniAntes) === 4,
+      `badge=${badgeDaniAntes} | ${txtDani.slice(0, 300)}`);
+
+    // Tarjeta de Inicio de Daniela («Pedidos de material por entregar»): un pedido de Bogotá NO le cuenta; uno de Riohacha SÍ.
+    await f3.page.evaluate(async () => {
+      const base = { articuloId: 'ar-001', articulo: 'Botas de seguridad talla 40', cantidad: 1, pide: 'Prueba F3', pideRol: 'colaborador', paraQue: 'Prueba', proyecto: 'Oficina', estado: 'pendiente', fecha: new Date().toISOString(), entregadaPor: '', fechaEntrega: '', motivo: '', pideUid: window.nube.uid(), pideCorreo: window.nube.correo() };
+      await window.nube.lote([['set', 'solicitudes', 'so-f3-bog', Object.assign({}, base, { bodega: 'Bogotá' })]]);
+    });
+    await esp(250);
+    const trasBog = await cifra(f3.page, 'sumInicio', 1);
+    await f3.page.evaluate(async () => {
+      const base = { articuloId: 'ar-001', articulo: 'Botas de seguridad talla 40', cantidad: 1, pide: 'Prueba F3', pideRol: 'colaborador', paraQue: 'Prueba', proyecto: 'Oficina', estado: 'pendiente', fecha: new Date().toISOString(), entregadaPor: '', fechaEntrega: '', motivo: '', pideUid: window.nube.uid(), pideCorreo: window.nube.correo() };
+      await window.nube.lote([['set', 'solicitudes', 'so-f3-rio', Object.assign({}, base, { bodega: 'Riohacha' })]]);
+    });
+    await hasta(f3.page, n => Number(document.querySelectorAll('#sumInicio .sum .num')[1]?.textContent) === n, antesEnt + 1);
+    const trasRio = await cifra(f3.page, 'sumInicio', 1);
+    log('Fase 3 Inicio Daniela (Bodega Riohacha): un pedido pendiente de Bogotá no le cuenta y uno de Riohacha sí le suma 1',
+      antesEnt < 6 && trasBog === antesEnt && trasRio === antesEnt + 1, `antes=${antesEnt}, trasBog=${trasBog}, trasRio=${trasRio}`);
+
+    // 11.3 Pedir material desde la UI guarda la sede en el aviso creado.
+    await f3.page.click('.tab[data-vista="inventario"]');
+    await f3.page.click('#btnPedirMaterial');
+    await hasta(f3.page, () => !document.getElementById('shAccion').hidden && !!document.getElementById('acBod'));
+    await f3.page.selectOption('#acBod', 'Guamal');
+    await f3.page.fill('#acCant', '1');
+    await f3.page.fill('#acPara', 'Prueba sede aviso Guamal');
+    await f3.page.click('#acPrimario');
+    log('Fase 3 pedir material para Guamal crea el aviso con sede Guamal (para Bodega de Guamal)',
+      await hasta(f3.page, () => {
+        const d = JSON.parse(localStorage.getItem('__fb_datos'));
+        return Object.values(d.avisos).some(a => a.para === 'asistente' && a.modulo === 'inventario' && a.sede === 'Guamal' && /bodega de Guamal/.test(a.texto));
+      }));
+
+    // 11.4 Transporte: novedad de un carro de Guamal le sale a Edwin (Guamal) y a Wilson (todasSedes), NO a Ana (Riohacha).
+    await cambiarCorreo3('carros.guamal.edwin.castano@example.com');
+    const txtEdwin = await abrirCampana3();
+    log('Fase 3 campana Edwin Castaño (Transporte Guamal): ve la novedad de Guamal y NO el SOAT de Bogotá (av-003)',
+      /Novedad F3 Guamal/.test(txtEdwin) && !/ABC 123/.test(txtEdwin), txtEdwin.slice(0, 300));
+
+    await cambiarCorreo3('carros.riohacha.ana.fuentes@example.com');
+    const txtAna = await abrirCampana3();
+    log('Fase 3 campana Ana Fuentes (Transporte Riohacha): NO ve la novedad de Guamal ni el SOAT de Bogotá',
+      !/Novedad F3 Guamal/.test(txtAna) && !/ABC 123/.test(txtAna), txtAna.slice(0, 300));
+
+    await cambiarCorreo3('carros.wilson.munoz@example.com');
+    const txtWilson = await abrirCampana3();
+    log('Fase 3 campana Wilson Muñoz (Transporte todasSedes): ve tanto la novedad de Guamal como el SOAT de Bogotá',
+      /Novedad F3 Guamal/.test(txtWilson) && /ABC 123/.test(txtWilson), txtWilson.slice(0, 300));
+
+    // 11.5 Equipos: tarea de Riohacha le sale a Kevin y NO a Mónica; Recibidos de Bogotá (av-009) no le sale a ninguno de los dos.
+    await cambiarCorreo3('equipos.riohacha.kevin.solano@example.com');
+    const txtKevin = await abrirCampana3();
+    log('Fase 3 campana Kevin Solano (Equipos Riohacha): ve la tarea de Riohacha y NO los equipos de Bogotá (av-009)',
+      /Tarea F3 Riohacha/.test(txtKevin) && !/DEMO-0010/.test(txtKevin), txtKevin.slice(0, 300));
+
+    await cambiarCorreo3('equipos.guamal.monica.rangel@example.com');
+    const txtMonica = await abrirCampana3();
+    log('Fase 3 campana Mónica Rangel (Equipos Guamal): NO ve la tarea de Riohacha ni los equipos de Bogotá',
+      !/Tarea F3 Riohacha/.test(txtMonica) && !/DEMO-0010/.test(txtMonica), txtMonica.slice(0, 300));
+
+    log('Fase 3: sin errores de consola', f3.errores.length === 0, f3.errores.join(' | '));
+    await f3.ctx.close();
+  }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);
 } finally {

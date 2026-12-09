@@ -857,20 +857,22 @@
     });
 
     // ---------- AVISOS ----------
-    function aviso(para, titulo, texto, en, modulo) {
-      return { para, titulo, texto, en, modulo, leido: {} };
+    function aviso(para, titulo, texto, en, modulo, sede) {
+      const a = { para, titulo, texto, en, modulo, leido: {} };
+      if (sede) a.sede = sede;
+      return a;
     }
     const avisos = {
       'av-001': aviso('coordcompras', 'Compra por autorizar', 'Andrés Beltrán pide comprar botas de seguridad talla 40, que están agotadas.', iso(0, 8, 15), 'inventario'),
       'av-007': aviso('coordcompras', 'Compra por autorizar', 'Carolina Castillo pide comprar 6 unidades de mouse inalámbrico (aprox. $ 180.000).', iso(0, 8, 20), 'inventario'),
       'av-012': aviso('gerente', 'Compra por autorizar (segundo paso)', 'Mauricio Giraldo autorizó los portátiles para el equipo de campo por $ 6.800.000 y la pasa a tu decisión.', iso(-2, 15, 10), 'inventario'),
-      'av-009': aviso('equipos', 'Equipos en Recibidos', 'Hay 3 equipos en Recibidos esperando revisión: DEMO-0010, DEMO-0011 y DEMO-0012.', iso(0, 7, 45), 'equipos'),
+      'av-009': aviso('equipos', 'Equipos en Recibidos', 'Hay 3 equipos en Recibidos esperando revisión: DEMO-0010, DEMO-0011 y DEMO-0012.', iso(0, 7, 45), 'equipos', 'Bogotá'),
       'av-010': aviso('logistica', 'Reunión próxima', 'La reunión en la Comunidad Ejemplo Norte es en 6 días: hay que alistar refrigerios, almuerzo y sonido.', iso(-1, 16, 0), 'reuniones'),
       'av-011': aviso('administrativo', 'Acta por registrar', 'La reunión de ayer en la Comunidad Ejemplo Occidente ya pasó: registra el acta y el formato diario.', iso(0, 7, 30), 'reuniones'),
       'av-008': aviso('compras', 'Compra autorizada: hay que comprar', 'Mauricio Giraldo autorizó comprar 8 resmas de papel carta.', iso(-4, 15, 5), 'inventario'),
       'av-002': aviso('coordcompras', 'Compra sin autorización', 'Se compró algo sin autorización: garrafones de agua.', iso(-5, 17, 40), 'inventario'),
-      'av-003': aviso('carros', 'SOAT por vencer', 'El SOAT del ABC 123 vence en 12 días.', iso(-1, 7, 30), 'vehiculos'),
-      'av-004': aviso('jefe', 'Novedad en un carro', 'Oscar Farfán reportó un rayón en el ABC 123.', iso(-2, 18, 10), 'vehiculos'),
+      'av-003': aviso('carros', 'SOAT por vencer', 'El SOAT del ABC 123 vence en 12 días.', iso(-1, 7, 30), 'vehiculos', 'Bogotá'),
+      'av-004': aviso('jefe', 'Novedad en un carro', 'Oscar Farfán reportó un rayón en el ABC 123.', iso(-2, 18, 10), 'vehiculos', 'Bogotá'),
       'av-005': aviso('todos', 'Bienvenido a la demo', 'Bienvenido a la demo. Aquí todos los datos son inventados, puedes probar todo con calma.', iso(0, 7, 0), 'inicio'),
       'av-006': aviso('asistente', 'Pedidos de material por entregar', `Tienes ${Object.values(solicitudes).filter(x => x.estado === 'pendiente').length} pedidos de material por entregar.`, iso(-1, 17, 10), 'inventario'),
       // Historia ampliada: la compra de cascos que pidió Compras y el jabón que ya autorizó la Coordinadora.
@@ -885,5 +887,5 @@
     return { equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad };
   }
 
-  window.DatosDemo = Object.freeze({ VERSION: 27, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
+  window.DatosDemo = Object.freeze({ VERSION: 28, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
 })();

@@ -54,6 +54,10 @@
   - **Desplegables y Equipos más simple:** filtros de 5 opciones o más pasan a desplegable (tipo en Equipos, historial en Vehículos, categoría en Bodega y estado en Compras); las tarjetas de Equipos muestran código grande, estado, sede, quién lo tiene, botón principal «Entregar» / «Recibir» y menú «Más».
   - **Reglas y app se publican JUNTAS: pegar `firestore.rules` en Firebase antes de pasar a `main`** (`fotoInfoOk` ahora acepta `'telefono'`; los datos de ejemplo siguen en la versión 27). Sin probar en teléfonos reales (cámara nativa Android/iOS, EXIF de cámara real y GPS en campo) ni en el emulador de reglas (lo corre Claude).
 
+- **Avisos y notificaciones por sede — Fase 3:**
+  - La **campana**, las cifras de **Inicio** para Bodega y las **notificaciones al teléfono** respetan la sede (`Bogotá`, `Riohacha`, `Guamal`): cada conductor, Transporte, Encargado de equipos y Bodega recibe solo los avisos de su sede (y los generales sin sede); Gerentes, la Jefe, Compras, la Coordinadora, Financiero, Soporte y quien tenga `todasSedes` reciben todos.
+  - **Al publicar (todo junto):** 1) pegar `firestore.rules` en Firebase (agrega `sede` opcional en `avisos`); 2) **volver a pegar `avisos/worker.js` en Cloudflare**; 3) **apagar y volver a activar los avisos** en los teléfonos que ya los tenían activos para que quede guardada su sede (los viejos quedan como Bogotá). Los datos de ejemplo suben a la **versión 28** (sede en avisos de ejemplo).
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.

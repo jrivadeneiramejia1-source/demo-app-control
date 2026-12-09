@@ -975,6 +975,7 @@ Solo la **Jefe** puede cambiar un equipo de sede (botón **«Cambiar de sede»**
 ### Inventario y Reuniones
 - **Inventario (Bodega):** **todos siguen viendo las 3 bodegas** (las reglas no cambian). Si la persona es de Bodega, la app abre filtrada en **su sede** (por ejemplo, Daniela abre en Riohacha) y puede tocar «Todas las bodegas» cuando quiera.
 - **Reuniones:** no cambia en esta fase.
+- **Avisos (campana y teléfono):** también respetan la sede. Un conductor, Transporte, un Encargado de equipos o Bodega de una sede solo reciben avisos de esa sede (y en Bodega, también los avisos generales o compras de varias bodegas); Gerentes, la Jefe, Compras, la Coordinadora, Financiero, Soporte y quien tenga `todasSedes` reciben todos. En Inicio («Lo pendiente»), a Bodega solo le cuentan los pendientes de su sede.
 
 ### Personas para probar en la reunión
 En la pantalla de entrada hay un desplegable **«Agrupar por: Unidad / Sede»** (por sede salen 3 grupos: Bogotá, Riohacha y Guamal) y cada tarjeta dice abajo **qué ve** esa persona. Las 11 personas nuevas terminan en *(ejemplo)* y están en la unidad *Sedes regionales (personas de ejemplo)*:

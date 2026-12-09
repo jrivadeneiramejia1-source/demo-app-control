@@ -640,11 +640,12 @@ await prueba('la Jefe de prueba carga TODOS los datos de ejemplo (versión actua
   const datos = globalThis.window.DatosDemo.generar(new Date()), cols = Object.keys(datos), jefe = prueba_('jefe'), ops = [];
   for (const col of cols) for (const [id, v] of Object.entries(datos[col])) ops.push([col, id, v]);
   if (!ops.length) throw new Error('los datos de ejemplo salieron vacíos');
-  if (globalThis.window.DatosDemo.VERSION !== 27) throw new Error('se esperaba DatosDemo.VERSION 27 y salió ' + globalThis.window.DatosDemo.VERSION);
+  if (globalThis.window.DatosDemo.VERSION !== 28) throw new Error('se esperaba DatosDemo.VERSION 28 y salió ' + globalThis.window.DatosDemo.VERSION);
   for (const m of Object.values(datos.movimientos)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('movimiento sin bodega válida: ' + (m.articulo || ''));
   for (const m of Object.values(datos.solicitudes)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('pedido sin bodega válida: ' + (m.articulo || ''));
   for (const col of ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'equipos', 'hojas', 'tareasEq'])
     for (const [id, x] of Object.entries(datos[col])) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(x.sede)) throw new Error(`${col}/${id} sin sede válida`);
+  for (const [id, x] of Object.entries(datos.avisos)) if ('sede' in x && !['Riohacha', 'Guamal', 'Bogotá'].includes(x.sede)) throw new Error(`avisos/${id} con sede inválida: ${x.sede}`);
   for (let i = 0; i < ops.length; i += 450) await assertSucceeds(lote(jefe, b => ops.slice(i, i + 450).forEach(([col, id, v]) => b.set(doc(jefe, col, id), v)))); });
 
 console.log('Revisión de seguridad, paso 7: los teléfonos con avisos ya no están en Firestore');
@@ -674,6 +675,15 @@ await prueba('un aviso no lleva campos de más, ni textos enormes, ni un destino
   await assertFails(setDoc(doc(db, 'avisos', 'av-10'), avisoNuevo('avB', { leido: { avB: true } })));
   await assertFails(setDoc(doc(db, 'avisos', 'av-11'), avisoNuevo('avB', { modulo: 'otro' })));
   await assertFails(setDoc(doc(db, 'avisos', 'av-12'), avisoNuevo('avB', { texto: 5 }))); });
+await prueba('un aviso lleva opcionalmente sede válida (Bogotá, Riohacha o Guamal); una sede inválida se niega', async () => {
+  const db = await cuenta('avS', 'logistica');
+  await assertSucceeds(setDoc(doc(db, 'avisos', 'av-s1'), avisoNuevo('avS', { sede: 'Guamal' })));
+  await assertSucceeds(setDoc(doc(db, 'avisos', 'av-s2'), avisoNuevo('avS', { sede: 'Riohacha' })));
+  await assertSucceeds(setDoc(doc(db, 'avisos', 'av-s3'), avisoNuevo('avS', { sede: 'Bogotá' })));
+  await assertSucceeds(setDoc(doc(db, 'avisos', 'av-s4'), avisoNuevo('avS')));
+  await assertFails(setDoc(doc(db, 'avisos', 'av-s5'), avisoNuevo('avS', { sede: 'Cali' })));
+  await assertFails(setDoc(doc(db, 'avisos', 'av-s6'), avisoNuevo('avS', { sede: '' })));
+  await assertFails(setDoc(doc(db, 'avisos', 'av-s7'), avisoNuevo('avS', { sede: 5 }))); });
 await prueba('sin sesión o sin perfil nadie crea avisos, y cada quien sigue marcando solo SU «leído»', async () => {
   await assertFails(setDoc(doc(anonimo(), 'avisos', 'av-13'), avisoNuevo('x')));
   const db = await cuenta('avC', 'logistica');
