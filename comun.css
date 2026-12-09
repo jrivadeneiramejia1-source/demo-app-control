@@ -629,3 +629,17 @@ body.con-chat { overflow: hidden; }
 .hist-lineas { margin: 0; padding-left: 18px; color: var(--muted); font-size: .88rem; overflow-wrap: anywhere; }
 .hist-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .hist-barra { width: 100%; max-width: 760px; margin: 0 auto; padding: 8px 12px 0; }
+
+/* ---------- Desplegables de filtros (5 opciones o más) y menú «Más» ---------- */
+.filtro-desp > summary, .menu-mas > summary { list-style: none; cursor: pointer; }
+.filtro-desp > summary::-webkit-details-marker, .menu-mas > summary::-webkit-details-marker { display: none; }
+.filtro-desp > summary { display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px; border: 1.5px solid var(--line); border-radius: var(--r-control); background: var(--surface); font-weight: 600; font-size: .9rem; color: var(--fg); }
+.filtro-desp > summary b { font-weight: 760; color: var(--accent-txt); }
+.filtro-desp > summary::after { content: ''; margin-left: auto; width: 16px; height: 16px; flex: none; background: var(--flecha) no-repeat center / 16px 16px; transition: transform .15s ease; }
+.filtro-desp[open] > summary { border-color: var(--accent); }
+.filtro-desp[open] > summary::after { transform: rotate(180deg); }
+.filtro-desp-lista { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 2px 2px; }
+.menu-mas > summary::after { content: ''; width: 14px; height: 14px; flex: none; background: var(--flecha) no-repeat center / 14px 14px; }
+.menu-mas-lista { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; padding: 8px; background: var(--surface); border: 1px solid var(--line); border-radius: var(--r-control); box-shadow: var(--shadow-md); }
+.menu-mas-lista .btn { justify-content: flex-start; width: 100%; }
+@media (prefers-reduced-motion: reduce) { .filtro-desp > summary::after { transition: none; } }

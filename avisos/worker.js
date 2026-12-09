@@ -6,8 +6,9 @@
    Rutas (todas con «Authorization: Bearer <token>» menos GET /):
      POST   /suscribir   { sub: { endpoint, keys }, navegador }    guarda el teléfono de quien lo pide (hasta 5 por cuenta)
      DELETE /suscribir   { endpoint }                             borra ese teléfono
-     POST   /avisar      { para, titulo, texto, url, etiqueta, exige }   le avisa a los teléfonos de un rol («yo» = los de quien pide);
-                         exige = solo a quien tenga ese permiso extra («actas», «compra», «encargada»)
+     POST   /avisar      { para, titulo, texto, url, etiqueta, exige, sede }   le avisa a los teléfonos de un rol («yo» = los de quien pide);
+                         exige = solo a quien tenga ese permiso extra («actas», «compra», «encargada», «todasSedes»);
+                         sede = opcional ('Bogotá', 'Riohacha' o 'Guamal'): filtra conductor, carros, equipos y asistente (salvo «todasSedes»)
    El Worker cifra el mensaje (RFC 8291, aes128gcm) y lo firma (VAPID, RFC 8292) para el servicio de notificaciones del
    teléfono (Google, Apple, Mozilla o Microsoft).
 
@@ -38,7 +39,13 @@ const LLAVES_GOOGLE = 'https://www.googleapis.com/service_accounts/v1/jwk/secure
 const ROLES = ['gerente', 'jefe', 'equipos', 'soporte', 'compras', 'coordcompras', 'asistente', 'carros', 'conductor', 'logistica', 'profesional', 'administrativo', 'colaborador', 'financiero', 'consulta'];
 // Igual que las reglas de Firebase: «rol.nombre.apellido@example.com» es una persona de prueba y el rol es lo primero.
 const PRUEBA = /^(gerente|jefe|equipos|soporte|compras|coordcompras|asistente|carros|conductor|logistica|profesional|administrativo|colaborador|financiero|consulta)[.][a-z.]+@example[.]com$/;
-const EXTRAS = ['compra', 'actas', 'encargada'];
+const SEDES = ['Bogotá', 'Riohacha', 'Guamal'];
+const EXTRAS = ['compra', 'actas', 'encargada', 'todasSedes'];
+const sedeValida = s => (typeof s === 'string' && SEDES.includes(s) ? s : '');
+function sedeCorreo(correo) {
+  const p = String(correo || '').split('.')[1];
+  return p === 'riohacha' ? 'Riohacha' : p === 'guamal' ? 'Guamal' : 'Bogotá';
+}
 const MAX_DESTINOS = 25, MAX_TELEFONOS = 5, DIAS_VIGENTE = 60, MAX_CUERPO = 16 * 1024, MAX_TITULO = 80, MAX_TEXTO = 300, MAX_URL = 300, MAX_ETIQUETA = 80;
 const MAX_POR_MINUTO = 20, MAX_POR_DIA = 300;
 
@@ -144,24 +151,25 @@ async function revisarToken(token, proyecto) {
 const EXTRAS_PRUEBA = {
   'soporte.angel.ortiz@example.com': ['actas'],
   'administrativo.solanyi.surquira@example.com': ['encargada'],
-  'gerente.oscar.munoz@example.com': ['general']
+  'gerente.oscar.munoz@example.com': ['general'],
+  'carros.wilson.munoz@example.com': ['todasSedes']
 };
 const MODS = ['equipos', 'inventario', 'vehiculos', 'reuniones'];
 
-/** Quién es y qué rol tiene, sacado de la base (leída con el token de la propia persona): { uid, rol, extras, permisos? } o null. */
+/** Quién es y qué rol tiene, sacado de la base (leída con el token de la propia persona): { uid, rol, extras, sede, permisos? } o null. */
 async function identidad(token, datos, proyecto) {
   const base = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(proyecto)}/databases/(default)/documents/`;
   const leer = ruta => fetch(base + ruta, { headers: { Authorization: 'Bearer ' + token } });
   try {
     const correo = typeof datos.email === 'string' ? datos.email : '';
-    if (PRUEBA.test(correo)) {   // persona de prueba: el rol y sus extras salen del correo, mientras la Jefe no las haya apagado
+    if (PRUEBA.test(correo)) {   // persona de prueba: el rol, sus extras y su sede salen del correo, mientras la Jefe no las haya apagado
       const r = await leer('ajustesApp/seguridad');
       if (r.status !== 404) {
         if (!r.ok) return null;
         const f = ((await r.json()) || {}).fields || {};
         if (f.personasPrueba && f.personasPrueba.booleanValue === false) return null;
       }
-      return { uid: datos.sub, rol: correo.split('.')[0], extras: EXTRAS_PRUEBA[correo] || [] };
+      return { uid: datos.sub, rol: correo.split('.')[0], extras: EXTRAS_PRUEBA[correo] || [], sede: sedeCorreo(correo) };
     }
     if (datos.email_verified !== true) return null;   // cuenta propia: correo confirmado y perfil activo
     const r = await leer('usuarios/' + encodeURIComponent(datos.sub));
@@ -172,7 +180,8 @@ async function identidad(token, datos, proyecto) {
     const pf = (f.permisos && f.permisos.mapValue && f.permisos.mapValue.fields) || {};
     const permisos = {};
     for (const k of MODS) if (pf[k] && typeof pf[k].stringValue === 'string') permisos[k] = pf[k].stringValue;
-    const res = { uid: datos.sub, rol: f.rol.stringValue, extras: valores.map(v => v.stringValue).filter(x => typeof x === 'string').slice(0, 5) };
+    const sede = sedeValida(f.sede && f.sede.stringValue) || 'Bogotá';
+    const res = { uid: datos.sub, rol: f.rol.stringValue, extras: valores.map(v => v.stringValue).filter(x => typeof x === 'string').slice(0, 5), sede };
     if (Object.keys(permisos).length) res.permisos = permisos;
     return res;
   } catch (e) { return null; }
@@ -193,7 +202,7 @@ async function pasaLimite(uid, env) {
   return true;
 }
 
-/* ---------- teléfonos guardados (KV): clave «u:<uid>:<id del teléfono>», metadatos { uid, rol, extras } ---------- */
+/* ---------- teléfonos guardados (KV): clave «u:<uid>:<id del teléfono>», metadatos { uid, rol, extras, sede } ---------- */
 async function idTelefono(endpoint) {
   const h = await crypto.subtle.digest('SHA-256', enc.encode(endpoint));
   return Array.from(new Uint8Array(h)).map(x => x.toString(16).padStart(2, '0')).join('').slice(0, 32);
@@ -221,7 +230,7 @@ async function suscribir(env, quien, p) {
   if (propias.length >= MAX_TELEFONOS && !propias.some(k => k.name === clave)) return { estado: 429, cuerpo: { error: `Ya hay ${MAX_TELEFONOS} teléfonos con avisos en esta cuenta. Apaga alguno.` } };
   // Un teléfono es de una sola persona: si estaba guardado con otra cuenta, se quita (así no le llegan los avisos de la anterior).
   for (const k of await claves(env, 'u:')) if (k.name.endsWith(':' + id) && k.name !== clave) await env.AVISOS.delete(k.name);
-  const meta = { uid: quien.uid, rol: quien.rol, extras: quien.extras };
+  const meta = { uid: quien.uid, rol: quien.rol, extras: quien.extras, sede: sedeValida(quien.sede) || 'Bogotá' };
   if (quien.permisos) meta.permisos = quien.permisos;
   await env.AVISOS.put(clave, JSON.stringify({ sub: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, navegador: corto(p.navegador, 60), en: new Date().toISOString() }),
     { expirationTtl: DIAS_VIGENTE * 86400, metadata: meta });
@@ -233,11 +242,12 @@ async function quitar(env, quien, p) {
   await env.AVISOS.delete(`u:${quien.uid}:${await idTelefono(endpoint)}`);
   return { estado: 200, cuerpo: { ok: true } };
 }
-const ROL_EXTRA = { compra: 'asistente', actas: 'soporte', encargada: 'administrativo', general: 'gerente' };
+const ROL_EXTRA = { compra: ['asistente'], actas: ['soporte'], encargada: ['administrativo'], general: ['gerente'], todasSedes: ['carros', 'equipos'] };
 const POR_MOD = {
   coordcompras: ['inventario', 'coordina'], compras: ['inventario', 'compra'], asistente: ['inventario', 'bodega'],
-  equipos: ['equipos', 'encargado'], soporte: ['equipos', 'soporte'], carros: ['vehiculos', 'autoriza']
+  equipos: ['equipos', 'encargado'], soporte: ['equipos', 'soporte'], carros: ['vehiculos', 'autoriza'], conductor: ['vehiculos', 'reporta']
 };
+const SEDE_ROLES = ['conductor', 'carros', 'equipos', 'asistente'];
 function corresponde(m, para, tiene) {
   const pm = m.permisos && typeof m.permisos === 'object' ? m.permisos : null;
   const reg = POR_MOD[para];
@@ -255,9 +265,17 @@ async function avisar(env, quien, p, pub, sujeto) {
   const aviso = { titulo: corto(p.titulo, MAX_TITULO) || 'Control (demo)', texto: corto(p.texto, MAX_TEXTO), url: urlSegura(p.url, env), etiqueta: corto(p.etiqueta, MAX_ETIQUETA) };
   // exige: solo a quien tenga ese permiso extra EN SU ROL (igual que firestore.rules y personas.js).
   const exige = typeof p.exige === 'string' && EXTRAS.includes(p.exige) ? p.exige : '';
-  const tiene = (m, x) => Array.isArray(m.extras) && m.extras.includes(x) && (!ROL_EXTRA[x] || m.rol === ROL_EXTRA[x]);
-  const destino = (await claves(env, 'u:')).filter(k => { const m = k.metadata || {};
-    return para === 'yo' ? m.uid === quien.uid : corresponde(m, para, tiene) && (!exige || tiene(m, exige)); }).slice(0, MAX_DESTINOS);
+  const sede = sedeValida(p.sede), filtraSede = !!sede && SEDE_ROLES.includes(para);
+  const sedeDe = m => sedeValida(m.sede) || 'Bogotá';
+  const tiene = (m, x) => Array.isArray(m.extras) && m.extras.includes(x) && (!ROL_EXTRA[x] || ROL_EXTRA[x].includes(m.rol));
+  const destino = (await claves(env, 'u:')).filter(k => {
+    const m = k.metadata || {};
+    if (para === 'yo') return m.uid === quien.uid;
+    if (!corresponde(m, para, tiene)) return false;
+    if (exige && !tiene(m, exige)) return false;
+    if (filtraSede && sedeDe(m) !== sede && !(para !== 'asistente' && tiene(m, 'todasSedes'))) return false;
+    return true;
+  }).slice(0, MAX_DESTINOS);
   const texto = JSON.stringify(aviso);
   const resultados = await Promise.all(destino.map(async k => {
     try {

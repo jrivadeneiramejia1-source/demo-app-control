@@ -49,8 +49,9 @@
     '': '', 'como su rol': '', 'sin acceso': 'no', no: 'no', ninguno: 'no', 'solo ver': 'ver', ver: 'ver', encargado: 'encargado', soporte: 'soporte',
     pide: 'pide', 'pide material': 'pide', finanzas: 'finanzas', 've compras y facturas': 'finanzas', compra: 'compra', compras: 'compra', 'hace las compras': 'compra', bodega: 'bodega', 'encargada de bodega': 'bodega', reporta: 'reporta', autoriza: 'autoriza', coordina: 'coordina', 'coordina compras': 'coordina', 'coordinador de compras': 'coordina', 'coordinadora de compras': 'coordina'
   };
-  const EXTRA_ALIAS = { compra: 'compra', compras: 'compra', actas: 'actas', encargada: 'encargada', 'encargada de reuniones': 'encargada' };
-  const COLUMNA = { nombre: 'nombre', nombres: 'nombre', 'nombre completo': 'nombre', correo: 'correo', email: 'correo', 'e-mail': 'correo', 'correo electronico': 'correo', rol: 'rol', cargo: 'rol',
+  const EXTRA_ALIAS = { compra: 'compra', compras: 'compra', actas: 'actas', encargada: 'encargada', 'encargada de reuniones': 'encargada', todassedes: 'todasSedes', 'todas sedes': 'todasSedes', 'todas las sedes': 'todasSedes', 've las 3 sedes': 'todasSedes' };
+  const SEDE_ALIAS = { bogota: 'Bogotá', riohacha: 'Riohacha', guamal: 'Guamal' };
+  const COLUMNA = { nombre: 'nombre', nombres: 'nombre', 'nombre completo': 'nombre', correo: 'correo', email: 'correo', 'e-mail': 'correo', 'correo electronico': 'correo', rol: 'rol', cargo: 'rol', sede: 'sede',
     equipos: 'equipos', inventario: 'inventario', vehiculos: 'vehiculos', reuniones: 'reuniones', extras: 'extras', 'permisos extra': 'extras', 'permiso extra': 'extras', estado: 'estado' };
   const rolDeTexto = t => {
     const n = norm(t).replace(/\./g, ' ').replace(/\s+/g, ' ').trim(); if (!n) return null;
@@ -72,11 +73,13 @@
       const nombre = String(f.nombre == null ? '' : f.nombre).replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
       const correo = String(f.correo == null ? '' : f.correo).replace(/\s+/g, '').toLowerCase();
       const rol = rolDeTexto(f.rol);
+      const sedeTxt = String(f.sede == null ? '' : f.sede).trim();
+      const sede = sedeTxt ? (SEDE_ALIAS[norm(sedeTxt)] || '') : 'Bogotá';
       const fila = crudo.__fila || i + 2;
       // Lo que ya está en la app (o es de ejemplo) no se vuelve a guardar: así se puede subir la misma plantilla con las personas nuevas agregadas.
       const marca = norm(f.estado);
-      if (marca.startsWith('ejemplo')) return { fila, nombre, correo, rol, permisos: {}, extras: [], errores, avisos, omitida: 'ejemplo' };
-      if (correo && registrados.has(correo)) { vistos.add(correo); return { fila, nombre, correo, rol, permisos: {}, extras: [], errores, avisos, omitida: 'registrada' }; }
+      if (marca.startsWith('ejemplo')) return { fila, nombre, correo, rol, sede: 'Bogotá', permisos: {}, extras: [], errores, avisos, omitida: 'ejemplo' };
+      if (correo && registrados.has(correo)) { vistos.add(correo); return { fila, nombre, correo, rol, sede: 'Bogotá', permisos: {}, extras: [], errores, avisos, omitida: 'registrada' }; }
       if (nombre.length < 3) errores.push('Falta el nombre (mínimo 3 letras).');
       else if (/^[=+\-@]/.test(nombre)) errores.push('El nombre no puede empezar con = + - ni @.');
       if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(correo) || correo.length > 80) errores.push('El correo no está bien escrito.');
@@ -84,6 +87,7 @@
       else if (vistos.has(correo)) errores.push('El correo está repetido en el Excel.');
       if (correo) vistos.add(correo);
       if (!rol) errores.push(`No entendí el rol «${String(f.rol == null ? '' : f.rol).slice(0, 30)}». Usa uno de la hoja Ayuda.`);
+      if (!sede) errores.push(`No entendí la sede «${sedeTxt.slice(0, 30)}». Usa Bogotá, Riohacha o Guamal.`);
       const permisos = {};
       ['equipos', 'inventario', 'vehiculos', 'reuniones'].forEach(m => {
         const txt = String(f[m] == null ? '' : f[m]), n = norm(txt);
@@ -101,12 +105,12 @@
         else if (!extras.includes(id)) extras.push(id);
       });
       if (!errores.length && invitados.has(correo)) {
-        const ya = S.datos.invitaciones.find(x => String(x.id).toLowerCase() === correo), mismo = ya && ya.nombre === nombre && ya.rol === rol
+        const ya = S.datos.invitaciones.find(x => String(x.id).toLowerCase() === correo), mismo = ya && ya.nombre === nombre && ya.rol === rol && D.sedeDe(ya) === sede
           && JSON.stringify(Object.entries(ya.permisos || {}).sort()) === JSON.stringify(Object.entries(permisos).sort()) && JSON.stringify((ya.extras || []).slice().sort()) === JSON.stringify(extras.slice().sort());
-        if (mismo) return { fila, nombre, correo, rol, permisos, extras, errores, avisos, omitida: 'invitada' };
+        if (mismo) return { fila, nombre, correo, rol, sede, permisos, extras, errores, avisos, omitida: 'invitada' };
         avisos.push('Ya tenía invitación: se reemplaza con lo nuevo.');
       }
-      return { fila, nombre, correo, rol, permisos, extras, errores, avisos, omitida: '' };
+      return { fila, nombre, correo, rol, sede, permisos, extras, errores, avisos, omitida: '' };
     });
   }
 
@@ -172,6 +176,7 @@
         columnas: [{ t: 'Qué', ancho: 28 }, { t: 'Opciones o explicación', ancho: 90 }],
         filas: [['Rol', roles.map(r => r.rolTxt).join(', ')], ['Equipos', nivelesDe('equipos').join(', ')], ['Inventario', nivelesDe('inventario').join(', ')], ['Vehículos', nivelesDe('vehiculos').join(', ')],
           ['Reuniones', nivelesDe('reuniones').join(', ')], ['Permisos extra', D.EXTRAS.filter(e => !e.roles.includes('gerente')).map(e => `${e.id}: ${e.txt} (solo para ${e.roles.join(', ')})`).join(' · ')],
+          ['Sede (opcional)', 'Si agregas una columna «Sede», escribe Bogotá, Riohacha o Guamal. Si falta, queda en Bogotá.'],
           ['Estado', 'Lo llena la app (Ya registrada, Invitada, Ejemplo). En las filas nuevas déjalo vacío.'], ['Correo', 'El mismo con el que la persona va a entrar (con Google o con su clave).'],
           ['Cargos del organigrama', 'En la columna Rol también puedes escribir el cargo (por ejemplo «Contador» o «Recepcionista»): la app lo traduce al rol.']] };
       const hojaRoles = { nombre: 'Roles', titulo: 'Roles de la app', subtitulo: 'Para qué sirve cada uno.', columnas: [{ t: 'Rol', ancho: 24 }, { t: 'Quién es', ancho: 44 }, { t: 'Inventario', ancho: 40 }],
@@ -198,7 +203,7 @@
     let h = `<div class="card"><b>Esto entendí del Excel (${todas.length} ${todas.length === 1 ? 'fila' : 'filas'})</b><span class="meta">${buenas.length} lista${buenas.length === 1 ? '' : 's'} para guardar${f.length - buenas.length ? ` · ${f.length - buenas.length} con problema (no se guardan)` : ''}${omit ? ' · ' + omit : ''}. Revisa y toca «Guardar».</span></div>`;
     h += `<div class="list">${f.map(x => `<div class="card persona-reg${x.errores.length ? ' pausada' : ''}">
       <span class="card-head"><span class="card-title">${esH(x.nombre || '(sin nombre)')}</span>${A_.pill(x.errores.length ? 'Con problema' : 'Lista', x.errores.length ? 's-peligro' : 's-disco', x.errores.length ? 'aviso' : 'check')}</span>
-      <span class="meta">Fila ${x.fila} · ${esH(x.correo || 'sin correo')} · ${esH(x.rol ? D.rolDe(x.rol).rolTxt : 'sin rol')}</span>
+      <span class="meta">Fila ${x.fila} · ${esH(x.correo || 'sin correo')} · ${esH(x.rol ? D.rolDe(x.rol).rolTxt : 'sin rol')}${x.sede ? ' · ' + esH(x.sede) : ''}</span>
       ${x.errores.length ? x.errores.map(e => `<span class="meta err-txt">${esH(e)}</span>`).join('') : `<span class="meta">${esH(resumenPermisos(x.permisos, x.rol))}${x.extras.length ? ' · extra: ' + esH(x.extras.join(', ')) : ''}</span>`}
       ${x.avisos.map(e => `<span class="meta">${esH(e)}</span>`).join('')}
     </div>`).join('')}</div>`;
@@ -217,7 +222,7 @@
       h += `<div class="section-label">Invitaciones esperando que la persona entre (${lista.length})</div><div class="list">${lista.map(i => {
         const r = D.rolDe(i.rol);
         return `<div class="card persona-reg"><span class="card-head"><span class="card-title">${esH(i.nombre)}</span>${A().pill(r ? r.rolTxt : esH(i.rol), 's-pend')}</span>
-          <span class="meta">${esH(i.id)} · ${esH(resumenPermisos(i.permisos, i.rol))}</span>
+          <span class="meta">${esH(i.id)} · Sede ${esH(D.sedeDe(i))} · ${esH(resumenPermisos(i.permisos, i.rol))}</span>
           <div class="row"><button class="btn small ghost" type="button" data-g="borrarinv" data-id="${esH(i.id)}">Borrar invitación</button></div></div>`;
       }).join('')}</div>`;
     }
@@ -281,11 +286,13 @@
     h += gente.length ? `<div class="list">${gente.map(u => {
       const r = D.rolDe(u.rol), maneja = !esDireccion(u.rol) && u.id !== window.nube.uid();
       const opciones = D.ROLES.filter(x => !esDireccion(x.rol)).map(x => `<option value="${esH(x.rol)}"${x.rol === u.rol ? ' selected' : ''}>${esH(x.rolTxt)}</option>`).join('');
+      const opSedes = D.SEDES.map(s => `<option value="${esH(s)}"${D.sedeDe(u) === s ? ' selected' : ''}>${esH(s)}</option>`).join('');
       return `<div class="card persona-reg${u.activo === true ? '' : ' pausada'}">
         <span class="card-head"><span class="card-title">${esH(u.nombre)}</span>${A().pill(u.activo === true ? (r ? r.rolTxt : u.rol) : 'Acceso pausado', u.activo === true ? 's-disco' : 's-peligro')}</span>
-        <span class="meta">${esH(u.correo)}${u.en ? ' · se registró ' + esH(A().hace(u.en)) : ''}</span>
+        <span class="meta">${esH(u.correo)} · Sede ${esH(D.sedeDe(u))}${u.en ? ' · se registró ' + esH(A().hace(u.en)) : ''}</span>
         <span class="meta resumen-persona"><b>${esH(lineaResumen(u))}</b></span>
         ${maneja ? `<div class="row"><label class="sr" for="gr-${esH(u.id)}">Rol de ${esH(u.nombre)}</label><select id="gr-${esH(u.id)}" data-g="rol" data-id="${esH(u.id)}">${opciones}</select>
+          <label class="sr" for="gs-${esH(u.id)}">Sede de ${esH(u.nombre)}</label><select id="gs-${esH(u.id)}" data-g="sede" data-id="${esH(u.id)}">${opSedes}</select>
           <button class="btn small ${u.activo === true ? 'ghost' : 'primary'}" type="button" data-g="${u.activo === true ? 'pausar' : 'devolver'}" data-id="${esH(u.id)}">${u.activo === true ? 'Pausar acceso' : 'Devolver acceso'}</button></div>`
           : `<span class="meta">${u.id === window.nube.uid() ? 'Eres tú.' : 'Gerente o Jefe: solo se cambia desde la consola de Firebase.'}</span>`}
         ${htmlPermisos(u, maneja)}${htmlExtras(u, maneja)}${htmlFunciones(u, maneja)}
@@ -316,15 +323,15 @@
   const TANDA = 200;   // personas por lote (cada una escribe su perfil y su línea de auditoría: 400 de las 500 escrituras que admite un lote)
   const plantillas = () => (A().S.datos.plantillasRol || []).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
   const usanPlantilla = id => A().S.datos.usuarios.filter(u => u.plantillaId === id);
-  const instantanea = u => ({ rol: u.rol, permisos: window.DEMO.permisosValidos(u.permisos), extras: window.DEMO.extrasDe(u.rol, u.extras), funciones: window.DEMO.funcionesValidas(u.funciones), activo: u.activo === true });
+  const instantanea = u => ({ rol: u.rol, sede: window.DEMO.sedeDe(u), permisos: window.DEMO.permisosValidos(u.permisos), extras: window.DEMO.extrasDe(u.rol, u.extras), funciones: window.DEMO.funcionesValidas(u.funciones), activo: u.activo === true });
   /** Línea de auditoría: quién (la Jefe) le cambió qué a quién. Se escribe en el mismo lote que el cambio. Solo se crea: nadie la edita ni la borra. */
   const auditar = (u, despues, plantillaId, accion) => ['set', 'auditoriaPermisos', window.nube.idNuevo('au'), { quien: window.nube.uid(), quienCorreo: String(yo().correo || '').slice(0, 120),
     aQuien: u.id, antes: instantanea(u), despues, plantillaId: plantillaId || '', accion, en: new Date().toISOString() }];
-  /** Cambio a mano en el perfil de una persona (rol, permisos, extras o acceso): lleva su línea de auditoría y, si la persona venía de una
-      plantilla, se le quita la marca (ya no es igual a la plantilla). Pausar o devolver el acceso no cambia la marca. */
+  /** Cambio a mano en el perfil de una persona (rol, sede, permisos, extras o acceso): lleva su línea de auditoría y, si la persona venía de una
+      plantilla, se le quita la marca (ya no es igual a la plantilla). Pausar o cambiar de sede no quitan la marca de plantilla. */
   function cambiarPerfil(u, cambios) {
-    const soloAcceso = Object.keys(cambios).length === 1 && 'activo' in cambios;
-    const perfil = Object.assign({}, cambios, u.plantillaId && !soloAcceso ? { plantillaId: '' } : {});
+    const dejaPlantilla = Object.keys(cambios).every(k => k === 'activo' || k === 'sede');
+    const perfil = Object.assign({}, cambios, u.plantillaId && !dejaPlantilla ? { plantillaId: '' } : {});
     return window.nube.lote([['update', 'usuarios', u.id, perfil], auditar(u, Object.assign(instantanea(u), cambios), u.plantillaId, 'cambio-manual')]);
   }
   const normB = t => norm(t).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -449,7 +456,7 @@
         const d = a.despues || {}, an = a.antes || {};
         const que = a.accion === 'aplicar-plantilla' ? `aplicó la plantilla «${esH((plantillas().find(x => x.id === a.plantillaId) || { nombre: 'borrada' }).nombre)}»` : 'cambió a mano';
         const fnTxt = f => { const m = D.funcionesValidas(f); return D.FUNCIONES.filter(x => x.id in m).map(x => `${x.txt.toLowerCase()}: ${m[x.id] ? 'sí' : 'no'}`).join(', ') || 'como su rol'; };
-        const cambio = an.rol !== d.rol ? `${esH(rolTxt(an.rol))} → ${esH(rolTxt(d.rol))}` : (an.activo !== d.activo ? (d.activo ? 'acceso devuelto' : 'acceso pausado') : JSON.stringify(D.funcionesValidas(an.funciones)) !== JSON.stringify(D.funcionesValidas(d.funciones)) ? `funciones: antes ${esH(fnTxt(an.funciones))}; ahora ${esH(fnTxt(d.funciones))}` : esH(resumenPermisos(d.permisos, d.rol)));
+        const cambio = an.rol !== d.rol ? `${esH(rolTxt(an.rol))} → ${esH(rolTxt(d.rol))}` : (an.sede || 'Bogotá') !== (d.sede || 'Bogotá') ? `sede: ${esH(an.sede || 'Bogotá')} → ${esH(d.sede || 'Bogotá')}` : (an.activo !== d.activo ? (d.activo ? 'acceso devuelto' : 'acceso pausado') : JSON.stringify(D.funcionesValidas(an.funciones)) !== JSON.stringify(D.funcionesValidas(d.funciones)) ? `funciones: antes ${esH(fnTxt(an.funciones))}; ahora ${esH(fnTxt(d.funciones))}` : esH(resumenPermisos(d.permisos, d.rol)));
         return `<div class="card persona-reg"><span class="card-head"><span class="card-title">${esH(nombre(a.aQuien))}</span></span>
           <span class="meta">${esH(a.quienCorreo || 'la Jefe')} ${que} · ${esH(A().hace(a.en))}</span><span class="meta">${cambio}</span></div>`; }).join('')}</div>`
         : `<p class="meta">${aQuien ? 'Todavía no hay cambios anotados de esta persona.' : 'Todavía no hay cambios anotados.'}</p>`;
@@ -499,7 +506,7 @@
     if (g === 'descartar') { previa = null; return pintar(); }
     if (g === 'guardarinv') {
       const buenas = (previa || []).filter(x => !x.errores.length && !x.omitida); if (!buenas.length) return;
-      return hacer(async () => { await window.nube.invitar(buenas.map(x => ({ nombre: x.nombre, correo: x.correo, rol: x.rol, permisos: x.permisos, extras: x.extras })), yo().nombre); previa = null; },
+      return hacer(async () => { await window.nube.invitar(buenas.map(x => ({ nombre: x.nombre, correo: x.correo, rol: x.rol, sede: x.sede || 'Bogotá', permisos: x.permisos, extras: x.extras })), yo().nombre); previa = null; },
         `Listo: ${buenas.length} ${buenas.length === 1 ? 'invitación guardada' : 'invitaciones guardadas'}. Cada persona entra con su correo.`);
     }
     if (g === 'borrarinv') {
@@ -582,6 +589,12 @@
       const dichas = mezclaDe(nuevos, D.funcionesValidas(u.funciones)).filter(m => !mezclaDe(viejos, D.funcionesValidas(u.funciones)).includes(m));
       if (dichas.length) { const ok = await A().confirmar('Esta persona juntaría dos funciones', `${u.nombre} ${dichas.join(' y ')}. ¿Seguro?`, 'Sí, dárselo'); if (!ok) return pintar(); }
       return hacer(() => cambiarPerfil(u, { permisos: D.permisosValidos(permisos) }), `Listo: cambió lo que ${u.nombre} puede hacer.`);
+    }
+    const sd = e.target.closest('select[data-g="sede"]');
+    if (sd) {
+      const u = usuario(sd.dataset.id), sede = sd.value;
+      if (!manejable(u) || !D.SEDES.includes(sede) || sede === D.sedeDe(u)) return;
+      return hacer(() => cambiarPerfil(u, { sede }), `Listo: ${u.nombre} ahora está en ${sede}.`);
     }
     const s = e.target.closest('select[data-g="rol"]'); if (!s) return;
     const u = usuario(s.dataset.id), rol = s.value;

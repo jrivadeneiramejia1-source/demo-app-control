@@ -28,8 +28,9 @@
     const CED = { 'Jorge Ibarra': '1020304050', 'Liliana Torres': '1030405060', 'Camilo Suárez': '1040506070', 'Andrés Mendoza': '1050607080', 'Paola Ríos': '1070809010', 'Oscar Farfán': '1080901020',
       // Personas del organigrama y de campo que reciben equipos en la historia ampliada (cédulas inventadas).
       'Margaret Pulido': '1090111222', 'Milena Bermúdez': '1090222333', 'Viviana Ardila': '1090333444', 'Elkin Bruno': '1090444555', 'Luis Humberto López': '1090555666', 'Julio Flórez': '1090666777' };
-    function equipo(serial, tipo, marca, modelo, estado, asignadoA, proyecto, ultimoMtto, ultimoBackup, obs, historial) {
+    function equipo(serial, tipo, marca, modelo, estado, asignadoA, proyecto, ultimoMtto, ultimoBackup, obs, historial, sede) {
       return { serial, tipo, marca, modelo, estado, asignadoA: estado === 'bodega' ? '' : asignadoA, asignadoCedula: estado === 'bodega' ? '' : CED[asignadoA] || '', proyecto, ultimoMtto, ultimoBackup, obs,
+        sede: sede || 'Bogotá',
         pendientes: estado === 'recibido' ? { mtto: true, backup: true } : { mtto: false, backup: false }, historial };
     }
     const H = (n, tipo, persona, nota, hojaId) => Object.assign({ fecha: dias(n), tipo, persona, nota }, hojaId ? { hojaId } : {});
@@ -85,7 +86,7 @@
           H(-80, 'entrega', 'Paola Ríos', 'Entregado para guardar videos de reuniones'),
           H(-22, 'devolucion', 'Paola Ríos', 'Devuelto con las copias terminadas'),
           H(-20, 'mantenimiento', 'Fabián Barbosa', 'Revisión del disco sin errores')
-        ]),
+        ], 'Bogotá'),
       'eq-010': equipo('DEMO-0010', 'Portátil', 'HP', 'ProBook 440', 'recibido', 'Liliana Torres', 'Proyecto Ruta Alta',
         dias(-190), dias(-75), 'Teclado con una tecla floja', [
           H(-190, 'mantenimiento', 'Fabián Barbosa', 'Mantenimiento preventivo'),
@@ -129,54 +130,54 @@
     ]), { bajaPedida: { motivo: 'obsoleto', nota: TXT_BAJA13, por: 'Fabián Barbosa', porRol: 'equipos', en: dias(-20) }, bajaPor: 'Carolina Castillo', bajaEn: dias(-18),
       fechaCompra: dias(-1500), garantiaHasta: dias(-1100), proveedor: PROV[0], costo: 2100000 });
 
-    // ---- Historia ampliada (versión 25): 10 equipos más, con su recorrido completo (entregas con acta firmada, devoluciones, mantenimientos, reparaciones y una baja).
-    // Quién hace qué: Fabián (Encargado) entrega, recibe y repara; Ángel (Soporte) verifica y revisa las actas; Carolina (Jefe) aprueba la baja. Ninguno está «Recibido»
-    // (esos esperan mantenimiento y ya hay 3), así que cada equipo nuevo está asignado, en bodega o de baja.
-    const ENC = 'Fabián Barbosa';
+    // ---- Historia ampliada (versión 25, repartida entre sedes en versión 27): 10 equipos más, con su recorrido completo.
+    // Quién hace qué: Fabián (Bogotá), Kevin (Riohacha) y Mónica (Guamal) entregan, reciben y reparan en su sede; Ángel (Soporte) verifica y revisa actas en las 3 sedes; Carolina (Jefe) aprueba bajas.
+    const ENC_R = 'Kevin Solano', ENC_G = 'Mónica Rangel';
+    const encDeSede = s => (s === 'Riohacha' ? ENC_R : s === 'Guamal' ? ENC_G : 'Fabián Barbosa');
     Object.assign(equipos, {
       'eq-014': equipo('DEMO-0014', 'Portátil', 'Dell', 'Latitude 5420', 'asignado', 'Margaret Pulido', 'Proyecto Costa Norte', dias(-95), dias(-40), 'Teclado nuevo desde la reparación', [
-        H(-205, 'mantenimiento', ENC, 'Mantenimiento preventivo y actualización'),
+        H(-205, 'mantenimiento', ENC_R, 'Mantenimiento preventivo y actualización'),
         H(-160, 'entrega', 'Margaret Pulido', 'Entregado a la Coordinadora SGI para sus visitas', 'ac10'),
-        H(-95, 'mantenimiento', ENC, 'Reparación: se cambió el teclado por un derrame de café'),
-        H(-40, 'backup', ENC, 'Copia de informes y fotos de las visitas')]),
+        H(-95, 'mantenimiento', ENC_R, 'Reparación: se cambió el teclado por un derrame de café'),
+        H(-40, 'backup', ENC_R, 'Copia de informes y fotos de las visitas')], 'Riohacha'),
       'eq-015': equipo('DEMO-0015', 'Portátil', 'HP', 'ProBook 440', 'asignado', 'Milena Bermúdez', 'Proyecto Ruta Alta', dias(-60), dias(-25), '', [
-        H(-190, 'mantenimiento', ENC, 'Mantenimiento preventivo'),
+        H(-190, 'mantenimiento', ENC_R, 'Mantenimiento preventivo'),
         H(-120, 'entrega', 'Milena Bermúdez', 'Entregado para las visitas de la ruta alta', 'ac11'),
-        H(-60, 'mantenimiento', ENC, 'Reparación: se cambió la batería que no cargaba'),
-        H(-25, 'backup', ENC, 'Copia de fotos y actas de visita')]),
+        H(-60, 'mantenimiento', ENC_R, 'Reparación: se cambió la batería que no cargaba'),
+        H(-25, 'backup', ENC_R, 'Copia de fotos y actas de visita')], 'Riohacha'),
       'eq-016': equipo('DEMO-0016', 'Tableta', 'Samsung', 'Galaxy Tab A8', 'asignado', 'Viviana Ardila', 'Proyecto Ruta Alta', dias(-15), '', 'Se usa para firmas y fotos en campo', [
-        H(-130, 'mantenimiento', ENC, 'Actualización y limpieza de archivos'),
+        H(-130, 'mantenimiento', ENC_R, 'Actualización y limpieza de archivos'),
         H(-75, 'entrega', 'Viviana Ardila', 'Entregada para los contratos de la ruta alta', 'ac12'),
-        H(-15, 'mantenimiento', ENC, 'Reparación: se cambió el vidrio de la pantalla')]),
+        H(-15, 'mantenimiento', ENC_R, 'Reparación: se cambió el vidrio de la pantalla')], 'Riohacha'),
       'eq-017': equipo('DEMO-0017', 'Celular', 'Motorola', 'Moto G54', 'asignado', 'Elkin Bruno', 'Proyecto Costa Norte', dias(-60), '', '', [
-        H(-60, 'mantenimiento', ENC, 'Limpieza de memoria y actualización'),
-        H(-55, 'entrega', 'Elkin Bruno', 'Entregado a logística para hablar con los conductores', 'ac13')]),
+        H(-60, 'mantenimiento', ENC_R, 'Limpieza de memoria y actualización'),
+        H(-55, 'entrega', 'Elkin Bruno', 'Entregado a logística para hablar con los conductores', 'ac13')], 'Riohacha'),
       'eq-018': equipo('DEMO-0018', 'Proyector', 'Epson', 'EB-X06', 'bodega', 'Bodega', '', dias(-60), '', 'Lámpara nueva. Listo para entregar', [
-        H(-180, 'mantenimiento', ENC, 'Limpieza del lente y revisión del cable'),
+        H(-180, 'mantenimiento', ENC_R, 'Limpieza del lente y revisión del cable'),
         H(-110, 'entrega', 'Luis Humberto López', 'Entregado para las charlas con la comunidad', 'ac14'),
         H(-62, 'devolucion', 'Luis Humberto López', 'Devuelto: la imagen salía oscura', 'ac14'),
-        H(-60, 'mantenimiento', ENC, 'Reparación: se cambió la lámpara y se limpió el lente')]),
+        H(-60, 'mantenimiento', ENC_R, 'Reparación: se cambió la lámpara y se limpió el lente')], 'Riohacha'),
       'eq-019': equipo('DEMO-0019', 'Impresora', 'HP', 'LaserJet Pro M404', 'bodega', 'Bodega', '', dias(-90), '', 'Tiene tóner nuevo', [
-        H(-90, 'mantenimiento', ENC, 'Cambio de tóner y limpieza de rodillos')]),
+        H(-90, 'mantenimiento', ENC_G, 'Cambio de tóner y limpieza de rodillos')], 'Guamal'),
       'eq-020': equipo('DEMO-0020', 'Disco duro externo', 'WD', 'Elements 1 TB', 'bodega', 'Bodega', '', dias(-99), dias(-99), 'Disco con los videos de las reuniones de ruta alta', [
         H(-140, 'entrega', 'Viviana Ardila', 'Entregado para guardar los videos de las reuniones', 'ac15'),
         H(-100, 'devolucion', 'Viviana Ardila', 'Devuelto con los videos copiados', 'ac15'),
-        H(-99, 'backup', ENC, 'Copia de los videos de las reuniones')]),
+        H(-99, 'backup', ENC_G, 'Copia de los videos de las reuniones')], 'Guamal'),
       'eq-021': equipo('DEMO-0021', 'Portátil', 'Acer', 'Aspire 3', 'baja', '', '', dias(-250), dias(-250), 'Retirado: la placa no enciende', [
-        H(-400, 'mantenimiento', ENC, 'Mantenimiento preventivo'),
-        H(-250, 'mantenimiento', ENC, 'Reparación: se cambió el disco y la batería'),
-        H(-26, 'baja-pedida', ENC, 'Dañado sin arreglo: Se mojó con agua y la placa no enciende; el arreglo cuesta más que uno nuevo.'),
-        H(-24, 'baja', 'Carolina Castillo', 'Dañado sin arreglo: Se mojó con agua y la placa no enciende; el arreglo cuesta más que uno nuevo.')]),
+        H(-400, 'mantenimiento', ENC_G, 'Mantenimiento preventivo'),
+        H(-250, 'mantenimiento', ENC_G, 'Reparación: se cambió el disco y la batería'),
+        H(-26, 'baja-pedida', ENC_G, 'Dañado sin arreglo: Se mojó con agua y la placa no enciende; el arreglo cuesta más que uno nuevo.'),
+        H(-24, 'baja', 'Carolina Castillo', 'Dañado sin arreglo: Se mojó con agua y la placa no enciende; el arreglo cuesta más que uno nuevo.')], 'Guamal'),
       'eq-022': equipo('DEMO-0022', 'Cámara', 'Canon', 'PowerShot SX430', 'asignado', 'Julio Flórez', 'Proyecto Costa Norte', dias(-70), '', 'Con su estuche y tarjeta de memoria', [
-        H(-70, 'mantenimiento', ENC, 'Limpieza del lente y revisión de la batería'),
-        H(-45, 'entrega', 'Julio Flórez', 'Entregada para tomar las fotos de las reuniones', 'ac16')]),
+        H(-70, 'mantenimiento', ENC_G, 'Limpieza del lente y revisión de la batería'),
+        H(-45, 'entrega', 'Julio Flórez', 'Entregada para tomar las fotos de las reuniones', 'ac16')], 'Guamal'),
       'eq-023': equipo('DEMO-0023', 'Portátil', 'Lenovo', 'IdeaPad 3', 'bodega', 'Bodega', '', dias(-68), dias(-66), 'Pantalla nueva. Listo para entregar', [
         H(-200, 'entrega', 'Camilo Suárez', 'Entregado para el trabajo de campo', 'ac17'),
         H(-70, 'devolucion', 'Camilo Suárez', 'Devuelto con la pantalla rota', 'ac17'),
-        H(-68, 'mantenimiento', ENC, 'Reparación: se cambió la pantalla'),
-        H(-66, 'backup', ENC, 'Copia de la información antes de guardarlo')])
+        H(-68, 'mantenimiento', ENC_G, 'Reparación: se cambió la pantalla'),
+        H(-66, 'backup', ENC_G, 'Copia de la información antes de guardarlo')], 'Guamal')
     });
-    Object.assign(equipos['eq-021'], { bajaPedida: { motivo: 'danado', nota: 'Se mojó con agua y la placa no enciende; el arreglo cuesta más que uno nuevo.', por: ENC, porRol: 'equipos', en: dias(-26) },
+    Object.assign(equipos['eq-021'], { bajaPedida: { motivo: 'danado', nota: 'Se mojó con agua y la placa no enciende; el arreglo cuesta más que uno nuevo.', por: ENC_G, porRol: 'equipos', en: dias(-26) },
       bajaPor: 'Carolina Castillo', bajaEn: dias(-24), fechaCompra: dias(-1300), garantiaHasta: dias(-930), proveedor: PROV[1], costo: 1900000 });
     ['eq-014', 'eq-015', 'eq-017', 'eq-018', 'eq-019', 'eq-020', 'eq-022', 'eq-023'].forEach(id => Object.assign(equipos[id], { verificadoEn: dias(-20), verificadoPor: SOPORTE }));
     Object.assign(equipos['eq-014'], { fechaCompra: dias(-500), garantiaHasta: dias(230), proveedor: PROV[0], costo: 3300000 });
@@ -193,12 +194,13 @@
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAAB4AQAAAAD3P1VXAAADNklEQVR42u2XsY7jVBSGPzsWcbFKIkACoUhxgQQPQDEVY/EizCOEfkUMWontdt9gRcdbYGCkmSeg9sAUFKtVMlvgLOb+FDc3Pk7sGbYDKa58x59P/nv+c871ROItrpgTfaJP9Ik+0f9Nunor+od76ejgbEhrgJfvPxDbS1ADwK8PKfES3vhFaQg3rLu+AGBl/vRXYRbaXSNJUvVakly60v6qz9v7EFszv2kH4GZlK6vuUeK8vN8AaD4G4M8cYFP16P4UgMSH+6ICWF8f+hXo5hyA6zEA36wBvn8MEC9bOgnJeGJCbKYAfFsBXKbHOVk3K0la1JL0i55JctONJE2vjnMS7W6SAig5A5gNenlHCSiz8vxiNu/JSWT2/pQ54HLaAIfOrwGXx61T4BM0OaZvg2flgVSXqy/2Y6ApdoIn7YK06KE/H+yY8oi+ZgFsiSpw+U5xUkBTJFVP7FlxEHIbkHUPbQ32Ju3eieoj+nmwZGkexeV+/4ex4xLu/G2xNwCA/N5Z1RCiAnehAgK9BWVEhy/dhptJX2yfqDNTNVFl3gl0m4DbXnfSw9guN9nYBsNCw3TouLxnUKb3zu+5TfsSSqt0RzcFnJkf94b1dlpUPXgo1J3Y230bTvaO+nTOIC55aehlsLC98tCQhR3L8d7frtTabDkK89HmZDKougrtE3t5rYnjME5cDpOwm2S4Bm2K5Pf11NBzroGxnTRzM1DagR/bg8h1qrzt0zdhHsUAKp73dKRf5MCXzsb+sPSPmtwU37b9uVmeGTr5Kdvr6xTkbvHoMjf0KDRq0Z/8uHs2vJAkd34jSQu9kLTR75K0aCRJTedsuOgkuuj2PzA67oYolJiZ78tuuVkvq8vWvjQUwyaK0uNzXtJiLElXbiWp1neSyoypAWTpZ1NJumo8PS5gcfXawkpsBc18hRSglEyC21ePhnreZQCu+TuK4q1TcfxVZunPADafpGNJo68zgMnPw99s+U0UffDHV41J25Nu6bdbKN5lIal+T5IaVpJUd1Jic/LjjXd5JEnOP6gXHTq2Q8G7nABEvmCTi0HdH9kx8U6nQAa+NYEq+9dfpqf/BE70iT7R/3/6H8WB1q/RBnFCAAAAAElFTkSuQmCC',
       'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAWgAAAB4AQAAAAD3P1VXAAADBUlEQVR42u2Yu47TQBSGv/EakmKVBIkKRbsWvMAWFEFCYPEC8AiUlBHVFit5KpYK8gAUW1JCRwVBXJSWN/CiFDRI2UDhIK8PhZ14xp5Nsg0SkqfIxfl8/M+5zVGUcInl0dAN3dAN3dD/hpZL0X/0pZSML/i8eri5Zl0REYlERNJ9qa2K7QTgfAww3ajk1xHAbwBOhxt1hwDfYoCrG21PA4CvAEw2+6QD0M41DDbRub0RAL1tIz8A0EZwz530CECC/EsfyPLfp9qmc6/RKqMWGJkTVGz/rFrNVzrTgOyObToOV0QWmv45ATio2PYmFT8W9/gzIHsQ2/SXIyALfb30Rr4WO4krB1ufRCSN0kgkkUREUklE5EyORSSRrpWD0t6r+Dw1M4dDW0mvLLKFcc+cvnmloLOgB6TaGwP4Ghb4hv67Fp3SXlOS82qehGUZzs0ULt73bFr7NcW5qg4wXWLecmdeDKBimBacua5v1asmxWvboueoGqliOysLOpc7dO+vVjumY4cwKayil0U3qnhwugyxuWZO27kLEvfTfb0qkpXticsbA4Mr6Vxmf1nuPbCbWhau6RB2wliR8nJHjGp6RtAvrKa6brtTKfcLz4ZBdTcDq7ctbDrNgHalVUFWxt+k98qu1LFaVa54XumaaehS2XLr7iaAr0sN5l6HRog9gLbWyxOvtcV5+RYgNiOXheDrBTAwwuAB+DHgzcoId1bNx2HbuwqO4lnuYWTTKgA4THVZGYmuNotSd2x2Pg0tZmVCGYHO6dcA98x2qSr5Y9KPAPYXRoJ+d6W3md89bZTXGFDxtBIB3zg/Tl44ritzIjJsq6eAivP8fA7AHaWidMdpO+8Rs9UxqQgP3sD5K/fJfXvVRbz315SK5GEIeI8vmpRE5PhUBPQHEZGX3fWTEqS3lIqyd2P3wGffDEFLRKQnIiKf99fYVkpF8jEAOMOaBlw+iTSw88NQFa6ZZjTAbg/gmTt7/eqFtvH0m/e3m5GfuIfgGn0lLNvUjdpR1PzH0dAN3dD/Af0XgAJg75VLhSsAAAAASUVORK5CYII='];
     function acta(numero, n, persona, proyecto, codigo, ids, otros, revision, extra) {
+      const sede = equipos[ids[0][0]].sede, enc = encDeSede(sede);
       const eqs = ids.map(([id, obs]) => ({ id, serial: equipos[id].serial, tipo: equipos[id].tipo, marca: equipos[id].marca, modelo: equipos[id].modelo, cantidad: 1, obs: obs || '' }));
-      return Object.assign({ numero, fecha: dias(n), persona, cedula: CED[persona], proyecto, codigoProyecto: codigo, equipos: eqs, otros: otros.map(([nombre, cantidad]) => ({ nombre, cantidad })),
-        firmaPersona: FIRMAS[numero % FIRMAS.length], encargado: 'Fabián Barbosa', por: 'Fabián Barbosa', porRol: 'equipos', en: iso(n, 9, 15), devoluciones: [],
+      return Object.assign({ numero, fecha: dias(n), persona, cedula: CED[persona], proyecto, codigoProyecto: codigo, sede, equipos: eqs, otros: otros.map(([nombre, cantidad]) => ({ nombre, cantidad })),
+        firmaPersona: FIRMAS[numero % FIRMAS.length], encargado: enc, por: enc, porRol: 'equipos', en: iso(n, 9, 15), devoluciones: [],
         revision, revisadaPor: revision === 'pendiente' ? '' : 'Ángel Ortiz', revisadaEn: revision === 'pendiente' ? '' : iso(n, 15, 0), notaRevision: '' }, extra || {});
     }
-    const dev = (n, ids, persona, obs) => ({ fecha: dias(n), equipos: ids, firma: FIRMAS[((ids.length + n + 9) % FIRMAS.length + FIRMAS.length) % FIRMAS.length], obs: obs || '', recibio: 'Fabián Barbosa', en: iso(n, 10, 30) });
+    const dev = (n, ids, persona, obs) => ({ fecha: dias(n), equipos: ids, firma: FIRMAS[((ids.length + n + 9) % FIRMAS.length + FIRMAS.length) % FIRMAS.length], obs: obs || '', recibio: encDeSede(equipos[ids[0]].sede), en: iso(n, 10, 30) });
     const hojas = {
       ac1: acta(1, -60, 'Jorge Ibarra', 'Proyecto Costa Norte', 'PCN-01', [['eq-001']], [['Cargador', 1], ['Mouse', 1], ['Morral', 1]], 'ok'),
       ac2: acta(2, -35, 'Liliana Torres', 'Proyecto Ruta Alta', 'PRA-02', [['eq-004', 'Con funda']], [['Cargador', 1]], 'ok'),
@@ -224,16 +226,18 @@
     });
     // ---------- AGENDA DE EQUIPOS (mantenimientos y backups que Soporte o la Jefe le programan al Encargado) ----------
     function tarea(equipoId, tipo, n, nota, pidio, pidioRol, estado, extra) {
-      return Object.assign({ equipoId, serial: equipos[equipoId].serial, tipo, fecha: dias(n), nota, pidio, pidioRol, estado, hechaPor: '', hechaEn: '', resultado: '', en: iso(Math.min(n, 0) - 3, 10, 0) }, extra || {});
+      return Object.assign({ equipoId, serial: equipos[equipoId].serial, sede: equipos[equipoId].sede, tipo, fecha: dias(n), nota, pidio, pidioRol, estado, hechaPor: '', hechaEn: '', resultado: '', en: iso(Math.min(n, 0) - 3, 10, 0) }, extra || {});
     }
     const tareasEq = {
       'ta-001': tarea('eq-002', 'mantenimiento', -3, 'La batería dura poco: revisarla y limpiar el equipo', 'Ángel Ortiz', 'soporte', 'pendiente'),
       'ta-002': tarea('eq-004', 'backup', 2, 'Copiar las fotos de las reuniones antes de que se llene', 'Carolina Castillo', 'jefe', 'pendiente'),
       'ta-003': tarea('eq-008', 'mantenimiento', -60, 'Limpiar el cabezal antes de guardarla', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: 'Fabián Barbosa', hechaEn: iso(-60, 16, 0), resultado: 'Cabezal limpio y tanques revisados' }),
-      // Historia ampliada: tareas que Soporte y la Jefe programaron y el Encargado ya hizo.
-      'ta-004': tarea('eq-014', 'backup', -40, 'Copiar los informes antes de las visitas de campo', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: 'Fabián Barbosa', hechaEn: iso(-40, 16, 0), resultado: 'Copia terminada y revisada' }),
-      'ta-005': tarea('eq-018', 'mantenimiento', -60, 'Cambiar la lámpara: la imagen sale oscura', 'Carolina Castillo', 'jefe', 'hecha', { hechaPor: 'Fabián Barbosa', hechaEn: iso(-60, 15, 0), resultado: 'Lámpara nueva y lente limpio' }),
-      'ta-006': tarea('eq-023', 'mantenimiento', -68, 'Cambiar la pantalla antes de volver a entregarlo', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: 'Fabián Barbosa', hechaEn: iso(-68, 16, 30), resultado: 'Pantalla nueva instalada' })
+      // Historia ampliada: tareas repartidas por sede (Bogotá, Riohacha y Guamal), con al menos una pendiente para Kevin y una para Mónica.
+      'ta-004': tarea('eq-014', 'backup', -40, 'Copiar los informes antes de las visitas de campo', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: ENC_R, hechaEn: iso(-40, 16, 0), resultado: 'Copia terminada y revisada' }),
+      'ta-005': tarea('eq-018', 'mantenimiento', -60, 'Cambiar la lámpara: la imagen sale oscura', 'Carolina Castillo', 'jefe', 'hecha', { hechaPor: ENC_R, hechaEn: iso(-60, 15, 0), resultado: 'Lámpara nueva y lente limpio' }),
+      'ta-006': tarea('eq-023', 'mantenimiento', -68, 'Cambiar la pantalla antes de volver a entregarlo', 'Ángel Ortiz', 'soporte', 'hecha', { hechaPor: ENC_G, hechaEn: iso(-68, 16, 30), resultado: 'Pantalla nueva instalada' }),
+      'ta-007': tarea('eq-015', 'mantenimiento', 1, 'Revisar que la batería nueva esté cargando bien', 'Ángel Ortiz', 'soporte', 'pendiente'),
+      'ta-008': tarea('eq-022', 'backup', 3, 'Copiar las fotos de las últimas reuniones de Guamal', 'Carolina Castillo', 'jefe', 'pendiente')
     };
 
     // Correo (inventado) de una persona de prueba por su rol y nombre; vacío si no es una de ellas. Los pedidos y las compras llevan el correo de quien los pidió (pideCorreo):
@@ -468,7 +472,9 @@
       ['so-029', 'ar-003', 'Alejandra Nivia', 20, 'Chalecos para una jornada de campo', 'Proyecto Costa Norte', 'rechazada', 18, 17, 0, ANDRES, 'Es mucho para una sola jornada: pide máximo 5'],
       ['so-030', 'ar-005', 'Leidy Ramos', 12, 'Cascos para una visita a la obra', 'Proyecto Ruta Alta', 'rechazada', 26, 25, 0, ANDRES, 'Cuenta primero para cuántas personas son: máximo 3 por persona'],
       ['so-031', 'ar-014', 'Harold Beltrán', 1, 'Jabón líquido para el baño del segundo piso', 'Oficina', 'pendiente', 1, 0, 0, ''],
-      ['so-032', 'ar-006', 'Camila Santana', 1, 'Tapabocas para la visita a una comunidad', 'Proyecto Costa Norte', 'pendiente', 1, 0, 0, '']
+      ['so-032', 'ar-006', 'Camila Santana', 1, 'Tapabocas para la visita a una comunidad', 'Proyecto Costa Norte', 'pendiente', 1, 0, 0, ''],
+      ['so-033', 'ar-006', 'Daniela Gómez', 2, 'Tapabocas para la jornada de campo en Riohacha', 'Proyecto Costa Norte', 'entregada', 15, 14, 2, ANDRES],
+      ['so-034', 'ar-015', 'Jhon Ruiz', 2, 'Papel higiénico para la sede de Guamal', 'Oficina', 'entregada', 12, 11, 2, ANDRES]
     ];
     PEDIDOS.forEach(([id, art, pide, cant, para, proy, est, dPed, dResp, entregada, por, nota, extra]) => {
       const q = quien(pide), a = articulos[art], ex = extra || {};
@@ -515,38 +521,59 @@
     const hMtto = (tarea, km, haceDias, costo, por) => ({ fecha: iso(-haceDias, 11, 0), texto: `Mantenimiento hecho: ${tarea} (${kmTxt(km)}, ${fCorta(dias(-haceDias))}, costó ${copTxt(costo)})`, por });
     const hDocs = (haceDias, soat, tecno, por) => ({ fecha: iso(-haceDias, 9, 30), texto: `Actualizó los documentos (SOAT ${fCorta(soat)}, técnico-mecánica ${fCorta(tecno)})`, por });
     const hAsigna = (haceDias, cond, por) => ({ fecha: iso(-haceDias, 8, 15), texto: `Asignado a ${cond}`, por });
-    // Cada carro tiene UN conductor asignado: su nombre (conductor, para mostrar) y su correo (conductorCorreo, lo que leen las reglas).
-    // Oscar Farfán es la única persona de prueba que entra; Rafael Ospino y Hernán Brito son inventados y solo figuran como nombres (sus correos
-    // NO tienen la forma «rol.nombre@example.com», así que ninguna cuenta puede hacerse pasar por ellos).
-    const CORREO_OSCAR = window.DEMO.correoPrueba('conductor', 'Oscar Farfán'), CORREO_RAFAEL = 'rafael.ospino@example.com', CORREO_HERNAN = 'hernan.brito@example.com';
+    // Cada carro tiene UN conductor asignado (nombre y correo de prueba de personas.js) y su sede (Bogotá, Riohacha o Guamal).
+    const CORREO_OSCAR = window.DEMO.correoPrueba('conductor', 'Oscar Farfán');
+    const CORREO_CAMILO = window.DEMO.correoPrueba('conductor', 'Camilo Rojas', 'Bogotá');
+    const CORREO_HERNAN = window.DEMO.correoPrueba('conductor', 'Hernán Brito', 'Riohacha');
+    const CORREO_RAFAEL = window.DEMO.correoPrueba('conductor', 'Rafael Ospino', 'Riohacha');
+    const CORREO_YESID = window.DEMO.correoPrueba('conductor', 'Yesid Pabón', 'Guamal');
+    const CORREO_LUIS = window.DEMO.correoPrueba('conductor', 'Luis Mendoza', 'Guamal');
     const vehiculos = {
-      've-abc123': { placa: 'ABC 123', marca: 'Toyota', modelo: 'Hilux', anio: 2022, color: 'Blanco', conductor: 'Oscar Farfán', conductorCorreo: CORREO_OSCAR, km: 45210,
+      've-abc123': { placa: 'ABC 123', marca: 'Toyota', modelo: 'Hilux', anio: 2022, color: 'Blanco', sede: 'Bogotá', conductor: 'Oscar Farfán', conductorCorreo: CORREO_OSCAR, km: 45210,
         soat: dias(12), tecno: dias(200), estado: 'disponible', historial: [
           hMtto('Alineación y balanceo', 38000, 200, 120000, 'Wilson Muñoz'), hMtto('Cambio de aceite', 40300, 70, 190000, 'Wilson Muñoz'), hAsigna(172, 'Oscar Farfán', 'Wilson Muñoz'),
           { fecha: iso(-1, 6, 40), texto: 'Salió con Oscar Farfán (45.180 km)', por: 'Oscar Farfán' }, { fecha: iso(-1, 17, 30), texto: 'Llegó con Oscar Farfán (45.210 km)', por: 'Oscar Farfán' }],
         mttos: [mtto('mt-aceite', 'Cambio de aceite', 5000, 180, 40300, -70, 190000), mtto('mt-alin', 'Alineación y balanceo', 10000, 365, 38000, -200, 120000)] },
-      've-def456': { placa: 'DEF 456', marca: 'Chevrolet', modelo: 'D-Max', anio: 2021, color: 'Gris', conductor: 'Hernán Brito', conductorCorreo: CORREO_HERNAN, km: 62800,
+      've-mno345': { placa: 'MNO 345', marca: 'Nissan', modelo: 'Frontier', anio: 2023, color: 'Azul', sede: 'Bogotá', conductor: 'Camilo Rojas', conductorCorreo: CORREO_CAMILO, km: 18420,
+        soat: dias(180), tecno: dias(240), estado: 'disponible', historial: [
+          hAsigna(90, 'Camilo Rojas', 'Wilson Muñoz'), hMtto('Cambio de aceite', 15200, 50, 195000, 'Wilson Muñoz')],
+        mttos: [mtto('mt-aceite', 'Cambio de aceite', 5000, 180, 15200, -50, 195000)] },
+      've-def456': { placa: 'DEF 456', marca: 'Chevrolet', modelo: 'D-Max', anio: 2021, color: 'Gris', sede: 'Riohacha', conductor: 'Hernán Brito', conductorCorreo: CORREO_HERNAN, km: 62800,
         soat: dias(150), tecno: dias(-5), estado: 'disponible', historial: [hMtto('Cambio de aceite', 57500, 150, 185000, 'Wilson Muñoz'), hAsigna(172, 'Hernán Brito', 'Wilson Muñoz')],
         mttos: [mtto('mt-aceite', 'Cambio de aceite', 5000, 180, 57500, -150, 185000)] },
-      've-ghi789': { placa: 'GHI 789', marca: 'Mitsubishi', modelo: 'L200', anio: 2020, color: 'Rojo', conductor: '', conductorCorreo: '', km: 88450,
-        soat: dias(90), tecno: dias(120), estado: 'en-taller', historial: [hMtto('Pastillas de freno', 88200, 8, 260000, 'Wilson Muñoz'), { fecha: iso(-8, 9, 0), texto: 'Entró al taller por mantenimiento', por: 'Wilson Muñoz' }],
-        mttos: [mtto('mt-pastillas', 'Pastillas de freno', 30000, 540, 88200, -8, 260000)] },
-      've-jkl012': { placa: 'JKL 012', marca: 'Toyota', modelo: 'Fortuner', anio: 2023, color: 'Plata', conductor: 'Rafael Ospino', conductorCorreo: CORREO_RAFAEL, km: 21340,
+      've-jkl012': { placa: 'JKL 012', marca: 'Toyota', modelo: 'Fortuner', anio: 2023, color: 'Plata', sede: 'Riohacha', conductor: 'Rafael Ospino', conductorCorreo: CORREO_RAFAEL, km: 21340,
         soat: dias(240), tecno: dias(300), estado: 'disponible',
         historial: [hDocs(125, dias(240), dias(300), 'Wilson Muñoz'), hMtto('Revisión de los 10.000 km', 20900, 20, 150000, 'Wilson Muñoz'), hAsigna(45, 'Rafael Ospino', 'Wilson Muñoz')],
-        mttos: [mtto('mt-revision', 'Revisión de los 10.000 km', 10000, 180, 20900, -20, 150000)] }
+        mttos: [mtto('mt-revision', 'Revisión de los 10.000 km', 10000, 180, 20900, -20, 150000)] },
+      've-pqr678': { placa: 'PQR 678', marca: 'Ford', modelo: 'Ranger', anio: 2020, color: 'Blanco', sede: 'Riohacha', conductor: '', conductorCorreo: '', km: 74600,
+        soat: dias(110), tecno: dias(140), estado: 'en-taller', historial: [
+          hMtto('Cambio de aceite', 72100, 45, 210000, 'Ana Fuentes'), { fecha: iso(-5, 9, 0), texto: 'Entró al taller por mantenimiento', por: 'Ana Fuentes' }],
+        mttos: [mtto('mt-aceite', 'Cambio de aceite', 5000, 180, 72100, -45, 210000)] },
+      've-ghi789': { placa: 'GHI 789', marca: 'Mitsubishi', modelo: 'L200', anio: 2020, color: 'Rojo', sede: 'Guamal', conductor: 'Yesid Pabón', conductorCorreo: CORREO_YESID, km: 88450,
+        soat: dias(90), tecno: dias(120), estado: 'disponible', historial: [
+          hMtto('Pastillas de freno', 88200, 8, 260000, 'Wilson Muñoz'), { fecha: iso(-8, 9, 0), texto: 'Entró al taller por mantenimiento', por: 'Wilson Muñoz' },
+          { fecha: iso(-2, 10, 0), texto: 'Salió del taller: quedó disponible', por: 'Edwin Castaño' }, hAsigna(2, 'Yesid Pabón', 'Edwin Castaño')],
+        mttos: [mtto('mt-pastillas', 'Pastillas de freno', 30000, 540, 88200, -8, 260000)] },
+      've-stu901': { placa: 'STU 901', marca: 'Toyota', modelo: 'Hilux', anio: 2022, color: 'Plata', sede: 'Guamal', conductor: 'Luis Mendoza', conductorCorreo: CORREO_LUIS, km: 31650,
+        soat: dias(160), tecno: dias(210), estado: 'disponible', historial: [
+          hAsigna(80, 'Luis Mendoza', 'Edwin Castaño'), hMtto('Cambio de aceite', 29000, 40, 200000, 'Edwin Castaño')],
+        mttos: [mtto('mt-aceite', 'Cambio de aceite', 5000, 180, 29000, -40, 200000)] }
     };
     // ---------- RESERVAS DE CARRO (viajes que no son reuniones; todo inventado) ----------
-    // Una por aprobar (la pidió el Conductor), una aprobada para hoy (la pidió la Jefe y la aprobó Transporte; el Conductor la ve en «Lo que me toca» y registra la salida) y una rechazada por Transporte.
+    // Cada reserva lleva la sede de quien la pidió: hay una pedida en Bogotá, una en Riohacha y una en Guamal para probar cada sede.
     const reservas = {
       'rs-001': { fecha: dias(1), hora: '07:30', destino: 'Maicao: llevar los contratos firmados', motivo: 'Hay que entregarlos antes del mediodía', estado: 'pedida',
-        por: 'Oscar Farfán', porRol: 'conductor', pideCorreo: correoDe('conductor', 'Oscar Farfán'), en: dias(0) },
+        por: 'Oscar Farfán', porRol: 'conductor', pideCorreo: correoDe('conductor', 'Oscar Farfán'), en: dias(0), sede: 'Bogotá' },
       'rs-002': { fecha: dias(0), hora: '14:00', destino: 'Riohacha: recoger material en el proveedor', motivo: 'Recoger los chalecos y los cables que ya se pagaron', estado: 'aprobada',
-        por: 'Carolina Castillo', porRol: 'jefe', pideCorreo: correoDe('jefe', 'Carolina Castillo'), en: dias(-1),
+        por: 'Carolina Castillo', porRol: 'jefe', pideCorreo: correoDe('jefe', 'Carolina Castillo'), en: dias(-1), sede: 'Bogotá',
         vehiculoId: 've-abc123', placa: 'ABC 123', conductor: 'Oscar Farfán', conductorCorreo: CORREO_OSCAR, decidePor: 'Wilson Muñoz', decideCorreo: correoDe('carros', 'Wilson Muñoz'), decideEn: dias(-1) },
       'rs-003': { fecha: dias(3), hora: '09:00', destino: 'Uribia: visita al proveedor del agua', motivo: 'Conocer el lugar de donde reparten', estado: 'rechazada',
-        por: 'Oscar Farfán', porRol: 'conductor', pideCorreo: correoDe('conductor', 'Oscar Farfán'), en: dias(-2),
-        motivoRechazo: 'Ese día no hay carro libre con los papeles al día', decidePor: 'Wilson Muñoz', decideCorreo: correoDe('carros', 'Wilson Muñoz'), decideEn: dias(-1) }
+        por: 'Oscar Farfán', porRol: 'conductor', pideCorreo: correoDe('conductor', 'Oscar Farfán'), en: dias(-2), sede: 'Bogotá',
+        motivoRechazo: 'Ese día no hay carro libre con los papeles al día', decidePor: 'Wilson Muñoz', decideCorreo: correoDe('carros', 'Wilson Muñoz'), decideEn: dias(-1) },
+      'rs-004': { fecha: dias(2), hora: '08:00', destino: 'Uribia: llevar equipos a la sede', motivo: 'Visita de seguimiento en la zona norte', estado: 'pedida',
+        por: 'Hernán Brito', porRol: 'conductor', pideCorreo: CORREO_HERNAN, en: dias(0), sede: 'Riohacha' },
+      'rs-005': { fecha: dias(2), hora: '09:00', destino: 'Acacías: recoger suministros', motivo: 'Traslado de materiales para la cuadrilla de campo', estado: 'pedida',
+        por: 'Yesid Pabón', porRol: 'conductor', pideCorreo: CORREO_YESID, en: dias(0), sede: 'Guamal' }
     };
     // Foto de ejemplo (pequeña e inventada) para las novedades y entregas de muestra.
     const FOTO = 'data:image/jpeg;base64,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';
@@ -561,9 +588,9 @@
         foto: FOTO, reporta: 'Hernán Brito', reportaRol: 'conductor', costo: 45000, revisada: true, revisadaPor: 'Wilson Muñoz', revisadaEn: iso(-15, 16, 0), nota: 'Se despinchó en la vulcanizadora',
         fotoInfo: { tomadaEn: iso(-15, 14, 0), lat: null, lon: null, precision: null, gps: 'sin-senal', origen: 'camara' }, servidorEn: iso(-15, 17, 5) }
     };
-    // Cada novedad, tanqueo y salida o llegada lleva el correo del conductor asignado al carro (copiado de él): así las reglas dejan que cada
-    // conductor lea solo lo de su carro.
-    const conCorreo = col => Object.values(col).forEach(x => { x.conductorCorreo = vehiculos[x.vehiculoId].conductorCorreo; });
+    // Cada novedad, tanqueo y salida o llegada lleva el correo del conductor asignado y la sede del carro (copiados de él): así las reglas dejan que cada
+    // conductor lea solo lo de su carro y Transporte solo lo de su sede.
+    const conCorreo = col => Object.values(col).forEach(x => { x.conductorCorreo = vehiculos[x.vehiculoId].conductorCorreo; x.sede = vehiculos[x.vehiculoId].sede; });
     conCorreo(novedades);
     const fotos5 = { frente: FOTO, atras: FOTO, izquierda: FOTO, derecha: FOTO, llantas: FOTO };
     const revisionOk = { luces: true, llantas: true, documentos: true, herramienta: true };
@@ -584,15 +611,19 @@
     // El ABC 123 trae un último tanqueo con consumo raro (rindió mucho menos que lo normal) para ver el aviso.
     const tanqueos = {};
     // Cada tanqueo lo anota el conductor del carro (y cada cuarto lo anota Transporte); el GHI 789 no tiene conductor: todos son de Transporte.
+    const encCarrosDe = s => (s === 'Riohacha' ? 'Ana Fuentes' : s === 'Guamal' ? 'Edwin Castaño' : 'Wilson Muñoz');
     const tanqueosDe = (veh, placa, precio, lista) => lista.forEach(([haceDias, hora, km, galones, lleno], i) => {
-      const cond = vehiculos[veh].conductor, porCarros = !cond || i % 4 === 3;
+      const v = vehiculos[veh], cond = v.conductor, porCarros = !cond || i % 4 === 3;
       tanqueos['ta-' + veh.slice(3, 6) + '-' + (i + 1)] = { vehiculoId: veh, placa, fecha: iso(-haceDias, hora, 10), km, galones, valor: Math.round(galones * (precio + (i % 3) * 150) / 100) * 100, lleno: lleno !== false,
-        foto: FOTO, por: porCarros ? 'Wilson Muñoz' : cond, porRol: porCarros ? 'carros' : 'conductor', conductorCorreo: vehiculos[veh].conductorCorreo };
+        foto: FOTO, por: porCarros ? encCarrosDe(v.sede) : cond, porRol: porCarros ? 'carros' : 'conductor', conductorCorreo: v.conductorCorreo, sede: v.sede };
     });
     tanqueosDe('ve-abc123', 'ABC 123', 12900, [[52, 17, 43380, 18.0], [38, 16, 43900, 17.6], [24, 17, 44420, 17.4], [11, 17, 44930, 17.9], [1, 6, 45170, 15.0]]);
+    tanqueosDe('ve-mno345', 'MNO 345', 12900, [[42, 16, 17420, 16.0], [22, 17, 17920, 17.2], [5, 16, 18410, 16.9]]);
     tanqueosDe('ve-def456', 'DEF 456', 12950, [[48, 16, 61650, 20.5], [33, 17, 62100, 16.8], [26, 15, 62250, 8.0, false], [19, 17, 62430, 4.4], [4, 6, 62690, 9.8]]);
-    tanqueosDe('ve-ghi789', 'GHI 789', 12900, [[40, 16, 87300, 21.2], [24, 17, 87800, 18.0], [9, 16, 88190, 14.2]]);
     tanqueosDe('ve-jkl012', 'JKL 012', 15500, [[44, 15, 20300, 22.5], [29, 16, 20720, 17.4], [15, 17, 21100, 15.5], [3, 16, 21340, 10.0]]);
+    tanqueosDe('ve-pqr678', 'PQR 678', 12950, [[35, 16, 73800, 18.0], [10, 17, 74300, 17.8]]);
+    tanqueosDe('ve-ghi789', 'GHI 789', 12900, [[40, 16, 87300, 21.2], [24, 17, 87800, 18.0], [9, 16, 88190, 14.2]]);
+    tanqueosDe('ve-stu901', 'STU 901', 12900, [[36, 16, 30600, 17.5], [18, 17, 31120, 18.0], [3, 16, 31620, 17.2]]);
 
     // ---------- HISTORIA AMPLIADA DE LOS CARROS (versión 25) ----------
     // Casi 6 meses de vida de los 4 carros, repartida en meses distintos: tanqueos (casi todos rinden lo normal y hay 3 con consumo raro), 14 salidas con su llegada,
@@ -617,8 +648,8 @@
         actaPor: 'Paola Martínez', asist: 36, inicio: '08:15', fin: '12:30', obs: 'Reunión de dos días de viaje: se salió el día anterior por la distancia. Llegó más gente de la esperada.' },
       { id: 're-011', com: 'Comunidad Ejemplo Lomas', n: -20, hora: '15:00', lugar: 'Cancha de Ejemplo Lomas', pers: 12, proy: 'Proyecto Ruta Alta', carros: [], profes: [], logi: '', cancelada: 'La comunidad pidió cambiarla por la lluvia y todavía no fija otra fecha' }
     ];
-    const CORREO_DE = { 'Oscar Farfán': CORREO_OSCAR, 'Rafael Ospino': CORREO_RAFAEL, 'Hernán Brito': CORREO_HERNAN };
-    const COND = { oscar: ['Oscar Farfán', CORREO_OSCAR], rafael: ['Rafael Ospino', CORREO_RAFAEL], hernan: ['Hernán Brito', CORREO_HERNAN], nadie: ['', ''] };
+    const CORREO_DE = { 'Oscar Farfán': CORREO_OSCAR, 'Camilo Rojas': CORREO_CAMILO, 'Rafael Ospino': CORREO_RAFAEL, 'Hernán Brito': CORREO_HERNAN, 'Yesid Pabón': CORREO_YESID, 'Luis Mendoza': CORREO_LUIS };
+    const COND = { oscar: ['Oscar Farfán', CORREO_OSCAR], camilo: ['Camilo Rojas', CORREO_CAMILO], rafael: ['Rafael Ospino', CORREO_RAFAEL], hernan: ['Hernán Brito', CORREO_HERNAN], yesid: ['Yesid Pabón', CORREO_YESID], luis: ['Luis Mendoza', CORREO_LUIS], nadie: ['', ''] };
     const REV_COMPLETA = { frenos: true, llantas: true, luces: true, direccion: true, aceite: true, agua: true, liquidoFrenos: true, cinturones: true, pito: true, espejos: true, limpiabrisas: true, extintor: true, botiquin: true, kit: true, repuesto: true };
     const revCon = mal => Object.assign({}, REV_COMPLETA, ...mal.map(k => ({ [k]: false })));
     let nEnt = 0;
@@ -628,8 +659,8 @@
       const por = op.por || [c[0], 'conductor'];
       [['salida', s, op.salida || [], 'Salió con'], ['llegada', l, op.llegada || [], 'Llegó con']].forEach(([tipo, f, mal, verbo], k) => {
         const fecha = iso(-f[0], f[1], f[2]);
-        entregas['en-h' + String(++nEnt).padStart(2, '0')] = { vehiculoId: veh, placa: v.placa, tipo, fecha, km: f[3], combustible: f[4], conductor: c[0], con: 'Wilson Muñoz',
-          fotos: fotos5, revision: revCon(mal), observaciones: (op.obs || [])[k] || '', por: por[0], porRol: por[1], reunionId: op.reunion || '', conductorCorreo: c[1] };
+        entregas['en-h' + String(++nEnt).padStart(2, '0')] = { vehiculoId: veh, placa: v.placa, tipo, fecha, km: f[3], combustible: f[4], conductor: c[0], con: op.con || 'Wilson Muñoz',
+          fotos: fotos5, revision: revCon(mal), observaciones: (op.obs || [])[k] || '', por: por[0], porRol: por[1], reunionId: op.reunion || '', conductorCorreo: c[1], sede: v.sede };
         v.historial.push({ fecha, texto: `${verbo} ${c[0]} (${kmTxt(f[3])})${reu ? ' · viaje a la ' + reu.com : ''}`, por: por[0] });
       });
     }
@@ -650,6 +681,9 @@
     viaje('ve-ghi789', 'rafael', [160, 6, 45, 83320, 'lleno'], [159, 17, 30, 83650, '1/2'], { obs: ['Viaje a Maicao', ''] });
     viaje('ve-ghi789', 'rafael', [118, 7, 0, 84850, 'lleno'], [118, 18, 0, 85010, '1/4'], { reunion: 're-009' });
     viaje('ve-ghi789', 'rafael', [70, 6, 30, 86200, 'lleno'], [69, 17, 40, 86420, '1/2'], { reunion: 're-008' });
+    viaje('ve-ghi789', 'yesid', [1, 7, 0, 88420, 'lleno'], [1, 16, 30, 88450, '3/4'], { con: 'Edwin Castaño' });
+    viaje('ve-mno345', 'camilo', [14, 7, 0, 17960, 'lleno'], [14, 17, 15, 18210, '1/2']);
+    viaje('ve-stu901', 'luis', [8, 6, 45, 31180, 'lleno'], [8, 17, 10, 31440, '1/2'], { con: 'Edwin Castaño' });
 
     // Tanqueos: [días atrás, hora, km, galones, tanque lleno]. Cada uno lo anota el conductor que tenía el carro ese día (y cada cuarto Transporte);
     // si el carro no tenía conductor, todos son de Transporte. El valor sale del precio del galón de cada carro (un poco más barato mientras más viejo).
@@ -657,7 +691,7 @@
       const c = COND[quienEn(haceDias)], porCarros = !c[0] || i % 4 === 3;
       tanqueos['ta-' + veh.slice(3, 6) + '-h' + (i + 1)] = { vehiculoId: veh, placa, fecha: iso(-haceDias, hora, 10), km, galones,
         valor: Math.round(galones * (precio - Math.floor(haceDias / 45) * 120 + (i % 3) * 150) / 100) * 100, lleno: lleno !== false,
-        foto: FOTO, por: porCarros ? 'Wilson Muñoz' : c[0], porRol: porCarros ? 'carros' : 'conductor', conductorCorreo: c[1] };
+        foto: FOTO, por: porCarros ? 'Wilson Muñoz' : c[0], porRol: porCarros ? 'carros' : 'conductor', conductorCorreo: c[1], sede: vehiculos[veh].sede };
     });
     tanqueosHist('ve-abc123', 'ABC 123', 12900, () => 'oscar', [[165, 17, 38650, 11.0], [140, 16, 39170, 17.9], [124, 17, 39700, 18.3], [108, 16, 40220, 17.9], [66, 16, 40760, 18.6],
       [64, 17, 41290, 18.3], [61, 16, 41830, 18.6], [58, 17, 42390, 19.3], [55, 16, 42930, 18.6]]);
@@ -675,7 +709,7 @@
     const nov = (id, veh, cond, d, h, tipo, km, descripcion, reporta, costo, reviso, nota) => {
       const [nombre, rol] = reporta === 'conductor' ? [COND[cond][0], 'conductor'] : reporta.split('|');
       novedades[id] = { vehiculoId: veh, placa: vehiculos[veh].placa, tipo, fecha: iso(-d, h, 30), km, descripcion, foto: FOTO, reporta: nombre, reportaRol: rol, costo,
-        revisada: !!reviso, revisadaPor: reviso || '', revisadaEn: reviso ? iso(-Math.max(1, d - 1), 9, 0) : '', nota: reviso ? nota : '', conductorCorreo: COND[cond][1] };
+        revisada: !!reviso, revisadaPor: reviso || '', revisadaEn: reviso ? iso(-Math.max(1, d - 1), 9, 0) : '', nota: reviso ? nota : '', conductorCorreo: COND[cond][1], sede: vehiculos[veh].sede };
     };
     nov('no-h01', 've-abc123', 'oscar', 125, 17, 'llanta', 39690, 'Llanta delantera derecha con un golpe en el costado', 'conductor', 38000, 'Wilson Muñoz', 'Se arregló en la vulcanizadora');
     nov('no-h02', 've-abc123', 'oscar', 90, 8, 'mantenimiento', 40260, 'Ruido en la suspensión trasera al pasar por los huecos', 'conductor', 320000, 'Wilson Muñoz', 'Se cambiaron los amortiguadores traseros');
@@ -690,7 +724,10 @@
     nov('no-h11', 've-ghi789', 'rafael', 96, 16, 'choque', 85500, 'Roce con un poste al parquear: se rompió la farola', 'conductor', 350000, 'Wilson Muñoz', 'Se cambió la farola izquierda');
     nov('no-h12', 've-ghi789', 'rafael', 60, 10, 'mantenimiento', 86600, 'Ruido al cambiar de marcha', 'conductor', 280000, 'Carolina Castillo', 'Se revisó la caja de cambios en el taller del convenio');
     nov('no-h13', 've-ghi789', 'nadie', 20, 9, 'otro', 88000, 'Se enciende el testigo de la batería', 'Wilson Muñoz|carros', 0, 'Carolina Castillo', 'Se cambia la batería cuando salga del taller');
-    nov('no-h14', 've-ghi789', 'nadie', 3, 9, 'mantenimiento', 88450, 'Cambio de batería y revisión eléctrica en el taller', 'Wilson Muñoz|carros', 420000, 'Carolina Castillo', 'Batería nueva con un año de garantía');
+    nov('no-h14', 've-ghi789', 'nadie', 3, 9, 'mantenimiento', 88410, 'Cambio de batería y revisión eléctrica en el taller', 'Wilson Muñoz|carros', 420000, 'Carolina Castillo', 'Batería nueva con un año de garantía');
+    nov('no-mno1', 've-mno345', 'camilo', 12, 16, 'rayon', 18230, 'Rayón pequeño en el espejo derecho al parquear', 'conductor', 55000, 'Wilson Muñoz', 'Se pulió en el taller');
+    nov('no-pqr1', 've-pqr678', 'nadie', 6, 10, 'mantenimiento', 74580, 'Revisión del sistema de refrigeración en el taller', 'Ana Fuentes|carros', 290000, 'Carolina Castillo', 'Se cambió una manguera en el taller');
+    nov('no-stu1', 've-stu901', 'luis', 7, 15, 'llanta', 31450, 'Se revisó la presión y se rotaron las llantas delanteras', 'conductor', 45000, 'Edwin Castaño', 'Listo en la vulcanizadora de Guamal');
 
     // Plan de mantenimiento: cada tarea con las veces que se hizo [días atrás (negativo), km, costo]. Todo queda «al día» (los 2 que ya tocaban siguen siendo los mismos).
     const mttoH = (id, tarea, cadaKm, cadaDias, hechos) => { const u = hechos[hechos.length - 1]; return { id, tarea, cadaKm, cadaDias, ultimoKm: u[1], ultimaFecha: dias(u[0]), ultimoCosto: u[2],
@@ -820,20 +857,22 @@
     });
 
     // ---------- AVISOS ----------
-    function aviso(para, titulo, texto, en, modulo) {
-      return { para, titulo, texto, en, modulo, leido: {} };
+    function aviso(para, titulo, texto, en, modulo, sede) {
+      const a = { para, titulo, texto, en, modulo, leido: {} };
+      if (sede) a.sede = sede;
+      return a;
     }
     const avisos = {
       'av-001': aviso('coordcompras', 'Compra por autorizar', 'Andrés Beltrán pide comprar botas de seguridad talla 40, que están agotadas.', iso(0, 8, 15), 'inventario'),
       'av-007': aviso('coordcompras', 'Compra por autorizar', 'Carolina Castillo pide comprar 6 unidades de mouse inalámbrico (aprox. $ 180.000).', iso(0, 8, 20), 'inventario'),
       'av-012': aviso('gerente', 'Compra por autorizar (segundo paso)', 'Mauricio Giraldo autorizó los portátiles para el equipo de campo por $ 6.800.000 y la pasa a tu decisión.', iso(-2, 15, 10), 'inventario'),
-      'av-009': aviso('equipos', 'Equipos en Recibidos', 'Hay 3 equipos en Recibidos esperando revisión: DEMO-0010, DEMO-0011 y DEMO-0012.', iso(0, 7, 45), 'equipos'),
+      'av-009': aviso('equipos', 'Equipos en Recibidos', 'Hay 3 equipos en Recibidos esperando revisión: DEMO-0010, DEMO-0011 y DEMO-0012.', iso(0, 7, 45), 'equipos', 'Bogotá'),
       'av-010': aviso('logistica', 'Reunión próxima', 'La reunión en la Comunidad Ejemplo Norte es en 6 días: hay que alistar refrigerios, almuerzo y sonido.', iso(-1, 16, 0), 'reuniones'),
       'av-011': aviso('administrativo', 'Acta por registrar', 'La reunión de ayer en la Comunidad Ejemplo Occidente ya pasó: registra el acta y el formato diario.', iso(0, 7, 30), 'reuniones'),
       'av-008': aviso('compras', 'Compra autorizada: hay que comprar', 'Mauricio Giraldo autorizó comprar 8 resmas de papel carta.', iso(-4, 15, 5), 'inventario'),
       'av-002': aviso('coordcompras', 'Compra sin autorización', 'Se compró algo sin autorización: garrafones de agua.', iso(-5, 17, 40), 'inventario'),
-      'av-003': aviso('carros', 'SOAT por vencer', 'El SOAT del ABC 123 vence en 12 días.', iso(-1, 7, 30), 'vehiculos'),
-      'av-004': aviso('jefe', 'Novedad en un carro', 'Oscar Farfán reportó un rayón en el ABC 123.', iso(-2, 18, 10), 'vehiculos'),
+      'av-003': aviso('carros', 'SOAT por vencer', 'El SOAT del ABC 123 vence en 12 días.', iso(-1, 7, 30), 'vehiculos', 'Bogotá'),
+      'av-004': aviso('jefe', 'Novedad en un carro', 'Oscar Farfán reportó un rayón en el ABC 123.', iso(-2, 18, 10), 'vehiculos', 'Bogotá'),
       'av-005': aviso('todos', 'Bienvenido a la demo', 'Bienvenido a la demo. Aquí todos los datos son inventados, puedes probar todo con calma.', iso(0, 7, 0), 'inicio'),
       'av-006': aviso('asistente', 'Pedidos de material por entregar', `Tienes ${Object.values(solicitudes).filter(x => x.estado === 'pendiente').length} pedidos de material por entregar.`, iso(-1, 17, 10), 'inventario'),
       // Historia ampliada: la compra de cascos que pidió Compras y el jabón que ya autorizó la Coordinadora.
@@ -848,5 +887,5 @@
     return { equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad };
   }
 
-  window.DatosDemo = Object.freeze({ VERSION: 26, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
+  window.DatosDemo = Object.freeze({ VERSION: 28, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
 })();

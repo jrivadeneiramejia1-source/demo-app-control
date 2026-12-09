@@ -18,11 +18,13 @@ rules_version = '2';
 //   Reuniones: la Jefe confirma lo que entendió el agente y reparte; Compras y Bodega informan la comida, Bodega la logística y Transporte los carros
 //   que hay, y la Jefe autoriza la comida y los carros (escoge el conductor);
 //   el Conductor confirma el viaje, Logística alista, el Profesional confirma si va y Administrativo registra el acta.
-//   Equipos: el Encargado pide la baja de un equipo y solo la Jefe la aprueba; Soporte y la Jefe verifican (escanean) los equipos.
-//   Vehículos: el Conductor reporta novedades con foto y registra las salidas y llegadas de SU carro; Transporte (nivel «autoriza») aprueba los pedidos de carro,
-//   asigna el conductor, revisa novedades y actualiza documentos, pero NO registra salidas ni llegadas (eso es del Conductor, de la Jefe o de quien la Jefe le dé la
-//   función «registraSalidas»). Bodega ya no tiene Vehículos (la Jefe se lo puede dar a una persona). Los tanqueos (combustible, con la foto del recibo) los crea quien tenga nivel en Vehículos (menos «solo ver»)
-//   a su nombre; no se cambian después (solo la Jefe).
+//   Equipos: cada Encargado ve y maneja solo los equipos, actas y tareas de su sede (Riohacha, Guamal o Bogotá), salvo con el extra «todasSedes»;
+//   Soporte, el Gerente y la Jefe ven las 3 sedes. El Encargado pide la baja de un equipo y solo la Jefe la aprueba o cambia un equipo de sede; Soporte y la Jefe verifican (escanean) los equipos.
+//   Vehículos: el Conductor reporta novedades con foto y registra las salidas y llegadas de SU carro; Transporte (nivel «autoriza») ve y atiende solo los de su sede
+//   (salvo con el extra «todasSedes», como Wilson Muñoz), aprueba los pedidos de carro de esa sede (con un carro de la misma sede), asigna el conductor, revisa novedades
+//   y actualiza documentos, pero NO registra salidas ni llegadas (eso es del Conductor, de la Jefe o de quien la Jefe le dé la función «registraSalidas», limitado a su sede salvo «todasSedes»).
+//   Bodega ya no tiene Vehículos (la Jefe se lo puede dar a una persona). Los tanqueos (combustible, con la foto del recibo) los crea quien tenga nivel en Vehículos (menos «solo ver»)
+//   a su nombre (en su carro o en su sede); no se cambian después (solo la Jefe).
 //   Proveedores: los ven Compras, la Coordinadora, Bodega, Financiero, Gerente y la Jefe; los crean y editan Compras, la Jefe y Bodega con el
 //   extra «compra». Solo la Jefe los borra (la app no deja borrar uno que ya tiene compras).
 //   Reservas de carro (viajes que no son reuniones): las pide quien tenga nivel de trabajo en Vehículos (Conductor, Transporte y la Jefe)
@@ -113,7 +115,14 @@ service cloud.firestore {
     // Lo que la Jefe le marcó a una cuenta propia (permisos por módulo); las personas de prueba usan siempre el de su rol.
     function rolActivo(p) { return p ? (pruebasActivas() ? request.auth.token.email.split('[.]')[0] : '') : (esCuenta() ? perfil().rol : ''); }
     function nivelDe(p, r, m) { return p ? baseDe(r)[m] : perfil().get('permisos', {}).get(m, baseDe(r)[m]); }
-    function tieneExtraDe(p, r, x) { return x in (p ? extrasPrueba() : perfil().get('extras', [])) && r == (x == 'compra' ? 'asistente' : x == 'actas' ? 'soporte' : x == 'general' ? 'gerente' : 'administrativo'); }
+    function tieneExtraDe(p, r, x) {
+      return x in (p ? extrasPrueba() : perfil().get('extras', []))
+        && (x == 'general' ? r == 'gerente'
+          : x == 'compra' ? r == 'asistente'
+          : x == 'todasSedes' ? r in ['carros', 'equipos']
+          : x == 'actas' ? r == 'soporte'
+          : x == 'encargada' && r == 'administrativo');
+    }
     function nivel(m) {
       return correoDePrueba()
         ? baseDe(request.auth.token.email.split('[.]')[0])[m]
@@ -121,6 +130,7 @@ service cloud.firestore {
     }
     // Funciones sueltas por persona (usuarios/<uid>.funciones = { pideCompra, veCantidades, veTodosCarros, registraSalidas, pideCarro }, cada una verdadero o falso): si la Jefe marcó una, vale su marca;
     // si no, vale `porDefecto` (lo de su nivel en el módulo). Las personas de prueba no tienen perfil: usan siempre lo de su nivel.
+    function fnDe(p, id, porDefecto) { return p ? porDefecto : perfil().get('funciones', {}).get(id, porDefecto); }
     function fn(id, porDefecto) { return correoDePrueba() ? porDefecto : perfil().get('funciones', {}).get(id, porDefecto); }
     function esJefe() { return esDemo() && rol() == 'jefe'; }
     function esGerente() { return esDemo() && rol() == 'gerente'; }
@@ -130,14 +140,31 @@ service cloud.firestore {
     function esCoordinador() { return esDemo() && nivel('inventario') == 'coordina'; }
     // Permisos extra que el Gerente o la Jefe le marcan a una cuenta propia (y los fijos de las personas de prueba).
     function extras() { return correoDePrueba() ? extrasPrueba() : perfil().get('extras', []); }
-    // Permisos extra de tres personas de prueba (deben coincidir con personas.js): Ángel (Soporte) revisa las actas, Solanyi es encargada de reuniones y Oscar es el Gerente general.
+    // Permisos extra de cuatro personas de prueba (deben coincidir con personas.js): Oscar es el Gerente general, Ángel (Soporte) revisa las actas,
+    // Solanyi es encargada de reuniones y Wilson (Transporte) ve las 3 sedes. (Oscar va primero para gastar menos expresiones al crear compras.)
     function extrasPrueba() {
-      return request.auth.token.email == 'soporte.angel.ortiz@example.com' ? ['actas'] : request.auth.token.email == 'administrativo.solanyi.surquira@example.com' ? ['encargada']
-        : request.auth.token.email == 'gerente.oscar.munoz@example.com' ? ['general'] : [];
+      return request.auth.token.email == 'gerente.oscar.munoz@example.com' ? ['general']
+        : request.auth.token.email == 'soporte.angel.ortiz@example.com' ? ['actas']
+        : request.auth.token.email == 'administrativo.solanyi.surquira@example.com' ? ['encargada']
+        : request.auth.token.email == 'carros.wilson.munoz@example.com' ? ['todasSedes'] : [];
     }
-    // Cada permiso extra solo vale para su rol (igual que personas.js): «compra» en Bodega, «actas» en Soporte, «encargada» en Administrativo y «general» en Gerente.
+    // Cada permiso extra solo vale para su rol (igual que personas.js): «general» en Gerente, «compra» en Bodega, «todasSedes» en Transporte o Equipos, «actas» en Soporte y «encargada» en Administrativo.
     // «general» (el Gerente general) NO lo puede marcar la Jefe (solo se pone a mano en la consola de Firebase: ver «usuarios» más abajo).
-    function tieneExtra(x) { return x in extras() && rol() == (x == 'compra' ? 'asistente' : x == 'actas' ? 'soporte' : x == 'general' ? 'gerente' : 'administrativo'); }
+    function tieneExtra(x) {
+      return x in extras()
+        && (x == 'general' ? rol() == 'gerente'
+          : x == 'compra' ? rol() == 'asistente'
+          : x == 'todasSedes' ? rol() in ['carros', 'equipos']
+          : x == 'actas' ? rol() == 'soporte'
+          : x == 'encargada' && rol() == 'administrativo');
+    }
+    // Sedes de la empresa (Riohacha, Guamal, Bogotá; las mismas 3 que enBodegas(s)). Documentos y perfiles viejos sin sede valen como Bogotá.
+    // Las personas de prueba nuevas llevan la sede en la 2.ª parte del correo (rol.sede.nombre.apellido@example.com); las del organigrama son de Bogotá.
+    function sedeCorreo() {
+      let p = request.auth.token.email.split('[.]')[1];
+      return p == 'riohacha' ? 'Riohacha' : p == 'guamal' ? 'Guamal' : 'Bogotá';
+    }
+    function miSedeDe(p) { return p ? sedeCorreo() : perfil().get('sede', 'Bogotá'); }
     // Compras, la Jefe, o la persona de Bodega con el permiso extra «compra».
     function esCompras() {
       return esDemo() && (nivel('inventario') in ['compra', 'jefe'] || (nivel('inventario') == 'bodega' && tieneExtra('compra')));
@@ -171,13 +198,28 @@ service cloud.firestore {
         && lineaOk(ls, 0) && lineaOk(ls, 1) && lineaOk(ls, 2) && lineaOk(ls, 3) && lineaOk(ls, 4)
         && cotOk(c, 0) && cotOk(c, 1) && cotOk(c, 2);
     }
-    function veVehiculos() { return esDemo() && nivel('vehiculos') != 'no'; }
+    // Lectura de Vehículos (calcula p, r y n una sola vez para no gastar el límite de 1000 expresiones).
     // (la función «veTodosCarros» se la puede dar la Jefe a un Conductor, o quitar a quien solo mira)
-    // Quien solo reporta en Vehículos (nivel «reporta»: el Conductor) lee SOLO lo de su carro: lo que lleva su correo (conductorCorreo). Los demás niveles con acceso
-    // (Transporte, la Jefe, el Gerente y quien solo consulta) ven todos los carros. La app pide la lista con el filtro «conductorCorreo == mi correo»:
-    // una lista sin filtro la niega Firebase. Vale igual para las personas de prueba.
-    function veTodoVeh() { return veVehiculos() && fn('veTodosCarros', nivel('vehiculos') != 'reporta'); }
-    function suyoVeh() { return veVehiculos() && antes().get('conductorCorreo', '') == request.auth.token.email; }
+    // Quien solo reporta en Vehículos (nivel «reporta»: el Conductor) lee SOLO lo de su carro (conductorCorreo); si tiene «veTodosCarros», solo los de su sede.
+    // Transporte (nivel «autoriza») lee solo los de su sede, salvo con el extra «todasSedes» (Wilson Muñoz). La Jefe, el Gerente y Consulta ven las 3 sedes.
+    // La app pide las listas filtradas por conductorCorreo o sede: una lista sin filtro la niega Firebase. Vale igual para las personas de prueba.
+    function leeVeh() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : 'no';
+      return n != 'no' && (
+        (fnDe(p, 'veTodosCarros', n != 'reporta') && (n in ['jefe', 'ver'] || tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p)))
+        || antes().get('conductorCorreo', '') == request.auth.token.email);
+    }
+    function leeReserva() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : 'no';
+      return n != 'no' && (
+        (fnDe(p, 'veTodosCarros', n != 'reporta') && (n in ['jefe', 'ver'] || tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p)))
+        || antes().get('pideCorreo', '') == request.auth.token.email
+        || antes().get('conductorCorreo', '') == request.auth.token.email);
+    }
     function veReuniones() { return esDemo() && nivel('reuniones') != 'no'; }
     // En Reuniones, «solo ver» y «sin acceso» no actúan.
     function actuaReu() { return esDemo() && !(nivel('reuniones') in ['no', 'ver']); }
@@ -196,21 +238,20 @@ service cloud.firestore {
 
     // Módulos que en esta fase solo se ven: los escribe la Jefe al cargar los datos de prueba.
     // ---------- EQUIPOS (Equipos y Entregas juntas, con el acta virtual) ----------
-    function veEquipos() { return esDemo() && nivel('equipos') != 'no'; }
-    function esEncargadoEq() { return esDemo() && nivel('equipos') in ['encargado', 'jefe']; }
-    function revisaActas() {
+    // (p, r y n se calculan una sola vez por operación para no pasarse del límite de 1000 expresiones de Firebase.)
+    function leeEquipos() {
       let p = request.auth != null && correoDePrueba();
       let r = rolActivo(p);
-      return r == 'jefe' || (r != '' && nivelDe(p, r, 'equipos') == 'soporte' && tieneExtraDe(p, r, 'actas'));
+      let n = r != '' ? nivelDe(p, r, 'equipos') : 'no';
+      return n != 'no' && (n in ['jefe', 'ver', 'soporte'] || tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p));
     }
     function firmaOk(f) { return f is string && f.size() < 80000 && f.matches('^data:image/png;base64,.*'); }
-    // El historial del equipo solo crece: una línea nueva al final y las viejas iguales.
-    function historialEqSigue() {
-      return nuevo().historial is list && nuevo().historial.size() == antes().get('historial', []).size() + 1
-        && nuevo().historial[0:antes().get('historial', []).size()] == antes().get('historial', []);
-    }
     function rutaHoja(h) { return /databases/$(database)/documents/hojas/$(h); }
-    function ultimoPaso() { return nuevo().historial[nuevo().historial.size() - 1]; }
+    function pasoHojaOk() {
+      let u = nuevo().historial[nuevo().historial.size() - 1];
+      return u.hojaId is string && existsAfter(rutaHoja(u.hojaId))
+        && u.tipo == (nuevo().estado == 'asignado' ? 'entrega' : 'devolucion');
+    }
     // Datos de compra y garantía (opcionales): fechas vacías o AAAA-MM-DD, proveedor corto y costo en pesos.
     function fechaOpc(f) { return f == '' || esFecha(f); }
     function compraEqOk() {
@@ -222,75 +263,160 @@ service cloud.firestore {
       return b is map && b.keys().hasOnly(['motivo', 'nota', 'por', 'porRol', 'en']) && b.motivo in ['danado', 'robado', 'perdido', 'obsoleto']
         && b.nota is string && b.nota.size() >= 5 && b.nota.size() <= 200 && b.por is string && b.porRol is string && esFecha(b.en);
     }
-    match /equipos/{id} {
-      allow read: if veEquipos();
-      allow delete: if esJefe();
-      allow create: if (esPrueba() && esJefe()) || (id.matches('^eq-[a-z0-9]{4,30}$') && nuevo().estado == 'bodega' && nuevo().serial is string && nuevo().serial.size() <= 30
-        && nuevo().historial.size() == 1 && compraEqOk() && esEncargadoEq());
-      // El Encargado entrega, recibe, hace mantenimiento y backup (siempre con una línea de historial) y anota los datos de compra y garantía.
-      // Entregar o recibir (pasar a «asignado» o «recibido») solo junto con el acta en esa misma escritura. Un equipo de baja ya no se mueve.
-      // Primero van las condiciones baratas (qué campos cambian y a qué estado) y al final quién es la persona: así cada rama falla rápido
-      // y el límite de 1000 expresiones de las reglas alcanza hasta para la Jefe (que pasa por varias ramas).
-      allow update: if (esPrueba() && esJefe())
-        || (soloCambia(['estado', 'asignadoA', 'asignadoCedula', 'proyecto', 'ultimoMtto', 'ultimoBackup', 'obs', 'pendientes', 'historial', 'fechaCompra', 'garantiaHasta', 'proveedor', 'costo'])
-            && antes().estado != 'baja' && nuevo().estado in ['asignado', 'bodega', 'recibido']
-            && (nuevo().estado != 'asignado' || antes().get('bajaPedida', null) == null) && esEncargadoEq() && historialEqSigue() && compraEqOk()
-            && (nuevo().estado == antes().estado || nuevo().estado == 'bodega'
-                || (ultimoPaso().hojaId is string && existsAfter(rutaHoja(ultimoPaso().hojaId))
-                    && ultimoPaso().tipo == (nuevo().estado == 'asignado' ? 'entrega' : 'devolucion'))))
-        // Pedir la baja: el Encargado deja la solicitud (con su línea de historial) y el equipo sigue donde está hasta que la Jefe decida.
-        || (soloCambia(['bajaPedida', 'historial']) && antes().estado in ['bodega', 'recibido'] && antes().get('bajaPedida', null) == null && nuevo().bajaPedida != null
-            && bajaOk(nuevo().bajaPedida) && nuevo().bajaPedida.porRol == rol() && historialEqSigue() && esEncargadoEq())
-        // Solo la Jefe da de baja: aprueba lo pedido (sin cambiarlo) o la hace directa. El equipo pasa a «baja» con la fecha y quién la aprobó.
-        || (soloCambia(['estado', 'bajaPedida', 'bajaPor', 'bajaEn', 'historial']) && nuevo().estado == 'baja' && antes().estado in ['bodega', 'recibido']
-            && bajaOk(nuevo().bajaPedida) && nuevo().bajaPedida == (antes().get('bajaPedida', null) == null ? nuevo().bajaPedida : antes().bajaPedida)
-            && (antes().get('bajaPedida', null) != null || nuevo().bajaPedida.porRol == rol()) && nuevo().bajaPor is string && esFecha(nuevo().bajaEn)
-            && historialEqSigue() && esJefe())
-        // La Jefe también puede no aprobar lo pedido: la solicitud se quita y el equipo sigue igual.
-        || (soloCambia(['bajaPedida', 'historial']) && nuevo().bajaPedida == null && antes().estado in ['bodega', 'recibido'] && antes().get('bajaPedida', null) != null
-            && historialEqSigue() && esJefe())
-        // Verificar (contar y escanear): Soporte y la Jefe dejan la fecha y quién lo verificó, sin tocar nada más.
-        || (soloCambia(['verificadoEn', 'verificadoPor']) && antes().estado != 'baja' && esFecha(nuevo().verificadoEn) && nuevo().verificadoPor is string
-            && nuevo().verificadoPor.size() <= 80 && (esJefe() || (esDemo() && nivel('equipos') == 'soporte')));
+    function creaEquipo(id) {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'equipos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (n in ['encargado', 'jefe'] && id.matches('^eq-[a-z0-9]{4,30}$') && nuevo().estado == 'bodega'
+            && nuevo().serial is string && nuevo().serial.size() <= 30 && nuevo().historial.size() == 1
+            && compraEqOk() && enBodegas(nuevo().get('sede', ''))
+            && (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || nuevo().sede == miSedeDe(p))));
     }
-    // Actas (como la hoja de papel): las crea el Encargado con la firma de quien recibe; el id es «ac» + el número,
-    // así dos actas no quedan con el mismo número. La devolución se agrega a la misma acta (con su firma).
-    // Soporte (con el permiso de actas) las revisa, pero nadie revisa las suyas. Si tienen un problema, el Encargado
-    // las corrige y vuelven a revisión. No se borran (solo la Jefe).
-    match /hojas/{id} {
-      allow read: if veEquipos();
+    // El Encargado entrega, recibe, hace mantenimiento y backup (siempre con una línea de historial) y anota los datos de compra y garantía, solo en su sede (salvo «todasSedes»).
+    // Entregar o recibir (pasar a «asignado» o «recibido») solo junto con el acta en esa misma escritura. Un equipo de baja ya no se mueve.
+    // (Cada acción va en su propia regla allow update: así cada una tiene su propio límite de 1000 expresiones en Firebase.)
+    function actualizaEqMovimiento() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'equipos') : '';
+      return n in ['encargado', 'jefe']
+        && soloCambia(['estado', 'asignadoA', 'asignadoCedula', 'proyecto', 'ultimoMtto', 'ultimoBackup', 'obs', 'pendientes', 'historial', 'fechaCompra', 'garantiaHasta', 'proveedor', 'costo'])
+        && antes().estado != 'baja' && nuevo().estado in ['asignado', 'bodega', 'recibido']
+        && (nuevo().estado != 'asignado' || antes().get('bajaPedida', null) == null)
+        && (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))
+        && historialSigue() && compraEqOk()
+        && (nuevo().estado == antes().estado || nuevo().estado == 'bodega' || pasoHojaOk());
+    }
+    // Pedir la baja: el Encargado deja la solicitud (con su línea de historial) y el equipo sigue donde está hasta que la Jefe decida.
+    function actualizaEqPideBaja() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'equipos') : '';
+      return n in ['encargado', 'jefe'] && soloCambia(['bajaPedida', 'historial'])
+        && antes().estado in ['bodega', 'recibido'] && antes().get('bajaPedida', null) == null && nuevo().bajaPedida != null
+        && bajaOk(nuevo().bajaPedida) && nuevo().bajaPedida.porRol == r
+        && (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))
+        && historialSigue();
+    }
+    // Solo la Jefe: cargar datos de prueba, dar de baja (aprobar lo pedido o directa), no aprobar lo pedido, o trasladar un equipo de sede.
+    function actualizaEqJefe() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      return r == 'jefe' && (p || (historialSigue() && (
+        // Dar de baja: aprueba lo pedido (sin cambiarlo) o la hace directa. El equipo pasa a «baja» con la fecha y quién la aprobó.
+        (soloCambia(['estado', 'bajaPedida', 'bajaPor', 'bajaEn', 'historial']) && nuevo().estado == 'baja' && antes().estado in ['bodega', 'recibido']
+            && bajaOk(nuevo().bajaPedida) && nuevo().bajaPedida == (antes().get('bajaPedida', null) == null ? nuevo().bajaPedida : antes().bajaPedida)
+            && (antes().get('bajaPedida', null) != null || nuevo().bajaPedida.porRol == r) && nuevo().bajaPor is string && esFecha(nuevo().bajaEn))
+        // No aprobar lo pedido: la solicitud se quita y el equipo sigue igual.
+        || (soloCambia(['bajaPedida', 'historial']) && nuevo().bajaPedida == null && antes().estado in ['bodega', 'recibido']
+            && antes().get('bajaPedida', null) != null)
+        // Traslado de sede: solo la Jefe cambia un equipo de sede (si no está de baja), dejando una línea en el historial.
+        || (soloCambia(['sede', 'historial']) && antes().estado != 'baja'
+            && enBodegas(nuevo().get('sede', '')) && nuevo().sede != antes().get('sede', 'Bogotá')))));
+    }
+    // Verificar (contar y escanear): Soporte y la Jefe dejan la fecha y quién lo verificó, sin tocar nada más.
+    function actualizaEqVerifica() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'equipos') : '';
+      return (r == 'jefe' || n == 'soporte') && soloCambia(['verificadoEn', 'verificadoPor'])
+        && antes().estado != 'baja' && esFecha(nuevo().verificadoEn)
+        && nuevo().verificadoPor is string && nuevo().verificadoPor.size() <= 80;
+    }
+    match /equipos/{id} {
+      allow read: if leeEquipos();
       allow delete: if esJefe();
-      allow create: if (esPrueba() && esJefe()) || (esEncargadoEq()
-        && nuevo().numero is int && id == 'ac' + string(nuevo().numero)
-        && nuevo().porRol == rol() && nuevo().revision == 'pendiente' && nuevo().devoluciones == []
-        && nuevo().persona is string && nuevo().persona.size() >= 5 && nuevo().persona.size() <= 80
-        && nuevo().cedula is string && nuevo().cedula.matches('^[0-9]{5,12}$')
-        && nuevo().equipos is list && nuevo().equipos.size() >= 1 && nuevo().equipos.size() <= 20
-        && nuevo().otros is list && nuevo().otros.size() <= 30
-        && firmaOk(nuevo().firmaPersona) && !nuevo().keys().hasAny(['foto']));
-      allow update: if (esPrueba() && esJefe())
-        || (revisaActas() && antes().revision == 'pendiente' && antes().porRol != rol() && nuevo().revision in ['ok', 'problema']
-            && soloCambia(['revision', 'revisadaPor', 'revisadaEn', 'notaRevision']))
-        || (esEncargadoEq() && antes().revision == 'problema' && nuevo().revision == 'pendiente'
+      allow create: if creaEquipo(id);
+      allow update: if actualizaEqMovimiento();
+      allow update: if actualizaEqPideBaja();
+      allow update: if actualizaEqJefe();
+      allow update: if actualizaEqVerifica();
+    }
+    // Actas (como la hoja de papel): las crea el Encargado con la firma de quien recibe (en su sede, salvo «todasSedes»); el id es «ac» + el número,
+    // así dos actas no quedan con el mismo número. La devolución se agrega a la misma acta (con su firma).
+    // Soporte (con el permiso de actas) las revisa en todas las sedes, pero nadie revisa las suyas. Si tienen un problema, el Encargado
+    // de esa sede las corrige y vuelven a revisión. No se borran (solo la Jefe).
+    function devolucionSigue() {
+      let ds = antes().get('devoluciones', []);
+      return nuevo().devoluciones is list && nuevo().devoluciones.size() == ds.size() + 1
+        && (ds.size() == 0 || nuevo().devoluciones[0:ds.size()] == ds)
+        && firmaOk(nuevo().devoluciones[ds.size()].firma);
+    }
+    function creaHoja(id) {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'equipos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (n in ['encargado', 'jefe']
+            && enBodegas(nuevo().get('sede', ''))
+            && (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || nuevo().sede == miSedeDe(p))
+            && nuevo().numero is int && nuevo().numero >= 1
+            && (id == 'ac' + string(nuevo().numero)
+                || id == 'ac-' + (nuevo().sede == 'Riohacha' ? 'rio' : nuevo().sede == 'Guamal' ? 'gua' : 'bog') + '-' + string(nuevo().numero))
+            && nuevo().porRol == r && nuevo().revision == 'pendiente' && nuevo().devoluciones == []
+            && nuevo().persona is string && nuevo().persona.size() >= 5 && nuevo().persona.size() <= 80
+            && nuevo().cedula is string && nuevo().cedula.matches('^[0-9]{5,12}$')
+            && nuevo().equipos is list && nuevo().equipos.size() >= 1 && nuevo().equipos.size() <= 20
+            && nuevo().otros is list && nuevo().otros.size() <= 30
+            && firmaOk(nuevo().firmaPersona) && !nuevo().keys().hasAny(['foto'])));
+    }
+    function actualizaHoja() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'equipos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || ((r == 'jefe' || (n == 'soporte' && tieneExtraDe(p, r, 'actas')))
+            && soloCambia(['revision', 'revisadaPor', 'revisadaEn', 'notaRevision'])
+            && antes().revision == 'pendiente' && antes().porRol != r && nuevo().revision in ['ok', 'problema'])
+        || (n in ['encargado', 'jefe']
             && soloCambia(['persona', 'cedula', 'proyecto', 'codigoProyecto', 'firmaPersona', 'revision', 'revisadaPor', 'revisadaEn', 'notaRevision'])
+            && antes().revision == 'problema' && nuevo().revision == 'pendiente'
             && nuevo().get('notaRevision', '') == ''
             && nuevo().persona is string && nuevo().persona.size() >= 5 && nuevo().persona.size() <= 80
-            && nuevo().cedula is string && nuevo().cedula.matches('^[0-9]{5,12}$') && firmaOk(nuevo().firmaPersona))
+            && nuevo().cedula is string && nuevo().cedula.matches('^[0-9]{5,12}$') && firmaOk(nuevo().firmaPersona)
+            && (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p)))
         // Devolución: una más al final (las anteriores iguales), con su firma; el acta vuelve a revisión.
-        || (esEncargadoEq() && nuevo().revision == 'pendiente'
+        || (n in ['encargado', 'jefe']
             && soloCambia(['devoluciones', 'revision', 'revisadaPor', 'revisadaEn', 'notaRevision'])
-            && nuevo().devoluciones is list && nuevo().devoluciones.size() == antes().get('devoluciones', []).size() + 1
-            && nuevo().devoluciones[0:antes().get('devoluciones', []).size()] == antes().get('devoluciones', [])
-            && firmaOk(nuevo().devoluciones[nuevo().devoluciones.size() - 1].firma));
+            && nuevo().revision == 'pendiente' && devolucionSigue()
+            && (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))));
     }
-    // Agenda: Soporte o la Jefe le programan tareas al Encargado; él las marca hechas.
-    match /tareasEq/{id} {
-      allow read: if veEquipos();
+    match /hojas/{id} {
+      allow read: if leeEquipos();
       allow delete: if esJefe();
-      allow create: if (esPrueba() && esJefe()) || (esDemo() && nivel('equipos') in ['soporte', 'jefe'] && nuevo().pidioRol == rol()
-        && nuevo().estado == 'pendiente' && nuevo().tipo in ['mantenimiento', 'backup', 'revision']);
-      allow update: if (esPrueba() && esJefe()) || (esEncargadoEq() && antes().estado == 'pendiente' && nuevo().estado == 'hecha'
-        && soloCambia(['estado', 'hechaPor', 'hechaEn', 'resultado']));
+      allow create: if creaHoja(id);
+      allow update: if actualizaHoja();
+    }
+    // Agenda: Soporte o la Jefe le programan tareas al Encargado (indicando la sede); él marca hechas las de su sede (salvo «todasSedes»).
+    function creaTareaEq() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'equipos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (n in ['soporte', 'jefe'] && nuevo().pidioRol == r
+            && nuevo().estado == 'pendiente' && nuevo().tipo in ['mantenimiento', 'backup', 'revision']
+            && enBodegas(nuevo().get('sede', ''))));
+    }
+    function actualizaTareaEq() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'equipos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (n in ['encargado', 'jefe'] && soloCambia(['estado', 'hechaPor', 'hechaEn', 'resultado'])
+            && antes().estado == 'pendiente' && nuevo().estado == 'hecha'
+            && (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))));
+    }
+    match /tareasEq/{id} {
+      allow read: if leeEquipos();
+      allow delete: if esJefe();
+      allow create: if creaTareaEq();
+      allow update: if actualizaTareaEq();
     }
 
     // Vehículos: hoja de vida de cada carro. Transporte asigna, actualiza documentos y manda al taller;
@@ -313,28 +439,50 @@ service cloud.firestore {
     // «en taller» (o se queda como está, por ejemplo con el carro en uso mientras actualiza un documento). «en uso» solo lo pone una salida y solo se quita con una llegada.
     function tallerOk() { return nuevo().estado == antes().estado || (antes().estado in ['disponible', 'en-taller'] && nuevo().estado in ['disponible', 'en-taller']); }
     // Registran la salida y la llegada de un carro: el Conductor, solo las de SU carro; la Jefe, las de cualquiera; y quien tenga nivel de trabajo en Vehículos y la función
-    // «registraSalidas» (la Jefe se la da a una persona; por defecto nadie), las de cualquiera. Transporte, sin esa función, no.
-    function sacaCarro(v) {
-      let n = nivel('vehiculos');
-      return n == 'jefe' || (n == 'reporta' && v.get('conductorCorreo', '') == request.auth.token.email) || (n in ['reporta', 'autoriza'] && fn('registraSalidas', false));
+    // «registraSalidas» (la Jefe se la da a una persona; por defecto nadie), las de los carros de su sede (o todas las sedes si tiene «todasSedes»). Transporte, sin esa función, no.
+    function sacaCarroDe(p, r, n, v) {
+      return n == 'jefe'
+        || (n == 'reporta' && v.get('conductorCorreo', '') == request.auth.token.email)
+        || (n in ['reporta', 'autoriza'] && fnDe(p, 'registraSalidas', false) && (tieneExtraDe(p, r, 'todasSedes') || v.get('sede', 'Bogotá') == miSedeDe(p)));
+    }
+    function entregaVehOk(id) {
+      let e = getAfter(rutaEnt(nuevo().ultimaEntrega)).data;
+      return e.vehiculoId == id && e.km == nuevo().km && e.tipo == (nuevo().estado == 'en-uso' ? 'salida' : 'llegada');
+    }
+    // (Cada acción va en su propia regla allow update: así mttosOk() nunca aparece dos veces y cada una tiene su propio límite de 1000 expresiones.)
+    function actualizaVehJefe() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      return r == 'jefe' && mttosOk() && conductorCorreoOk() && enBodegas(nuevo().get('sede', 'Bogotá'));
+    }
+    function actualizaVehTransporte() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : '';
+      return n == 'autoriza' && soloCambia(['conductor', 'conductorCorreo', 'soat', 'tecno', 'estado', 'km', 'historial', 'mttos'])
+        && (tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))
+        && nuevo().km is number && nuevo().km >= antes().km && tallerOk()
+        && esFecha(nuevo().soat) && esFecha(nuevo().tecno) && historialSigue() && mttosOk() && conductorCorreoOk() && conductorJunto();
+    }
+    // La salida o llegada: solo junto con la entrega que se registra en ese mismo momento (el estado pasa de disponible a en uso o al revés). La hace quien «saca el carro» (ver arriba):
+    // el Conductor con SU carro (el que tiene asignado), o quien tenga la función «registraSalidas». No cambia quién lo tiene asignado ni la sede.
+    function actualizaVehSalida(id) {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : '';
+      return n in ['reporta', 'autoriza', 'jefe']
+        && soloCambia(['estado', 'km', 'historial', 'ultimaEntrega']) && sacaCarroDe(p, r, n, antes())
+        && antes().estado in ['disponible', 'en-uso'] && nuevo().estado in ['disponible', 'en-uso'] && nuevo().estado != antes().estado
+        && nuevo().km is number && nuevo().km >= antes().km && nuevo().km <= antes().km + 3000 && historialSigue()
+        && nuevo().ultimaEntrega is string && !exists(rutaEnt(nuevo().ultimaEntrega)) && entregaVehOk(id);
     }
     match /vehiculos/{id} {
-      allow read: if veTodoVeh() || suyoVeh();
-      allow create, delete: if esJefe();
-      // (esDemo() una sola vez al principio: así cada rama gasta menos de las 1000 expresiones que permite Firebase.)
-      allow update: if esDemo() && ((rol() == 'jefe' && mttosOk() && conductorCorreoOk())
-        || (nivel('vehiculos') == 'autoriza' && soloCambia(['conductor', 'conductorCorreo', 'soat', 'tecno', 'estado', 'km', 'historial', 'mttos'])
-            && nuevo().km is number && nuevo().km >= antes().km && tallerOk()
-            && esFecha(nuevo().soat) && esFecha(nuevo().tecno) && historialSigue() && mttosOk() && conductorCorreoOk() && conductorJunto())
-        // La salida o llegada: solo junto con la entrega que se registra en ese mismo momento (el estado pasa de disponible a en uso o al revés). La hace quien «saca el carro» (ver arriba):
-        // el Conductor con SU carro (el que tiene asignado), o quien tenga la función «registraSalidas». No cambia quién lo tiene asignado.
-        || (soloCambia(['estado', 'km', 'historial', 'ultimaEntrega']) && sacaCarro(antes())
-            && antes().estado in ['disponible', 'en-uso'] && nuevo().estado in ['disponible', 'en-uso'] && nuevo().estado != antes().estado
-            && nuevo().km is number && nuevo().km >= antes().km && nuevo().km <= antes().km + 3000 && historialSigue()
-            && nuevo().ultimaEntrega is string && !exists(rutaEnt(nuevo().ultimaEntrega))
-            && getAfter(rutaEnt(nuevo().ultimaEntrega)).data.vehiculoId == id
-            && getAfter(rutaEnt(nuevo().ultimaEntrega)).data.km == nuevo().km
-            && getAfter(rutaEnt(nuevo().ultimaEntrega)).data.tipo == (nuevo().estado == 'en-uso' ? 'salida' : 'llegada')));
+      allow read: if leeVeh();
+      allow create: if esJefe() && enBodegas(nuevo().get('sede', 'Bogotá'));
+      allow delete: if esJefe();
+      allow update: if actualizaVehJefe();
+      allow update: if actualizaVehTransporte();
+      allow update: if actualizaVehSalida(id);
     }
 
     // Datos de la foto tomada con la cámara de la app (opcionales: los registros viejos no los traen).
@@ -345,38 +493,56 @@ service cloud.firestore {
       let i = nuevo().get('fotoInfo', null);
       return i == null || (i is map && i.keys().hasOnly(['tomadaEn', 'lat', 'lon', 'precision', 'gps', 'origen']) && i.keys().hasAll(['tomadaEn', 'lat', 'lon', 'precision', 'gps', 'origen'])
         && i.tomadaEn is string && i.tomadaEn.size() <= 40 && numOpc(i, 'lat', -90, 90) && numOpc(i, 'lon', -180, 180) && numOpc(i, 'precision', 0, 100000)
-        && i.gps in ['ok', 'negado', 'sin-senal', 'no-hay'] && i.origen in ['camara', 'archivo']);
+        && i.gps in ['ok', 'negado', 'sin-senal', 'no-hay'] && i.origen in ['camara', 'archivo', 'telefono']);
     }
     function servidorEnOk() { return nuevo().get('servidorEn', request.time) == request.time; }
     function fotoDatosOk() { return fotoInfoOk() && servidorEnOk(); }
-    // Cada novedad, tanqueo y salida o llegada trae el correo del conductor asignado a su carro (conductorCorreo), copiado del carro en ese momento: así se sabe de
-    // qué conductor es y el Conductor lee solo lo de su carro. Quien tiene nivel «reporta» (el Conductor) solo registra cosas de SU carro.
-    function conCarroOk() {
+    // Cada novedad, tanqueo y salida o llegada trae el correo del conductor asignado (conductorCorreo) y la sede del carro (sede), copiados del carro en ese momento:
+    // así el Conductor lee solo lo de su carro y Transporte solo lo de su sede (salvo «todasSedes»). Quien tiene nivel «reporta» (el Conductor) solo registra cosas de SU carro.
+    function conCarroOkDe(p, r, n) {
       let v = get(rutaVeh(nuevo().vehiculoId)).data;
-      return nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '') && (nivel('vehiculos') != 'reporta' || v.get('conductorCorreo', '') == request.auth.token.email);
+      let s = v.get('sede', 'Bogotá');
+      return nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '')
+        && nuevo().get('sede', null) == s
+        && (n == 'reporta' ? v.get('conductorCorreo', '') == request.auth.token.email : (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || s == miSedeDe(p)));
     }
-    // Novedades de un carro: siempre con foto, sin revisar al nacer. Las revisan Transporte o la Jefe.
+    function creaNovedad() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (n in ['reporta', 'autoriza', 'jefe']
+            && nuevo().keys().hasOnly(['vehiculoId', 'placa', 'tipo', 'fecha', 'km', 'descripcion', 'foto', 'reporta', 'reportaRol', 'costo', 'revisada', 'revisadaPor', 'revisadaEn', 'nota', 'conductorCorreo', 'sede', 'fotoInfo', 'servidorEn'])
+            && fotoDatosOk() && nuevo().reportaRol == r && nuevo().revisada == false && nuevo().vehiculoId is string && conCarroOkDe(p, r, n)
+            && nuevo().tipo in ['llanta', 'choque', 'rayon', 'mantenimiento', 'otro']
+            && nuevo().foto is string && nuevo().foto.size() < 400000 && nuevo().foto.matches('^data:image/jpeg;base64,.*')
+            && nuevo().costo is number && (nuevo().costo == 0 || n != 'reporta')));
+    }
+    function actualizaNovedad() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || ((r == 'jefe' || (n == 'autoriza' && (tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))))
+            && soloCambia(['costo', 'revisada', 'revisadaPor', 'revisadaEn', 'nota']) && nuevo().costo is number && nuevo().costo >= 0
+            && antes().revisada == false && nuevo().revisada == true && nuevo().get('nota', '') is string && nuevo().get('nota', '').size() <= 160));
+    }
+    // Novedades de un carro: siempre con foto, sin revisar al nacer. Las revisan Transporte (de esa sede o con «todasSedes») o la Jefe.
     match /novedades/{id} {
-      allow read: if veTodoVeh() || suyoVeh();
-      // La Jefe de prueba las crea al cargar los datos de ejemplo.
-      allow create: if (esPrueba() && esJefe()) || (esDemo() && nivel('vehiculos') in ['reporta', 'autoriza', 'jefe']
-        && nuevo().keys().hasOnly(['vehiculoId', 'placa', 'tipo', 'fecha', 'km', 'descripcion', 'foto', 'reporta', 'reportaRol', 'costo', 'revisada', 'revisadaPor', 'revisadaEn', 'nota', 'conductorCorreo', 'fotoInfo', 'servidorEn'])
-        && fotoDatosOk() && nuevo().reportaRol == rol() && nuevo().revisada == false && nuevo().vehiculoId is string && conCarroOk()
-        && nuevo().tipo in ['llanta', 'choque', 'rayon', 'mantenimiento', 'otro']
-        && nuevo().foto is string && nuevo().foto.size() < 400000 && nuevo().foto.matches('^data:image/jpeg;base64,.*')
-        && nuevo().costo is number && (nuevo().costo == 0 || nivel('vehiculos') != 'reporta'));
-      // La Jefe de prueba la reescribe al cargar o reiniciar los datos de ejemplo.
-      allow update: if (esPrueba() && esJefe()) || (esJefe() || (esDemo() && nivel('vehiculos') == 'autoriza'))
-        && soloCambia(['costo', 'revisada', 'revisadaPor', 'revisadaEn', 'nota']) && nuevo().costo is number && nuevo().costo >= 0
-        && antes().revisada == false && nuevo().revisada == true && nuevo().get('nota', '').size() <= 160;
+      allow read: if leeVeh();
+      allow create: if creaNovedad();
+      allow update: if actualizaNovedad();
       allow delete: if esJefe();
     }
 
     // Salidas y llegadas de los carros: con las 5 fotos (cada una pequeña) y la revisión. No se cambian después.
     // Si la salida o la llegada es de una reserva (reservaId), esa reserva tiene que estar aprobada y ser de ese mismo carro.
+    function resEntregaCoincide(r) { let d = get(rutaRes(r)).data; return d.estado == 'aprobada' && d.vehiculoId == nuevo().vehiculoId; }
     function reservaDeEntregaOk() {
       let r = nuevo().get('reservaId', '');
-      return r is string && (r == '' || (exists(rutaRes(r)) && get(rutaRes(r)).data.estado == 'aprobada' && get(rutaRes(r)).data.vehiculoId == nuevo().vehiculoId));
+      return r is string && (r == '' || (exists(rutaRes(r)) && resEntregaCoincide(r)));
     }
     // Una SALIDA lleva marcados en «Bien» los 4 puntos críticos de la revisión (frenos, llantas, luces y dirección): con uno mal el carro no sale.
     function salidaOk() {
@@ -388,57 +554,84 @@ service cloud.firestore {
     function vigente(f) {
       return request.time < timestamp.date(int(f.split('-')[0]), int(f.split('-')[1]), int(f.split('-')[2])) + duration.value(29, 'h');
     }
-    // Además, la salida o llegada lleva el correo del conductor del carro, y solo la registra quien «saca el carro» (el Conductor, en SU carro; la Jefe; o quien tenga la función «registraSalidas»).
-    function papelesParaSalir() {
+    // Además, la salida o llegada lleva el correo del conductor y la sede del carro, y solo la registra quien «saca el carro» (el Conductor, en SU carro; la Jefe; o quien tenga la función «registraSalidas» en su sede).
+    function papelesParaSalirDe(p, r, n) {
       let v = get(rutaVeh(nuevo().vehiculoId)).data;
-      return nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '') && sacaCarro(v)
+      return nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '')
+        && nuevo().get('sede', null) == v.get('sede', 'Bogotá')
+        && sacaCarroDe(p, r, n, v)
         && (nuevo().tipo == 'llegada' || (vigente(v.soat) && vigente(v.tecno)));
     }
+    function fotosEntregaOk() {
+      let f = nuevo().fotos;
+      return f.keys().hasOnly(['frente', 'atras', 'izquierda', 'derecha', 'llantas'])
+        && f.keys().hasAll(['frente', 'atras', 'izquierda', 'derecha', 'llantas'])
+        && f.frente is string && f.frente.size() < 200000
+        && f.atras is string && f.atras.size() < 200000
+        && f.izquierda is string && f.izquierda.size() < 200000
+        && f.derecha is string && f.derecha.size() < 200000
+        && f.llantas is string && f.llantas.size() < 200000;
+    }
+    function creaEntrega() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (n in ['reporta', 'autoriza', 'jefe']
+            && nuevo().porRol == r && fotoDatosOk() && nuevo().tipo in ['salida', 'llegada']
+            && salidaOk() && papelesParaSalirDe(p, r, n) && reservaDeEntregaOk() && fotosEntregaOk()));
+    }
     match /entregas/{id} {
-      allow read: if veTodoVeh() || suyoVeh();
-      allow create: if (esPrueba() && esJefe()) || (esDemo()
-        && nuevo().porRol == rol() && fotoDatosOk() && nuevo().tipo in ['salida', 'llegada'] && salidaOk() && papelesParaSalir() && reservaDeEntregaOk()
-        && nuevo().fotos.keys().hasOnly(['frente', 'atras', 'izquierda', 'derecha', 'llantas'])
-        && nuevo().fotos.keys().hasAll(['frente', 'atras', 'izquierda', 'derecha', 'llantas'])
-        && nuevo().fotos.frente is string && nuevo().fotos.frente.size() < 200000
-        && nuevo().fotos.atras is string && nuevo().fotos.atras.size() < 200000
-        && nuevo().fotos.izquierda is string && nuevo().fotos.izquierda.size() < 200000
-        && nuevo().fotos.derecha is string && nuevo().fotos.derecha.size() < 200000
-        && nuevo().fotos.llantas is string && nuevo().fotos.llantas.size() < 200000);
+      allow read: if leeVeh();
+      allow create: if creaEntrega();
       allow update, delete: if esJefe();
     }
 
-    // Tanqueos: cada vez que un carro echa combustible, con la foto del recibo (JPEG pequeña). Los crean el Conductor, Transporte y
-    // la Jefe a su nombre, para un carro que existe (con la placa de ese carro y la fecha como la de la app: AAAA-MM-DD o con hora). No se cambian ni se borran después (solo la Jefe). Con ellos se calcula cuántos km
+    // Tanqueos: cada vez que un carro echa combustible, con la foto del recibo (JPEG pequeña). Los crean el Conductor, Transporte (en su sede o con «todasSedes») y
+    // la Jefe a su nombre, para un carro que existe (con la placa, sede y fecha como la de la app: AAAA-MM-DD o con hora). No se cambian ni se borran después (solo la Jefe). Con ellos se calcula cuántos km
     // rinde cada carro y cuánto cuesta. La Jefe de prueba los carga y reinicia con los datos de ejemplo.
-    function tanqueoCarroOk() {
+    function tanqueoCarroOkDe(p, r, n) {
       let v = get(rutaVeh(nuevo().vehiculoId)).data;
-      return v.placa == nuevo().placa && nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '') && (nivel('vehiculos') != 'reporta' || v.get('conductorCorreo', '') == request.auth.token.email);
+      let s = v.get('sede', 'Bogotá');
+      return v.placa == nuevo().placa && nuevo().get('conductorCorreo', null) == v.get('conductorCorreo', '')
+        && nuevo().get('sede', null) == s
+        && (n == 'reporta' ? v.get('conductorCorreo', '') == request.auth.token.email : (n == 'jefe' || tieneExtraDe(p, r, 'todasSedes') || s == miSedeDe(p)));
+    }
+    function creaTanqueo() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (n in ['reporta', 'autoriza', 'jefe']
+            && nuevo().keys().hasOnly(['vehiculoId', 'placa', 'fecha', 'km', 'galones', 'valor', 'lleno', 'foto', 'por', 'porRol', 'conductorCorreo', 'sede', 'fotoInfo', 'servidorEn'])
+            && fotoDatosOk() && nuevo().vehiculoId is string && nuevo().placa is string && tanqueoCarroOkDe(p, r, n)
+            && nuevo().fecha is string && nuevo().fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.]+Z?)?$') && nuevo().por is string && nuevo().por.size() <= 80 && nuevo().porRol == r
+            && nuevo().km is number && nuevo().km >= 0 && nuevo().galones is number && nuevo().galones > 0 && nuevo().galones <= 100
+            && nuevo().valor is number && nuevo().valor > 0 && nuevo().valor <= 5000000 && nuevo().lleno is bool
+            && nuevo().foto is string && nuevo().foto.size() < 400000 && nuevo().foto.matches('^data:image/jpeg;base64,.*')));
     }
     match /tanqueos/{id} {
-      allow read: if veTodoVeh() || suyoVeh();
-      allow create: if (esPrueba() && esJefe()) || (esDemo() && nivel('vehiculos') in ['reporta', 'autoriza', 'jefe']
-        && nuevo().keys().hasOnly(['vehiculoId', 'placa', 'fecha', 'km', 'galones', 'valor', 'lleno', 'foto', 'por', 'porRol', 'conductorCorreo', 'fotoInfo', 'servidorEn'])
-        && fotoDatosOk() && nuevo().vehiculoId is string && nuevo().placa is string && tanqueoCarroOk()
-        && nuevo().fecha is string && nuevo().fecha.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}(T[0-9:.]+Z?)?$') && nuevo().por is string && nuevo().por.size() <= 80 && nuevo().porRol == rol()
-        && nuevo().km is number && nuevo().km >= 0 && nuevo().galones is number && nuevo().galones > 0 && nuevo().galones <= 100
-        && nuevo().valor is number && nuevo().valor > 0 && nuevo().valor <= 5000000 && nuevo().lleno is bool
-        && nuevo().foto is string && nuevo().foto.size() < 400000 && nuevo().foto.matches('^data:image/jpeg;base64,.*'));
+      allow read: if leeVeh();
+      allow create: if creaTanqueo();
       allow update, delete: if esJefe();
     }
 
     // Reservas de carro para un viaje que no es una reunión. Pasos: pedida -> aprobada (con el carro y el conductor) o rechazada; una pedida o aprobada se puede cancelar.
-    //   Las pide quien tenga nivel de trabajo en Vehículos, a su nombre y con su correo (el del token). Las aprueban o rechazan Transporte o la Jefe, nunca quien la pidió.
-    //   Al aprobar, el carro tiene que existir, no estar en el taller y tener el SOAT y la técnico-mecánica vigentes ese día. (Que no haya otra reserva ni reunión con ese carro
+    //   Las pide quien tenga nivel de trabajo en Vehículos, a su nombre, con su correo (el del token) y su sede. Las aprueban o rechazan Transporte (de esa sede o con «todasSedes») o la Jefe, nunca quien la pidió.
+    //   Al aprobar, el carro tiene que existir, ser de la misma sede, no estar en el taller y tener el SOAT y la técnico-mecánica vigentes ese día. (Que no haya otra reserva ni reunión con ese carro
     //   el mismo día lo revisa la app: las reglas no pueden contar documentos.) La Jefe de prueba las carga y reinicia con los datos de ejemplo.
     // (la función «pideCarro» la da o quita la Jefe: sin marca vale lo del nivel; quien solo ve también puede pedir si se la dan, y quien no tiene acceso a Vehículos no)
-    function pideVeh() { return veVehiculos() && fn('pideCarro', nivel('vehiculos') in ['reporta', 'autoriza', 'jefe']); }
-    function adminVeh() { return esJefe() || (esDemo() && nivel('vehiculos') == 'autoriza'); }
+    function pideVehDe(p, n) { return n != 'no' && fnDe(p, 'pideCarro', n in ['reporta', 'autoriza', 'jefe']); }
+    function adminVehDe(p, r, n) { return r == 'jefe' || (n == 'autoriza' && (tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))); }
     function rutaVeh(v) { return /databases/$(database)/documents/vehiculos/$(v); }
     function rutaRes(r) { return /databases/$(database)/documents/reservas/$(r); }
     function carroLibreOk(fecha) {
       let v = get(rutaVeh(nuevo().vehiculoId)).data;
-      return v.placa == nuevo().placa && v.estado != 'en-taller' && v.soat >= fecha && v.tecno >= fecha && nuevo().get('conductorCorreo', '') == v.get('conductorCorreo', '');
+      return v.placa == nuevo().placa && v.estado != 'en-taller' && v.soat >= fecha && v.tecno >= fecha
+        && nuevo().get('conductorCorreo', '') == v.get('conductorCorreo', '')
+        && v.get('sede', 'Bogotá') == antes().get('sede', 'Bogotá');
     }
     function apruebaOk() {
       return nuevo().vehiculoId is string && nuevo().placa is string && exists(rutaVeh(nuevo().vehiculoId)) && carroLibreOk(antes().fecha)
@@ -450,21 +643,39 @@ service cloud.firestore {
         && nuevo().decidePor is string && esFechaOHora(nuevo().decideEn) && nuevo().decideCorreo == request.auth.token.email;
     }
     function noEsMia() { return antes().get('pideCorreo', '') != request.auth.token.email; }
-    // Reservas: quien solo reporta lee las que pidió él (pideCorreo) y las de su carro (conductorCorreo).
-    match /reservas/{id} {
-      allow read: if veTodoVeh() || (veVehiculos() && (antes().get('pideCorreo', '') == request.auth.token.email || antes().get('conductorCorreo', '') == request.auth.token.email));
-      allow create: if (esPrueba() && esJefe())
+    function creaReserva(id) {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
         || (id.matches('^rs-[a-z0-9]{4,30}$') && nuevo().estado == 'pedida'
-            && nuevo().keys().hasOnly(['fecha', 'hora', 'destino', 'motivo', 'estado', 'por', 'porRol', 'pideCorreo', 'en'])
+            && nuevo().keys().hasOnly(['fecha', 'hora', 'destino', 'motivo', 'estado', 'por', 'porRol', 'pideCorreo', 'en', 'sede'])
             && esFecha(nuevo().fecha) && esFecha(nuevo().en) && nuevo().hora is string && nuevo().hora.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
             && nuevo().destino is string && nuevo().destino.size() >= 3 && nuevo().destino.size() <= 80
             && nuevo().motivo is string && nuevo().motivo.size() >= 3 && nuevo().motivo.size() <= 140
-            && nuevo().por is string && nuevo().porRol == rol() && nuevo().pideCorreo == request.auth.token.email && pideVeh());
-      allow update: if (esPrueba() && esJefe())
-        || (antes().estado == 'pedida' && nuevo().estado == 'aprobada' && soloCambia(['estado', 'vehiculoId', 'placa', 'conductor', 'conductorCorreo', 'decidePor', 'decideCorreo', 'decideEn']) && noEsMia() && apruebaOk() && adminVeh())
-        || (antes().estado == 'pedida' && nuevo().estado == 'rechazada' && soloCambia(['estado', 'motivoRechazo', 'decidePor', 'decideCorreo', 'decideEn']) && noEsMia() && rechazaOk() && adminVeh())
-        || (nuevo().estado == 'cancelada' && antes().estado in ['pedida', 'aprobada'] && soloCambia(['estado', 'canceladaPor', 'canceladaEn']) && nuevo().canceladaPor is string && esFechaOHora(nuevo().canceladaEn)
-            && ((antes().estado == 'pedida' && !noEsMia() && pideVeh()) || adminVeh()));
+            && nuevo().por is string && nuevo().porRol == r && nuevo().pideCorreo == request.auth.token.email
+            && pideVehDe(p, n) && nuevo().get('sede', '') == miSedeDe(p)));
+    }
+    function actualizaReserva() {
+      let e0 = antes().estado;
+      let e1 = nuevo().estado;
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'vehiculos') : '';
+      return r != '' && (
+        (p && r == 'jefe')
+        || (e1 == 'aprobada' ? (e0 == 'pedida' && soloCambia(['estado', 'vehiculoId', 'placa', 'conductor', 'conductorCorreo', 'decidePor', 'decideCorreo', 'decideEn']) && noEsMia() && adminVehDe(p, r, n) && apruebaOk())
+          : e1 == 'rechazada' ? (e0 == 'pedida' && soloCambia(['estado', 'motivoRechazo', 'decidePor', 'decideCorreo', 'decideEn']) && noEsMia() && adminVehDe(p, r, n) && rechazaOk())
+          : e1 == 'cancelada' ? (e0 in ['pedida', 'aprobada'] && soloCambia(['estado', 'canceladaPor', 'canceladaEn']) && nuevo().canceladaPor is string && esFechaOHora(nuevo().canceladaEn)
+              && ((e0 == 'pedida' && !noEsMia() && pideVehDe(p, n)) || adminVehDe(p, r, n)))
+          : false));
+    }
+    // Reservas: quien solo reporta lee las que pidió él (pideCorreo) y las de su carro (conductorCorreo).
+    match /reservas/{id} {
+      allow read: if leeReserva();
+      allow create: if creaReserva(id);
+      allow update: if actualizaReserva();
       allow delete: if esJefe();
     }
 
@@ -732,11 +943,12 @@ service cloud.firestore {
       allow read: if esCuentaDe(['jefe'])
         || (request.auth != null && request.auth.token.email_verified == true && request.auth.token.email == correo);
       allow create, update: if esCuentaDe(['jefe']) && correo.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$') && correo == correo.lower()
-        && nuevo().keys().hasOnly(['nombre', 'rol', 'permisos', 'extras', 'por', 'en'])
+        && nuevo().keys().hasOnly(['nombre', 'rol', 'permisos', 'extras', 'por', 'en', 'sede'])
         && nuevo().nombre is string && nuevo().nombre.size() >= 3 && nuevo().nombre.size() <= 60
         && nuevo().rol in ROLES() && !esDireccion(nuevo().rol) && permisosOk(nuevo().get('permisos', {}))
+        && enBodegas(nuevo().get('sede', 'Bogotá'))
         && nuevo().get('extras', []) is list && nuevo().get('extras', []).size() <= 5
-        && nuevo().get('extras', []).hasOnly(['compra', 'actas', 'encargada'])
+        && nuevo().get('extras', []).hasOnly(['compra', 'actas', 'encargada', 'todasSedes'])
         && nuevo().por is string && nuevo().en is string;
       allow delete: if esCuentaDe(['jefe'])
         || (request.auth != null && request.auth.token.email == correo && !exists(rutaPerfil()) && existsAfter(rutaPerfil()));
@@ -765,12 +977,13 @@ service cloud.firestore {
     }
     function porInvitacion() {
       return nuevo().codigo == 'invitacion' && request.auth.token.email_verified == true
-        && nuevo().keys().hasOnly(['nombre', 'correo', 'rol', 'codigo', 'activo', 'en', 'permisos', 'extras'])
+        && nuevo().keys().hasOnly(['nombre', 'correo', 'rol', 'codigo', 'activo', 'en', 'permisos', 'extras', 'sede'])
         && exists(rutaInv(request.auth.token.email))
         && get(rutaInv(request.auth.token.email)).data.rol == nuevo().rol
         && get(rutaInv(request.auth.token.email)).data.nombre == nuevo().nombre
         && get(rutaInv(request.auth.token.email)).data.get('permisos', {}) == nuevo().get('permisos', {})
         && get(rutaInv(request.auth.token.email)).data.get('extras', []) == nuevo().get('extras', [])
+        && get(rutaInv(request.auth.token.email)).data.get('sede', 'Bogotá') == nuevo().get('sede', 'Bogotá')
         && !existsAfter(rutaInv(request.auth.token.email));
     }
     match /usuarios/{uid} {
@@ -789,11 +1002,12 @@ service cloud.firestore {
       // (a ellos solo se les cambia algo desde la consola de Firebase). Nadie a sí mismo.
       allow update: if esCuentaDe(['jefe']) && request.auth.uid != uid
         && !esDireccion(antes().rol) && !esDireccion(nuevo().rol)
-        && soloCambia(['rol', 'activo', 'extras', 'permisos', 'plantillaId', 'funciones']) && funcionesOk(nuevo().get('funciones', {}))
+        && soloCambia(['rol', 'activo', 'extras', 'permisos', 'plantillaId', 'funciones', 'sede']) && funcionesOk(nuevo().get('funciones', {}))
         && nuevo().rol in ROLES() && nuevo().activo is bool
+        && enBodegas(nuevo().get('sede', 'Bogotá'))
         && nuevo().get('plantillaId', '') is string && nuevo().get('plantillaId', '').size() <= 40
         && nuevo().get('extras', []) is list && nuevo().get('extras', []).size() <= 5
-        && nuevo().get('extras', []).hasOnly(['compra', 'actas', 'encargada'])
+        && nuevo().get('extras', []).hasOnly(['compra', 'actas', 'encargada', 'todasSedes'])
         && permisosOk(nuevo().get('permisos', {}));
       allow delete: if false;
     }
@@ -805,7 +1019,7 @@ service cloud.firestore {
       return nuevo().keys().hasOnly(['nombre', 'rolBase', 'permisos', 'extras', 'funciones', 'descripcion', 'activa', 'por', 'uid', 'en', 'version']) && funcionesOk(nuevo().get('funciones', {}))
         && nuevo().nombre is string && nuevo().nombre.size() >= 3 && nuevo().nombre.size() <= 60
         && nuevo().rolBase in ROLES() && !esDireccion(nuevo().rolBase) && permisosOk(nuevo().get('permisos', {}))
-        && nuevo().get('extras', []) is list && nuevo().get('extras', []).size() <= 3 && nuevo().get('extras', []).hasOnly(['compra', 'actas', 'encargada'])
+        && nuevo().get('extras', []) is list && nuevo().get('extras', []).size() <= 4 && nuevo().get('extras', []).hasOnly(['compra', 'actas', 'encargada', 'todasSedes'])
         && nuevo().get('descripcion', '') is string && nuevo().get('descripcion', '').size() <= 160
         && nuevo().activa is bool && nuevo().uid == request.auth.uid
         && nuevo().por is string && nuevo().por.size() <= 60 && nuevo().en is string && nuevo().version is int && nuevo().version >= 1;
@@ -861,10 +1075,11 @@ service cloud.firestore {
     match /avisos/{id} {
       allow read: if esDemo();
       allow create: if (esPrueba() && esJefe())
-        || (esDemo() && nuevo().keys().hasOnly(['para', 'titulo', 'texto', 'en', 'modulo', 'leido', 'deUid'])
+        || (esDemo() && nuevo().keys().hasOnly(['para', 'titulo', 'texto', 'en', 'modulo', 'leido', 'deUid', 'sede'])
             && nuevo().deUid == request.auth.uid && nuevo().para in ROLES()
             && nuevo().titulo is string && nuevo().titulo.size() <= 150 && nuevo().texto is string && nuevo().texto.size() <= 800
-            && nuevo().en is string && nuevo().modulo in ['equipos', 'inventario', 'vehiculos', 'reuniones'] && nuevo().leido == {});
+            && nuevo().en is string && nuevo().modulo in ['equipos', 'inventario', 'vehiculos', 'reuniones'] && nuevo().leido == {}
+            && (!('sede' in nuevo()) || enBodegas(nuevo().sede)));
       allow update: if esJefe()
         || (esDemo() && soloCambia(['leido'])
             && nuevo().leido.diff(antes().get('leido', {})).affectedKeys().hasOnly([request.auth.uid]));

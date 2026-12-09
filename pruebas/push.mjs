@@ -192,6 +192,8 @@ try {
     t('devuelve ok:true con enviados:2', r.ok === true && r.enviados === 2 && r.vencidos === 1, JSON.stringify(r));
     const y = await page.evaluate(a => window.Push.enviar('yo', a), AVISO);
     t("«yo» también se manda tal cual (el Worker busca los teléfonos de quien pide)", y.ok === true && pedidos[1].cuerpo.para === 'yo', JSON.stringify(pedidos[1]));
+    const s = await page.evaluate(a => window.Push.enviar('asistente', Object.assign({}, a, { sede: 'Guamal' })), AVISO);
+    t('si el aviso trae sede, enviar la manda en el cuerpo de /avisar', s.ok === true && pedidos[2].cuerpo.sede === 'Guamal' && pedidos[2].cuerpo.para === 'asistente', JSON.stringify(pedidos[2]));
     await ctx.close();
   }
   {

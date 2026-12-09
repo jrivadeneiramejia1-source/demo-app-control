@@ -372,7 +372,7 @@
   }
   function notificar(envios) {
     if (!window.Push || !envios.length) return;
-    envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { titulo: e.titulo, texto: e.texto, url: './#reuniones', etiqueta: window.Push.etiqueta('reuniones', e.titulo, e.texto) })).catch(() => {}));
+    envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { titulo: e.titulo, texto: e.texto, url: './#reuniones', etiqueta: window.Push.etiqueta('reuniones', e.titulo, e.texto), sede: e.sede })).catch(() => {}));
   }
 
   /* ---------- el agente ---------- */
@@ -787,13 +787,13 @@
       const f = e.target.files && e.target.files[0]; e.target.value = ''; if (!f) return;
       $('rcFotoTxt').textContent = 'Preparando la foto…';
       preparandoFoto++; $('rePrimario').disabled = true;
-      try { verActa(await window.UI.leerFoto(f), window.UI.infoArchivo(f)); }
+      try { verActa(await window.UI.leerFoto(f, 1600, 350000), window.UI.infoArchivo(f)); }
       catch (er) { $('rcFotoTxt').textContent = fotoActa ? 'Cambiar foto' : 'Tomar foto'; fallar(er.message === 'grande' ? 'La foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge una imagen.'); }
       finally { preparandoFoto = Math.max(0, preparandoFoto - 1); if (!preparandoFoto && !guardando && $('rePrimario')) $('rePrimario').disabled = false; }
     });
     $('rcTomar').addEventListener('click', async () => {
       if (preparandoFoto) return;
-      let res; try { res = await window.Camara.tomar({ titulo: 'Foto de la lista firmada', contexto: 'Acta · ' + String(r.comunidad || '').slice(0, 40), lado: 1280, maximo: 450000, respaldo: $('rcFoto') }); } catch (er) { return fallar('No se pudo abrir la cámara. Intenta otra vez.'); }
+      let res; try { res = await window.Camara.tomar({ titulo: 'Foto de la lista firmada', contexto: 'Acta · ' + String(r.comunidad || '').slice(0, 40), lado: 1600, maximo: 350000, respaldo: $('rcFoto') }); } catch (er) { return fallar('No se pudo abrir la cámara. Intenta otra vez.'); }
       if (res && $('rcFotoVer') && $('rcFotoVer').isConnected) verActa(res.foto, res.info);
     });
     return true;

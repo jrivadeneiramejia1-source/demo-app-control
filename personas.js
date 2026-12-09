@@ -48,6 +48,9 @@
   ];
   // Las 3 bodegas de la empresa: siempre estas (la app, el Excel y las reglas de Firebase las exigen). Debe coincidir con firestore.rules (bodegaOk).
   const BODEGAS = ['Riohacha', 'Guamal', 'Bogotá'];
+  // Sedes de la empresa (mismos 3 valores que las bodegas). Si una persona o documento no trae sede, es Bogotá.
+  const SEDES = ['Bogotá', 'Riohacha', 'Guamal'];
+  const sedeDe = x => { const s = typeof x === 'string' ? x : (x && x.sede); return SEDES.includes(s) ? s : 'Bogotá'; };
   const AREAS = ['Dirección', 'Equipos', 'Inventario', 'Vehículos', 'Reuniones', 'General'];
   // Permisos extra: además del rol (que da el código), el Gerente o la Jefe le marcan a cada persona lo que hace de más.
   // Cada uno sirve solo para los roles de la lista. Debe coincidir con firestore.rules (función extraDe).
@@ -55,7 +58,8 @@
     { id: 'general', roles: ['gerente'], txt: 'Gerente general', detalle: 'Autoriza las compras de más del monto del Gerente y las que pide la Coordinadora; lo que él pide no necesita autorización. Se marca a mano en la consola de Firebase (la Jefe no puede).' },
     { id: 'compra', roles: ['asistente'], txt: 'También hace y recibe compras', detalle: 'Ve las compras autorizadas y las registra, como Compras.' },
     { id: 'actas', roles: ['soporte'], txt: 'También sigue las actas de entrega', detalle: 'Además de los equipos, está pendiente de que cada entrega tenga su acta firmada (se usa en la fase de Equipos).' },
-    { id: 'encargada', roles: ['administrativo'], txt: 'Encargada de reuniones', detalle: 'Ve todas las tareas de todas las reuniones y la bandeja de correos. Lo que se autoriza sigue siendo de la Jefe.' }
+    { id: 'encargada', roles: ['administrativo'], txt: 'Encargada de reuniones', detalle: 'Ve todas las tareas de todas las reuniones y la bandeja de correos. Lo que se autoriza sigue siendo de la Jefe.' },
+    { id: 'todasSedes', roles: ['carros', 'equipos'], txt: 'Ve las 3 sedes', detalle: 'Ve los carros (o los equipos) de Bogotá, Riohacha y Guamal, no solo los de su sede.' }
   ];
   // Funciones sueltas por persona (no dependen del rol): la Jefe las pone o las quita con interruptores. Si una persona no tiene la marca, vale lo de su nivel en el módulo.
   // `porDefecto(permisos)` dice qué vale sin marca. Debe coincidir con firestore.rules (función fn y sus usos).
@@ -82,13 +86,43 @@
     const f = persona && persona.funciones;
     return f && typeof f[id] === 'boolean' ? f[id] : x.porDefecto((persona && persona.permisos) || {});
   };
+  /** ¿Esta persona ve solo su sede ('propia') o las 3 sedes ('todas') en el módulo indicado? Lo usan app.js, vehiculos.js y equipos.js (debe coincidir con firestore.rules). */
+  function veSede(persona, modulo) {
+    const perm = (persona && persona.permisos) || {};
+    const ex = (persona && persona.extras) || [];
+    if (modulo === 'vehiculos') return ['jefe', 'ver'].includes(perm.vehiculos) || ex.includes('todasSedes') ? 'todas' : 'propia';
+    if (modulo === 'equipos') return ['jefe', 'ver', 'soporte'].includes(perm.equipos) || ex.includes('todasSedes') ? 'todas' : 'propia';
+    return 'todas';
+  }
+  /** Línea corta de qué ve una persona (para la pantalla de entrada y el selector de persona). */
+  function queVe(persona) {
+    if (!persona) return '';
+    const s = sedeDe(persona), p = persona.permisos || {}, ex = persona.extras || [];
+    if (persona.rol === 'jefe') return 'Ve las 3 sedes (todo)';
+    if (persona.rol === 'gerente') return ex.includes('general') ? 'Ve las 3 sedes · autoriza compras grandes' : 'Ve las 3 sedes';
+    if (persona.rol === 'consulta') return 'Ve las 3 sedes (solo consulta)';
+    if (persona.rol === 'conductor') return funcionDe(persona, 'veTodosCarros') ? `Ve los carros de ${s}` : 'Ve solo su carro';
+    if (persona.rol === 'carros') return veSede(persona, 'vehiculos') === 'todas' ? 'Ve las 3 sedes (carros)' : `Ve los carros de ${s}`;
+    if (persona.rol === 'equipos') return veSede(persona, 'equipos') === 'todas' ? 'Ve las 3 sedes (equipos)' : `Ve los equipos de ${s}`;
+    if (persona.rol === 'soporte') return 'Ve las 3 sedes (equipos)';
+    if (persona.rol === 'asistente') return `Ve las 3 bodegas · abre en ${s}`;
+    if (persona.rol === 'compras') return 'Ve las 3 bodegas · hace compras';
+    if (persona.rol === 'coordcompras') return 'Ve las 3 bodegas · autoriza compras';
+    if (persona.rol === 'financiero') return 'Ve las 3 bodegas · compras y facturas';
+    if (persona.rol === 'logistica') return 'Reuniones · pide material';
+    if (persona.rol === 'profesional') return 'Sus reuniones · pide material';
+    if (persona.rol === 'administrativo') return ex.includes('encargada') ? 'Todas las reuniones · pide material' : 'Actas de reuniones · pide material';
+    if (p.vehiculos && p.vehiculos !== 'no') return veSede(persona, 'vehiculos') === 'todas' ? 'Ve las 3 sedes (carros)' : `Ve los carros de ${s}`;
+    if (p.equipos && p.equipos !== 'no') return veSede(persona, 'equipos') === 'todas' ? 'Ve las 3 sedes (equipos)' : `Ve los equipos de ${s}`;
+    return 'Pide material (ve si hay)';
+  }
   const extrasDe = (rol, lista) => (Array.isArray(lista) ? lista : []).filter(x => EXTRAS.some(e => e.id === x && e.roles.includes(rol)));
   // Personas de la demo: el organigrama de la empresa (nombres y cargos reales, para que en la presentación se vea quién es quién).
   // Los correos son INVENTADOS (@example.com) y llevan el rol al principio: así las reglas de Firebase saben el rol de cada persona de
   // prueba por la forma del correo, sin cargar una lista larga. Los casos que se ven en la demo (compras, novedades, reuniones) son inventados.
-  // [rol, nombre, cargo, unidad, permisos extra]. Si cambias un correo o un rol aquí, las pruebas (pruebas/reglas.mjs) avisan si las reglas no coinciden.
-  const U_GER = 'Gerencia y control', U_SGI = 'SGI y HSE', U_PRO = 'Gerencia de Proyectos', U_ABA = 'Abastecimiento', U_ADM = 'Gerencia Administrativa', U_FIN = 'Gerencia Financiera';
-  const UNIDADES = [U_GER, U_SGI, U_PRO, U_ABA, U_ADM, U_FIN];
+  // [rol, nombre, cargo, unidad, permisos extra, sede (solo personas de sedes nuevas)]. Si cambias un correo o un rol aquí, las pruebas (pruebas/reglas.mjs) avisan si las reglas no coinciden.
+  const U_GER = 'Gerencia y control', U_SGI = 'SGI y HSE', U_PRO = 'Gerencia de Proyectos', U_ABA = 'Abastecimiento', U_ADM = 'Gerencia Administrativa', U_FIN = 'Gerencia Financiera', U_SED = 'Sedes regionales (personas de ejemplo)';
+  const UNIDADES = [U_GER, U_SGI, U_PRO, U_ABA, U_ADM, U_FIN, U_SED];
   const DE_PRUEBA = [
     ['gerente', 'Oscar Muñoz', 'Gerente general', U_GER, ['general']], ['gerente', 'Santiago Valencia', 'Gerente', U_GER],
     ['consulta', 'Revisor Fiscal', 'Revisor Fiscal (sin persona asignada)', U_GER], ['consulta', 'Oficial Cumplimiento', 'Oficial de Cumplimiento SAGRILAFT (sin persona asignada)', U_GER],
@@ -102,7 +136,7 @@
     ['profesional', 'Mauricio Sabogal', 'Profesional Licitaciones', U_PRO], ['profesional', 'Wilson Rodríguez', 'Profesional Licitaciones', U_PRO],
     ['jefe', 'Carolina Castillo', 'Líder Abastecimiento y Coord. Seguimiento y Control', U_ABA],
     ['administrativo', 'Paola Martínez', 'Asistente Seguimiento y Control', U_ABA], ['administrativo', 'Solanyi Surquira', 'Asistente Administrativa', U_ABA, ['encargada']],
-    ['coordcompras', 'Mauricio Giraldo', 'Coord. Compras', U_ABA], ['carros', 'Wilson Muñoz', 'Coord. Transporte', U_ABA], ['compras', 'Fredy Torres', 'Auxiliar Compras MGC', U_ABA],
+    ['coordcompras', 'Mauricio Giraldo', 'Coord. Compras', U_ABA], ['carros', 'Wilson Muñoz', 'Coord. Transporte', U_ABA, ['todasSedes']], ['compras', 'Fredy Torres', 'Auxiliar Compras MGC', U_ABA],
     ['colaborador', 'Iveth Pardo', 'Recepcionista', U_ABA], ['colaborador', 'Alexander Beltrán', 'Mensajero', U_ABA], ['colaborador', 'Giovanna Bohórquez', 'Servicios Generales', U_ABA],
     ['conductor', 'Oscar Farfán', 'Conductor', U_ABA],
     // El organigrama no trae a nadie de bodega: en la demo lo hace el auxiliar administrativo (se cambia desde Personas y permisos).
@@ -112,11 +146,23 @@
     ['soporte', 'Ángel Ortiz', 'Asistente TI', U_ADM, ['actas']], ['equipos', 'Fabián Barbosa', 'Auxiliar TI', U_ADM],
     ['financiero', 'Adriana Patiño', 'Gerente Financiera', U_FIN], ['financiero', 'Nury Acosta', 'Contador', U_FIN], ['colaborador', 'Andrea Correa', 'Asist. Contable', U_FIN],
     ['financiero', 'Fanny Benavides', 'Profesional Contable', U_FIN], ['colaborador', 'Heidy Lorena Castillo', 'Auxiliar Contable', U_FIN],
-    ['colaborador', 'Harold Beltrán', 'Asist. Nómina', U_FIN], ['colaborador', 'Leidy Ramos', 'Asist. Reembolsables', U_FIN]
+    ['colaborador', 'Harold Beltrán', 'Asist. Nómina', U_FIN], ['colaborador', 'Leidy Ramos', 'Asist. Reembolsables', U_FIN],
+    // Personas de ejemplo por sede (inventadas; el correo lleva la sede en la 2.ª parte: rol.sede.nombre.apellido@example.com).
+    ['conductor', 'Camilo Rojas', 'Conductor (ejemplo)', U_SED, [], 'Bogotá'],
+    ['conductor', 'Hernán Brito', 'Conductor (ejemplo)', U_SED, [], 'Riohacha'],
+    ['conductor', 'Rafael Ospino', 'Conductor (ejemplo)', U_SED, [], 'Riohacha'],
+    ['conductor', 'Yesid Pabón', 'Conductor (ejemplo)', U_SED, [], 'Guamal'],
+    ['conductor', 'Luis Mendoza', 'Conductor (ejemplo)', U_SED, [], 'Guamal'],
+    ['carros', 'Ana Fuentes', 'Auxiliar de transporte (ejemplo)', U_SED, [], 'Riohacha'],
+    ['carros', 'Edwin Castaño', 'Auxiliar de transporte (ejemplo)', U_SED, [], 'Guamal'],
+    ['asistente', 'Daniela Gómez', 'Encargada de bodega (ejemplo)', U_SED, [], 'Riohacha'],
+    ['asistente', 'Jhon Ruiz', 'Encargado de bodega (ejemplo)', U_SED, [], 'Guamal'],
+    ['equipos', 'Kevin Solano', 'Auxiliar TI (ejemplo)', U_SED, [], 'Riohacha'],
+    ['equipos', 'Mónica Rangel', 'Auxiliar TI (ejemplo)', U_SED, [], 'Guamal']
   ];
   const sinTildes = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
-  /** Correo inventado de una persona de prueba: «rol.nombre.apellido@example.com» (el rol va primero; lo leen las reglas). */
-  const correoPrueba = (rol, nombre) => `${rol}.${sinTildes(nombre)}@example.com`;
+  /** Correo inventado de una persona de prueba: «rol.nombre.apellido@example.com» o, si lleva sede, «rol.sede.nombre.apellido@example.com» (el rol va primero y la sede segunda; los leen las reglas). */
+  const correoPrueba = (rol, nombre, sede) => `${rol}.${sede ? sinTildes(sede) + '.' : ''}${sinTildes(nombre)}@example.com`;
   const PERMISO_TXT = { no: 'Sin acceso', ver: 'Solo ver', pide: 'Pide material', edita: 'Edita', reporta: 'Conductor: su carro', autoriza: 'Transporte: aprueba carros',
     coordina: 'Coordina y autoriza las compras', compra: 'Hace las compras', bodega: 'Encargada de bodega', finanzas: 'Ve compras y facturas', gerente: 'Ve todo a detalle', jefe: 'Ve y cambia todo',
     encargado: 'Mantenimiento y actas de entrega', soporte: 'Recibe los registros y sigue las entregas', logistica: 'Logística de la reunión', asiste: 'Asiste a reuniones', actas: 'Registra actas y formatos', informa: 'Informa lo que hay' };
@@ -143,6 +189,7 @@
     const r = rolDe(rol); if (!r) return null;
     const x = Object.assign({}, extra || {});
     x.extras = Object.freeze(extrasDe(rol, x.extras));   // solo los permisos extra que sirven para ese rol
+    x.sede = sedeDe(x.sede);
     // Lo que la Jefe le marcó a la persona (por módulo) manda sobre lo de su rol. Las personas de prueba no lo llevan.
     const ajustes = Object.freeze(x.real ? permisosValidos(x.permisos) : {});
     const funciones = Object.freeze(x.real ? funcionesValidas(x.funciones) : {});   // las personas de prueba usan siempre lo de su nivel
@@ -150,14 +197,18 @@
     return Object.freeze(Object.assign({ rol, nombre, corto: corto(nombre), correo: String(correo || '').toLowerCase(), cargo: cargo || r.cargo,
       rolTxt: r.rolTxt, area: r.area, ajustes, funciones, permisos: Object.freeze(Object.assign({}, r.permisos, ajustes)) }, x));
   }
-  // Permisos extra fijos de tres personas de prueba (Ángel revisa las actas, Solanyi es encargada de reuniones, Oscar es el Gerente general). Debe coincidir con firestore.rules (extrasPrueba).
-  const PERSONAS = DE_PRUEBA.map(([rol, nombre, cargo, unidad, extras]) => armar(rol, nombre, correoPrueba(rol, nombre), cargo, { prueba: true, unidad, extras: extras || [] }));
+  // Permisos extra fijos de cuatro personas de prueba (Ángel revisa las actas, Solanyi es encargada de reuniones, Oscar es el Gerente general, Wilson ve las 3 sedes). Debe coincidir con firestore.rules (extrasPrueba).
+  const PERSONAS = DE_PRUEBA.map(([rol, nombre, cargo, unidad, extras, sede]) => armar(rol, nombre, correoPrueba(rol, nombre, sede), cargo, { prueba: true, unidad, extras: extras || [], sede: sedeDe(sede) }));
 
   window.DEMO = Object.freeze({
     CLAVE: CLAVE_DEMO,
     ROLES: Object.freeze(ROLES.map(r => Object.freeze(r))),
     AREAS: Object.freeze(AREAS),
     BODEGAS: Object.freeze(BODEGAS),
+    SEDES: Object.freeze(SEDES),
+    sedeDe,
+    veSede,
+    queVe,
     UNIDADES: Object.freeze(UNIDADES),
     correoPrueba,
     PERSONAS: Object.freeze(PERSONAS),

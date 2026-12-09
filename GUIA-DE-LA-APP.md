@@ -26,7 +26,8 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 16. [Problemas comunes y qué hacer](#16-problemas-comunes-y-qué-hacer)
 17. [Tabla resumen: quién puede qué](#17-tabla-resumen-quién-puede-qué)
 18. [Quién hace qué (la matriz de roles)](#18-quién-hace-qué-la-matriz-de-roles)
-19. [Datos de ejemplo con historia (versión 26)](#19-datos-de-ejemplo-con-historia-versión-26)
+19. [Datos de ejemplo con historia (versión 27)](#19-datos-de-ejemplo-con-historia-versión-27)
+20. [Sedes: quién ve qué](#20-sedes-quién-ve-qué)
 
 ---
 
@@ -509,7 +510,7 @@ Para quien lo ve: valor de lo que hay en bodega, gastado este mes (y lo «sin au
 
 ### 9.2 Las pestañas de Equipos
 - **Lo que me toca:** tareas pendientes de la persona.
-- **Equipos:** la lista de equipos con su estado. Arriba del listado hay **botones por tipo** (Portátil, Monitor, GPS…) con cuántos hay de cada uno; se pueden sumar al filtro de las cifras de arriba (por ejemplo «En bodega · Portátil»). La línea **«Filtro: …»** dice qué filtro está puesto y tiene su botón **Quitar**. Si no hay resultados, sale **«Quitar filtro»**.
+- **Equipos:** la lista de equipos con tarjeta más simple: **código grande** (serial), estado con color (**En bodega**, **Asignado**, **En Recibidos**, **De baja**), **sede** y **quién lo tiene**. Cada tarjeta trae el botón principal según el estado (**«Entregar»** si está en bodega o **«Recibir»** si está asignado) y un menú **«Más»** con el resto (hoja de vida, mantenimiento, backup, compra y garantía, baja, cambiar de sede o programar tarea). Arriba del listado está el resumen por sede (para quien ve las 3) y el filtro por tipo (desplegable cuando hay 5 o más opciones; botones si son 4 o menos). La línea **«Filtro: …»** dice qué filtro está puesto y tiene su botón **Quitar**. Si no hay resultados, sale **«Quitar filtro»**. (El mismo estilo de desplegable para 5 o más opciones también está en el historial del carro, en la categoría de Bodega y en el estado de Compras; los grupos de 4 o menos y las pestañas siguen como botones.)
 - **Actas:** las actas de entrega con su revisión, con **buscador** (persona, serial o número de acta).
 - **Agenda:** mantenimientos y backups programados, en grupos: **Atrasadas** (en rojo, solo si hay), **Esta semana** (hasta el domingo) y **Después**. Las ya hechas están plegadas en **«Ver hechas»**.
 - **Personas:** quién tiene qué equipo, con **buscador** (nombre, cédula o serial).
@@ -579,15 +580,15 @@ Para un viaje que no es una reunión (por ejemplo, llevar documentos a Maicao o 
 - El Excel de **Vehículos > Reportes** trae la hoja **Reservas** (fecha, hora, destino, carro, conductor y cómo terminó).
 
 ### 10.2.2 La hoja de vida: «Quién lo ha tenido» y el historial completo
-La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Quién lo ha tenido»** (por conductor: veces, km recorridos y última vez; «Lo tiene ahora» si lo tiene) y el **«Historial completo»**: historial del carro, cada salida y llegada («Salió con Oscar Farfán»), novedades reportadas y revisadas, tanqueos y reservas aprobadas o canceladas. Filtros: **Todo · Viajes · Mantenimiento y llantas · Novedades · Combustible · Papeles y taller · Reservas**. Cada línea muestra **la fecha y la hora de Colombia** (por ejemplo «3 dic, 8:30 p. m.»; el año solo sale si no es el actual; si el registro es viejo y solo trae el día, muestra solo el día) y «hace cuánto»; las reservas también guardan la hora en que se aprobaron o se cancelaron. Orden: **«Lo más nuevo primero»** o **«Desde el comienzo»**; dice «N registros desde el …» y va de 30 en 30 («Ver más»). El botón **«Bajar el historial en Excel»** (Jefe, Transporte, Bodega y Gerente) baja todo sin filtro. **Se arma en pantalla con datos que ya existen: no escribe nada nuevo**, así que las reglas de Vehículos no cambiaron. No salen las reservas rechazadas o canceladas antes de aprobarse (no tenían carro). El mismo estilo de historial ya está en Equipos e Inventario.
+La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Quién lo ha tenido»** (por conductor: veces, km recorridos y última vez; «Lo tiene ahora» si lo tiene) y el **«Historial completo»**: historial del carro, cada salida y llegada («Salió con Oscar Farfán»), novedades reportadas y revisadas, tanqueos y reservas aprobadas o canceladas. Filtros (en un desplegable **«Mostrar»**, al ser 7 opciones): **Todo · Viajes · Mantenimiento y llantas · Novedades · Combustible · Papeles y taller · Reservas**. Cada línea muestra **la fecha y la hora de Colombia** (por ejemplo «3 dic, 8:30 p. m.»; el año solo sale si no es el actual; si el registro es viejo y solo trae el día, muestra solo el día) y «hace cuánto»; las reservas también guardan la hora en que se aprobaron o se cancelaron. Orden: **«Lo más nuevo primero»** o **«Desde el comienzo»**; dice «N registros desde el …» y va de 30 en 30 («Ver más»). El botón **«Bajar el historial en Excel»** (Jefe, Transporte, Bodega y Gerente) baja todo sin filtro. **Se arma en pantalla con datos que ya existen: no escribe nada nuevo**, así que las reglas de Vehículos no cambiaron. No salen las reservas rechazadas o canceladas antes de aprobarse (no tenían carro). El mismo estilo de historial ya está en Equipos e Inventario.
 
 ### 10.3 Reglas que se cumplen
 - **Novedad:** siempre con **foto** (tomada con la cámara de la app, ver 10.4). Tipos: llanta, choque, rayón, mantenimiento, otro. El conductor **no puede poner costo**; lo pone quien la revisa.
 - **Salida y llegada:** 5 fotos (frente, atrás, izquierda, derecha, llantas), que se pueden tomar **seguidas** con «Tomar las 5 fotos seguidas». El **kilometraje nunca baja** (y no puede subir más de 3.000 km de una vez).
-- **Revisión antes de salir (preoperacional).** Son **15 puntos** y cada uno se marca **«Bien» o «Mal»** (empiezan sin marcar, para que nadie pase de largo): **lo más importante** (frenos, llantas, luces, dirección) y **lo demás** (nivel de aceite, nivel de agua, líquido de frenos, cinturones, pito, espejos, limpiabrisas, extintor vigente, botiquín, kit de carretera, llanta de repuesto). Sin marcar todos no se puede registrar la salida.
+- **Revisión antes de salir (preoperacional).** Son **15 puntos** y cada uno se marca **«Bien» o «Mal»** (empiezan sin marcar, para que nadie pase de largo): **lo más importante** (frenos, llantas, luces, dirección) y **lo demás** (nivel de aceite, nivel de agua, líquido de frenos, cinturones, pito, espejos, limpiabrisas, extintor vigente, botiquín, kit de carretera, llanta de repuesto). Encima de la lista hay dos botones rápidos —**«Todo bien»** (marca los 15 en Bien para cambiar solo los que fallen) y **«Limpiar»** (desmarca todo)— junto al contador **«Faltan N de 15 puntos»**, que se actualiza al instante. Sin marcar todos no se puede registrar la salida.
   - Si **algo de lo más importante está «Mal»**, sale el aviso **«Este carro no debe salir»** y el botón pasa a **«Reportar y no salir»**: se cuenta qué falla, se toma **una foto** del problema y queda una **novedad** sin revisar; se avisa a la Jefe, Transporte, Bodega y Gerente. El carro **no sale** (no hacen falta el kilometraje ni las 5 fotos).
   - Si es algo de **lo demás** (por ejemplo, el pito), la salida se puede registrar, pero hay que **contarlo en observaciones** y se avisa a la Jefe y al Gerente.
-  - **En la llegada** la misma lista es **opcional**: se marca solo lo que se note.
+  - **En la llegada** la misma lista es **opcional** (se marca solo lo que se note) y también trae los botones **«Todo bien»**, **«Limpiar»** y el contador.
   - La hoja de vida y el Excel de «Salidas y llegadas» dicen cómo salió y cómo llegó cada carro por grupo («Críticos: bien», «Otros: 2 mal (pito, botiquín)»). Las salidas viejas, que solo traían 4 casillas, se siguen leyendo.
   - La lista es la del plan: **no hay un formato oficial único** (el PESV de la Resolución 40595 de 2022 deja que cada empresa arme el suyo, y los extintores, botiquines, kit de carretera y llanta de repuesto salen del Código de Tránsito, sin confirmar con el texto de la ley). Si Transporte entrega su formato, se cambia la lista en `vehiculos.js` (`REV_CRITICOS` y `REV_OTROS`).
 - Un carro **solo sale** si no está en el taller y tiene el **SOAT y la técnico-mecánica al día**: la app y las reglas lo revisan también al registrar la salida (en una llegada no se bloquea).
@@ -609,15 +610,17 @@ La hoja de vida de cada carro ya no muestra solo 8 líneas: al final trae **«Qu
 
 ---
 
-### 10.4 Fotos con la cámara de la app (fecha, hora y lugar)
-Desde la versión de la Fase 2 las fotos de **novedades, recibos de tanqueo, salidas y llegadas, la foto del problema, la factura de una compra y la lista firmada de un acta** se toman con una **cámara propia de la app**, no con la del teléfono:
-- Toca **«Tomar foto»**: se abre la cámara a pantalla completa. Arriba un **«Cancelar»**; abajo **«Tomar foto»**, y al tomarla **«Otra vez»** o **«Usar foto»**.
-- La foto sale con una **franja oscura abajo** que dice la **fecha y la hora de Colombia en formato de 12 horas** (por ejemplo «04/12/2026 8:30:15 p. m.»), las **coordenadas del GPS** (con su precisión en metros) y de qué es (por ejemplo «ABC 123 · Novedad»). Ese texto queda **dibujado en la imagen**: no se puede quitar sin dañarla. La app **no busca el nombre del lugar**, solo guarda las coordenadas.
-- **El GPS es opcional.** La píldora de la cámara dice «GPS buscando…», «GPS ±15 m» (verde), o por qué falta (sin permiso, sin señal, el equipo no tiene GPS). Si tarda, aparece **«Tomar sin GPS»**. La foto **nunca se bloquea** por el GPS: se guarda y queda anotado por qué no hubo ubicación.
-- **Salida y llegada:** el botón **«Tomar las 5 fotos seguidas»** pide frente, atrás, izquierda, derecha y llantas una tras otra, con una sola cámara y un solo GPS («1 de 5: Frente»). Cada foto también se puede tomar o repetir sola. Si sales con fotos ya tomadas, la cámara avisa que se perderían.
-- **Si la cámara no abre** (sin permiso, sin https, dentro de WhatsApp…), la pantalla explica por qué y cómo arreglarlo, y ofrece **«Usar la cámara del teléfono»**: esa foto también se sella, pero con **«No se tomó en la app»** y sin ubicación. En la factura también hay **«Escoger de la galería»**, marcada igual.
-- **Qué se ve después:** bajo la foto de una novedad, un tanqueo o una salida o llegada aparece una píldora **«GPS ±12 m»** (o **«Sin GPS»**, o **«No se tomó en la app»**) y el enlace **«Ver en el mapa»**, que abre OpenStreetMap en otra pestaña **solo cuando alguien lo toca**. Si la foto se guardó **más de 10 minutos después** de tomada (sin señal o con la hora del teléfono mal puesta), sale el aviso «Se guardó 3 horas después de tomada…». Las fotos viejas, sin estos datos, no muestran nada nuevo.
-- **Qué se guarda:** junto a la foto, `fotoInfo` (cuándo, latitud, longitud, precisión, por qué no hay GPS y si se tomó en la app) y `servidorEn` (la **hora del servidor** de Firebase, que nadie puede inventar desde el teléfono). Las reglas de Firebase revisan los dos. Las fotos siguen guardándose dentro de cada documento (todavía no hay Firebase Storage).
+### 10.4 Fotos con la cámara del teléfono y sello (fecha, hora y lugar)
+Las fotos de **novedades, recibos de tanqueo, salidas y llegadas, la foto del problema, la factura de una compra y la lista firmada de un acta** usan primero la **cámara normal del teléfono** (para conservar su nitidez y enfoque) y luego les dibujan el sello:
+- **Primera opción (cámara del teléfono):** al tocar **«Tomar foto»**, la pantalla arranca buscando el GPS y ofrece el botón grande **«Tomar foto»**, que abre la cámara nativa del teléfono (`capture="environment"`). Al volver, la app endereza la orientación de la foto, la reduce al tamaño adecuado, lee su fecha real (por el **EXIF** del JPEG o la fecha del archivo) y dibuja abajo la franja oscura con el sello:
+  - Si la foto tiene **menos de 3 minutos** → se guarda con `origen: 'telefono'` y el sello dice **«Tomada con la cámara del teléfono»** más las coordenadas GPS disponibles.
+  - Si es **más vieja** (por ejemplo, escogida de la galería) → se guarda con `origen: 'archivo'`, sin ubicación, y el sello dice **«Foto de la galería, no se tomó en el momento»** con la fecha original de la foto.
+- **Serie guiada de 5 fotos (salida y llegada):** el botón **«Tomar las 5 fotos seguidas»** muestra una pantalla guía (**«Foto 1 de 5: Frente»** … **«Foto 5 de 5: Llantas»**) con las **miniaturas** ya tomadas (tocar una miniatura permite repetir solo esa foto) y busca el GPS una sola vez para toda la serie. Si sales con fotos ya tomadas, avisa antes de descartarlas.
+- **Segunda opción (cámara de la app):** debajo del botón principal queda **«Usar la cámara de la app»**, que abre la cámara en vivo con mayor resolución, enfoque continuo si el teléfono lo soporta y foto real con `ImageCapture.takePhoto()` cuando el navegador la ofrece (y si falla, explica cómo dar permiso o volver a la cámara del teléfono).
+- **Tamaños y calidad:** las fotos sueltas (novedad, tanqueo, factura, acta, problema) se guardan hasta **1600 px** (por debajo del límite de Firebase con margen); las 5 fotos de una salida o llegada se guardan hasta **1280 px** y cada una por debajo de **170.000 caracteres** para que las 5 juntas quepan sin problema en un documento de Firebase. La compresión baja la calidad JPEG en pasos (0,85 → 0,5) antes de achicar el tamaño.
+- **El GPS es opcional.** La píldora de la cámara dice «GPS buscando…», «GPS ±15 m» (verde), o por qué falta (sin permiso, sin señal, sin GPS). La foto **nunca se bloquea** por el GPS.
+- **Qué se ve después:** bajo la foto aparece la píldora **«Cámara del teléfono»** (si aplica), **«GPS ±12 m»** (o **«Sin GPS»**), el enlace **«Ver en el mapa»** (abre OpenStreetMap en otra pestaña solo al tocarlo) o **«Foto de la galería: no se tomó en el momento»**. Si la foto se guardó **más de 10 minutos después** de tomada, sale el aviso de diferencia de hora.
+- **Qué se guarda:** junto a la foto, `fotoInfo` (cuándo, latitud, longitud, precisión, estado del GPS y `origen`: `telefono`, `camara` o `archivo`) y `servidorEn` (hora del servidor de Firebase). Las reglas de Firebase (`fotoInfoOk`) revisan los dos.
 - En la demo todas las coordenadas de los datos de ejemplo son **inventadas** (cerca de 11,5 y -72,9).
 
 ## 11. Reuniones
@@ -919,29 +922,82 @@ Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no
 
 ---
 
-## 19. Datos de ejemplo con historia (versión 26)
+## 19. Datos de ejemplo con historia (versión 27)
 
-Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas relativas a hoy, repartidas en meses distintos). Todo deja su rastro como lo deja la app cuando una persona lo hace, y lo registra el rol que de verdad puede hacerlo.
+Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas relativas a hoy, repartidas en meses distintos) y **3 sedes** (Bogotá, Riohacha y Guamal). Todo deja su rastro como lo deja la app cuando una persona lo hace, y lo registra el rol que de verdad puede hacerlo.
 
-| Qué | Cuánto se agregó | Quién lo registra |
+| Qué | Cuánto hay (versión 27) | Quién lo registra |
 |---|---|---|
-| Tanqueos | 32 (hoy 49), con 3 de consumo raro | El Conductor de ese carro; cada cuarto, Transporte |
-| Salidas y llegadas | 15 viajes más (30 registros; hoy son 34) | El Conductor de ese carro (uno lo registró la Jefe). Transporte solo entrega las llaves |
-| Novedades | 14 (hoy 17): unas revisadas con costo, 4 sin revisar | Las reporta el Conductor (o Transporte); las revisa Transporte o la Jefe, nunca quien reportó |
-| Mantenimientos «Hecho» | 10, con costo (el plan de cada carro) | Transporte |
-| Equipos | 10 más (hoy 23), con entregas, devoluciones, reparaciones y 1 baja | Encargado (Fabián); Soporte revisa las actas; la Jefe aprueba la baja |
-| Pedidos de material | 25 más (hoy 32): entregados, 1 parcial, rechazados («no había») y 2 pendientes | Piden las personas de la empresa; entrega Bodega o la Jefe |
-| Compras | 8 más (hoy 22): pedida, autorizada, comprada, recibida y rechazada | Pide quien puede pedir compras; autoriza la Coordinadora; compra Fredy; recibe Bodega o la Jefe |
-| Movimientos de bodega | 38 más (hoy 54): entradas por compra, salidas por entrega, un daño y un conteo | Bodega o la Jefe |
-| Reuniones | 7 más (6 hechas con su acta y 1 cancelada), cada una con su carro, su conductor y su gente | Como en Reuniones: Jefe autoriza, Conductor confirma, Profesional confirma, Administrativo hace el acta |
+| Carros | **7** (2 en Bogotá, 3 en Riohacha, 2 en Guamal; 1 en taller en Riohacha) | La Jefe; todos con `sede` y su conductor de la misma sede |
+| Tanqueos | **57**, con 3 de consumo raro | El Conductor de ese carro; cada cuarto, Transporte |
+| Salidas y llegadas | **20 viajes** (**40 registros**) | El Conductor de ese carro (uno lo registró la Jefe). Transporte solo entrega las llaves |
+| Novedades | **20**: unas revisadas con costo, 4 sin revisar (3 con datos de foto) | Las reporta el Conductor (o Transporte); las revisa Transporte o la Jefe, nunca quien reportó |
+| Reservas | **5**: 1 aprobada hoy, 1 rechazada y 3 pedidas (Bogotá, Riohacha y Guamal) | Piden conductores; aprueban Transporte de esa sede, Wilson o la Jefe |
+| Equipos | **23** repartidos en las 3 sedes (13 Bogotá, 5 Riohacha, 5 Guamal), **17 actas** y **8 tareas** | Encargado de cada sede (Fabián, Kevin, Mónica); Soporte revisa actas; la Jefe aprueba bajas y traslados |
+| Pedidos de material | **34** (incluidos pedidos de Daniela en Riohacha y Jhon en Guamal; 6 pendientes) | Piden las personas de la empresa; entrega Bodega o la Jefe |
+| Compras | **22**: pedida, autorizada, comprada, recibida y rechazada | Pide quien puede pedir compras; autoriza la Coordinadora; compra Fredy; recibe Bodega o la Jefe |
+| Movimientos de bodega | **56**: entradas por compra, salidas por entrega, daños y conteos | Bodega o la Jefe |
+| Reuniones | **11** (6 hechas con su acta, 2 próximas, 1 cancelada…), **74 tareas** | Como en Reuniones: Jefe autoriza, Conductor confirma, Profesional confirma, Administrativo hace el acta |
 
-**Lo que se cuida:** los kilómetros de cada carro solo suben; cada registro lleva el conductor que tenía el carro ese día (el **GHI 789** lo llevó Rafael Ospino hasta hace 46 días, cuando pasó al **JKL 012** y el GHI quedó sin conductor); cada conductor tiene un solo carro; las existencias de cada artículo son la suma de sus movimientos; los ids no se repiten.
+**Lo que se cuida:** los kilómetros de cada carro solo suben; cada registro de Vehículos y Equipos lleva su `sede`; cada conductor tiene un solo carro de su misma sede; las existencias de cada artículo son la suma de sus movimientos; los ids no se repiten (las actas nuevas llevan prefijo de sede para que dos sedes no choquen).
 
-**Para presentar:** en Reportes de Vehículos escoge **«Últimos 3 meses»** o **«Todo»** (el «Este mes» solo tiene los días que van del mes). Con tantos registros se ven las listas largas: el historial del ABC 123 trae 46 pasos de 30 en 30 («Ver más») y Movimientos muestra 50 y «Ver más».
+**Para presentar:** en Reportes de Vehículos escoge **«Últimos 3 meses»** o **«Todo»** (el «Este mes» solo tiene los días que van del mes). Con tantos registros se ven las listas largas: el historial del ABC 123 trae más de 40 pasos de 30 en 30 («Ver más») y Movimientos muestra 50 y «Ver más».
 
-**Se recarga solo:** los datos suben a la **versión 26** (la 26 agrega, a 3 novedades de ejemplo, los datos de la foto con coordenadas inventadas: «GPS ±12 m», «No se tomó en la app» y un aviso de «se guardó 3 horas después»); la primera vez que entre la Jefe de prueba se borran y se vuelven a cargar (se pierde lo que se haya cambiado en la demo). Avisa antes de la presentación.
+**Se recarga solo:** los datos suben a la **versión 27**; la primera vez que entre la Jefe de prueba se borran y se vuelven a cargar (se pierde lo que se haya cambiado en la demo). Avisa antes de la presentación.
 
-**Cambios que se notan:** la clase ABC ahora sale 6 A, 6 B y 8 C, «Te toca contar hoy» trae 7 artículos y la próxima acta de entrega es la AC-0018.
+**Cambios que se notan:** la clase ABC sale **7 A, 5 B y 8 C** y «Te toca contar hoy» trae **8 artículos** (6 en Riohacha, 1 en Guamal y 1 en Bogotá).
+
+---
+
+## 20. Sedes: quién ve qué
+
+La empresa trabaja en **3 sedes**: **Bogotá**, **Riohacha** y **Guamal**. En **Vehículos** y **Equipos**, cada persona ve solo lo de su sede, salvo quien tiene permiso para ver las 3. Esto lo aplica **la pantalla y también las reglas de Firebase** (`firestore.rules`).
+
+### Vehículos (carros, novedades, tanqueos, salidas y llegadas, reservas)
+| Nivel en Vehículos | Qué ve |
+|---|---|
+| **Conductor** (`reporta`) | Solo **su carro** asignado (igual que antes) |
+| **Transporte** (`autoriza`) **sin** el extra `todasSedes` | Solo los carros, registros y reservas de **su sede** (y asigna solo conductores y carros de esa sede) |
+| **Transporte** (`autoriza`) **con** el extra `todasSedes` (ej. Wilson Muñoz) | **Las 3 sedes**, con filtro por sede y resumen «Cómo está cada sede» |
+| **Jefe**, **Gerente** y **Consulta** | **Las 3 sedes**, con filtro y resumen por sede |
+
+### Equipos (equipos, actas y agenda)
+| Nivel en Equipos | Qué ve |
+|---|---|
+| **Encargado de equipos** (`encargado`) **sin** `todasSedes` | Solo los equipos, actas y tareas de **su sede** |
+| **Encargado de equipos** (`encargado`) **con** `todasSedes` | **Las 3 sedes** |
+| **Soporte** (Ángel Ortiz), **Jefe** y **Gerente** | **Las 3 sedes**, con filtro y resumen por sede |
+
+Solo la **Jefe** puede cambiar un equipo de sede (botón **«Cambiar de sede»** en la hoja de vida, que deja línea en el historial) y cambiar la **Sede** o el extra **«Ve las 3 sedes»** (`todasSedes`) de una cuenta propia en «Personas y permisos».
+
+### Inventario y Reuniones
+- **Inventario (Bodega):** **todos siguen viendo las 3 bodegas** (las reglas no cambian). Si la persona es de Bodega, la app abre filtrada en **su sede** (por ejemplo, Daniela abre en Riohacha) y puede tocar «Todas las bodegas» cuando quiera.
+- **Reuniones:** no cambia en esta fase.
+- **Avisos (campana y teléfono):** también respetan la sede. Un conductor, Transporte, un Encargado de equipos o Bodega de una sede solo reciben avisos de esa sede (y en Bodega, también los avisos generales o compras de varias bodegas); Gerentes, la Jefe, Compras, la Coordinadora, Financiero, Soporte y quien tenga `todasSedes` reciben todos. En Inicio («Lo pendiente»), a Bodega solo le cuentan los pendientes de su sede.
+
+### Personas para probar en la reunión
+En la pantalla de entrada hay un desplegable **«Agrupar por: Unidad / Sede»** (por sede salen 3 grupos: Bogotá, Riohacha y Guamal) y cada tarjeta dice abajo **qué ve** esa persona. Las 11 personas nuevas terminan en *(ejemplo)* y están en la unidad *Sedes regionales (personas de ejemplo)*:
+
+| Persona | Rol | Sede | Qué debe ver al entrar |
+|---|---|---|---|
+| **Carolina Castillo** | Jefe | Bogotá | Todo en las 3 sedes: los **7 carros** y **21 equipos activos** con filtro y «Cómo está cada sede» |
+| **Wilson Muñoz** | Transporte *(todasSedes)* | Bogotá | Los **7 carros** de las 3 sedes, con filtro y resumen por sede |
+| **Oscar Farfán** | Conductor | Bogotá | Solo su carro **ABC 123** |
+| **Camilo Rojas** *(ejemplo)* | Conductor | Bogotá | Solo su carro **MNO 345** |
+| **Hernán Brito** *(ejemplo)* | Conductor | Riohacha | Solo su carro **DEF 456** |
+| **Rafael Ospino** *(ejemplo)* | Conductor | Riohacha | Solo su carro **JKL 012** |
+| **Yesid Pabón** *(ejemplo)* | Conductor | Guamal | Solo su carro **GHI 789** |
+| **Luis Mendoza** *(ejemplo)* | Conductor | Guamal | Solo su carro **STU 901** |
+| **Ana Fuentes** *(ejemplo)* | Transporte | Riohacha | «Solo tu sede: Riohacha»: solo **DEF 456, JKL 012, PQR 678** y la reserva de Riohacha; nada de Bogotá ni Guamal |
+| **Edwin Castaño** *(ejemplo)* | Transporte | Guamal | «Solo tu sede: Guamal»: solo **GHI 789 y STU 901** y la reserva de Guamal; nada de Bogotá ni Riohacha |
+| **Fabián Barbosa** | Encargado de equipos | Bogotá | «Solo tu sede: Bogotá»: solo los **12 equipos activos** (DEMO-0001 a 0012), actas y tareas de Bogotá |
+| **Kevin Solano** *(ejemplo)* | Encargado de equipos | Riohacha | «Solo tu sede: Riohacha»: solo los **5 equipos** (DEMO-0014 a 0018), actas y tarea de Riohacha |
+| **Mónica Rangel** *(ejemplo)* | Encargado de equipos | Guamal | «Solo tu sede: Guamal»: solo los **4 equipos activos** (DEMO-0019, 0020, 0022, 0023), actas y tarea de Guamal |
+| **Ángel Ortiz** | Soporte | Bogotá | **Los 21 equipos** y todas las actas de las 3 sedes, con filtro y resumen por sede |
+| **Daniela Gómez** *(ejemplo)* | Bodega | Riohacha | Abre filtrada en **Riohacha** y puede ver **las 3 bodegas** (20 artículos en «Todas») |
+| **Jhon Ruiz** *(ejemplo)* | Bodega | Guamal | Abre filtrada en **Guamal** y puede ver **las 3 bodegas** |
+
+**Importante al publicar:** reglas (`firestore.rules`) y app se publican **JUNTAS** (pegar las reglas en Firebase justo antes de pasar `desarrollo` a `main`).
 
 ---
 
