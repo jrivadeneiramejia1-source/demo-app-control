@@ -33,6 +33,10 @@
   const ultimos = new Map();    // clave -> { totales, filas, filtrados, rango, cfg } para clicks y Excel
   const cuadres = new Map();    // clave -> último resultado de Cuadre ({ res, alcance, abrirProblema })
   const timers = new Map();     // clave -> timeout de búsqueda
+  // Cuadros de filtro con lista (Sede, Conductor, Proyecto, Carro, Artículo…): se escribe para buscar y la flecha ▾ muestra todas las opciones.
+  let comboAbierto = null;      // { clave, k } del cuadro con la lista completa abierta (solo uno a la vez)
+  const textoCombo = new Map(); // `clave|k` -> lo que la persona está escribiendo en un filtro de lista (aún sin escoger)
+  const comboEstaAbierto = (clave, k) => !!comboAbierto && comboAbierto.clave === clave && comboAbierto.k === k;
 
   /* ---------- fechas en hora de Colombia ---------- */
   const hoyCol = () => (window.Informes ? window.Informes.hoyCol() : (A() ? A().hoyISO() : new Date().toISOString().slice(0, 10)));
@@ -310,23 +314,8 @@
           <div class="cons-chips">${ops.map(o =>
             `<button type="button" class="chip" data-cons-chip="${esH(f.k)}" data-val="${esH(o.k)}" aria-pressed="${val === o.k}">${esH(o.t)}</button>`).join('')}</div>
         </div>`);
-      } else if (f.tipo === 'lista') {
-        const ops = opcionesDe(f, st);
-        const idSel = `cons-${cfg.clave}-${f.k}`;
-        bloques.push(`<div class="cons-grupo" role="group" aria-label="${esH(f.t)}">
-          <label class="cons-grupo-lbl" for="${esH(idSel)}">${esH(f.t)}</label>
-          <select id="${esH(idSel)}" data-cons-sel="${esH(f.k)}">
-            <option value="">${esH(f.todoTxt || 'Todos')}</option>
-            ${ops.map(o => `<option value="${esH(o.k)}"${val === o.k ? ' selected' : ''}>${esH(o.t)}</option>`).join('')}
-          </select>
-        </div>`);
-      } else if (f.tipo === 'buscar') {
-        const idInp = `cons-${cfg.clave}-${f.k}`;
-        bloques.push(`<div class="cons-grupo" role="group" aria-label="${esH(f.t)}">
-          <label class="cons-grupo-lbl" for="${esH(idInp)}">${esH(f.t)}</label>
-          <input id="${esH(idInp)}" type="search" autocomplete="off" data-cons-buscar="${esH(f.k)}" value="${esH(val)}" placeholder="${esH(f.placeholder || 'Escribir para buscar…')}">
-          <div class="cons-sugerencias" data-cons-sugs="${esH(f.k)}">${htmlSugerencias(f, st)}</div>
-        </div>`);
+      } else if (f.tipo === 'lista' || f.tipo === 'buscar') {
+        bloques.push(htmlCombo(cfg, f, st));
       }
     });
 
@@ -348,20 +337,67 @@
       </div>`;
   }
 
-  function htmlSugerencias(f, st) {
+  /** Cuadro de filtro: se escribe para buscar (salen las que coinciden) y la flecha ▾ abre la lista completa. Sirve para filtros de lista y de búsqueda. */
+  function htmlCombo(cfg, f, st) {
+    const id = `cons-${cfg.clave}-${f.k}`, idLista = id + '-ops';
+    const val = st.valores[f.k] ?? '';
+    const abierto = comboEstaAbierto(cfg.clave, f.k);
+    let mostrar = val;
+    if (f.tipo === 'lista') {
+      const escrito = textoCombo.get(`${cfg.clave}|${f.k}`);
+      const m = opcionesDe(f, st).find(o => o.k === val);
+      mostrar = escrito != null ? escrito : (m ? m.t : '');
+    }
+    const ph = f.tipo === 'lista' ? (f.todoTxt || 'Todos') : (f.placeholder || 'Escribe para buscar');   // corto para que no se corte; la flecha ▾ dice que hay lista
+    return `<div class="cons-grupo cons-combo" role="group" aria-label="${esH(f.t)}">
+      <label class="cons-grupo-lbl" for="${esH(id)}">${esH(f.t)}</label>
+      <div class="cons-combo-caja">
+        <input id="${esH(id)}" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="${esH(idLista)}" aria-expanded="${abierto}" data-cons-combo="${esH(f.k)}" data-modo="${f.tipo}" data-valor="${esH(val)}"${f.tipo === 'buscar' ? ` data-cons-buscar="${esH(f.k)}"` : ''} value="${esH(mostrar)}" placeholder="${esH(ph)}">
+        <button type="button" class="cons-combo-flecha" data-cons-flecha="${esH(f.k)}" aria-controls="${esH(idLista)}" aria-expanded="${abierto}" aria-label="${esH(`${abierto ? 'Cerrar' : 'Ver todas'} las opciones de ${f.t}`)}"><span class="cons-combo-ico" aria-hidden="true"></span></button>
+      </div>
+      <div class="cons-sugerencias${abierto ? ' cons-opciones' : ''}" id="${esH(idLista)}" data-cons-sugs="${esH(f.k)}">${htmlSugerencias(f, st, cfg.clave)}</div>
+    </div>`;
+  }
+  function htmlSugerencias(f, st, clave) {
     const ops = opcionesDe(f, st);
+    const abierto = comboEstaAbierto(clave, f.k);
+    const boton = (k, t, sub, marcado) => `<button type="button" class="cons-sug" data-cons-sug="${esH(f.k)}" data-id="${esH(k)}" data-lbl="${esH(t)}" aria-pressed="${marcado}">${esH(t)}${sub ? ` · ${esH(sub)}` : ''}</button>`;
+    if (f.tipo === 'lista') {
+      const val = st.valores[f.k] ?? '';
+      if (abierto) return boton('', f.todoTxt || 'Todos', '', val === '') + ops.map(o => boton(o.k, o.t, o.sub, val === o.k)).join('');
+      const q = norm(textoCombo.get(`${clave}|${f.k}`) || '');
+      if (!q) return '';
+      const vis = ops.filter(o => norm(o.t + ' ' + (o.sub || '') + ' ' + (o.texto || '')).includes(q)).slice(0, 8);
+      return vis.length ? vis.map(o => boton(o.k, o.t, o.sub, val === o.k)).join('') : '<p class="meta cons-sin-op">No hay opciones con ese texto.</p>';
+    }
     if (!ops.length) return '';
     const q = norm(st.valores[f.k]);
     const sel = st.selId[f.k] || '';
     let vis;
-    if (q) {
+    if (abierto) {
+      vis = ops;
+    } else if (q) {
       vis = ops.filter(o => norm(o.t + ' ' + o.sub + ' ' + o.texto).includes(q)).slice(0, 6);
     } else if (sel) {
       vis = ops.filter(o => o.k === sel).slice(0, 1);
     } else {
       return '';
     }
-    return vis.map(o => `<button type="button" class="cons-sug" data-cons-sug="${esH(f.k)}" data-id="${esH(o.k)}" data-lbl="${esH(o.t)}" aria-pressed="${sel === o.k}">${esH(o.t)}${o.sub ? ` · ${esH(o.sub)}` : ''}</button>`).join('');
+    return vis.map(o => boton(o.k, o.t, o.sub, sel === o.k)).join('');
+  }
+  /** Vuelve a pintar solo las opciones de los cuadros (y su flecha), sin tocar lo que se está escribiendo. */
+  function repintarCombos(root, cfg, st) {
+    (cfg.filtros || []).forEach(f => {
+      if (f.tipo !== 'lista' && f.tipo !== 'buscar') return;
+      const sugs = root.querySelector(`[data-cons-sugs="${f.k}"]`);
+      if (!sugs) return;
+      const abierto = comboEstaAbierto(cfg.clave, f.k);
+      sugs.innerHTML = htmlSugerencias(f, st, cfg.clave);
+      sugs.classList.toggle('cons-opciones', abierto);
+      root.querySelectorAll(`[data-cons-combo="${f.k}"], [data-cons-flecha="${f.k}"]`).forEach(x => x.setAttribute('aria-expanded', String(abierto)));
+      const fl = root.querySelector(`[data-cons-flecha="${f.k}"]`);
+      if (fl) fl.setAttribute('aria-label', `${abierto ? 'Cerrar' : 'Ver todas'} las opciones de ${f.t}`);
+    });
   }
 
   function htmlFila(f, idx) {
@@ -566,12 +602,7 @@
         const pieBtn = panel.querySelector('[data-cons-pie-btn]');
         if (pieBtn) pieBtn.textContent = `Ver resultados (${calc.filas.length})`;
         panel.querySelectorAll('[data-cons-limpiar]').forEach(b => { b.disabled = !nAct; });
-        (cfg.filtros || []).forEach(f => {
-          if (f.tipo === 'buscar') {
-            const sugs = panel.querySelector(`[data-cons-sugs="${f.k}"]`);
-            if (sugs) sugs.innerHTML = htmlSugerencias(f, st);
-          }
-        });
+        repintarCombos(panel, cfg, st);
       }
     }
 
@@ -689,12 +720,31 @@
     document._consConectado = true;
 
     document.addEventListener('click', e => {
+      // Tocar fuera del cuadro cierra la lista completa que estaba abierta.
+      if (comboAbierto && !e.target.closest('.cons-combo')) {
+        const ab = comboAbierto; comboAbierto = null;
+        const r = document.querySelector(`[data-cons-root="${ab.clave}"]`), c = cfgs.get(ab.clave);
+        if (r && c) repintarCombos(r, c, obtenerEstado(c));
+      }
       const root = e.target.closest('[data-cons-root]');
       if (!root) return;
       const clave = root.dataset.consRoot;
       const cfg = cfgs.get(clave);
       if (!cfg) return;
       const st = obtenerEstado(cfg);
+
+      const flecha = e.target.closest('[data-cons-flecha]');
+      if (flecha) {
+        const k = flecha.dataset.consFlecha;
+        comboAbierto = comboEstaAbierto(clave, k) ? null : { clave, k };
+        textoCombo.delete(`${clave}|${k}`);
+        const inp = root.querySelector(`[data-cons-combo="${k}"]`);
+        const fdef = (cfg.filtros || []).find(x => x.k === k);
+        if (inp && fdef && fdef.tipo === 'lista') { const m = opcionesDe(fdef, st).find(o => o.k === (st.valores[k] ?? '')); inp.value = m ? m.t : ''; }
+        repintarCombos(root, cfg, st);
+        if (inp) inp.focus();
+        return;
+      }
 
       if (e.target.closest('[data-cons-abrir-panel]')) {
         if (st.panelAbierto) cerrarPanel(root, true); else abrirPanel(root);
@@ -726,6 +776,18 @@
         const k = sugBtn.dataset.consSug;
         const id = sugBtn.dataset.id;
         const lbl = sugBtn.dataset.lbl;
+        const fdef = (cfg.filtros || []).find(x => x.k === k);
+        comboAbierto = null;
+        if (fdef && fdef.tipo === 'lista') {
+          // Filtro de lista: escoger una opción (o «Todos») cambia el filtro y vuelve a pintar el panel.
+          st.valores[k] = id;
+          textoCombo.delete(`${clave}|${k}`);
+          st.mostradas = POR_PAGINA;
+          guardarEstado(clave, st);
+          actualizarDom(root, false);
+          const inp = root.querySelector(`[data-cons-combo="${k}"]`); if (inp) inp.focus();
+          return;
+        }
         if (st.selId[k] === id) {
           delete st.selId[k];
           st.valores[k] = '';
@@ -830,6 +892,24 @@
     });
 
     document.addEventListener('input', e => {
+      const comboLista = e.target.closest('[data-cons-combo][data-modo="lista"]');
+      if (comboLista) {
+        const rootL = comboLista.closest('[data-cons-root]');
+        const cfgL = rootL && cfgs.get(rootL.dataset.consRoot);
+        if (!cfgL) return;
+        const stL = obtenerEstado(cfgL), kL = comboLista.dataset.consCombo, claveL = cfgL.clave;
+        comboAbierto = null;
+        if (!comboLista.value.trim()) {
+          // Borrar lo escrito vuelve a «Todos».
+          textoCombo.delete(`${claveL}|${kL}`);
+          comboLista.dataset.valor = '';
+          if ((stL.valores[kL] ?? '') !== '') { stL.valores[kL] = ''; stL.mostradas = POR_PAGINA; guardarEstado(claveL, stL); actualizarDom(rootL, true); return; }
+        } else {
+          textoCombo.set(`${claveL}|${kL}`, comboLista.value);
+        }
+        repintarCombos(rootL, cfgL, stL);
+        return;
+      }
       const inp = e.target.closest('[data-cons-buscar]');
       if (!inp) return;
       const root = inp.closest('[data-cons-root]');
@@ -839,6 +919,7 @@
       if (!cfg) return;
       const st = obtenerEstado(cfg);
       const k = inp.dataset.consBuscar;
+      if (comboEstaAbierto(clave, k)) comboAbierto = null;
       st.valores[k] = inp.value;
       delete st.selId[k];
       st.mostradas = POR_PAGINA;
@@ -848,6 +929,25 @@
     });
 
     document.addEventListener('keydown', e => {
+      const combo = e.target && e.target.closest && e.target.closest('[data-cons-combo]');
+      if (combo && (e.key === 'Enter' || e.key === 'ArrowDown' || (e.key === 'Escape' && comboAbierto))) {
+        const root = combo.closest('[data-cons-root]'), cfg = root && cfgs.get(root.dataset.consRoot);
+        if (!cfg) return;
+        const k = combo.dataset.consCombo;
+        if (e.key === 'Enter') {
+          const primera = root.querySelector(`[data-cons-sugs="${k}"] [data-cons-sug]`);
+          if (primera) { e.preventDefault(); primera.click(); }
+          return;
+        }
+        e.preventDefault();
+        if (e.key === 'ArrowDown') {
+          if (!comboEstaAbierto(cfg.clave, k)) { comboAbierto = { clave: cfg.clave, k }; repintarCombos(root, cfg, obtenerEstado(cfg)); }
+          const op = root.querySelector(`[data-cons-sugs="${k}"] [data-cons-sug]`); if (op) op.focus();
+          return;
+        }
+        comboAbierto = null; repintarCombos(root, cfg, obtenerEstado(cfg));
+        return;
+      }
       if (e.key !== 'Escape') return;
       const abierto = document.querySelector('[data-cons-panel].abierto');
       if (!abierto) return;

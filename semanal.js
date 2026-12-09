@@ -1456,7 +1456,7 @@
   function htmlCampoArea(id, lbl, val, ph, obligatorio) {
     const n = String(val || '').length;
     return `<div class="field">
-      <div class="sem-lbl-fila"><label for="${id}">${esH(lbl)}${obligatorio ? ' <span class="sem-req">(obligatorio al enviar)</span>' : ''}</label><span class="meta sem-cnt" data-cnt="${id}">${n} / ${MAX_TXT}</span></div>
+      <div class="sem-lbl-fila"><label for="${id}">${esH(lbl)}${obligatorio ? ' <span class="sem-req">(obligatorio al enviar)</span>' : ''}</label><span class="sem-lbl-der"><span class="meta sem-cnt" data-cnt="${id}">${n} / ${MAX_TXT}</span><button type="button" class="btn small ghost sem-limpiar" data-sem="limpiar-campo" data-campo="${id}" aria-label="Borrar lo escrito en «${esH(lbl)}»"${n ? '' : ' hidden'}>${ico('borrar')}Borrar</button></span></div>
       <textarea id="${id}" rows="3" maxlength="${MAX_TXT}" placeholder="${esH(ph)}">${esH(val || '')}</textarea>
     </div>`;
   }
@@ -1533,6 +1533,7 @@
           ${st.cifras.length < MAX_CIFRAS ? `<button type="button" class="btn small ghost" data-sem="agregar-cifra">${ico('mas')}Agregar cifra</button>` : ''}
         </div>
         <div class="err" id="semErr" role="alert" hidden></div>
+        <div class="sem-limpiar-todo"><button type="button" class="btn small ghost" data-sem="limpiar-todo">${ico('borrar')}Borrar todo lo escrito</button><span class="meta">Deja los cuadros y las cifras vacíos para llenarlos a tu gusto (no borra lo que ya está guardado hasta que guardes).</span></div>
         <div class="sem-botones">
           ${enviado ? '' : `<button type="button" class="btn" data-sem="borrador">${ico('lapiz')}Guardar borrador</button>`}
           <button type="submit" class="btn primary" data-sem="enviar">${ico('enviar')}${enviado ? 'Guardar cambios' : 'Enviar informe'}</button>
@@ -1780,6 +1781,29 @@
       if (!st) return;
       const b = e.target.closest('[data-sem]'); if (!b) return;
       const acc = b.dataset.sem;
+      if (acc === 'limpiar-campo') {
+        // Borra solo ese cuadro (por si no le gustó lo que llenó la app) y deja el cursor ahí para escribir a su gusto.
+        const ta = $(b.dataset.campo); if (!ta) return;
+        ta.value = '';
+        const cnt = cont.querySelector(`[data-cnt="${ta.id}"]`); if (cnt) cnt.textContent = `0 / ${MAX_TXT}`;
+        b.hidden = true;
+        sincronizarLocal();
+        ta.focus();
+        return;
+      }
+      if (acc === 'limpiar-todo') {
+        const f = leerCamposForm();
+        const hay = [f.hecho, f.pendiente, f.problemas, f.recomendaciones, f.temas].some(x => x.trim()) || f.cifras.some(c => c.t.trim() || c.v.trim());
+        if (!hay) { A().toast('Los cuadros ya están vacíos.'); return; }
+        A().confirmar('¿Borrar todo lo escrito?', 'Se vacían los 5 cuadros y las cifras para que lo llenes a tu gusto. Lo que ya está guardado en la app no cambia hasta que guardes.', 'Borrar todo').then(ok => {
+          if (!ok || !st || st.modo !== 'form') return;
+          Object.assign(st, { hecho: '', pendiente: '', problemas: '', recomendaciones: '', temas: '', cifras: [], pregAuto: false, autoLlenado: false, autoRango: '' });
+          pintarHoja();
+          sincronizarLocal();
+          if ($('semHecho')) $('semHecho').focus();
+        });
+        return;
+      }
       if (acc === 'modo-manual') {
         if (st.pregAuto) { Object.assign(st, leerCamposForm()); st.pregAuto = false; pintarHoja(); }
         if ($('semHecho')) $('semHecho').focus();
@@ -1857,6 +1881,8 @@
       if (e.target && e.target.tagName === 'TEXTAREA') {
         const cnt = cont.querySelector(`[data-cnt="${e.target.id}"]`);
         if (cnt) cnt.textContent = `${e.target.value.length} / ${MAX_TXT}`;
+        const bl = cont.querySelector(`[data-sem="limpiar-campo"][data-campo="${e.target.id}"]`);
+        if (bl) bl.hidden = !e.target.value.length;   // «Borrar» solo cuando hay algo escrito
       }
       sincronizarLocal();
     });
