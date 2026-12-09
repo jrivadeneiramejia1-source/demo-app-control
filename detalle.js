@@ -21,27 +21,63 @@
     ['mes', 'Este mes'],
     ['mesAnt', 'Mes anterior'],
     ['semana', 'Semana de la reunión'],
-    ['tres', 'Últimos 3 meses']
+    ['tres', 'Últimos 3 meses'],
+    ['dia', 'Un día'],
+    ['fechas', 'Escoger fechas']
   ];
   const SUFIJOS = {
     mes: { sufijo: 'este mes', deSufijo: 'de este mes' },
     mesAnt: { sufijo: 'el mes anterior', deSufijo: 'del mes anterior' },
     semana: { sufijo: 'en la semana de la reunión', deSufijo: 'de la semana' },
-    tres: { sufijo: 'en los últimos 3 meses', deSufijo: 'de los últimos 3 meses' }
+    tres: { sufijo: 'en los últimos 3 meses', deSufijo: 'de los últimos 3 meses' },
+    dia: { sufijo: 'del día escogido', deSufijo: 'del día escogido' },
+    fechas: { sufijo: 'del período', deSufijo: 'del período' }
   };
+  const ES_ISO = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+  const hoyCol = () => (window.Informes ? window.Informes.hoyCol() : (A() ? A().hoyISO() : new Date().toISOString().slice(0, 10)));
 
-  function rango(clave) {
+  function rango(clave, opts) {
     const k = PERIODOS_RES.some(([c]) => c === clave) ? clave : 'mes';
-    const per = window.Informes ? window.Informes.periodo(k) : { clave: k, desde: '', hasta: '', etiqueta: '' };
+    const o = opts || {};
+    const hoy = hoyCol();
+    let per;
+    if (k === 'dia') {
+      const d = ES_ISO(o.dia) ? o.dia : hoy;
+      per = window.Informes ? Object.assign({}, window.Informes.periodo('fechas', null, d, d), { clave: 'dia' }) : { clave: 'dia', desde: d, hasta: d, etiqueta: d };
+    } else if (k === 'fechas') {
+      let d = ES_ISO(o.desde) ? o.desde : (hoy.slice(0, 7) + '-01');
+      let h = ES_ISO(o.hasta) ? o.hasta : hoy;
+      if (d > h) { const tmp = d; d = h; h = tmp; }
+      per = window.Informes ? window.Informes.periodo('fechas', null, d, h) : { clave: 'fechas', desde: d, hasta: h, etiqueta: `${d} a ${h}` };
+    } else {
+      per = window.Informes ? window.Informes.periodo(k) : { clave: k, desde: '', hasta: '', etiqueta: '' };
+    }
     const s = SUFIJOS[k] || SUFIJOS.mes;
     return Object.assign({}, per, s);
   }
 
-  function periodosHtml(actual, attr) {
+  function periodosHtml(actual, attr, opts) {
     const k = PERIODOS_RES.some(([c]) => c === actual) ? actual : 'mes';
     const a = attr || 'data-res-per';
-    return `<div class="chips sub" role="group" aria-label="Período del resumen">${PERIODOS_RES.map(([c, t]) =>
+    const o = opts || {};
+    const fAttr = o.fechaAttr || 'data-res-fecha';
+    const hoy = hoyCol();
+    const chips = `<div class="chips sub" role="group" aria-label="Período del resumen">${PERIODOS_RES.map(([c, t]) =>
       `<button type="button" class="chip" ${a}="${c}" aria-pressed="${k === c}">${esH(t)}</button>`).join('')}</div>`;
+    const btnFil = o.filtrarAttr ? `<button type="button" class="btn small ghost res-btn-filtrar" ${o.filtrarAttr} aria-label="Abrir Consultar con estos filtros">${ico('filtro')}Filtrar</button>` : '';
+    let fechasHtml = '';
+    if (k === 'dia') {
+      const d = ES_ISO(o.dia) ? o.dia : hoy;
+      fechasHtml = `<div class="res-fechas una" role="group" aria-label="Escoger un día"><div class="res-fecha-campo"><label>Día<input type="date" ${fAttr}="dia" value="${esH(d)}"></label></div></div>`;
+    } else if (k === 'fechas') {
+      const d = ES_ISO(o.desde) ? o.desde : (hoy.slice(0, 7) + '-01');
+      const h = ES_ISO(o.hasta) ? o.hasta : hoy;
+      fechasHtml = `<div class="res-fechas" role="group" aria-label="Escoger rango de fechas">
+        <div class="res-fecha-campo"><label>Desde<input type="date" ${fAttr}="desde" value="${esH(d)}"></label></div>
+        <div class="res-fecha-campo"><label>Hasta<input type="date" ${fAttr}="hasta" value="${esH(h)}"></label></div>
+      </div>`;
+    }
+    return `<div class="res-per-fila">${chips}${btnFil}</div>${fechasHtml}`;
   }
 
   function registro() {
@@ -293,6 +329,28 @@
     return `<div class="card det-card${tono}"><div class="det-card-in">${cuerpo}</div></div>`;
   }
 
+  function htmlFilasRango(filas, desde, hasta, puedeAbrir, agrupar, grupoPrev) {
+    let ultGrupo = grupoPrev || '';
+    const conteos = agrupar ? new Map() : null;
+    if (agrupar) {
+      filas.forEach(f => {
+        const g = f.grupo || '';
+        conteos.set(g, (conteos.get(g) || 0) + 1);
+      });
+    }
+    const partes = [];
+    for (let i = desde; i < hasta; i++) {
+      const f = filas[i];
+      if (agrupar && f.grupo && f.grupo !== ultGrupo) {
+        ultGrupo = f.grupo;
+        const badge = f.grupoBadge ? `<span class="pill ${esH(f.grupoClase || 's-pend')}">${esH(f.grupoBadge)}</span>` : '';
+        partes.push(`<div class="det-grupo-cab"><b>${esH(f.grupo)}</b><span class="det-grupo-der">${badge}<span class="meta">${conteos.get(f.grupo) || 1}</span></span></div>`);
+      }
+      partes.push(htmlTarjetaFila(f, i, puedeAbrir || typeof f.abrir === 'function'));
+    }
+    return { html: partes.join(''), ultGrupo };
+  }
+
   function pintarHoja() {
     const cont = $('detCuerpo');
     if (!cont || !actual) return;
@@ -304,16 +362,30 @@
     if (btnEx) {
       btnEx.hidden = !actual.filas.length;
       btnEx.disabled = false;
+      const txtEx = $('detExcelTxt');
+      if (txtEx) txtEx.textContent = (actual.excel && actual.excel.boton) || 'Descargar este detalle';
+    }
+    const btnCon = $('detConsultar');
+    if (btnCon) btnCon.hidden = !actual.consultar;
+    const btnExt = $('detExtra');
+    if (btnExt) {
+      if (actual.accionExtra && actual.accionExtra.texto) {
+        btnExt.hidden = false;
+        btnExt.innerHTML = `${actual.accionExtra.icono ? ico(actual.accionExtra.icono) : ''}${esH(actual.accionExtra.texto)}`;
+      } else {
+        btnExt.hidden = true;
+      }
     }
 
     if (!actual.filas.length) {
-      cont.innerHTML = window.UI ? window.UI.vacio('vacio', 'Sin registros en este detalle', 'Prueba cambiando el período o el filtro de bodega/sede.') : '<p class="meta">Sin registros.</p>';
+      const v = actual.vacio || { icono: 'vacio', titulo: 'Sin registros en este detalle', sub: 'Prueba cambiando el período o el filtro de bodega/sede.' };
+      cont.innerHTML = window.UI ? window.UI.vacio(v.icono || 'vacio', v.titulo || 'Sin registros', v.sub || '') : `<p class="meta">${esH(v.titulo || 'Sin registros.')}</p>`;
+      if (window.llenarIconos) window.llenarIconos(cont);
       return;
     }
 
     const puedeAbrir = typeof actual.abrir === 'function';
-    const vis = actual.filas.slice(0, actual.mostradas);
-    const quedan = actual.filas.length - vis.length;
+    const quedan = actual.filas.length - actual.mostradas;
     const tot = actual.total;
     const nRegs = actual.filas.length;
     const regTxt = `${nRegs} ${nRegs === 1 ? 'registro' : 'registros'}`;
@@ -322,7 +394,9 @@
     const totHtml = tot
       ? `<div class="det-total" role="status"><span>${esH(typeof tot === 'string' ? 'Total' : (tot.etiqueta || 'Total'))}</span><span class="valor">${esH(totVal)}</span></div>`
       : '';
-    cont.innerHTML = `${resumenHtml}<div class="list det-lista" id="detLista">${vis.map((f, i) => htmlTarjetaFila(f, i, puedeAbrir || typeof f.abrir === 'function')).join('')}</div>
+    const bloque = htmlFilasRango(actual.filas, 0, actual.mostradas, puedeAbrir, actual.agrupar, '');
+    actual.ultGrupo = bloque.ultGrupo;
+    cont.innerHTML = `${resumenHtml}<div class="list det-lista" id="detLista">${bloque.html}</div>
       ${quedan > 0 ? `<button type="button" class="btn ghost small ver-mas det-mas" data-det-mas>Ver más (${quedan} más)</button>` : ''}
       ${totHtml}`;
     if (window.llenarIconos) window.llenarIconos(cont);
@@ -382,6 +456,11 @@
       mostradas: Math.min(POR_PAGINA, filas.length),
       total: o.total || null,
       abrir: typeof o.abrir === 'function' ? o.abrir : null,
+      consultar: typeof o.consultar === 'function' ? o.consultar : null,
+      accionExtra: o.accionExtra || null,
+      vacio: o.vacio || null,
+      agrupar: !!o.agrupar,
+      ultGrupo: '',
       excel: o.excel || null
     };
     pintarHoja();
@@ -403,7 +482,9 @@
         const lista = $('detLista');
         if (lista) {
           const puedeAbrir = typeof actual.abrir === 'function';
-          lista.insertAdjacentHTML('beforeend', actual.filas.slice(desde, actual.mostradas).map((f, k) => htmlTarjetaFila(f, desde + k, puedeAbrir || typeof f.abrir === 'function')).join(''));
+          const bloque = htmlFilasRango(actual.filas, desde, actual.mostradas, puedeAbrir, actual.agrupar, actual.ultGrupo);
+          actual.ultGrupo = bloque.ultGrupo;
+          lista.insertAdjacentHTML('beforeend', bloque.html);
           if (window.llenarIconos) window.llenarIconos(lista);
         }
         const quedan = actual.filas.length - actual.mostradas;
@@ -420,6 +501,21 @@
     });
     const btnEx = $('detExcel');
     if (btnEx) btnEx.addEventListener('click', () => descargarExcelActual(btnEx));
+    const btnExt = $('detExtra');
+    if (btnExt) {
+      btnExt.addEventListener('click', () => {
+        if (actual && actual.accionExtra && typeof actual.accionExtra.alTocar === 'function') actual.accionExtra.alTocar();
+      });
+    }
+    const btnCon = $('detConsultar');
+    if (btnCon) {
+      btnCon.addEventListener('click', () => {
+        if (!actual || typeof actual.consultar !== 'function') return;
+        const fn = actual.consultar;
+        if (A()) A().cerrarHoja('shDetalle');
+        fn();
+      });
+    }
     if (!document._detGrafConectado) {
       document._detGrafConectado = true;
       document.addEventListener('click', manejarClickGraf);

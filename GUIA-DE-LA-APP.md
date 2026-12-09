@@ -29,6 +29,7 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 19. [Datos de ejemplo con historia (versión 27)](#19-datos-de-ejemplo-con-historia-versión-27)
 20. [Sedes: quién ve qué](#20-sedes-quién-ve-qué)
 21. [Informes para la reunión del miércoles](#21-informes-para-la-reunión-del-miércoles)
+22. [Consultar: filtros, fechas y totales](#22-consultar-filtros-fechas-y-totales)
 
 ---
 
@@ -480,8 +481,9 @@ Lo urgente en un solo lugar: artículos agotados, compras que esperan a la Coord
 
 ### 8.6 El Resumen
 Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanzas y Consulta):
-- **Selector de período arriba:** **Este mes** (por defecto), **Mes anterior**, **Semana de la reunión** (miércoles a martes) y **Últimos 3 meses**. Las cifras «a hoy» (valor en bodega, pedidos pendientes) dicen **(hoy)** y no cambian con el período.
-- **Todo se puede tocar para ver el detalle y descargarlo:** al tocar cualquier **tarjeta de cifra**, etapa de compra o **barra de gráfica** se abre una hoja compacta con el resumen arriba («N registros · Total …»), cada registro en 2 líneas, el total abajo y el botón **«Descargar este detalle»** (Excel). Desde ahí puedes tocar cualquier compra, artículo, movimiento o pedido para abrir su vista.
+- **Selector de período arriba:** **Este mes** (por defecto), **Mes anterior**, **Semana de la reunión** (miércoles a martes), **Últimos 3 meses**, **Un día** y **Escoger fechas** (desde/hasta). Junto a los chips está el botón **«Filtrar»**, que abre la pestaña **Consultar** con el mismo período y bodega.
+- **Todo se puede tocar para ver el detalle y descargarlo:** al tocar cualquier **tarjeta de cifra**, etapa de compra o **barra de gráfica** se abre una hoja compacta con el resumen arriba («N registros · Total …»), cada registro en 2 líneas, el total abajo, el botón **«Ver en Consultar»** (para seguir filtrando ese grupo) y **«Descargar este detalle»** (Excel). Desde ahí puedes tocar cualquier compra, artículo, movimiento o pedido para abrir su vista.
+- **Pestaña «Consultar»** (después de Resumen): filtros por fechas, tipo (Entradas, Salidas, Traslados, Compras), bodega, proyecto, categoría, persona, proveedor y artículo, con totales calculados y la historia (kárdex) de un artículo. Ver capítulo 22.
 - **Tarjetas tocables:** Valor en bodega (hoy), Comprado/Gastado en el período (y lo sin autorizar), Entró a bodega en el período (sin traslados), Salió de bodega en el período (sin traslados) y Pedidos de material pendientes (hoy), además de las etapas de compras y **«Cómo está cada bodega»**.
 - **Tres gráficas con botones (chips) para cambiar lo que se ve** (muestran las 5 primeras barras y **«Ver todos (n)» / «Ver menos»**, más una línea corta de lectura debajo):
   - **Movimiento de bodega:** tipo **Salidas · Entradas · Traslados** y «Ver por» (Salidas: Bodega, Proyecto, Categoría, Persona que recibió, Artículo en unidades; Entradas: Bodega, Categoría, Proveedor; Traslados: Ruta origen → destino, Artículo).
@@ -523,9 +525,10 @@ Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanz
 - **Actas:** las actas de entrega con su revisión, con **buscador** (persona, serial o número de acta).
 - **Agenda:** mantenimientos y backups programados, en grupos: **Atrasadas** (en rojo, solo si hay), **Esta semana** (hasta el domingo) y **Después**. Las ya hechas están plegadas en **«Ver hechas»**.
 - **Personas:** quién tiene qué equipo, con **buscador** (nombre, cédula o serial).
-- **Resumen:** solo la Jefe y los Gerentes. Trae selector de período (**Este mes**, **Mes anterior**, **Semana de la reunión**, **Últimos 3 meses**) para las actas, y **todo se puede tocar** para ver el detalle, abrir cada equipo o acta y descargarlo en Excel con **«Descargar este detalle»**.
+- **Resumen:** solo la Jefe y los Gerentes. Trae selector de período (**Este mes**, **Mes anterior**, **Semana de la reunión**, **Últimos 3 meses**, **Un día** y **Escoger fechas**), botón **«Filtrar»** hacia Consultar y **todo se puede tocar** para ver el detalle, saltar a **«Ver en Consultar»**, abrir cada equipo o acta y descargarlo en Excel con **«Descargar este detalle»**.
   - **Tarjetas tocables:** Equipos (hoy), Actas del período (entregas y devoluciones), Actas por revisar (hoy) y Agenda (hoy).
   - **Dos gráficas con botones (chips)** (5 primeras barras y **«Ver todos (n)» / «Ver menos»**): **Equipos por** (Tipo · Sede · Estado · Persona asignada · Proyecto) y **Atención** (Garantías que vencen en 90 días · Sin mantenimiento > 6 meses · Sin verificar > 6 meses), además de la lista rápida de garantías que vencen en 30 días.
+- **Consultar** (Jefe, Gerente y TI: Soporte y Encargado, respetando la sede de cada uno): filtra entregas, devoluciones, mantenimientos, backups, tareas y bajas por fechas, sede, equipo, persona, proyecto o tipo de equipo, muestra totales y la historia de un equipo. Ver capítulo 22.
 
 ### 9.2.1 Baja, verificación y garantía de cada equipo
 - **Baja (dar de baja un equipo).** Los motivos son **dañado sin arreglo, robado, perdido u obsoleto**, y siempre lleva una **nota** (qué pasó, al menos unas palabras).
@@ -577,9 +580,9 @@ El **Encargado de equipos** puede tocar el botón de **códigos de barras** que 
 - **Lo que me toca**, **Carros**, **Novedades**, **Tanqueos**. En «Lo que me toca» de Transporte, Bodega y la Jefe sale **«Mantenimientos por hacer»**, y todos los que reportan tienen el botón **«Registrar tanqueo»**.
 - En **Carros** hay un **buscador** (placa, marca, modelo o conductor) y botones **Todos · Disponible · En uso · En taller · Documentos**, cada uno con cuántos hay. Se suman al buscador y a las cifras de arriba (tocar «En uso» arriba o en los botones es lo mismo). Si no hay resultados, sale **«Quitar filtro»**.
 - **Tanqueos** lista los últimos 40 (el más nuevo primero), cada uno con la foto del recibo, y avisa cuántos tienen consumo raro.
-- **Resumen** y **Reportes** (Transporte, Jefe, y solo ver para el Gerente y Consulta). El Resumen trae selector de período (**Este mes**, **Mes anterior**, **Semana de la reunión**, **Últimos 3 meses**) y **todo se puede tocar** para abrir el detalle de lo que hay detrás, abrir la hoja de vida de cada carro y descargarlo en Excel con **«Descargar este detalle»**:
+- **Resumen**, **Consultar** y **Reportes** (Transporte, Jefe, y solo ver para el Gerente y Consulta; el Conductor no ve Consultar). El Resumen trae selector de período (**Este mes**, **Mes anterior**, **Semana de la reunión**, **Últimos 3 meses**, **Un día** y **Escoger fechas**), botón **«Filtrar»** hacia Consultar y **todo se puede tocar** para abrir el detalle, saltar a **«Ver en Consultar»**, abrir la hoja de vida de cada carro y descargarlo en Excel con **«Descargar este detalle»**:
   - **Tarjetas tocables:** Costo total de los carros (detalle por carro), Costo de novedades (lista), Carros (hoy), Documentos por vencer o vencidos (hoy, con fechas) y Salidas del período.
-  - **Dos gráficas con botones (chips)** (5 primeras barras y **«Ver todos (n)» / «Ver menos»**): **Uso** (Km por carro · Km por conductor · Salidas por sede) y **Costos** (Costo por carro con desglose de novedades, mantenimientos y combustible · Tanqueos por carro · Novedades por tipo), más «Carros para las próximas reuniones». Con «Por conductor» arriba muestra además el reparto por conductor y mantenimientos aparte. Reportes lo trae por período (este mes, 3 meses o todo).
+  - **Dos gráficas con botones (chips)** (5 primeras barras y **«Ver todos (n)» / «Ver menos»**): **Uso** (Km por carro · Km por conductor · Salidas por sede) y **Costos** (Costo por carro con desglose de novedades, mantenimientos y combustible · Tanqueos por carro · Novedades por tipo), más «Carros para las próximas reuniones». Con «Por conductor» arriba muestra además el reparto por conductor y mantenimientos aparte. Reportes lo trae por período (este mes, 3 meses o todo). En **Consultar** se filtran salidas, tanqueos, novedades, mantenimientos y reservas con totales y la historia de un carro (ver capítulo 22).
 
 ### 10.2.1 Pedir un carro (viajes que no son reuniones)
 Para un viaje que no es una reunión (por ejemplo, llevar documentos a Maicao o recoger material) se **pide un carro** desde **«Lo que me toca»** con el botón **«Pedir un carro»**. Lo pueden pedir quienes tienen **nivel de trabajo en Vehículos**: el Conductor, Transporte y la Jefe. Quien solo ve (Gerente, Consulta) o no tiene Vehículos no lo pide; si hace falta, la Jefe le da el nivel «Conductor» o la función **«Puede pedir un carro»** (sirve si la persona ve Vehículos).
@@ -1114,9 +1117,64 @@ El botón **«Descargar base de datos»** (disponible en Vehículos, Equipos, Re
 Todos los coordinadores (tengan o no un módulo propio en la app), TI y la Jefe pueden llenar y enviar su **informe semanal** para la reunión del miércoles:
 
 - **Quién lo llena:** quien tenga la función **«Da informe en la reunión del miércoles»** (`informeSemanal`). En la demo viene activada para **Mauricio Giraldo** (Coord. Compras), **Wilson Muñoz** (Coord. Transporte), **Margaret Pulido** (Coordinador SGI), **Luisa Quintero** (Coord. Licitaciones), **Osler Monroy** (Coord. Gestión Humana), **Ángel Ortiz** (Asistente TI), **Fabián Barbosa** (Auxiliar TI), **Andrés Beltrán** (Bodega) y **Carolina Castillo** (Jefe). En cuentas propias, la Jefe la activa o quita desde **Personas y permisos** a cualquier rol.
-- **Cómo se llena y envía:** en **Inicio** aparece la tarjeta **«Mi informe para la reunión del miércoles»** con su estado (**Sin empezar**, **Borrador guardado** o **Enviado el martes 8, 4:10 p. m.**). Al abrirla se escoge la semana (por defecto la de la reunión, de miércoles a martes) y se llenan 5 campos: *Qué se hizo* (obligatorio al enviar), *Qué quedó pendiente*, *Problemas o bloqueos*, *Recomendaciones* y *Temas para decidir*, más hasta 10 **«Cifras que quiero mostrar»** opcionales. Lo que se escribe se respalda solo en la sesión (`sessionStorage`) por si se cierra la app. Se puede **Guardar borrador** (y borrarlo mientras sea borrador) o **Enviar informe** (después de enviar se puede editar y queda la hora de la última edición). También trae **Descargar PDF**, **Descargar Excel** y el **historial** de semanas anteriores.
+- **Cómo se llena y envía (dos formas opcionales):** en **Inicio** aparece la tarjeta **«Mi informe para la reunión del miércoles»** con su estado (**Sin empezar**, **Borrador guardado** o **Enviado el martes 8, 4:10 p. m.**). Al abrirla se escoge la semana (por defecto la de la reunión, de miércoles a martes) y arriba de los cuadros el coordinador elige entre dos opciones en **«¿Cómo quieres llenarlo?»**:
+  1. **«Lo escribo yo»:** llena a mano los 5 cuadros (*Qué se hizo* —obligatorio al enviar—, *Qué quedó pendiente*, *Problemas o bloqueos*, *Recomendaciones* y *Temas para decidir*) y hasta 10 **«Cifras que quiero mostrar»** opcionales.
+  2. **«Llenar con datos de la app»:** la app rellena los 5 cuadros y las cifras clave con los movimientos de su área en esa semana (con detalle por persona, placas/seriales/artículos, comparación contra la semana anterior y alertas de lo que se sale de lo normal o no cuadra en **Cuadre**). Si ya había texto escrito, pregunta antes si quieres **Reemplazar lo que escribiste**, **Agregar al final** o **Cancelar**. Después queda todo editable para que corrijas lo que quieras antes de guardar o enviar (nunca se envía solo) y aparece **«Volver a llenar»**. Quienes coordinan áreas sin datos en la app (SGI, Licitaciones, Gestión Humana) no ven el botón y ven el aviso *«Tu área no tiene datos en la app: escribe tu informe.»*.
+  Lo que se escribe o se llena se respalda solo en la sesión (`sessionStorage`) por si se cierra la app. Se puede **Guardar borrador** (y borrarlo mientras sea borrador) o **Enviar informe** (después de enviar se puede editar y queda la hora de la última edición). También trae **Descargar PDF**, **Descargar Excel** y el **historial** de semanas anteriores.
 - **Cifras automáticas al lado:** si la persona coordina un módulo de la app (Compras → Inventario/compras, Transporte → Vehículos, TI → Equipos, Bodega → Inventario, Jefe → las 4 áreas), arriba del formulario ve **«Tus cifras de la semana»** en solo lectura y el botón **«Ver mi informe completo»**. El informe de **Equipos (TI)** ahora muestra además los equipos **sin mantenimiento hace más de 6 meses**, los equipos con datos **sin backup reciente (> 90 días)**, los equipos en **Recibidos** y las **garantías que vencen en 90 días**.
 - **Dónde lo ven el Gerente y la Jefe:** cada autor ve y edita solo lo suyo (lo hacen cumplir las reglas de Firebase). La Jefe y los Gerentes ven todos los informes **enviados** desde la tarjeta **«Informes de coordinadores: X de Y enviados»** en Inicio y dentro del **Informe general** (área **«Coordinadores»**, hoja Excel **«Coordinadores»** y hoja **«Temas para decidir»**), junto con la lista **«Falta por enviar»** (los borradores nunca se muestran; solo dicen «Tiene borrador»).
+
+---
+
+## 22. Consultar: filtros, fechas y totales
+
+En **Inventario**, **Vehículos** y **Equipos** existe la pestaña **«Consultar»** para llegar rápido a cualquier dato o problema sin sumar a mano. Respeta exactamente los permisos actuales (nadie ve algo que hoy no puede ver: por ejemplo, quien solo pide material no ve Consultar, Bodega abre en su bodega y Transporte o Encargado de una sola sede ve solo su sede).
+
+### 22.1 Cómo funciona el panel de filtros y las fechas
+- **En computador (pantalla ancha):** el panel de filtros queda fijo a la izquierda y los totales, la historia y la lista salen a la derecha.
+- **En teléfono:** toca el botón **«Filtros»** arriba a la derecha (muestra cuántos filtros hay activos, por ejemplo «Filtros 3») para abrir o cerrar el panel.
+- **Los filtros se aplican al instante** (sin botón «Aplicar») y la app recuerda tu último filtro de cada módulo mientras dure la sesión. Con **«Limpiar filtros»** vuelves al inicio.
+- **Fechas específicas (en hora de Colombia):** puedes elegir **Hoy**, **Ayer**, **Esta semana** (lunes a domingo), **Semana de la reunión** (miércoles a martes), **Este mes**, **Mes anterior**, **Últimos 3 meses**, **Todo**, **Un día** (una fecha exacta) o **Desde / Hasta** (cualquier rango). Siempre se muestra el rango en palabras (por ejemplo, *«Del martes 1 al miércoles 9 de diciembre de 2026»*).
+- **Desde los Resúmenes:** el selector de período ahora también trae **Un día** y **Escoger fechas**, más el botón **«Filtrar»** que abre Consultar con el mismo período y bodega o sede. Dentro del Detalle de cualquier tarjeta o barra también está **«Ver en Consultar»**.
+
+### 22.2 Qué calcula cada total (las mismas cifras del Resumen y del Informe)
+Cada tarjeta de total se puede tocar para ver el detalle de esos registros, y el botón **«Descargar Excel»** baja exactamente las filas filtradas más una **fila final de totales**:
+- **Inventario:**
+  - Con movimientos (**Todo · Entradas · Salidas · Traslados**): **Entró** (unidades y pesos), **Salió** (unidades y pesos), **Trasladado** (unidades y pesos), **Todo** (la suma exacta de los tres) y **Neto** (entró − salió). Sin filtro de bodega, los traslados entre bodegas no cambian el neto de la empresa; cuando filtras **una sola bodega**, los traslados que llegan a esa bodega suman (+) y los que salen restan (−), y la tarjeta lo explica en su nota.
+  - Con **Tipo › Compras**: **Total comprado** (ejecutado: compradas, recibidas y sin autorizar), **Recibidas**, **En curso** y **Sin autorizar**.
+- **Vehículos:** **Salidas** (cantidad y km recorridos), **Tanqueos** (cantidad, galones y pesos), **Novedades** (cantidad y pesos, con filtro de estado Abierta/Revisada), **Mantenimientos** (cantidad y pesos) y **Costo total** (combustible + novedades + mantenimientos, igual que en el Resumen).
+- **Equipos:** **Entregas**, **Devoluciones**, **Mantenimientos**, **Backups**, **Tareas** (hechas, pendientes y atrasadas) y **Bajas**, con el valor de compra de los equipos involucrados cuando aplica.
+
+### 22.3 Historia en línea de tiempo de un elemento
+Cuando filtras **un solo artículo, carro o equipo** (escribiendo su nombre, código, placa o serial, o tocando la sugerencia que aparece debajo del buscador), arriba de la lista aparece su **Historia** en orden cronológico:
+- **Artículo (Inventario):** entradas, salidas, traslados y ajustes (kárdex) con el saldo después de cada paso y el saldo actual en bodega.
+- **Carro (Vehículos):** salidas, llegadas, tanqueos, novedades, mantenimientos y cambios de conductor con el kilometraje de cada evento.
+- **Equipo (Equipos):** compra, entregas y devoluciones (a quién), mantenimientos, backups y bajas.
+- Trae el botón **«Ver toda la historia»** para mirar todos los eventos sin límite de fechas (o volver al rango escogido).
+
+### 22.4 Cuadre: la app revisa sus cuentas
+Arriba de los totales en **Consultar** (en Inventario, Vehículos y Equipos) aparece la tarjeta **«Cuadre»**, que revisa sola que los datos y los cálculos sean coherentes y muestra **«Todo cuadra»** (con cuántos registros revisó, la hora y el tiempo que tardó) o la lista de **lo que no cuadra**. La **Jefe** y los **Gerentes** también ven una línea corta de **«Cuadre»** en el Panorama/Resumen que lleva directo a Consultar. **El cuadre solo avisa: nunca cambia ni borra datos por su cuenta.**
+
+- **Qué revisa en Inventario:**
+  1. Que la cantidad actual de cada artículo sea igual al saldo de su historia (cantidad inicial + entradas − salidas ± traslados ± ajustes).
+  2. Que ningún artículo haya quedado con saldo negativo en algún día de su historia.
+  3. Que todo traslado entre bodegas tenga su pareja (salida en el origen y entrada en el destino por la misma cantidad).
+  4. Que toda compra para bodega marcada «recibida» tenga su movimiento de entrada en bodega.
+  5. Que no haya movimientos de artículos que ya no existen, con cantidad 0 o negativa (salvo ajustes negativos de conteo o ajustes de precio), ni sin fecha.
+  6. Que ningún movimiento con cantidad quede sin valor ni costo para sumarlo en pesos.
+- **Qué revisa en Vehículos:**
+  1. Que los kilómetros de salidas y llegadas vayan en orden (sin retroceder frente a la llegada anterior ni frente a su salida).
+  2. Que el kilometraje actual del carro no sea menor que el último kilometraje registrado.
+  3. Que no haya tanqueos repetidos (mismo carro, día, valor y galones), tanqueos con galones o valor en 0 o negativo, ni tanqueos de carros que no existen.
+  4. Que no haya carros marcados «en uso» hace más de 3 días sin llegada registrada.
+  5. Que no haya novedades sin carro ni con costo negativo.
+- **Qué revisa en Equipos:**
+  1. Que todo equipo marcado «asignado» tenga su acta de entrega y su firma.
+  2. Que ningún equipo tenga dos entregas abiertas sin devolución a la vez.
+  3. Que no haya devoluciones sin una entrega previa.
+  4. Que el estado del equipo coincida con su última acta (no figurar «en bodega» con entrega abierta ni «asignado» si ya se devolvió).
+  5. Que ningún equipo dado de baja siga con una entrega abierta.
+- **Qué hacer si algo no cuadra:** toca la tarjeta **«Cuadre»** para ver los problemas agrupados por tipo y gravedad (**Alta**, **Media** o **Baja**). Toca cualquier caso para abrir su registro o su historia en Consultar, revisa qué pasó y corrígelo en el módulo que corresponda (por ejemplo, un ajuste por conteo físico, registrar la llegada del carro o cerrar el acta). Luego toca **«Revisar otra vez»** para confirmar que ya cuadra. También puedes bajar la lista con **«Descargar Excel»**. Respeta las bodegas y sedes que puede ver cada persona.
 
 ---
 

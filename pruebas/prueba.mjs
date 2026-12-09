@@ -714,7 +714,7 @@ try {
   log('el Gerente ve 7 cifras: agotados o bajos, por autorizar (1), en curso, sin autorizar, actas de equipos, documentos de carros y próximas reuniones', (await t.page.locator('#sumInicio .sum').count()) === 7 && /SOAT o técnico-mecánica/.test(await texto(t.page, '#sumInicio')) && (await cifra(t.page, 'sumInicio', 1)) === 1 && /Compras en curso/.test(await texto(t.page, '#sumInicio')) && /Próximas reuniones/.test(await texto(t.page, '#sumInicio')), await texto(t.page, '#sumInicio'));
   log('el Gerente ve todos los módulos (ninguno con candado)', (await t.page.locator('#modulosLista .modulo.bloqueado').count()) === 0);
   await t.page.click('.tab[data-vista="inventario"]');
-  log('Inventario del Gerente: Resumen, Compras, Proveedores, Existencias y Pedidos (sin tareas, movimientos ni conteo)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,compras,proveedores,existencias,solicitudes'));
+  log('Inventario del Gerente: Resumen, Consultar, Compras, Proveedores, Existencias y Pedidos (sin tareas, movimientos ni conteo)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,compras,proveedores,existencias,solicitudes'));
   log('el Gerente también pide material (botón «Pedir material» a la vista), igual que lo permiten las reglas', await t.page.locator('#btnPedirMaterial').isVisible());
   await t.page.click('#invSecciones [data-sec="proveedores"]');
   log('el Gerente ve los proveedores y lo que se les ha comprado, sin botón para agregar', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.tarea').length >= 5 && !document.querySelector('#invContenido [data-accion="nuevoprov"]') && /Aquí ves a quién se le compra/.test(document.getElementById('invContenido').textContent)));
@@ -736,7 +736,7 @@ try {
   log('el Gerente ve los pedidos de material de todos', await hasta(t.page, () => /Jorge Ibarra/.test(document.getElementById('invContenido').textContent) && !document.querySelector('#invContenido [data-accion="entregar"]')));
 
   await t.page.click('.tab[data-vista="vehiculos"]');
-  log('Vehículos del Gerente: Resumen, Reportes, Carros, Novedades y Tanqueos, con el costo del mes', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,reportes,carros,novedades,tanqueos' && /Costo de novedades este mes/.test(document.getElementById('vehContenido').textContent) && /Costo total de los carros este mes/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
+  log('Vehículos del Gerente: Resumen, Consultar, Reportes, Carros, Novedades y Tanqueos, con el costo del mes', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,reportes,carros,novedades,tanqueos' && /Costo de novedades este mes/.test(document.getElementById('vehContenido').textContent) && /Costo total de los carros este mes/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
   await t.page.click('#vehSecciones [data-sec="reportes"]');
   await t.page.click('#vehContenido [data-periodo="todo"]');
   await t.page.click('#vehContenido [data-agrupar="todo"]');   // «Todo junto»: se ven «Por carro» y «Por conductor»
@@ -1133,7 +1133,7 @@ try {
   log('el Colaborador ve «Lo mío», Existencias y Pedidos (no la parte «Compras»), y solo puede pedir MATERIAL (no compras)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'hacer,existencias,solicitudes' && /Lo mío/.test(document.getElementById('invSecciones').textContent) && !document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
   log('el Colaborador no ve botones de autorizar, comprar ni recibir', !(await visible(t.page, '#invContenido [data-accion="autorizar"], #invContenido [data-accion="comprar"], #invContenido [data-accion="recibir"]')));
   await cambiarA('financiero.adriana.patino@example.com'); await t.page.click('.tab[data-vista="inventario"]');
-  log('Adriana (Financiero): ve Existencias, Movimientos, Pedidos, Compras, Proveedores y Resumen, y pide material pero no compras', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen' && !document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
+  log('Adriana (Financiero): ve Existencias, Movimientos, Pedidos, Compras, Proveedores, Resumen y Consultar, y pide material pero no compras', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen,consultar' && !document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
   log('el Financiero ve todos los módulos que le tocan y no Equipos ni Vehículos', (await tabs()) === 'inicio,inventario', await tabs());
   await t.page.click('#invSecciones [data-sec="proveedores"]');
   log('el Financiero ve los proveedores pero no puede agregar ni cambiar ninguno', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.tarea').length >= 6 && !document.querySelector('#invContenido [data-accion="nuevoprov"]')) && await (async () => { await t.page.click('#invContenido .card.tarea'); await t.page.waitForSelector('#shAccion:not([hidden])'); const r = await t.page.evaluate(() => !document.querySelector('#acCampos [data-accion="editprov"]') && !document.querySelector('#acCampos [data-accion="borrarprov"]') && /Último precio por artículo/.test(document.getElementById('acCampos').textContent)); await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden); return r; })());
@@ -1143,9 +1143,9 @@ try {
   await cambiarA('consulta.revisor.fiscal@example.com'); await esp(300);
   log('el Revisor Fiscal (Consulta): ve Inventario y Vehículos, y no Equipos ni Reuniones', (await tabs()) === 'inicio,inventario,vehiculos', await tabs());
   await t.page.click('.tab[data-vista="inventario"]');
-  log('y en Inventario solo mira: sin botones de pedir', await hasta(t.page, () => document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden && [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen'));
+  log('y en Inventario solo mira: sin botones de pedir', await hasta(t.page, () => document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden && [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen,consultar'));
   await cambiarA('gerente.alejandro.giraldo@example.com'); await t.page.click('.tab[data-vista="inventario"]');
-  log('Alejandro Giraldo (Gerente de Proyectos) tiene el mismo Inventario de Gerente: Resumen, Compras, Proveedores, Existencias y Pedidos', (await texto(t.page, '#nombreTop')) === 'Alejandro G.' && (await texto(t.page, '#rolTop')) === 'Gerente · Bogotá' && (await secs()) === 'resumen,compras,proveedores,existencias,solicitudes', await secs());
+  log('Alejandro Giraldo (Gerente de Proyectos) tiene el mismo Inventario de Gerente: Resumen, Consultar, Compras, Proveedores, Existencias y Pedidos', (await texto(t.page, '#nombreTop')) === 'Alejandro G.' && (await texto(t.page, '#rolTop')) === 'Gerente · Bogotá' && (await secs()) === 'resumen,consultar,compras,proveedores,existencias,solicitudes', await secs());
   await t.page.screenshot({ path: path.join(CAPTURAS, '09d-gerente-alejandro.png'), fullPage: true });
   console.log('4e. Vehículos por rol: Conductor, Bodega y Jefe');
   const dat = () => t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos')));
@@ -1511,7 +1511,7 @@ try {
   await t.page.keyboard.press('Escape');
   log('cambia a Ricardo (Gerente)', await cambiar(t.page, 'gerente'));
   await t.page.click('.tab[data-vista="equipos"]');
-  log('el Gerente ve Resumen, Equipos, Actas y Personas, sin botones', await hasta(t.page, () => [...document.querySelectorAll('#eqSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,equipos,actas,personas' && document.getElementById('eqBotones').hidden && document.getElementById('btnNuevoEq').hidden && /Actas este mes/.test(document.getElementById('eqContenido').textContent)));
+  log('el Gerente ve Resumen, Consultar, Equipos, Actas y Personas, sin botones', await hasta(t.page, () => [...document.querySelectorAll('#eqSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,equipos,actas,personas' && document.getElementById('eqBotones').hidden && document.getElementById('btnNuevoEq').hidden && /Actas este mes/.test(document.getElementById('eqContenido').textContent)));
   await t.page.click('.tab[data-vista="inicio"]');
 
   log('cambia de nuevo a Fredy Torres', await cambiar(t.page, 'compras'));
@@ -2137,7 +2137,7 @@ try {
   // Nora con «Inventario: solo ver»: lee todo y no puede pedir ni mover nada.
   await aCuenta(false); await t.page.evaluate(() => { window.__fbGoogle = { correo: 'nora.admin@ejemplo.test' }; }); await t.page.click('#ctGoogle'); await enApp('Administrativo');
   await t.page.click('.tab[data-vista="inventario"]');
-  log('con «Inventario: solo ver» Nora ve Existencias, Movimientos, Pedidos, Compras y Resumen', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen'));
+  log('con «Inventario: solo ver» Nora ve Existencias, Movimientos, Pedidos, Compras, Resumen y Consultar', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen,consultar'));
   log('y no tiene botones para pedir material ni compras', await t.page.locator('#btnPedirMaterial').isHidden() && await t.page.locator('#btnPedirCompra').isHidden());
   await t.page.click('#invSecciones [data-sec="compras"]');
   log('en Compras de Nora no hay botones para autorizar, comprar ni recibir', await hasta(t.page, () => document.querySelectorAll('#invContenido .card').length > 0) && !(await visible(t.page, '#invContenido [data-accion="autorizar"], #invContenido [data-accion="comprar"], #invContenido [data-accion="recibir"], #invContenido [data-accion="sinaut"]')));
@@ -2248,7 +2248,7 @@ try {
   log('con las funciones en «no», Bruno (Bodega) ya no pide compras y en Existencias solo ve «Hay» o «No hay», sin cantidades', await hasta(t.page, () => { const tj = [...document.querySelectorAll('#invContenido .card.art')]; return document.getElementById('btnPedirCompra').hidden && tj.length > 0 && tj.every(c => /Hay|No hay/.test(c.querySelector('.pill').textContent) && !c.querySelector('.nivel')); }));
   log('con «Vehículos: solo ver» y «Puede pedir un carro: sí» Bruno ve Vehículos, con «Lo que me toca» y el botón «Pedir un carro», sin botones de salida, llegada ni aprobar', await (async () => {
     await t.page.click('.tab[data-vista="vehiculos"]');
-    return hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join() === 'hacer,resumen,reportes,carros,novedades,tanqueos' && !!document.querySelector('#vehContenido [data-accion="pedircarro"]') && !document.querySelector('#vehContenido [data-accion="salida"], #vehContenido [data-accion="llegada"], #vehContenido [data-accion="aprobares"], #vehContenido [data-accion="novedad"]'));
+    return hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join() === 'hacer,resumen,consultar,reportes,carros,novedades,tanqueos' && !!document.querySelector('#vehContenido [data-accion="pedircarro"]') && !document.querySelector('#vehContenido [data-accion="salida"], #vehContenido [data-accion="llegada"], #vehContenido [data-accion="aprobares"], #vehContenido [data-accion="novedad"]'));
   })());
   await t.page.click('.tab[data-vista="inicio"]'); await salir();
   await entrarCuenta('jefa.real@ejemplo.test', 'clave-jefa-12345'); await enApp('Jefe'); await abrirPanel();
@@ -4992,6 +4992,1050 @@ try {
     log('16. Resúmenes compactos (Fase E1): sin errores de consola ni salidas a internet',
       e1.errores.length === 0, e1.errores.join(' | '));
     await e1.ctx.close();
+  }
+
+  console.log('17. Consultar (Fase F1)');
+  {
+    const f1 = await telefono({ ancho: 1120 });
+    const irVistaF1 = async (vista, secCont, sec) => {
+      await f1.page.click(`.tab[data-vista="${vista}"]`);
+      await hasta(f1.page, v => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden, vista);
+      if (secCont && sec) {
+        await f1.page.click(`${secCont} [data-sec="${sec}"]`);
+        await hasta(f1.page, ([c, s]) => document.querySelector(`${c} [data-sec="${s}"]`)?.getAttribute('aria-pressed') === 'true', [secCont, sec]);
+      }
+      await esp(200);
+    };
+    const cambiarF1 = async correo => {
+      await f1.page.click('#btnPersona');
+      await f1.page.waitForSelector('#shPersona:not([hidden])');
+      await f1.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await f1.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(f1.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await esp(250);
+    };
+    const leerTarjetaCons = (page, cont, tituloRe) => page.evaluate(([c, pat]) => {
+      const re = new RegExp(pat, 'i');
+      const card = [...document.querySelectorAll(`${c} [data-cons-total]`)].find(x => re.test(x.querySelector('.cifra-cab')?.textContent || ''));
+      if (!card) return null;
+      const valTxt = card.querySelector('.rm-n')?.textContent.trim() || '';
+      const metas = [...card.querySelectorAll(':scope > .meta')].map(m => m.textContent.trim());
+      return { valTxt, num: parseInt(valTxt.replace(/\D/g, ''), 10) || 0, metas };
+    }, [cont, tituloRe.source]);
+
+    await f1.page.goto(URL);
+    await entrar(f1.page, 'jefe');
+    await datosListos(f1.page);
+    await cambiar(f1.page, 'gerente');
+    await datosListos(f1.page);
+
+    // 17.1 Inventario (Gerente): Consultar existe; en «Este mes» Entró y Salió cuadran con Resumen; Salidas + Proyecto Ruta Alta = barra del Resumen
+    await irVistaF1('inventario', '#invSecciones', 'resumen');
+    await hasta(f1.page, () => !!document.querySelector('#invSecciones [data-sec="consultar"]'));
+    const resInvMes = await f1.page.evaluate(() => {
+      const leerCard = re => {
+        const c = [...document.querySelectorAll('#invContenido .resumen-grid button.card[data-det]')].find(x => re.test(x.textContent));
+        return c ? (parseInt((c.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0) : -1;
+      };
+      return { entro: leerCard(/Entró a bodega este mes/i), salio: leerCard(/Salió de bodega este mes/i) };
+    });
+    // Leer barra «Proyecto Ruta Alta» en Salidas del Resumen
+    await f1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-grupo="salidas"]');
+    await f1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-op="proyecto"]');
+    await esp(120);
+    const barraRutaAlta = await f1.page.evaluate(() => {
+      const box = document.querySelector('#invContenido [data-graf="inv-mov"]');
+      const b = [...(box ? box.querySelectorAll('button.bf-btn') : [])].find(x => /Proyecto Ruta Alta/i.test(x.querySelector('.bf-n')?.textContent || ''));
+      return b ? (parseInt((b.querySelector('.bf-v')?.textContent.split('·')[0] || '').replace(/\D/g, ''), 10) || 0) : -1;
+    });
+
+    await irVistaF1('inventario', '#invSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    await f1.page.screenshot({ path: path.join(CAPTURAS, '103-consultar-escritorio.png'), fullPage: true });
+    // Verificar panel al lado en escritorio (>= 900 px)
+    const layoutEscr = await f1.page.evaluate(() => {
+      const p = document.querySelector('#invContenido [data-cons-panel]')?.getBoundingClientRect();
+      const r = document.querySelector('#invContenido [data-cons-resultados]')?.getBoundingClientRect();
+      return p && r ? { pW: Math.round(p.width), pRight: Math.round(p.right), rLeft: Math.round(r.left), alLado: p.width >= 240 && r.left >= p.right - 2 } : null;
+    });
+    log('17. Escritorio (>= 900 px): el panel de filtros queda al lado izquierdo de los resultados',
+      !!(layoutEscr && layoutEscr.alLado), JSON.stringify(layoutEscr));
+
+    const consEnt = await leerTarjetaCons(f1.page, '#invContenido', /^Entró$/);
+    const consSal = await leerTarjetaCons(f1.page, '#invContenido', /^Salió$/);
+    log('17. Inventario Consultar (Gerente, Este mes): totales Entró y Salió coinciden exactamente con el Resumen',
+      !!consEnt && !!consSal && consEnt.num === resInvMes.entro && consSal.num === resInvMes.salio,
+      JSON.stringify({ resInvMes, consEnt, consSal }));
+
+    // Tipo Salidas + Proyecto «Proyecto Ruta Alta» = barra del Resumen
+    await f1.page.click('#invContenido [data-cons-chip="tipo"][data-val="salidas"]');
+    await f1.page.selectOption('#invContenido [data-cons-sel="proyecto"]', 'Proyecto Ruta Alta');
+    await esp(120);
+    const consRutaAlta = await leerTarjetaCons(f1.page, '#invContenido', /^Salió$/);
+    log('17. Inventario Consultar: Tipo Salidas + Proyecto Ruta Alta = barra del Resumen',
+      barraRutaAlta >= 0 && !!consRutaAlta && consRutaAlta.num === barraRutaAlta,
+      JSON.stringify({ barraRutaAlta, consRutaAlta }));
+
+    // Limpiar filtros
+    await f1.page.click('#invContenido [data-cons-panel] [data-cons-limpiar]');
+    await esp(120);
+
+    // 17.2 «Desde/Hasta» y «Un día» con un día de un movimiento conocido muestran solo ese día
+    const diaConocido = await f1.page.evaluate(() => {
+      const m = (window.App.S.datos.movimientos || []).find(x => (x.tipo === 'entrada' || x.tipo === 'salida') && window.Informes.fechaCol(x.fecha));
+      if (!m) return null;
+      const d = window.Informes.fechaCol(m.fecha);
+      const n = window.App.S.datos.movimientos.filter(x => (x.tipo === 'entrada' || x.tipo === 'salida') && window.Informes.fechaCol(x.fecha) === d).length;
+      return { d, n };
+    });
+    let fechasOk = false, fechasInfo = null;
+    if (diaConocido) {
+      await f1.page.click('#invContenido [data-cons-per="fechas"]');
+      await f1.page.fill('#invContenido [data-cons-fecha="desde"]', diaConocido.d);
+      await f1.page.fill('#invContenido [data-cons-fecha="hasta"]', diaConocido.d);
+      await esp(150);
+      const nDesdeHasta = await f1.page.evaluate(() => {
+        const txt = document.querySelector('#invContenido .cons-cuenta')?.textContent || '';
+        return parseInt(txt.replace(/\D/g, ''), 10) || 0;
+      });
+      await f1.page.click('#invContenido [data-cons-per="dia"]');
+      await f1.page.fill('#invContenido [data-cons-fecha="dia"]', diaConocido.d);
+      await esp(150);
+      const nUnDia = await f1.page.evaluate(() => {
+        const txt = document.querySelector('#invContenido .cons-cuenta')?.textContent || '';
+        const rango = document.querySelector('#invContenido [data-cons-rango]')?.textContent.trim() || '';
+        return { n: parseInt(txt.replace(/\D/g, ''), 10) || 0, rango };
+      });
+      fechasInfo = { diaConocido, nDesdeHasta, nUnDia };
+      fechasOk = nDesdeHasta === diaConocido.n && nUnDia.n === diaConocido.n && nUnDia.rango.length > 8;
+    }
+    log('17. «Desde/Hasta» (mismo día) y «Un día» muestran solo los movimientos de ese día y el rango en palabras',
+      fechasOk, JSON.stringify(fechasInfo));
+
+    // 17.3 Filtrar un solo artículo muestra su historia con saldo final = cantidad actual del artículo
+    await f1.page.click('#invContenido [data-cons-per="todo"]');
+    const artPrueba = await f1.page.evaluate(() => {
+      const movs = window.App.S.datos.movimientos || [];
+      const a = (window.App.S.datos.articulos || []).find(x => movs.filter(m => m.articuloId === x.id).length >= 2);
+      return a ? { id: a.id, nombre: a.nombre, bodega: a.bodega || 'Riohacha', cantidad: Number(a.cantidad) || 0, unidad: a.unidad } : null;
+    });
+    let histArtOk = false, histArtInfo = null;
+    if (artPrueba) {
+      await f1.page.selectOption('#invContenido [data-cons-sel="bodega"]', artPrueba.bodega);
+      await f1.page.fill('#invContenido [data-cons-buscar="articulo"]', artPrueba.nombre);
+      await esp(250);
+      histArtInfo = await f1.page.evaluate(() => {
+        const sec = document.querySelector('#invContenido .cons-historia');
+        if (!sec) return null;
+        const pasos = [...sec.querySelectorAll('.cons-linea li')].map(li => li.textContent.trim());
+        const saldoBox = sec.querySelector('.cons-hist-saldo')?.textContent.trim() || '';
+        return { titulo: sec.querySelector('.cons-hist-tit b')?.textContent.trim() || '', nPasos: pasos.length, ultimoPaso: pasos[pasos.length - 1] || '', saldoBox };
+      });
+      const saldoRe = new RegExp(`Saldo:\\s*${artPrueba.cantidad}\\b`);
+      histArtOk = !!(histArtInfo && histArtInfo.nPasos >= 2 && saldoRe.test(histArtInfo.ultimoPaso) && new RegExp(`\\b${artPrueba.cantidad}\\b`).test(histArtInfo.saldoBox));
+    }
+    await f1.page.screenshot({ path: path.join(CAPTURAS, '105-consultar-historia.png'), fullPage: true });
+    log('17. Inventario: filtrar un solo artículo muestra su historia con saldo final = cantidad actual del artículo',
+      histArtOk, JSON.stringify({ artPrueba, histArtInfo }));
+
+    // 17.4 Totales con filtro de bodega cuentan traslados que llegan (+) y salen (−) y «Todo» = suma de los tres
+    await f1.page.click('#invContenido [data-cons-panel] [data-cons-limpiar]');
+    await f1.page.click('#invContenido [data-cons-per="todo"]');
+    const bodTras = await f1.page.evaluate(() => {
+      const m = (window.App.S.datos.movimientos || []).find(x => x.motivo === 'traslado' && x.bodega);
+      return m ? m.bodega : 'Riohacha';
+    });
+    await f1.page.selectOption('#invContenido [data-cons-sel="bodega"]', bodTras);
+    await esp(150);
+    const trasBodInfo = await f1.page.evaluate(() => {
+      const leer = re => {
+        const c = [...document.querySelectorAll('#invContenido [data-cons-total]')].find(x => re.test(x.querySelector('.cifra-cab')?.textContent || ''));
+        if (!c) return null;
+        const txt = c.querySelector('.rm-n')?.textContent.trim() || '';
+        const neg = /[-−]/.test(txt);
+        const val = (neg ? -1 : 1) * (parseInt(txt.replace(/\D/g, ''), 10) || 0);
+        const metas = [...c.querySelectorAll(':scope > .meta')].map(m => m.textContent.trim()).join(' | ');
+        return { txt, val, metas };
+      };
+      return { entro: leer(/^Entró$/), salio: leer(/^Salió$/), tras: leer(/^Trasladado$/), todo: leer(/^Todo$/), neto: leer(/^Neto$/) };
+    });
+    const sumaTresOk = !!(trasBodInfo.entro && trasBodInfo.salio && trasBodInfo.tras && trasBodInfo.todo && trasBodInfo.neto
+      && trasBodInfo.todo.val === trasBodInfo.entro.val + trasBodInfo.salio.val + trasBodInfo.tras.val
+      && /traslados que llegan \(\+/.test(trasBodInfo.neto.metas)
+      && /salen \(−/.test(trasBodInfo.neto.metas));
+    log('17. Inventario con filtro de bodega: Neto cuenta traslados (+/−) con nota explicativa y «Todo» = Entró + Salió + Trasladado',
+      sumaTresOk, JSON.stringify({ bodTras, trasBodInfo }));
+
+    // 17.5 Descargar Excel de Consultar: baja las filas filtradas + fila final de totales
+    const [dlCons] = await Promise.all([
+      f1.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+      f1.page.click('#invContenido [data-cons-excel]')
+    ]);
+    let exConsOk = false, exConsInfo = null;
+    if (dlCons) {
+      const rutaEx = path.join(CAPTURAS, 'f1-consultar-inventario.xlsx');
+      await dlCons.saveAs(rutaEx);
+      const nPantalla = await f1.page.evaluate(() => parseInt((document.querySelector('#invContenido .cons-cuenta')?.textContent || '').replace(/\D/g, ''), 10) || 0);
+      exConsInfo = await f1.page.evaluate(async ([b64, nP]) => {
+        const E = await window.Excel.cargar(), wb = new E.Workbook();
+        await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+        const ws = wb.worksheets[0];
+        const filas = [];
+        for (let i = 5; i <= ws.rowCount; i++) {
+          const c1 = ws.getRow(i).getCell(1).value;
+          if (c1 != null && String(c1).trim() !== '') filas.push([String(c1), ws.getRow(i).getCell(10).value]);
+        }
+        return { nPantalla: nP, nFilas: filas.length, ultima: filas[filas.length - 1] };
+      }, [fs.readFileSync(rutaEx).toString('base64'), nPantalla]);
+      exConsOk = exConsInfo.nFilas === exConsInfo.nPantalla + 1 && /^TOTAL\b/.test(exConsInfo.ultima[0]);
+    }
+    log('17. «Descargar Excel» en Consultar baja todas las filas filtradas + fila final de totales',
+      exConsOk, JSON.stringify(exConsInfo));
+
+    // 17.6 Botón «Filtrar» en Resumen (Inventario) abre Consultar con el mismo período y bodega; y «Ver en Consultar» en Detalle funciona
+    await irVistaF1('inventario', '#invSecciones', 'resumen');
+    await f1.page.click('#invContenido [data-res-per="tres"]');
+    await f1.page.click('#invContenido [data-sub="bodRes"][data-val="Riohacha"]');
+    await esp(120);
+    await f1.page.click('#invContenido [data-res-filtrar]');
+    await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    const saltoResInv = await f1.page.evaluate(() => ({
+      per: document.querySelector('#invContenido [data-cons-per="tres"]')?.getAttribute('aria-pressed'),
+      bod: document.querySelector('#invContenido [data-cons-sel="bodega"]')?.value
+    }));
+    log('17. Botón «Filtrar» en Resumen de Inventario abre Consultar con el mismo período y bodega',
+      saltoResInv.per === 'true' && saltoResInv.bod === 'Riohacha', JSON.stringify(saltoResInv));
+
+    // Probar «Ver en Consultar» desde Detalle (Compras › Categoría)
+    await irVistaF1('inventario', '#invSecciones', 'resumen');
+    await f1.page.click('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]');
+    await esp(100);
+    const barComCat = await f1.page.evaluate(() => {
+      const b = document.querySelector('#invContenido [data-graf="inv-com"] button.bf-btn[data-det]');
+      return b ? { det: b.dataset.det, cat: b.querySelector('.bf-n')?.textContent.trim() || '' } : null;
+    });
+    let detSaltoOk = false;
+    if (barComCat) {
+      await f1.page.click(`#invContenido button.bf-btn[data-det="${barComCat.det}"]`);
+      await hasta(f1.page, () => !document.getElementById('shDetalle').hidden && !document.getElementById('detConsultar').hidden);
+      await f1.page.click('#detConsultar');
+      await hasta(f1.page, () => document.getElementById('shDetalle').hidden && !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+      const stCom = await f1.page.evaluate(() => ({
+        tipo: document.querySelector('#invContenido [data-cons-chip="tipo"][data-val="compras"]')?.getAttribute('aria-pressed'),
+        cat: document.querySelector('#invContenido [data-cons-sel="categoria"]')?.value
+      }));
+      detSaltoOk = stCom.tipo === 'true' && stCom.cat === barComCat.cat;
+    }
+    log('17. «Ver en Consultar» dentro del Detalle abre Consultar ya filtrado por ese grupo',
+      detSaltoOk, JSON.stringify(barComCat));
+
+    // 17.7 Vehículos: costo total del mes = Resumen; filtrar un carro muestra su historia; tanqueos en rango = suma correcta
+    await irVistaF1('vehiculos', '#vehSecciones', 'resumen');
+    const vehResCosto = await f1.page.evaluate(() => {
+      const c = [...document.querySelectorAll('#vehContenido .resumen-grid button.card[data-det]')].find(x => /Costo total de los carros este mes/i.test(x.textContent));
+      return c ? (parseInt((c.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0) : -1;
+    });
+    await irVistaF1('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#vehContenido [data-cons-root="vehiculos"]'));
+    const vehConsCosto = await leerTarjetaCons(f1.page, '#vehContenido', /^Costo total$/);
+    log('17. Vehículos Consultar (Este mes): Costo total coincide exactamente con el Resumen',
+      vehResCosto >= 0 && !!vehConsCosto && vehConsCosto.num === vehResCosto,
+      JSON.stringify({ vehResCosto, vehConsCosto }));
+
+    // Filtrar un carro con tanqueos en «Todo» -> historia visible + suma exacta de tanqueos
+    await f1.page.click('#vehContenido [data-cons-per="todo"]');
+    const carroPrueba = await f1.page.evaluate(() => {
+      const ts = window.App.S.datos.tanqueos || [];
+      const v = (window.App.S.datos.vehiculos || []).find(x => ts.filter(t => t.vehiculoId === x.id).length >= 2);
+      if (!v) return null;
+      const misT = ts.filter(t => t.vehiculoId === v.id);
+      return { id: v.id, placa: v.placa, nTan: misT.length, sumVal: misT.reduce((s, t) => s + Math.round(Number(t.valor) || 0), 0) };
+    });
+    let vehHistTanOk = false, vehHTInfo = null;
+    if (carroPrueba) {
+      await f1.page.fill('#vehContenido [data-cons-buscar="carro"]', carroPrueba.placa);
+      await esp(250);
+      const tanCard = await leerTarjetaCons(f1.page, '#vehContenido', /^Tanqueos$/);
+      const histVeh = await f1.page.evaluate(() => {
+        const s = document.querySelector('#vehContenido .cons-historia');
+        return s ? { tit: s.querySelector('.cons-hist-tit b')?.textContent.trim() || '', nPasos: s.querySelectorAll('.cons-linea li').length, txt: s.textContent } : null;
+      });
+      vehHTInfo = { carroPrueba, tanCard, histVeh: histVeh ? { tit: histVeh.tit, nPasos: histVeh.nPasos, conKm: /\bkm\b/i.test(histVeh.txt) } : null };
+      vehHistTanOk = !!(tanCard && tanCard.num === carroPrueba.sumVal && histVeh && histVeh.nPasos >= 2 && /\bkm\b/i.test(histVeh.txt));
+    }
+    log('17. Vehículos: filtrar un carro muestra su historia con km y los tanqueos suman exactamente lo esperado',
+      vehHistTanOk, JSON.stringify(vehHTInfo));
+
+    // 17.8 Equipos: filtrar un equipo muestra su historia (entregas/devoluciones en orden); conteos por tipo correctos
+    await irVistaF1('equipos', '#eqSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#eqContenido [data-cons-root="equipos"]'));
+    await f1.page.click('#eqContenido [data-cons-per="todo"]');
+    await esp(150);
+    const eqConteos = await f1.page.evaluate(() => {
+      const leer = re => {
+        const c = [...document.querySelectorAll('#eqContenido [data-cons-total]')].find(x => re.test(x.querySelector('.cifra-cab')?.textContent || ''));
+        return c ? (parseInt((c.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0) : -1;
+      };
+      const hs = window.App.S.datos.hojas || [];
+      const espEnt = hs.length;
+      const espDev = hs.reduce((s, h) => s + (Array.isArray(h.devoluciones) ? h.devoluciones.length : 0), 0);
+      const espTar = (window.App.S.datos.tareasEq || []).length;
+      return { ent: leer(/^Entregas$/), dev: leer(/^Devoluciones$/), tar: leer(/^Tareas$/), espEnt, espDev, espTar };
+    });
+    log('17. Equipos Consultar: conteos de Entregas, Devoluciones y Tareas coinciden con los datos',
+      eqConteos.ent === eqConteos.espEnt && eqConteos.dev === eqConteos.espDev && eqConteos.tar === eqConteos.espTar,
+      JSON.stringify(eqConteos));
+
+    const eqPrueba = await f1.page.evaluate(() => {
+      const e = (window.App.S.datos.equipos || []).find(x => {
+        const hs = Array.isArray(x.historial) ? x.historial : [];
+        return hs.some(p => p.tipo === 'entrega') && hs.some(p => p.tipo === 'devolucion');
+      }) || (window.App.S.datos.equipos || [])[0];
+      return e ? { id: e.id, serial: e.serial } : null;
+    });
+    let eqHistOk = false, eqHistInfo = null;
+    if (eqPrueba) {
+      await f1.page.fill('#eqContenido [data-cons-buscar="equipo"]', eqPrueba.serial);
+      await esp(250);
+      eqHistInfo = await f1.page.evaluate(() => {
+        const s = document.querySelector('#eqContenido .cons-historia');
+        if (!s) return null;
+        const pasos = [...s.querySelectorAll('.cons-linea li b')].map(b => b.textContent.trim());
+        return { tit: s.querySelector('.cons-hist-tit b')?.textContent.trim() || '', pasos };
+      });
+      const iEnt = eqHistInfo ? eqHistInfo.pasos.findIndex(t => /^Entrega/i.test(t)) : -1;
+      const iDev = eqHistInfo ? eqHistInfo.pasos.findIndex(t => /^Devolución/i.test(t)) : -1;
+      eqHistOk = !!(eqHistInfo && eqHistInfo.pasos.length >= 2 && iEnt >= 0 && (iDev < 0 || iDev > iEnt));
+    }
+    log('17. Equipos: filtrar un equipo muestra su historia con entregas y devoluciones en orden',
+      eqHistOk, JSON.stringify({ eqPrueba, eqHistInfo }));
+
+    // 17.9 Permisos: Bodega (Andrés Beltrán) abre en su bodega; Transporte de sede (Ana Fuentes) ve solo su sede (Riohacha)
+    await cambiarF1('asistente.andres.beltran@example.com');
+    await irVistaF1('inventario', '#invSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    const bodAndres = await f1.page.evaluate(() => ({
+      bod: document.querySelector('#invContenido [data-cons-sel="bodega"]')?.value,
+      ops: [...document.querySelectorAll('#invContenido [data-cons-sel="bodega"] option')].map(o => o.value)
+    }));
+    log('17. Bodega (Andrés Beltrán) abre Consultar en su bodega (Bogotá) con sus bodegas visibles',
+      bodAndres.bod === 'Bogotá' && bodAndres.ops.includes('Bogotá'), JSON.stringify(bodAndres));
+
+    await cambiarF1('carros.riohacha.ana.fuentes@example.com');
+    await irVistaF1('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#vehContenido [data-cons-root="vehiculos"]'));
+    await f1.page.click('#vehContenido [data-cons-per="todo"]');
+    await esp(150);
+    const sedeAna = await f1.page.evaluate(() => {
+      const fijo = document.querySelector('#vehContenido .cons-fijo')?.textContent.trim() || '';
+      const selSede = document.querySelector('#vehContenido [data-cons-sel="sede"]');
+      const filasTxt = [...document.querySelectorAll('#vehContenido .cons-lista .det-meta')].map(x => x.textContent);
+      const otrasSedes = filasTxt.filter(t => /Sede Bogotá|Sede Guamal/i.test(t));
+      return { fijo, sinSelect: !selSede, nFilas: filasTxt.length, otrasSedes: otrasSedes.length };
+    });
+    log('17. Transporte de sede (Ana Fuentes, Riohacha) ve solo su sede en Vehículos › Consultar',
+      /Riohacha/.test(sedeAna.fijo) && sedeAna.sinSelect && sedeAna.nFilas >= 1 && sedeAna.otrasSedes === 0,
+      JSON.stringify(sedeAna));
+
+    // 17.10 Teléfono (390 px): panel se abre y se cierra con «Filtros»; 360 px y oscuro sin desbordes
+    await cambiar(f1.page, 'gerente');
+    await datosListos(f1.page);
+    await irVistaF1('inventario', '#invSecciones', 'consultar');
+    await f1.page.setViewportSize({ width: 390, height: 844 });
+    await esp(200);
+    const movilAntes = await f1.page.evaluate(() => !document.querySelector('#invContenido [data-cons-panel]')?.classList.contains('abierto'));
+    await f1.page.click('#invContenido [data-cons-abrir-panel]');
+    await esp(150);
+    const movilAbierto = await f1.page.evaluate(() => !!document.querySelector('#invContenido [data-cons-panel]')?.classList.contains('abierto'));
+    await f1.page.screenshot({ path: path.join(CAPTURAS, '104-consultar-movil-filtros.png') });
+    await f1.page.click('#invContenido [data-cons-panel] .cons-panel-pie [data-cons-cerrar-panel]');
+    await esp(150);
+    const movilCerrado = await f1.page.evaluate(() => !document.querySelector('#invContenido [data-cons-panel]')?.classList.contains('abierto'));
+    log('17. Teléfono (390 px): el panel de filtros se abre y se cierra correctamente con «Filtros»',
+      movilAntes && movilAbierto && movilCerrado, JSON.stringify({ movilAntes, movilAbierto, movilCerrado }));
+
+    await f1.page.setViewportSize({ width: 360, height: 800 });
+    await f1.page.emulateMedia({ colorScheme: 'dark' });
+    await f1.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabe360 = await f1.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await f1.page.screenshot({ path: path.join(CAPTURAS, '106-consultar-360px-oscuro.png'), fullPage: true });
+    log('17. Consultar cabe bien a 360 px y en tema oscuro sin desborde horizontal', cabe360);
+
+    log('17. Consultar (Fase F1): sin errores de consola ni salidas a internet',
+      f1.errores.length === 0, f1.errores.join(' | '));
+    await f1.ctx.close();
+  }
+
+  console.log('18. Cuadre (Fase F2)');
+  {
+    const f2 = await telefono({ ancho: 1120 });
+    const irVistaF2 = async (vista, secCont, sec) => {
+      await f2.page.click(`.tab[data-vista="${vista}"]`);
+      await hasta(f2.page, v => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden, vista);
+      if (secCont && sec) {
+        await f2.page.click(`${secCont} [data-sec="${sec}"]`);
+        await hasta(f2.page, ([c, s]) => document.querySelector(`${c} [data-sec="${s}"]`)?.getAttribute('aria-pressed') === 'true', [secCont, sec]);
+      }
+      await esp(200);
+    };
+    const datosCargadosF2 = () => hasta(f2.page, () => window.App && window.App.S.suscritas.size > 0 && [...window.App.S.suscritas].every(c => window.App.S.llegaron.has(c)), null, 8000);
+    const cambiarF2 = async correo => {
+      await f2.page.click('#btnPersona');
+      await f2.page.waitForSelector('#shPersona:not([hidden])');
+      await f2.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await f2.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(f2.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await datosCargadosF2();
+      await esp(150);
+    };
+
+    await f2.page.goto(URL);
+    await entrar(f2.page, 'jefe');
+    await datosListos(f2.page);
+
+    // 18.1 Con los datos de ejemplo: la tarjeta Cuadre aparece en Consultar de los 3 módulos con «Todo cuadra» y «Revisar otra vez»
+    await irVistaF2('inventario', '#invSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#invContenido [data-cuadre-card="inventario"]'));
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '107-cuadre-consultar-ok.png'), fullPage: true });
+    const cInvDemo = await f2.page.evaluate(() => {
+      const card = document.querySelector('#invContenido [data-cuadre-card="inventario"]');
+      const tot = document.querySelector('#invContenido .cons-totales');
+      const arriba = !!(card && tot && (card.compareDocumentPosition(tot) & Node.DOCUMENT_POSITION_FOLLOWING));
+      return { txt: card ? card.textContent.trim() : '', ok: !!card?.classList.contains('cuadre-ok'), arriba, btnRev: !!card?.querySelector('[data-cuadre-revisar]') };
+    });
+    await f2.page.click('#invContenido [data-cuadre-revisar]');
+    await esp(120);
+    const cInvTrasRev = await f2.page.evaluate(() => document.querySelector('#invContenido [data-cuadre-card="inventario"] .cuadre-meta')?.textContent || '');
+    log('18. Inventario Consultar (datos de ejemplo): tarjeta Cuadre arriba de totales con «Todo cuadra», hora/duración y «Revisar otra vez»',
+      cInvDemo.ok && cInvDemo.arriba && cInvDemo.btnRev && /Todo cuadra/i.test(cInvDemo.txt) && /revisé 20 artículos y 71 movimientos/i.test(cInvDemo.txt) && /Revisado a las .+ en \d+,\d{2} s/.test(cInvTrasRev),
+      JSON.stringify({ cInvDemo, cInvTrasRev }));
+
+    await irVistaF2('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]'));
+    const cVehDemo = await f2.page.evaluate(() => {
+      const card = document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]');
+      return { txt: card ? card.textContent.trim() : '', ok: !!card?.classList.contains('cuadre-ok') };
+    });
+    log('18. Vehículos Consultar (datos de ejemplo): tarjeta Cuadre muestra «Todo cuadra»',
+      cVehDemo.ok && /Todo cuadra/i.test(cVehDemo.txt) && /7 carros/i.test(cVehDemo.txt), JSON.stringify(cVehDemo));
+
+    await irVistaF2('equipos', '#eqSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#eqContenido [data-cuadre-card="equipos"]'));
+    const cEqDemo = await f2.page.evaluate(() => {
+      const card = document.querySelector('#eqContenido [data-cuadre-card="equipos"]');
+      return { txt: card ? card.textContent.trim() : '', ok: !!card?.classList.contains('cuadre-ok') };
+    });
+    log('18. Equipos Consultar (datos de ejemplo): tarjeta Cuadre muestra «Todo cuadra»',
+      cEqDemo.ok && /Todo cuadra/i.test(cEqDemo.txt) && /23 equipos y 21 actas/i.test(cEqDemo.txt), JSON.stringify(cEqDemo));
+
+    // 18.2 Línea «Cuadre» en el Resumen/Panorama (Jefe y Gerente) lleva a Consultar
+    await irVistaF2('inventario', '#invSecciones', 'panorama');
+    await hasta(f2.page, () => !!document.querySelector('#invContenido [data-cuadre-ir="inventario"]'));
+    const linInvTxt = await f2.page.evaluate(() => document.querySelector('#invContenido [data-cuadre-ir="inventario"]')?.textContent.trim() || '');
+    await f2.page.click('#invContenido [data-cuadre-ir="inventario"]');
+    const saltoInvCuadre = await hasta(f2.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    log('18. Panorama de la Jefe (Inventario): línea «Cuadre: todo cuadra» lleva a Consultar',
+      /Cuadre: todo cuadra/i.test(linInvTxt) && saltoInvCuadre, linInvTxt);
+
+    await cambiar(f2.page, 'gerente');
+    await datosCargadosF2();
+    await irVistaF2('vehiculos', '#vehSecciones', 'resumen');
+    await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cuadre-ir="vehiculos"]'));
+    await f2.page.click('#vehContenido [data-cuadre-ir="vehiculos"]');
+    const saltoVehCuadre = await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cons-root="vehiculos"]'));
+    await irVistaF2('equipos', '#eqSecciones', 'resumen');
+    await hasta(f2.page, () => !!document.querySelector('#eqContenido [data-cuadre-ir="equipos"]'));
+    await f2.page.click('#eqContenido [data-cuadre-ir="equipos"]');
+    const saltoEqCuadre = await hasta(f2.page, () => !!document.querySelector('#eqContenido [data-cons-root="equipos"]'));
+    log('18. Resumen del Gerente (Vehículos y Equipos): la línea «Cuadre» lleva a Consultar',
+      saltoVehCuadre && saltoEqCuadre, JSON.stringify({ saltoVehCuadre, saltoEqCuadre }));
+
+    // 18.3 Pruebas unitarias con datos inventados (window.Cuadre): cada revisión falla cuando debe y da 0 problemas cuando está limpia
+    const unitInv = await f2.page.evaluate(() => {
+      const C = window.Cuadre;
+      const base = () => ({
+        articulos: [
+          { id: 'a1', nombre: 'Guantes', bodega: 'Bogotá', unidad: 'pares', cantidad: 10, costo: 12000 },
+          { id: 'a2', nombre: 'Guantes', bodega: 'Riohacha', unidad: 'pares', cantidad: 2, costo: 12000 }
+        ],
+        movimientos: [
+          { id: 'm1', articuloId: 'a1', articulo: 'Guantes', tipo: 'entrada', motivo: 'inicial', cantidad: 15, fecha: '2026-11-01T08:00:00Z', bodega: 'Bogotá', valor: 180000 },
+          { id: 'm2', articuloId: 'a1', articulo: 'Guantes', tipo: 'salida', motivo: 'entrega', cantidad: 2, fecha: '2026-11-05T10:00:00Z', bodega: 'Bogotá', valor: 24000 },
+          { id: 'm3', articuloId: 'a1', articulo: 'Guantes', tipo: 'ajuste', motivo: 'conteo', cantidad: -1, fecha: '2026-11-06T10:00:00Z', bodega: 'Bogotá', valor: 12000 },
+          { id: 'm4', articuloId: 'a1', articulo: 'Guantes', tipo: 'ajuste', motivo: 'precio', cantidad: 0, fecha: '2026-11-07T10:00:00Z', bodega: 'Bogotá', costoUnit: 12500, valor: 0 },
+          { id: 'm5', articuloId: 'a1', articulo: 'Guantes', tipo: 'salida', motivo: 'traslado', trasladoId: 'tr1', cantidad: 2, fecha: '2026-11-08T10:00:00Z', bodega: 'Bogotá', bodegaOtra: 'Riohacha', valor: 24000 },
+          { id: 'm6', articuloId: 'a2', articulo: 'Guantes', tipo: 'entrada', motivo: 'traslado', trasladoId: 'tr1', cantidad: 2, fecha: '2026-11-08T10:00:00Z', bodega: 'Riohacha', bodegaOtra: 'Bogotá', valor: 24000 },
+          { id: 'm7', articuloId: 'a1', articulo: 'Guantes', tipo: 'entrada', motivo: 'compra', compraId: 'c1', cantidad: 3, fecha: '2026-11-09T10:00:00Z', bodega: 'Bogotá', valor: 36000 },
+          { id: 'm8', articuloId: 'a1', articulo: 'Guantes', tipo: 'salida', motivo: 'entrega', cantidad: 3, fecha: '2026-11-10T10:00:00Z', bodega: 'Bogotá', valor: 36000 }
+        ],
+        compras: [
+          { id: 'c1', que: 'Guantes', estado: 'recibido', articuloId: 'a1', fechaCompra: '2026-11-09' },
+          { id: 'c2', que: 'Refrigerios directos', estado: 'recibido', articuloId: '', fechaCompra: '2026-11-09' }
+        ]
+      });
+      const limpio = C.revisarInventario(base());
+      // 1. Saldo descuadrado (app dice 12, historia da 10 -> diferencia −2)
+      const d1 = base(); d1.articulos[0].cantidad = 12;
+      const r1 = C.revisarInventario(d1);
+      // 2. Saldo negativo en algún momento (salió 20 antes de que entraran 20)
+      const d2 = base();
+      d2.movimientos.push({ id: 'mn1', articuloId: 'a2', articulo: 'Guantes', tipo: 'salida', motivo: 'entrega', cantidad: 5, fecha: '2026-11-09T09:00:00Z', bodega: 'Riohacha', valor: 60000 });
+      d2.movimientos.push({ id: 'mn2', articuloId: 'a2', articulo: 'Guantes', tipo: 'entrada', motivo: 'devolucion', cantidad: 5, fecha: '2026-11-10T09:00:00Z', bodega: 'Riohacha', valor: 60000 });
+      const r2 = C.revisarInventario(d2);
+      // 3a. Traslado salida sin entrada; 3b. entrada sin salida; 3c. distinta cantidad
+      const d3a = base(); d3a.movimientos = d3a.movimientos.filter(m => m.id !== 'm6'); d3a.articulos[1].cantidad = 0;
+      const d3b = base(); d3b.movimientos = d3b.movimientos.filter(m => m.id !== 'm5'); d3b.articulos[0].cantidad = 12;
+      const d3c = base(); d3c.movimientos.find(m => m.id === 'm6').cantidad = 3; d3c.articulos[1].cantidad = 3;
+      const r3a = C.revisarInventario(d3a), r3b = C.revisarInventario(d3b), r3c = C.revisarInventario(d3c);
+      // 4. Compra marcada recibida sin entrada en bodega
+      const d4 = base(); d4.compras.push({ id: 'c3', que: 'Guantes faltantes', estado: 'recibido', articuloId: 'a1', fechaCompra: '2026-11-11' });
+      const r4 = C.revisarInventario(d4);
+      // 5a. Artículo no existe; 5b. Cantidad 0/negativa; 5c. Sin fecha
+      const d5 = base();
+      d5.movimientos.push(
+        { id: 'mx1', articuloId: 'ar-fantasma', articulo: 'Fantasma', tipo: 'entrada', motivo: 'compra', cantidad: 2, fecha: '2026-11-11T10:00:00Z', bodega: 'Bogotá', valor: 1000 },
+        { id: 'mx2', articuloId: 'a1', articulo: 'Guantes', tipo: 'entrada', motivo: 'compra', cantidad: 0, fecha: '2026-11-11T10:00:00Z', bodega: 'Bogotá', valor: 1000 },
+        { id: 'mx3', articuloId: 'a1', articulo: 'Guantes', tipo: 'entrada', motivo: 'devolucion', cantidad: 1, fecha: '', bodega: 'Bogotá', valor: 12000 }
+      );
+      d5.articulos[0].cantidad = 11;
+      const r5 = C.revisarInventario(d5);
+      // 6. Movimiento sin valor ni costo para calcularlo
+      const d6 = base();
+      d6.articulos.push({ id: 'a3', nombre: 'Sin costo', bodega: 'Guamal', unidad: 'unidades', cantidad: 4, costo: 0 });
+      d6.movimientos.push({ id: 'mv1', articuloId: 'a3', articulo: 'Sin costo', tipo: 'entrada', motivo: 'inicial', cantidad: 4, fecha: '2026-11-01T08:00:00Z', bodega: 'Guamal' });
+      const r6 = C.revisarInventario(d6);
+      return {
+        limpio: limpio.problemas.length,
+        saldo: r1.problemas.find(p => p.tipo === 'inv-saldo-descuadrado')?.detalle || '',
+        neg: r2.problemas.some(p => p.tipo === 'inv-saldo-negativo'),
+        tras: [r3a, r3b, r3c].every(r => r.problemas.some(p => p.tipo === 'inv-traslado-sin-pareja')),
+        comp: r4.problemas.some(p => p.tipo === 'inv-compra-sin-entrada' && p.id === 'c3'),
+        sinArt: r5.problemas.some(p => p.tipo === 'inv-mov-sin-articulo'),
+        cant0: r5.problemas.some(p => p.tipo === 'inv-mov-cantidad'),
+        sinFec: r5.problemas.some(p => p.tipo === 'inv-mov-sin-fecha'),
+        sinVal: r6.problemas.some(p => p.tipo === 'inv-mov-sin-valor')
+      };
+    });
+    log('18. Motor Cuadre Inventario: caso limpio da 0 problemas y se detectan las 6 revisiones',
+      unitInv.limpio === 0 && /La app dice 12, la historia da 10 \(diferencia −2\)/.test(unitInv.saldo) && unitInv.neg && unitInv.tras && unitInv.comp && unitInv.sinArt && unitInv.cant0 && unitInv.sinFec && unitInv.sinVal,
+      JSON.stringify(unitInv));
+
+    const unitVeh = await f2.page.evaluate(() => {
+      const C = window.Cuadre;
+      const ahora = Date.parse('2026-12-09T15:00:00Z');
+      const base = () => ({
+        vehiculos: [
+          { id: 'v1', placa: 'AAA 111', sede: 'Bogotá', km: 10500, estado: 'disponible', conductor: 'Juan', mttos: [] },
+          { id: 'v2', placa: 'BBB 222', sede: 'Riohacha', km: 20100, estado: 'en-uso', conductor: 'Luis', mttos: [] }
+        ],
+        entregas: [
+          { id: 'e1', vehiculoId: 'v1', tipo: 'salida', fecha: '2026-12-01T08:00:00Z', km: 10000 },
+          { id: 'e2', vehiculoId: 'v1', tipo: 'llegada', fecha: '2026-12-01T17:00:00Z', km: 10200 },
+          { id: 'e3', vehiculoId: 'v1', tipo: 'salida', fecha: '2026-12-05T08:00:00Z', km: 10250 },
+          { id: 'e4', vehiculoId: 'v1', tipo: 'llegada', fecha: '2026-12-05T17:00:00Z', km: 10500 },
+          { id: 'e5', vehiculoId: 'v2', tipo: 'salida', fecha: '2026-12-08T10:00:00Z', km: 20100 }
+        ],
+        tanqueos: [
+          { id: 't1', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-02T16:00:00Z', km: 10210, galones: 12, valor: 150000 }
+        ],
+        novedades: [
+          { id: 'n1', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-03T12:00:00Z', km: 10220, descripcion: 'Rayón', costo: 50000 }
+        ]
+      });
+      const limpio = C.revisarVehiculos(base(), { ahora });
+      // 1a. Salida < llegada anterior; 1b. Llegada < salida
+      const d1a = base(); d1a.entregas[2].km = 10100;
+      const d1b = base(); d1b.entregas[3].km = 10200;
+      const r1a = C.revisarVehiculos(d1a, { ahora }), r1b = C.revisarVehiculos(d1b, { ahora });
+      // 2. Km actual del carro menor que último km registrado
+      const d2 = base(); d2.vehiculos[0].km = 10300;
+      const r2 = C.revisarVehiculos(d2, { ahora });
+      // 3a. Tanqueo repetido; 3b. Galones/valor <= 0; 3c. Carro no existe
+      const d3 = base();
+      d3.tanqueos.push(
+        { id: 't2', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-02T17:00:00Z', km: 10215, galones: 12, valor: 150000 },
+        { id: 't3', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-04T16:00:00Z', km: 10230, galones: 0, valor: 0 },
+        { id: 't4', vehiculoId: 'v-no', placa: 'ZZZ 999', fecha: '2026-12-04T16:00:00Z', km: 500, galones: 10, valor: 120000 }
+      );
+      const r3 = C.revisarVehiculos(d3, { ahora });
+      // 4. Carro en uso > 3 días sin llegada
+      const d4 = base(); d4.entregas[4].fecha = '2026-12-03T10:00:00Z';
+      const r4 = C.revisarVehiculos(d4, { ahora });
+      // 5. Novedad sin carro y novedad con costo negativo
+      const d5 = base();
+      d5.novedades.push(
+        { id: 'n2', vehiculoId: 'v-no', placa: 'ZZZ 999', fecha: '2026-12-04T10:00:00Z', km: 100, descripcion: 'Golpe', costo: 0 },
+        { id: 'n3', vehiculoId: 'v1', placa: 'AAA 111', fecha: '2026-12-04T11:00:00Z', km: 10230, descripcion: 'Error costo', costo: -10000 }
+      );
+      const r5 = C.revisarVehiculos(d5, { ahora });
+      return {
+        limpio: limpio.problemas.length,
+        kmOrdS: r1a.problemas.some(p => p.tipo === 'veh-km-orden'),
+        kmOrdL: r1b.problemas.some(p => p.tipo === 'veh-km-orden'),
+        kmMenor: r2.problemas.some(p => p.tipo === 'veh-km-menor'),
+        tanRep: r3.problemas.some(p => p.tipo === 'veh-tanqueo-repetido'),
+        tanInv: r3.problemas.some(p => p.tipo === 'veh-tanqueo-invalido'),
+        tanSinC: r3.problemas.some(p => p.tipo === 'veh-tanqueo-sin-carro'),
+        enUso3: r4.problemas.some(p => p.tipo === 'veh-en-uso-largo'),
+        novSinC: r5.problemas.some(p => p.tipo === 'veh-novedad-sin-carro'),
+        novNeg: r5.problemas.some(p => p.tipo === 'veh-novedad-costo-negativo')
+      };
+    });
+    log('18. Motor Cuadre Vehículos: caso limpio da 0 problemas y se detectan las 5 revisiones',
+      unitVeh.limpio === 0 && unitVeh.kmOrdS && unitVeh.kmOrdL && unitVeh.kmMenor && unitVeh.tanRep && unitVeh.tanInv && unitVeh.tanSinC && unitVeh.enUso3 && unitVeh.novSinC && unitVeh.novNeg,
+      JSON.stringify(unitVeh));
+
+    const unitEq = await f2.page.evaluate(() => {
+      const C = window.Cuadre;
+      const FIRMA = 'data:image/png;base64,iVBORw0KGgo=';
+      const base = () => ({
+        equipos: [
+          { id: 'q1', serial: 'EQ-01', tipo: 'Portátil', estado: 'asignado', asignadoA: 'Ana', sede: 'Bogotá', historial: [{ fecha: '2026-11-01', tipo: 'entrega', persona: 'Ana' }] },
+          { id: 'q2', serial: 'EQ-02', tipo: 'Tableta', estado: 'bodega', asignadoA: '', sede: 'Riohacha', historial: [{ fecha: '2026-10-01', tipo: 'entrega', persona: 'Luis' }, { fecha: '2026-10-20', tipo: 'devolucion', persona: 'Luis' }] },
+          { id: 'q3', serial: 'EQ-03', tipo: 'GPS', estado: 'baja', asignadoA: '', sede: 'Guamal', historial: [] }
+        ],
+        hojas: [
+          { id: 'h1', numero: 1, fecha: '2026-11-01', persona: 'Ana', sede: 'Bogotá', firmaPersona: FIRMA, equipos: [{ id: 'q1', serial: 'EQ-01' }], devoluciones: [] },
+          { id: 'h2', numero: 2, fecha: '2026-10-01', persona: 'Luis', sede: 'Riohacha', firmaPersona: FIRMA, equipos: [{ id: 'q2', serial: 'EQ-02' }], devoluciones: [{ fecha: '2026-10-20', equipos: ['q2'], firma: FIRMA }] }
+        ]
+      });
+      const limpio = C.revisarEquipos(base());
+      // 1a. Asignado sin acta; 1b. Con acta sin firma
+      const d1a = base(); d1a.hojas = d1a.hojas.filter(h => h.id !== 'h1');
+      const d1b = base(); d1b.hojas[0].firmaPersona = '';
+      const r1a = C.revisarEquipos(d1a), r1b = C.revisarEquipos(d1b);
+      // 2. Dos entregas abiertas a la vez
+      const d2 = base(); d2.hojas.push({ id: 'h3', numero: 3, fecha: '2026-11-15', persona: 'Pedro', sede: 'Bogotá', firmaPersona: FIRMA, equipos: [{ id: 'q1', serial: 'EQ-01' }], devoluciones: [] });
+      const r2 = C.revisarEquipos(d2);
+      // 3a. Devolución en acta sin entrega; 3b. Devolución en historial sin entrega previa
+      const d3a = base(); d3a.hojas[1].devoluciones.push({ fecha: '2026-10-25', equipos: ['q3'], firma: FIRMA });
+      const d3b = base(); d3b.equipos[2].historial.push({ fecha: '2026-10-10', tipo: 'devolucion', persona: 'Nadie' });
+      const r3a = C.revisarEquipos(d3a), r3b = C.revisarEquipos(d3b);
+      // 4a. Dice «en bodega» pero tiene entrega abierta; 4b. Dice «asignado» pero última acta devuelta
+      const d4a = base(); d4a.equipos[0].estado = 'bodega';
+      const d4b = base(); d4b.equipos[1].estado = 'asignado'; d4b.equipos[1].asignadoA = 'Luis';
+      const r4a = C.revisarEquipos(d4a), r4b = C.revisarEquipos(d4b);
+      // 5. Equipo de baja con entrega abierta
+      const d5 = base(); d5.hojas.push({ id: 'h4', numero: 4, fecha: '2026-11-20', persona: 'Rosa', sede: 'Guamal', firmaPersona: FIRMA, equipos: [{ id: 'q3', serial: 'EQ-03' }], devoluciones: [] });
+      const r5 = C.revisarEquipos(d5);
+      return {
+        limpio: limpio.problemas.length,
+        sinActa: r1a.problemas.some(p => p.tipo === 'eq-asignado-sin-acta'),
+        sinFirma: r1b.problemas.some(p => p.tipo === 'eq-acta-sin-firma'),
+        doble: r2.problemas.some(p => p.tipo === 'eq-doble-entrega'),
+        devActa: r3a.problemas.some(p => p.tipo === 'eq-devolucion-sin-entrega'),
+        devHist: r3b.problemas.some(p => p.tipo === 'eq-devolucion-sin-entrega'),
+        estBod: r4a.problemas.some(p => p.tipo === 'eq-estado-vs-acta'),
+        estAsig: r4b.problemas.some(p => p.tipo === 'eq-estado-vs-acta'),
+        bajaAb: r5.problemas.some(p => p.tipo === 'eq-baja-entrega-abierta')
+      };
+    });
+    log('18. Motor Cuadre Equipos: caso limpio da 0 problemas y se detectan las 5 revisiones',
+      unitEq.limpio === 0 && unitEq.sinActa && unitEq.sinFirma && unitEq.doble && unitEq.devActa && unitEq.devHist && unitEq.estBod && unitEq.estAsig && unitEq.bajaAb,
+      JSON.stringify(unitEq));
+
+    // 18.4 Rendimiento: 20.000 movimientos inventados terminan en < 1 s y detectan exactamente los 3 errores metidos a propósito
+    const perf20k = await f2.page.evaluate(() => {
+      const arts = [];
+      const movs = [];
+      for (let i = 0; i < 200; i++) {
+        arts.push({ id: 'p-' + i, nombre: 'Artículo ' + i, bodega: 'Bogotá', unidad: 'unidades', cantidad: 100, costo: 5000 });
+        movs.push({ id: 'mi-' + i, articuloId: 'p-' + i, articulo: 'Artículo ' + i, tipo: 'entrada', motivo: 'inicial', cantidad: 100, fecha: '2026-01-01T08:00:00Z', bodega: 'Bogotá', valor: 500000 });
+        for (let j = 0; j < 49; j++) {
+          movs.push({ id: `ms-${i}-${j}`, articuloId: 'p-' + i, articulo: 'Artículo ' + i, tipo: 'salida', motivo: 'entrega', cantidad: 1, fecha: '2026-02-01T09:00:00Z', bodega: 'Bogotá', valor: 5000 });
+          movs.push({ id: `me-${i}-${j}`, articuloId: 'p-' + i, articulo: 'Artículo ' + i, tipo: 'entrada', motivo: 'compra', cantidad: 1, fecha: '2026-02-01T10:00:00Z', bodega: 'Bogotá', valor: 5000 });
+        }
+        movs.push({ id: 'mx-' + i, articuloId: 'p-' + i, articulo: 'Artículo ' + i, tipo: 'ajuste', motivo: 'precio', cantidad: 0, fecha: '2026-03-01T08:00:00Z', bodega: 'Bogotá', costoUnit: 5000, valor: 0 });
+      }
+      // 3 errores a propósito: (1) saldo descuadrado en p-0, (2) movimiento de artículo inexistente, (3) compra recibida sin entrada
+      arts[0].cantidad = 97;
+      movs.push({ id: 'm-err-art', articuloId: 'p-fantasma', articulo: 'Fantasma', tipo: 'entrada', motivo: 'compra', cantidad: 1, fecha: '2026-03-05T10:00:00Z', bodega: 'Bogotá', valor: 5000 });
+      const compras = [{ id: 'co-err', que: 'Compra sin entrada', estado: 'recibido', articuloId: 'p-1', fechaCompra: '2026-03-06' }];
+      const t0 = performance.now();
+      const res = window.Cuadre.revisarInventario({ articulos: arts, movimientos: movs, compras });
+      const elapsed = performance.now() - t0;
+      return { nMovs: movs.length, elapsed: Math.round(elapsed * 100) / 100, duracionMs: Math.round(res.duracionMs * 100) / 100, nProb: res.problemas.length, tipos: res.problemas.map(p => p.tipo).sort() };
+    });
+    log('18. Rendimiento con 20.000 movimientos: termina en < 1 s y detecta los 3 errores exactos',
+      perf20k.nMovs >= 20000 && perf20k.elapsed < 1000 && perf20k.nProb === 3
+      && perf20k.tipos.join(',') === 'inv-compra-sin-entrada,inv-mov-sin-articulo,inv-saldo-descuadrado',
+      JSON.stringify(perf20k));
+
+    // 18.5 Interacción en vivo con problemas inyectados en memoria: hoja #shDetalle agrupada, Excel, abrir historia/registro y permisos por bodega/sede
+    await cambiar(f2.page, 'jefe');
+    await datosCargadosF2();
+    const inyInfo = await f2.page.evaluate(() => {
+      const aBog = window.App.S.datos.articulos.find(a => a.bodega === 'Bogotá');
+      const aRio = window.App.S.datos.articulos.find(a => a.bodega === 'Riohacha');
+      const vBog = window.App.S.datos.vehiculos.find(v => v.sede === 'Bogotá');
+      const vRio = window.App.S.datos.vehiculos.find(v => v.sede === 'Riohacha');
+      const orig = { aBog: aBog.cantidad, aRio: aRio.cantidad, vBog: vBog.km, vRio: vRio.km };
+      aBog.cantidad = Number(aBog.cantidad) + 3;
+      aRio.cantidad = Number(aRio.cantidad) + 2;
+      vBog.km = Math.max(0, Number(vBog.km) - 500);
+      vRio.km = Math.max(0, Number(vRio.km) - 400);
+      window.App.pintarTodo();
+      return { aBogId: aBog.id, aBogNom: aBog.nombre, aRioId: aRio.id, vBogPlaca: vBog.placa, vRioPlaca: vRio.placa, orig };
+    });
+
+    await irVistaF2('inventario', '#invSecciones', 'consultar');
+    await hasta(f2.page, () => /2 cosas no cuadran/.test(document.querySelector('#invContenido [data-cuadre-card="inventario"]')?.textContent || ''));
+    await f2.page.click('#invContenido [data-cuadre-ver]');
+    await hasta(f2.page, () => !document.getElementById('shDetalle').hidden && document.querySelectorAll('#detCuerpo [data-det-fila]').length === 2);
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '108-cuadre-problemas-detalle.png') });
+    const detCuadre = await f2.page.evaluate(() => ({
+      tit: document.getElementById('shDetalleT')?.textContent.trim() || '',
+      nGrupos: document.querySelectorAll('#detCuerpo .det-grupo-cab').length,
+      nFilas: document.querySelectorAll('#detCuerpo [data-det-fila]').length,
+      conExtra: !document.getElementById('detExtra')?.hidden,
+      conExcel: !document.getElementById('detExcel')?.hidden
+    }));
+    // Descargar Excel de problemas
+    const [dlCuadre] = await Promise.all([
+      f2.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+      f2.page.click('#detExcel')
+    ]);
+    let exCuadreOk = false;
+    if (dlCuadre) {
+      const rutaExC = path.join(CAPTURAS, 'f2-cuadre-inventario.xlsx');
+      await dlCuadre.saveAs(rutaExC);
+      exCuadreOk = /^Cuadre Inventario .*\.xlsx$/.test(dlCuadre.suggestedFilename()) && fs.statSync(rutaExC).size > 2000;
+    }
+    log('18. Al tocar «2 cosas no cuadran» abre #shDetalle agrupado por tipo/gravedad con «Revisar otra vez» y «Descargar Excel»',
+      detCuadre.nGrupos === 1 && detCuadre.nFilas === 2 && detCuadre.conExtra && detCuadre.conExcel && exCuadreOk,
+      JSON.stringify({ detCuadre, exCuadreOk }));
+
+    // Tocar un problema de saldo abre su historia en Consultar
+    await f2.page.click('#detCuerpo [data-det-fila="0"]');
+    const abrioHistInv = await hasta(f2.page, () => document.getElementById('shDetalle').hidden && !!document.querySelector('#invContenido .cons-historia'));
+    log('18. Tocar un problema de saldo en Inventario cierra la hoja y abre la historia del artículo en Consultar', abrioHistInv);
+
+    // Tocar un problema de Vehículos abre la hoja de vida del carro
+    await irVistaF2('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f2.page, () => /2 cosas no cuadran/.test(document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]')?.textContent || ''));
+    await f2.page.click('#vehContenido [data-cuadre-ver]');
+    await hasta(f2.page, () => !document.getElementById('shDetalle').hidden && document.querySelectorAll('#detCuerpo [data-det-fila]').length === 2);
+    await f2.page.click('#detCuerpo [data-det-fila="0"]');
+    const abrioVeh = await hasta(f2.page, () => !document.getElementById('shVeh').hidden);
+    await f2.page.keyboard.press('Escape');
+    await hasta(f2.page, () => document.getElementById('shVeh').hidden);
+    await f2.page.keyboard.press('Escape');
+    await hasta(f2.page, () => document.getElementById('shDetalle').hidden);
+    log('18. Tocar un problema de Vehículos abre la hoja de vida del carro', abrioVeh);
+
+    // Permisos: Bodega (Andrés Beltrán, Bogotá) solo ve el problema de Bogotá; Transporte de sede (Ana Fuentes, Riohacha) solo ve el de Riohacha
+    await cambiarF2('asistente.andres.beltran@example.com');
+    await f2.page.evaluate(info => {
+      const aB = window.App.S.datos.articulos.find(a => a.id === info.aBogId);
+      const aR = window.App.S.datos.articulos.find(a => a.id === info.aRioId);
+      if (aB) aB.cantidad = Number(aB.cantidad) + 3;
+      if (aR) aR.cantidad = Number(aR.cantidad) + 2;
+      window.App.pintarTodo();
+    }, inyInfo);
+    await irVistaF2('inventario', '#invSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#invContenido [data-cuadre-card="inventario"]'));
+    const bodSoloSuya = await f2.page.evaluate(() => document.querySelector('#invContenido [data-cuadre-card="inventario"]')?.textContent.trim() || '');
+    log('18. Bodega (Andrés Beltrán, Bogotá) al abrir Consultar solo ve el problema de su bodega (1 cosa, no la de Riohacha)',
+      /1 cosa no cuadra/i.test(bodSoloSuya) && /Bodega Bogotá/i.test(bodSoloSuya), bodSoloSuya);
+
+    await cambiarF2('carros.riohacha.ana.fuentes@example.com');
+    await f2.page.evaluate(info => {
+      const vB = window.App.S.datos.vehiculos.find(v => v.placa === info.vBogPlaca);
+      const vR = window.App.S.datos.vehiculos.find(v => v.placa === info.vRioPlaca);
+      if (vB) vB.km = Math.max(0, Number(vB.km) - 500);
+      if (vR) vR.km = Math.max(0, Number(vR.km) - 400);
+      window.App.pintarTodo();
+    }, inyInfo);
+    await irVistaF2('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]'));
+    const anaSoloSede = await f2.page.evaluate(() => document.querySelector('#vehContenido [data-cuadre-card="vehiculos"]')?.textContent.trim() || '');
+    log('18. Transporte de sede (Ana Fuentes, Riohacha) solo ve el problema de su sede (1 cosa, no la de Bogotá)',
+      /1 cosa no cuadra/i.test(anaSoloSede) && /Sede Riohacha/i.test(anaSoloSede), anaSoloSede);
+
+    // 18.6 360 px y tema oscuro sin desbordes (tarjeta Cuadre + hoja de detalle)
+    await f2.page.setViewportSize({ width: 360, height: 800 });
+    await f2.page.emulateMedia({ colorScheme: 'dark' });
+    await f2.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabeCard360 = await f2.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '109-cuadre-360px-oscuro.png'), fullPage: true });
+    await f2.page.click('#vehContenido [data-cuadre-ver]');
+    await hasta(f2.page, () => !document.getElementById('shDetalle').hidden);
+    await esp(150);
+    const cabeDet360 = await f2.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await f2.page.screenshot({ path: path.join(CAPTURAS, '110-cuadre-detalle-360px-oscuro.png') });
+    await f2.page.keyboard.press('Escape');
+    log('18. Cuadre cabe bien a 360 px y en tema oscuro sin desborde horizontal (tarjeta y detalle)',
+      cabeCard360 && cabeDet360, JSON.stringify({ cabeCard360, cabeDet360 }));
+
+    log('18. Cuadre (Fase F2): sin errores de consola ni salidas a internet',
+      f2.errores.length === 0, f2.errores.join(' | '));
+    await f2.ctx.close();
+  }
+
+  console.log('19. Informe semanal automático (Fase F3)');
+  {
+    const f3 = await telefono({ ancho: 960 });
+    const datosCargadosF3 = () => hasta(f3.page, () => window.App && window.App.S.suscritas.size > 0 && [...window.App.S.suscritas].every(c => window.App.S.llegaron.has(c)), null, 8000);
+    const cambiarF3 = async correo => {
+      if (await f3.page.evaluate(() => !document.getElementById('shSemanal').hidden)) {
+        await f3.page.keyboard.press('Escape');
+        await hasta(f3.page, () => document.getElementById('shSemanal').hidden);
+      }
+      await f3.page.click('#btnPersona');
+      await f3.page.waitForSelector('#shPersona:not([hidden])');
+      await f3.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await f3.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(f3.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await datosCargadosF3();
+      await esp(150);
+    };
+    const abrirMiInfF3 = async () => {
+      await hasta(f3.page, () => !!document.getElementById('btnMiInformeSemanal'));
+      await f3.page.click('#btnMiInformeSemanal');
+      await hasta(f3.page, () => !document.getElementById('shSemanal').hidden && !!document.getElementById('semHecho'));
+    };
+
+    await f3.page.goto(URL);
+    await entrar(f3.page, 'jefe');
+    await datosListos(f3.page);
+    await datosCargadosF3();
+
+    // 19.1 Wilson Muñoz (Transporte): limpia su informe sembrado de esta semana para probar Sin empezar -> Llenar -> Borrador -> Enviado
+    await cambiarF3('carros.wilson.munoz@example.com');
+    await hasta(f3.page, () => !!document.getElementById('btnMiInformeSemanal'));
+    await f3.page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      const sem = window.Semanal.semanaActual().semanaIni;
+      const id = window.Semanal.docId(sem, 'carros.wilson.munoz@example.com');
+      if (d.informesSemanales) delete d.informesSemanales[id];
+      localStorage.setItem('__fb_datos', JSON.stringify(d));
+    });
+    await f3.page.reload();
+    await datosCargadosF3();
+    await hasta(f3.page, () => !!document.getElementById('btnMiInformeSemanal') && /Sin empezar/.test(document.getElementById('btnMiInformeSemanal').textContent));
+    await abrirMiInfF3();
+    const tieneCajaModo = await f3.page.evaluate(() => {
+      const txt = document.getElementById('semCuerpo').textContent;
+      return /¿Cómo quieres llenarlo\?/.test(txt)
+        && !!document.querySelector('#semCuerpo [data-sem="modo-manual"]')
+        && !!document.querySelector('#semCuerpo [data-sem="auto-llenar"]');
+    });
+    log('19. Wilson Muñoz (Transporte) ve la caja «¿Cómo quieres llenarlo?» con «Lo escribo yo» y «Llenar con datos de la app»', tieneCajaModo);
+
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => /Listo: lo llenó la app/.test(document.getElementById('semCuerpo').textContent));
+    await f3.page.evaluate(() => { document.querySelector('#semCuerpo .sem-modo-box')?.scrollIntoView({ block: 'start' }); });
+    await esp(120);
+    await f3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '111-semanal-auto-wilson-transporte.png') });
+
+    const resWilson = await f3.page.evaluate(() => {
+      const per = window.Informes.periodo('semana');
+      const infVeh = window.Vehiculos.informe({ periodo: per, sede: 'Todas' });
+      const cSal = infVeh.cifras.find(c => c.k === 'salidas');
+      const cKm = infVeh.cifras.find(c => c.k === 'km');
+      const kmTxt = window.Informes.formatoValor(cKm.valor, 'km');
+      const val = id => document.getElementById(id).value;
+      const hecho = val('semHecho'), pendiente = val('semPendiente'), problemas = val('semProblemas');
+      const recomendaciones = val('semRecomendaciones'), temas = val('semTemas');
+      const cifras = Array.from(document.querySelectorAll('#semCifrasLista .sem-cifra-fila')).map(r => ({
+        t: r.querySelector('[data-sem-ct]').value,
+        v: r.querySelector('[data-sem-cv]').value
+      }));
+      const sem = window.Semanal.semanaActual().semanaIni;
+      const enSS = !!sessionStorage.getItem('semanal.borr.' + window.Semanal.claveAutor('carros.wilson.munoz@example.com') + '.' + sem);
+      const btnTxt = document.querySelector('#semCuerpo [data-sem="auto-llenar"]')?.textContent.trim() || '';
+      const conductores = ['Oscar Farfán', 'Hernán Brito', 'Camilo Rojas', 'Rafael Ospino', 'Yesid Pabón', 'Luis Mendoza'];
+      return {
+        todosLlenos: !!(hecho && pendiente && problemas && recomendaciones && temas && cifras.length >= 4),
+        coincideSal: hecho.includes(String(cSal.valor)),
+        coincideKm: hecho.includes(kmTxt),
+        nombraConductor: conductores.some(c => hecho.includes(c)),
+        nombraDef456: /DEF 456/.test(problemas),
+        enSS,
+        btnVolver: /Volver a llenar/.test(btnTxt),
+        limitesOk: [hecho, pendiente, problemas, recomendaciones, temas].every(x => x.length <= 2000)
+          && cifras.length <= 10 && cifras.every(c => c.t.length >= 1 && c.t.length <= 60 && c.v.length >= 1 && c.v.length <= 40),
+        muestra: { sal: cSal.valor, kmTxt, hecho: hecho.slice(0, 180), problemas: problemas.slice(0, 180) }
+      };
+    });
+    log('19. Wilson Muñoz: «Llenar con datos de la app» llena los 5 cuadros + cifras, coincide con salidas y km de Vehículos, nombra conductor, cita DEF 456 en Problemas y guarda borrador local',
+      resWilson.todosLlenos && resWilson.coincideSal && resWilson.coincideKm && resWilson.nombraConductor && resWilson.nombraDef456 && resWilson.enSS && resWilson.btnVolver && resWilson.limitesOk,
+      JSON.stringify(resWilson));
+
+    // 19.2 Con texto ya escrito: pregunta Reemplazar / Agregar al final / Cancelar
+    const MARCA_MAN = 'NOTA MANUAL DE PRUEBA WILSON.';
+    await f3.page.fill('#semHecho', MARCA_MAN);
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    await f3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '112-semanal-auto-pregunta.png') });
+    const pregOk = await f3.page.evaluate(() => {
+      const c = document.getElementById('semCuerpo');
+      return !!c.querySelector('[data-sem="auto-reemplazar"]')
+        && !!c.querySelector('[data-sem="auto-agregar"]')
+        && !!c.querySelector('[data-sem="auto-cancelar"]');
+    });
+    // Cancelar no toca nada
+    await f3.page.click('#semCuerpo [data-sem="auto-cancelar"]');
+    await hasta(f3.page, () => !document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    const trasCancelar = await f3.page.evaluate(() => document.getElementById('semHecho').value);
+    // Agregar al final conserva lo escrito y agrega lo de la app
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-agregar"]'));
+    await f3.page.click('#semCuerpo [data-sem="auto-agregar"]');
+    await hasta(f3.page, () => !document.querySelector('#semCuerpo [data-sem="auto-agregar"]'));
+    const trasAgregar = await f3.page.evaluate(() => document.getElementById('semHecho').value);
+    // Reemplazar quita la nota manual y deja solo lo de la app
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    await f3.page.click('#semCuerpo [data-sem="auto-reemplazar"]');
+    await hasta(f3.page, () => !document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    const trasReemplazar = await f3.page.evaluate(() => document.getElementById('semHecho').value);
+    log('19. Con texto ya escrito: pregunta con 3 opciones; Cancelar no toca nada, Agregar conserva y suma, Reemplazar sustituye',
+      pregOk
+      && trasCancelar === MARCA_MAN
+      && trasAgregar.startsWith(MARCA_MAN) && trasAgregar.length > MARCA_MAN.length + 30
+      && !trasReemplazar.includes(MARCA_MAN) && /salidas?/i.test(trasReemplazar),
+      JSON.stringify({ pregOk, cancOk: trasCancelar === MARCA_MAN, agrLen: trasAgregar.length, reempOk: !trasReemplazar.includes(MARCA_MAN) }));
+
+    // 19.3 Editar un cuadro después de llenar, guardar borrador y enviar (Firebase acepta límites)
+    const EDIT_TAG = ' [Revisado por Wilson]';
+    await f3.page.evaluate(tag => {
+      const el = document.getElementById('semTemas');
+      el.value = (el.value + tag).slice(0, 2000);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, EDIT_TAG);
+    await f3.page.click('#semCuerpo [data-sem="borrador"]');
+    await hasta(f3.page, () => /Borrador guardado/.test(document.getElementById('semCuerpo').textContent));
+    const borrGuardado = await f3.page.evaluate(tag => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      const id = window.Semanal.docId(window.Semanal.semanaActual().semanaIni, 'carros.wilson.munoz@example.com');
+      const doc = d.informesSemanales && d.informesSemanales[id];
+      return !!(doc && doc.estado === 'borrador' && String(doc.temas || '').includes(tag.trim()));
+    }, EDIT_TAG);
+    await f3.page.click('#semCuerpo [data-sem="enviar"]');
+    await hasta(f3.page, () => /Enviado el /.test(document.getElementById('semCuerpo').textContent));
+    const envGuardado = await f3.page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      const id = window.Semanal.docId(window.Semanal.semanaActual().semanaIni, 'carros.wilson.munoz@example.com');
+      const doc = d.informesSemanales && d.informesSemanales[id];
+      if (!doc || doc.estado !== 'enviado') return false;
+      const textosOk = [doc.hecho, doc.pendiente, doc.problemas, doc.recomendaciones, doc.temas].every(x => typeof x === 'string' && x.length <= 2000);
+      const cifOk = Array.isArray(doc.cifras) && doc.cifras.length <= 10
+        && doc.cifras.every(c => typeof c.t === 'string' && c.t.length >= 1 && c.t.length <= 60 && typeof c.v === 'string' && c.v.length >= 1 && c.v.length <= 40);
+      return textosOk && cifOk;
+    });
+    log('19. Después de llenar se edita un cuadro, se guarda borrador y se envía (cumpliendo todos los límites de Firebase)',
+      borrGuardado && envGuardado, JSON.stringify({ borrGuardado, envGuardado }));
+
+    // 19.4 Andrés Beltrán (Bodega), Mauricio Giraldo (Coord. Compras) y Ángel Ortiz (TI) obtienen texto de su área
+    await cambiarF3('asistente.andres.beltran@example.com');
+    await abrirMiInfF3();
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => /Listo: lo llenó la app/.test(document.getElementById('semCuerpo').textContent));
+    const resBodega = await f3.page.evaluate(() => {
+      const todo = ['semHecho', 'semPendiente', 'semProblemas', 'semRecomendaciones', 'semTemas'].map(id => document.getElementById(id).value).join('\n');
+      return { hecho: !!document.getElementById('semHecho').value, agotado: /Café molido|Botas de seguridad talla 40/i.test(todo) };
+    });
+    log('19. Andrés Beltrán (Bodega) llena su informe y nombra artículo agotado', resBodega.hecho && resBodega.agotado, JSON.stringify(resBodega));
+
+    await cambiarF3('coordcompras.mauricio.giraldo@example.com');
+    await abrirMiInfF3();
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    await f3.page.click('#semCuerpo [data-sem="auto-reemplazar"]');
+    await hasta(f3.page, () => /Listo: lo llenó la app/.test(document.getElementById('semCuerpo').textContent));
+    const resCompras = await f3.page.evaluate(() => {
+      const todo = ['semHecho', 'semPendiente', 'semProblemas', 'semRecomendaciones', 'semTemas'].map(id => document.getElementById(id).value).join('\n');
+      return { hecho: !!document.getElementById('semHecho').value, porAut: /Botas de seguridad|Mouse inalámbrico|Portátiles para el equipo de campo/i.test(todo) };
+    });
+    log('19. Mauricio Giraldo (Coord. Compras) llena su informe y nombra compras por autorizar', resCompras.hecho && resCompras.porAut, JSON.stringify(resCompras));
+
+    await cambiarF3('soporte.angel.ortiz@example.com');
+    await abrirMiInfF3();
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    await f3.page.click('#semCuerpo [data-sem="auto-reemplazar"]');
+    await hasta(f3.page, () => /Listo: lo llenó la app/.test(document.getElementById('semCuerpo').textContent));
+    const resTI = await f3.page.evaluate(() => {
+      const todo = ['semHecho', 'semPendiente', 'semProblemas', 'semRecomendaciones', 'semTemas'].map(id => document.getElementById(id).value).join('\n');
+      return { hecho: !!document.getElementById('semHecho').value, recibidos: /Recibidos/i.test(todo) && /DEMO-001[012]/.test(todo) };
+    });
+    log('19. Ángel Ortiz (TI) llena su informe y nombra equipos en Recibidos', resTI.hecho && resTI.recibidos, JSON.stringify(resTI));
+
+    // 19.5 Margaret Pulido (SGI): no ve el botón y ve «Tu área no tiene datos en la app»
+    await cambiarF3('profesional.margaret.pulido@example.com');
+    await abrirMiInfF3();
+    await f3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '113-semanal-auto-sgi-sin-datos.png') });
+    const resSgi = await f3.page.evaluate(() => ({
+      sinBtn: !document.querySelector('#semCuerpo [data-sem="auto-llenar"]'),
+      aviso: /Tu área no tiene datos en la app: escribe tu informe\./.test(document.getElementById('semCuerpo').textContent)
+    }));
+    log('19. Margaret Pulido (SGI) no ve el botón y ve «Tu área no tiene datos en la app: escribe tu informe.»',
+      resSgi.sinBtn && resSgi.aviso, JSON.stringify(resSgi));
+
+    // 19.6 Prueba directa de Semanal.autoLlenar con datos gigantes: textos ≤ 2000 (cortados en frase completa + «…») y cifras ≤ 10 / t ≤ 60 / v ≤ 40
+    const stressOk = await f3.page.evaluate(() => {
+      const sem = window.Semanal.semanaActual().semanaIni;
+      const hoy = window.Informes.hoyCol();
+      const base = JSON.parse(JSON.stringify(window.App.S.datos));
+      // Agrega cientos de registros con textos muy largos para forzar recorte en todas las áreas.
+      for (let i = 0; i < 80; i++) {
+        const placa = `ZZ${String(i).padStart(2, '0')}99`;
+        const vid = `ve-s-${i}`;
+        base.vehiculos.push({ id: vid, placa, marca: 'Toyota', modelo: 'Hilux Extra Larga de Prueba', anio: 2018, sede: 'Bogotá', conductor: `Conductor Largo Número ${i} Apellido`, conductorCorreo: `cond${i}@example.com`, km: 95000 + i * 10, soat: '2020-01-01', tecno: '2020-01-01', estado: 'en-taller', historial: [{ fecha: sem, texto: 'Entró al taller por mantenimiento general', por: 'Wilson Muñoz' }], mttos: [] });
+        base.novedades.push({ id: `no-s-${i}`, vehiculoId: vid, placa, sede: 'Bogotá', tipo: 'choque', fecha: sem, km: 95000, descripcion: `Descripción muy larga de daño reportado número ${i} con detalle completo de latonería y frenos para probar el límite de dos mil caracteres.`, reporta: `Conductor Largo Número ${i} Apellido`, conductorCorreo: `cond${i}@example.com`, costo: 500000, revisada: false });
+        base.novedades.push({ id: `no-s2-${i}`, vehiculoId: vid, placa, sede: 'Bogotá', tipo: 'llanta', fecha: sem, km: 95005, descripcion: `Segunda novedad semanal del mismo conductor número ${i} para probar alerta de dos o más novedades.`, reporta: `Conductor Largo Número ${i} Apellido`, conductorCorreo: `cond${i}@example.com`, costo: 200000, revisada: false });
+        base.articulos.push({ id: `ar-s-${i}`, nombre: `Artículo de Bodega Muy Largo Número ${i} Especializado Para Campo`, categoria: 'EPP', unidad: 'unidades', cantidad: 0, minimo: 5, maximo: 20, costo: 45000, bodega: 'Bogotá', ultimoConteo: '2020-01-01' });
+        base.solicitudes.push({ id: `so-s-${i}`, articuloId: `ar-s-${i}`, articulo: `Artículo de Bodega Muy Largo Número ${i} Especializado Para Campo`, cantidad: 4, pide: `Persona Solicitante Larga ${i}`, proyecto: 'Proyecto Costa Norte', estado: 'pendiente', fecha: '2026-01-01', bodega: 'Bogotá' });
+        base.compras.push({ id: `co-s-${i}`, que: `Compra Muy Larga de Suministros Especiales Número ${i} para Proyectos de Campo`, cantidad: 5, unidad: 'unidades', categoria: 'EPP', valorAprox: 6000000, valorReal: 7500000, paraQue: 'Proyectos de campo', pide: `Persona Compra Larga ${i}`, estado: i % 2 === 0 ? 'sin-autorizar' : 'por-gerente', proveedor: `Proveedor Largo ${i}`, fechaPedido: sem, fechaCompra: sem, revisada: false, historial: [] });
+        base.equipos.push({ id: `eq-s-${i}`, serial: `STRESS-${String(i).padStart(4, '0')}`, tipo: 'Portátil', marca: 'Lenovo', modelo: 'ThinkPad', estado: 'recibido', asignadoA: `Usuario Equipo Largo ${i}`, sede: 'Bogotá', ultimoMtto: '2020-01-01', ultimoBackup: '2020-01-01', garantiaHasta: hoy, obs: `Pantalla rota y falla de batería reportada en el equipo número ${i}`, pendientes: { mtto: true, backup: true }, historial: [], bajaPedida: { motivo: 'danado', nota: 'Daño grave sin arreglo', por: 'Fabián Barbosa', en: sem } });
+      }
+      const correos = [
+        'carros.wilson.munoz@example.com',
+        'asistente.andres.beltran@example.com',
+        'coordcompras.mauricio.giraldo@example.com',
+        'soporte.angel.ortiz@example.com',
+        'jefe.carolina.castillo@example.com'
+      ];
+      const checks = correos.map(c => {
+        const per = window.DEMO.porCorreo(c);
+        const r = window.Semanal.autoLlenar(per, sem, base);
+        if (!r) return { c, ok: false, r: null };
+        const campos = [r.hecho, r.pendiente, r.problemas, r.recomendaciones, r.temas];
+        const maxLen = Math.max(...campos.map(x => x.length));
+        const lenOk = campos.every(x => typeof x === 'string' && x.length <= 2000);
+        const cifOk = Array.isArray(r.cifras) && r.cifras.length <= 10
+          && r.cifras.every(x => typeof x.t === 'string' && x.t.length >= 1 && x.t.length <= 60 && typeof x.v === 'string' && x.v.length >= 1 && x.v.length <= 40);
+        const cortoConElipsis = campos.some(x => x.endsWith('…')) || maxLen < 1900;
+        return { c, ok: lenOk && cifOk && cortoConElipsis, maxLen, nCif: r.cifras.length };
+      });
+      return { ok: checks.every(x => x.ok), checks };
+    });
+    log('19. Prueba directa de Semanal.autoLlenar con datos gigantes: textos ≤ 2000 (con «…») y cifras ≤ 10 / 60 / 40 en las 5 áreas',
+      stressOk.ok, JSON.stringify(stressOk.checks));
+
+    // 19.7 360 px y tema oscuro sin desbordes (formulario con caja «¿Cómo quieres llenarlo?» y aviso)
+    await cambiarF3('carros.wilson.munoz@example.com');
+    await abrirMiInfF3();
+    await f3.page.setViewportSize({ width: 360, height: 800 });
+    await f3.page.emulateMedia({ colorScheme: 'dark' });
+    await f3.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabeF3 = await f3.page.evaluate(() => {
+      const sh = document.querySelector('#shSemanal .sheet');
+      return document.documentElement.scrollWidth <= innerWidth + 1 && !!sh && sh.scrollWidth <= sh.clientWidth + 2;
+    });
+    await f3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '114-semanal-auto-360px-oscuro.png') });
+    log('19. Informe semanal automático cabe bien a 360 px y en tema oscuro sin desborde horizontal', cabeF3);
+    await f3.page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    await f3.page.emulateMedia({ colorScheme: 'light' });
+    await f3.page.setViewportSize({ width: 960, height: 860 });
+
+    log('19. Informe semanal automático (Fase F3): sin errores de consola ni salidas a internet',
+      f3.errores.length === 0, f3.errores.join(' | '));
+    await f3.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

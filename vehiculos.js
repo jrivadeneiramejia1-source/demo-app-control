@@ -96,7 +96,7 @@
   /** Solo los nombres de los conductores (opcionalmente filtrados por sede). */
   const listaConductores = sede => conductoresConCorreo(sede).map(c => c.nombre);
   const QUIEN_ENTREGA = ['Wilson Muñoz'];   // Transporte entrega las llaves; el Conductor registra la salida de su carro
-  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotos = {}, fotoInfos = {}, fotoNov = '', fotoTan = '', periodo = 'mes', perRes = 'mes', detReg = null, buscar = '', filtroSede = 'todas';
+  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotos = {}, fotoInfos = {}, fotoNov = '', fotoTan = '', periodo = 'mes', perRes = 'mes', diaRes = '', desdeRes = '', hastaRes = '', detReg = null, buscar = '', filtroSede = 'todas';
   // Historial completo de la hoja de vida: filtro, orden y el carro al que pertenecen (se reinician al abrir otro carro).
   let lineaFiltro = 'todo', lineaOrden = 'nuevo', lineaVeh = '';
   const pasaSede = x => !veTodasSedes() || filtroSede === 'todas' || sedeDe(x) === filtroSede;
@@ -332,14 +332,14 @@
 
   /* ---------- pintar ---------- */
   function secciones() {
-    if (soloVer()) return (puedePedirCarro() ? [['hacer', 'Lo que me toca']] : []).concat([['resumen', 'Resumen'], ['reportes', 'Reportes'], ['carros', 'Carros'], ['novedades', 'Novedades'], ['tanqueos', 'Tanqueos']]);
+    if (soloVer()) return (puedePedirCarro() ? [['hacer', 'Lo que me toca']] : []).concat([['resumen', 'Resumen'], ['consultar', 'Consultar'], ['reportes', 'Reportes'], ['carros', 'Carros'], ['novedades', 'Novedades'], ['tanqueos', 'Tanqueos']]);
     // El Conductor: solo su carro (lo que lee de Firebase ya viene filtrado), con un Resumen de su carro sin pesos y sin Reportes.
     if (miCarroSolo()) return [['hacer', 'Lo que me toca'], ['carros', 'Mi carro'], ['novedades', 'Novedades'], ['tanqueos', 'Tanqueos'], ['resumen', 'Resumen']];
     const s = [['hacer', 'Lo que me toca'], ['carros', 'Carros'], ['novedades', 'Novedades'], ['tanqueos', 'Tanqueos']];
-    if (esAdmin()) s.push(['resumen', 'Resumen'], ['reportes', 'Reportes']);
+    if (esAdmin()) s.push(['resumen', 'Resumen'], ['consultar', 'Consultar'], ['reportes', 'Reportes']);
     return s;
   }
-  window.addEventListener('app:persona-cambio', () => { buscar = ''; periodo = 'mes'; perRes = 'mes'; detReg = null; filtroSede = 'todas'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; rolPintado = ''; });
+  window.addEventListener('app:persona-cambio', () => { buscar = ''; periodo = 'mes'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; filtroSede = 'todas'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; rolPintado = ''; });
   /** Filtro de sede (para quien ve las 3 sedes) o etiqueta «Solo tu sede» (para Transporte de una sola sede). */
   function htmlFiltroSede() {
     if (soloSuyo()) return '';
@@ -365,7 +365,7 @@
     const App = A(), S = App.S;
     if (!S.persona) return;
     const claveP = S.persona.rol + '/' + S.persona.correo;
-    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = ''; periodo = 'mes'; perRes = 'mes'; detReg = null; filtroSede = 'todas'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; }
+    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = ''; periodo = 'mes'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; filtroSede = 'todas'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; }
     const f = S.filtro.vehiculos;
     if (['disponible', 'docs', 'uso', 'taller'].includes(f)) seccion = 'carros';
     if (f === 'novedad') seccion = 'novedades';
@@ -381,9 +381,10 @@
     const c = $('vehContenido');
     if (['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'].some(App.cargando)) { UI.poner(c, UI.esqueleto(3)); return; }
     const sinCarro = soloSuyo() && !D().vehiculos.length ? '<div class="note">Todavía no tienes un carro asignado. Pídeselo a Transporte.</div>' : '';
-    const controlSede = htmlFiltroSede();
+    const controlSede = seccion === 'consultar' ? '' : htmlFiltroSede();
     const controlAgrupar = ['carros', 'novedades', 'tanqueos', 'resumen', 'reportes'].includes(seccion) ? htmlAgrupar() : '';
-    if (UI.poner(c, sinCarro + controlSede + controlAgrupar + ({ hacer: htmlHacer, carros: miCarroSolo() ? htmlMiCarro : () => htmlCarros(f), novedades: () => htmlNovedades(f), tanqueos: htmlTanqueos, resumen: miCarroSolo() ? htmlResumenMiCarro : htmlResumen, reportes: htmlReportes })[seccion]())) window.llenarIconos(c);
+    $('vVehiculos').classList.toggle('ancha', seccion === 'consultar');
+    if (UI.poner(c, sinCarro + controlSede + controlAgrupar + ({ hacer: htmlHacer, carros: miCarroSolo() ? htmlMiCarro : () => htmlCarros(f), novedades: () => htmlNovedades(f), tanqueos: htmlTanqueos, resumen: miCarroSolo() ? htmlResumenMiCarro : htmlResumen, consultar: htmlConsultar, reportes: htmlReportes })[seccion]())) window.llenarIconos(c);
     avisarVencimientos(); limpiarZombis();
   }
   const boton = (acc, txt, icono, id, clase, extra) => `<button class="btn ${clase || 'small'}" type="button" data-accion="${acc}" data-id="${esH(id)}"${extra || ''}>${icono ? `<span data-ico="${icono}"></span>` : ''}${esH(txt)}</button>`;
@@ -607,10 +608,11 @@
       }),
       total: { etiqueta: 'Total recorrido', valor: `${ord.length} ${ord.length === 1 ? 'salida' : 'salidas'} · ${km(totKm)}` },
       abrir: v => { if (v) ver(v); },
-      excel: { archivo }
+      consultar: typeof archivo === 'object' ? archivo.consultar : null,
+      excel: { archivo: typeof archivo === 'object' ? archivo.archivo : archivo }
     });
   }
-  function abrirDetNovedadesVeh(titulo, lista, perTxt, sedeTxt, archivo) {
+  function abrirDetNovedadesVeh(titulo, lista, perTxt, sedeTxt, archivo, consultarFn) {
     const App = A();
     const ord = lista.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
     const totCosto = ord.reduce((s, n) => s + num(n.costo), 0);
@@ -641,10 +643,11 @@
       }),
       total: { etiqueta: 'Costo total de novedades', valor: App.cop(totCosto) },
       abrir: v => { if (v) ver(v); },
+      consultar: consultarFn || null,
       excel: { archivo }
     });
   }
-  function abrirDetTanqueosVeh(titulo, lista, perTxt, sedeTxt, archivo) {
+  function abrirDetTanqueosVeh(titulo, lista, perTxt, sedeTxt, archivo, consultarFn) {
     const App = A();
     const ord = lista.slice().sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
     const totVal = ord.reduce((s, t) => s + num(t.valor), 0);
@@ -676,6 +679,7 @@
       }),
       total: { etiqueta: `Total (${nGal(totGal)} gal)`, valor: App.cop(totVal) },
       abrir: v => { if (v) ver(v); },
+      consultar: consultarFn || null,
       excel: { archivo }
     });
   }
@@ -689,11 +693,24 @@
     });
     return out.sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
   }
+  function abrirConsultarCon(preset) {
+    if (!window.Consultar || !secciones().some(x => x[0] === 'consultar')) return;
+    window.Consultar.fijar('vehiculos', Object.assign({ limpiar: true }, preset || {}));
+    seccion = 'consultar';
+    A().S.filtro.vehiculos = '';
+    A().pintarTodo();
+  }
   function htmlResumen() {
     const App = A(), Det = window.Detalle, vs = vehsVis();
     detReg = Det.registro();
-    const per = Det.rango(perRes);
+    const per = Det.rango(perRes, { dia: diaRes, desde: desdeRes, hasta: hastaRes });
     const ini = per.desde, fin = per.hasta;
+    const sedeCons = veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona());
+    const irCons = (extra, selExtra) => () => abrirConsultarCon({
+      per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
+      valores: Object.assign({ sede: sedeCons }, extra || {}),
+      selId: selExtra || {}
+    });
     const sedeTxt = !veTodasSedes() ? 'Sede ' + sedeDe(persona()) : filtroSede === 'todas' ? 'Todas las sedes' : 'Sede ' + filtroSede;
     const idsVeh = new Set(vs.map(v => v.id));
 
@@ -739,10 +756,11 @@
         })),
         total: { etiqueta: 'Costo total', valor: App.cop(tot.total) },
         abrir: v => ver(v),
+        consultar: irCons({ tipo: 'todo' }),
         excel: { archivo: `Costo carros ${per.clave}` }
       });
     });
-    const idNovCard = detReg.poner(() => abrirDetNovedadesVeh(`Novedades ${per.deSufijo}`, novCarros, per.etiqueta, sedeTxt, `Novedades ${per.clave}`));
+    const idNovCard = detReg.poner(() => abrirDetNovedadesVeh(`Novedades ${per.deSufijo}`, novCarros, per.etiqueta, sedeTxt, `Novedades ${per.clave}`, irCons({ tipo: 'novedades' })));
     const idCarrosCard = detReg.poner(() => Det.abrir({
       titulo: 'Carros (hoy)',
       sub: `Foto de hoy · ${sedeTxt} · ${vs.length} carros`,
@@ -789,10 +807,14 @@
       abrir: v => ver(v),
       excel: { archivo: 'Documentos carros' }
     }));
-    const idSalCard = detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo}`, salPer, per.etiqueta, sedeTxt, `Salidas ${per.clave}`));
+    const idSalCard = detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo}`, salPer, per.etiqueta, sedeTxt, { archivo: `Salidas ${per.clave}`, consultar: irCons({ tipo: 'salidas' }) }));
 
-    let h = `<div class="section-label">Período</div>` + Det.periodosHtml(perRes, 'data-res-per')
+    let h = `<div class="section-label">Período</div>` + Det.periodosHtml(perRes, 'data-res-per', { dia: diaRes, desde: desdeRes, hasta: hastaRes, filtrarAttr: secciones().some(x => x[0] === 'consultar') ? 'data-res-filtrar="1"' : '' })
       + `<p class="meta res-rango">${esH(per.etiqueta)}</p>`;
+    if ((esJefe() || miRol() === 'gerente') && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
+      const resC = window.Cuadre.revisarVehiculos({ vehiculos: D().vehiculos, entregas: D().entregas, tanqueos: D().tanqueos, novedades: D().novedades }, { sede: sedeCons });
+      h += window.Cuadre.lineaResumenHtml(resC, { alcance: sedeTxt });
+    }
     h += `<div class="resumen-grid">
       ${Det.tarjetaHtml({ detId: idCostoTot, titulo: `Costo total de los carros ${per.sufijo}`, valor: App.cop(tot.total), valorMono: false, metas: [`Novedades ${App.cop(tot.nov)} · mantenimientos ${App.cop(tot.mtt)} · combustible ${App.cop(tot.comb)}`] })}
       ${Det.tarjetaHtml({ detId: idNovCard, titulo: `Costo de novedades ${per.sufijo}`, valor: App.cop(tot.nov), valorMono: false, metas: [`${nNov} ${nNov === 1 ? 'novedad' : 'novedades'} de carros${sinCarro.length ? ` · aparte, sin carro: ${sinCarro.length} (${App.cop(sinCarro.reduce((s, n) => s + num(n.costo), 0))}), fuera del total` : ''}`] })}
@@ -834,7 +856,7 @@
           k: 'km-carro', t: 'Km por carro', lecturaEn: 'de los kilómetros',
           filas: kmPorCarro.map(x => ({
             etiqueta: `${x.v.placa} (${x.v.marca} ${x.v.modelo})`, valor: x.km, cantidad: x.items.length,
-            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${x.v.placa}`, x.items, per.etiqueta, sedeTxt, `Km ${x.v.placa}`))
+            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${x.v.placa}`, x.items, per.etiqueta, sedeTxt, { archivo: `Km ${x.v.placa}`, consultar: irCons({ tipo: 'salidas', carro: x.v.placa }, { carro: x.v.id }) }))
           })),
           barraOpts: { fmt: km, unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' }
         },
@@ -842,7 +864,7 @@
           k: 'km-conductor', t: 'Km por conductor', lecturaEn: 'de los kilómetros',
           filas: kmPorCond.map(g => ({
             etiqueta: g.nombre, valor: g.km, cantidad: g.items.length,
-            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, `Km ${g.nombre}`))
+            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, { archivo: `Km ${g.nombre}`, consultar: irCons({ tipo: 'salidas', conductor: g.nombre === 'Sin conductor anotado' ? '' : g.nombre }) }))
           })),
           barraOpts: { fmt: km, unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' }
         },
@@ -851,7 +873,7 @@
           filas: salPorSede.map(g => ({
             etiqueta: g.sede, valor: g.items.length, cantidad: g.items.length,
             valorTxt: `${g.items.length} ${g.items.length === 1 ? 'salida' : 'salidas'}`, cantTxt: km(g.km),
-            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${g.sede}`, g.items, per.etiqueta, 'Sede ' + g.sede, `Salidas ${g.sede}`))
+            detId: detReg.poner(() => abrirDetSalidasVeh(`Salidas ${per.deSufijo} · ${g.sede}`, g.items, per.etiqueta, 'Sede ' + g.sede, { archivo: `Salidas ${g.sede}`, consultar: irCons({ tipo: 'salidas', sede: g.sede }) }))
           })),
           barraOpts: { unidad: ['salida', 'salidas'], vacio: 'Sin salidas en este período.' }
         }
@@ -901,6 +923,7 @@
                 })),
                 total: { etiqueta: 'Costo total del carro', valor: App.cop(c.total) },
                 abrir: vh => ver(vh),
+                consultar: irCons({ tipo: 'todo', carro: v.placa }, { carro: v.id }),
                 excel: { archivo: `Costos ${v.placa}` }
               }))
             };
@@ -912,7 +935,7 @@
           filas: tanPorCarro.map(x => ({
             etiqueta: `${x.v.placa} (${x.v.marca} ${x.v.modelo})`, valor: x.val, cantidad: x.items.length,
             valorTxt: `${App.cop(x.val)}${x.gal > 0 ? ` · ${nGal(x.gal)} gal` : ''}`,
-            detId: detReg.poner(() => abrirDetTanqueosVeh(`Tanqueos ${per.deSufijo} · ${x.v.placa}`, x.items, per.etiqueta, sedeTxt, `Tanqueos ${x.v.placa}`))
+            detId: detReg.poner(() => abrirDetTanqueosVeh(`Tanqueos ${per.deSufijo} · ${x.v.placa}`, x.items, per.etiqueta, sedeTxt, `Tanqueos ${x.v.placa}`, irCons({ tipo: 'tanqueos', carro: x.v.placa }, { carro: x.v.id })))
           })),
           barraOpts: { fmt: App.cop, unidad: ['tanqueo', 'tanqueos'], vacio: 'Sin tanqueos en este período.' }
         },
@@ -925,7 +948,7 @@
               valorTxt: `${g.items.length} ${g.items.length === 1 ? 'novedad' : 'novedades'}`,
               cantTxt: cTot > 0 ? App.cop(cTot) : null,
               tono: 'org',
-              detId: detReg.poner(() => abrirDetNovedadesVeh(`Novedades ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, `Novedades ${g.nombre}`))
+              detId: detReg.poner(() => abrirDetNovedadesVeh(`Novedades ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, `Novedades ${g.nombre}`, irCons({ tipo: 'novedades' })))
             };
           }),
           barraOpts: { sinCantidad: true, unidad: ['novedad', 'novedades'], vacio: 'Sin novedades en este período.' }
@@ -946,6 +969,268 @@
     }
     h += `<div class="section-label">Carros para las próximas reuniones (${proximos.length})</div>` + (proximos.length ? `<div class="list">${proximos.map(n => `<div class="card"><b><span class="placa">${esH(n.placa)}</span> → ${esH(n.comunidad)}</b><span class="meta">${esH(App.fechaCorta(n.fechaReunion))} · ${esH(n.conductor)}</span></div>`).join('')}</div>` : '<p class="meta">Ninguna reunión tiene carro asignado todavía.</p>');
     return h;
+  }
+
+  /* --- Consultar (filtros, fechas, totales calculados e historia de un carro) --- */
+  function htmlConsultar() {
+    if (!window.Consultar) return '';
+    const App = A(), cop = App.cop;
+    const todasSedes = veTodasSedes(), miSede = sedeDe(persona());
+    const vsAll = D().vehiculos.filter(v => todasSedes || sedeDe(v) === miSede);
+    const idsAll = new Set(vsAll.map(v => v.id));
+    const normV = v => String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const normPlaca = v => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    const construirRegistros = () => {
+      const out = [];
+      // 1. Salidas (con km recorridos)
+      viajesHechos().filter(x => idsAll.has(x.v.id)).forEach(x => {
+        const dest = x.reunion || (x.salida.reservaId ? ((resPorId(x.salida.reservaId) || {}).destino || '') : '');
+        out.push({
+          _tipo: 'salidas', fecha: x.salida.fecha, sede: sedeDe(x.v), vehiculoId: x.v.id, placa: x.v.placa,
+          conductor: x.salida.conductor || '', km: x.km, kmReg: num(x.salida.km), galones: 0, valor: 0,
+          titulo: `${x.v.placa} · Salida${dest ? ' · ' + dest : ''}`,
+          sub: `Salió ${km(x.salida.km)}${x.llegada ? ` → llegó ${km(x.llegada.km)}` : ' (sin llegada todavía)'}`,
+          estado: x.problemas ? 'Con problemas' : (x.llegada ? 'Llegó' : 'En ruta'),
+          estadoClase: x.problemas ? 's-peligro' : (x.llegada ? 's-disco' : 's-listo'),
+          tono: x.problemas ? 'peligro' : (x.llegada ? 'disco' : 'listo'),
+          v: x.v, raw: x
+        });
+      });
+      // 2. Tanqueos
+      D().tanqueos.filter(t => idsAll.has(t.vehiculoId)).forEach(t => {
+        const v = vehPorId(t.vehiculoId);
+        const cond = (v && v.conductor) || t.por || '';
+        out.push({
+          _tipo: 'tanqueos', fecha: t.fecha, sede: sedeDe(v || t), vehiculoId: t.vehiculoId, placa: (v && v.placa) || t.placa || '',
+          conductor: t.por || cond, km: 0, kmReg: num(t.km), galones: num(t.galones), valor: Math.round(num(t.valor)),
+          titulo: `${(v && v.placa) || t.placa || ''} · Tanqueo (${nGal(t.galones)} gal)`,
+          sub: `${km(t.km)}${t.lleno === false ? ' · tanque parcial' : ' · tanque lleno'}`,
+          estado: t.lleno === false ? 'Parcial' : 'Lleno', estadoClase: 's-disco', tono: 'disco',
+          v, raw: t
+        });
+      });
+      // 3. Novedades de carros visibles
+      D().novedades.filter(n => idsAll.has(n.vehiculoId)).forEach(n => {
+        const v = vehPorId(n.vehiculoId);
+        out.push({
+          _tipo: 'novedades', fecha: n.fecha, sede: sedeDe(v || n), vehiculoId: n.vehiculoId, placa: (v && v.placa) || n.placa || '',
+          conductor: n.reporta || (v && v.conductor) || '', estadoNov: n.revisada ? 'revisada' : 'abierta',
+          km: 0, kmReg: num(n.km), galones: 0, valor: Math.round(num(n.costo)),
+          titulo: `${(v && v.placa) || n.placa || ''} · ${TIPO_NOV[n.tipo] || n.tipo}`,
+          sub: [n.descripcion, n.km ? km(n.km) : ''].filter(Boolean).join(' · '),
+          estado: n.revisada ? 'Revisada' : 'Abierta', estadoClase: n.revisada ? 's-disco' : 's-org', tono: n.revisada ? 'disco' : 'org',
+          v, raw: n
+        });
+      });
+      // 4. Mantenimientos del plan hechos (misma regla que costosDe)
+      vsAll.forEach(v => {
+        mttosDe(v).forEach(m => {
+          const hs = Array.isArray(m.hechos) ? m.hechos.filter(h => h && typeof h === 'object')
+            : (num(m.ultimoCosto) > 0 && m.ultimaFecha ? [{ fecha: m.ultimaFecha, costo: m.ultimoCosto, km: m.ultimoKm }] : []);
+          hs.forEach(h => {
+            if (!h.fecha) return;
+            out.push({
+              _tipo: 'mantenimientos', fecha: h.fecha, sede: sedeDe(v), vehiculoId: v.id, placa: v.placa,
+              conductor: h.por || v.conductor || '', km: 0, kmReg: num(h.km || m.ultimoKm), galones: 0, valor: Math.round(num(h.costo)),
+              titulo: `${v.placa} · ${m.tarea || 'Mantenimiento'}`,
+              sub: [h.km ? km(h.km) : '', h.nota].filter(Boolean).join(' · '),
+              estado: 'Mantenimiento', estadoClase: 's-listo', tono: 'listo',
+              v, raw: { v, m, h }
+            });
+          });
+        });
+      });
+      // 5. Reservas
+      reservas().filter(r => todasSedes || sedeDe(r) === miSede).forEach(r => {
+        const v = r.vehiculoId ? vehPorId(r.vehiculoId) : null;
+        const st = RES_EST[r.estado] || [r.estado, 'none', 'pend'];
+        out.push({
+          _tipo: 'reservas', fecha: r.fecha, sede: sedeDe(r), vehiculoId: r.vehiculoId || '', placa: (v && v.placa) || r.placa || '',
+          conductor: r.conductor || r.por || '', km: 0, kmReg: 0, galones: 0, valor: 0,
+          titulo: `${(v && v.placa) || r.placa || 'Sin carro aún'} · Reserva: ${r.destino || ''}`,
+          sub: [`${r.hora || ''}`, r.por ? `Pidió ${r.por}` : '', r.motivo].filter(Boolean).join(' · '),
+          estado: st[0], estadoClase: st[1], tono: st[2],
+          v, raw: r
+        });
+      });
+      return out;
+    };
+
+    const listaOrd = arr => Array.from(new Set(arr.filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), 'es'));
+
+    return window.Consultar.render({
+      clave: 'vehiculos',
+      titulo: 'Consultar vehículos',
+      cuadre: st => {
+        if (!window.Cuadre) return null;
+        const sd = !todasSedes ? miSede : (st && st.valores && SEDES.includes(st.valores.sede) ? st.valores.sede : '');
+        const res = window.Cuadre.revisarVehiculos({ vehiculos: D().vehiculos, entregas: D().entregas, tanqueos: D().tanqueos, novedades: D().novedades }, { sede: sd });
+        return {
+          res,
+          alcance: sd ? `Sede ${sd}` : 'Todas las sedes',
+          abrirProblema: p => {
+            if (!p || !p.abrir) return;
+            if (p.abrir.tipo === 'carro') {
+              const v = vehPorId(p.abrir.id);
+              if (v) ver(v);
+            }
+          }
+        };
+      },
+      registros: construirRegistros,
+      fecha: r => r.fecha,
+      filtros: [
+        {
+          k: 'tipo', t: 'Tipo', tipo: 'chips', defecto: 'todo',
+          opciones: [
+            { k: 'todo', t: 'Todo' },
+            { k: 'salidas', t: 'Salidas' },
+            { k: 'tanqueos', t: 'Tanqueos' },
+            { k: 'novedades', t: 'Novedades' },
+            { k: 'mantenimientos', t: 'Mantenimientos' },
+            { k: 'reservas', t: 'Reservas' }
+          ],
+          coincide: (r, val) => r._tipo === val
+        },
+        {
+          k: 'sede', t: 'Sede', tipo: 'lista', todoTxt: 'Todas las sedes',
+          fijo: !todasSedes, defecto: todasSedes ? '' : miSede,
+          opciones: () => (todasSedes ? SEDES : [miSede]).map(s => ({ k: s, t: s })),
+          coincide: (r, val) => r.sede === val
+        },
+        {
+          k: 'carro', t: 'Carro (placa)', tipo: 'buscar', placeholder: 'Placa, marca o modelo',
+          opciones: st => vsAll
+            .filter(v => !st.valores.sede || sedeDe(v) === st.valores.sede)
+            .slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa)))
+            .map(v => ({ k: v.id, t: v.placa, sub: `${v.marca} ${v.modelo} · ${sedeDe(v)}`, texto: `${v.placa} ${v.marca} ${v.modelo} ${v.conductor || ''}` })),
+          coincide: (r, val, st) => {
+            const selId = st.selId && st.selId.carro;
+            if (selId) return r.vehiculoId === selId;
+            const np = normPlaca(val), q = normV(val);
+            const v = r.v;
+            return (np && normPlaca(r.placa).includes(np)) || (v && normV(`${v.placa} ${v.marca} ${v.modelo}`).includes(q));
+          }
+        },
+        {
+          k: 'conductor', t: 'Conductor', tipo: 'lista', todoTxt: 'Todos los conductores',
+          opciones: st => {
+            const sed = st.valores.sede || (todasSedes ? '' : miSede);
+            return listaOrd(listaConductores(sed).concat(vsAll.filter(v => !sed || sedeDe(v) === sed).map(v => v.conductor),
+              D().entregas.filter(e => !sed || sedeDe(e) === sed).map(e => e.conductor)));
+          },
+          coincide: (r, val) => normV(r.conductor) === normV(val)
+        },
+        {
+          k: 'estadoNov', t: 'Estado de la novedad', tipo: 'chips', defecto: 'todo',
+          visible: st => !st.valores.tipo || st.valores.tipo === 'todo' || st.valores.tipo === 'novedades',
+          opciones: [
+            { k: 'todo', t: 'Todas' },
+            { k: 'abierta', t: 'Abierta' },
+            { k: 'revisada', t: 'Revisada' }
+          ],
+          coincide: (r, val) => r._tipo === 'novedades' && r.estadoNov === val
+        }
+      ],
+      totales: lista => {
+        const sals = lista.filter(r => r._tipo === 'salidas');
+        const tans = lista.filter(r => r._tipo === 'tanqueos');
+        const novs = lista.filter(r => r._tipo === 'novedades');
+        const mtts = lista.filter(r => r._tipo === 'mantenimientos');
+        const kmTot = sals.reduce((s, r) => s + num(r.km), 0);
+        const galTot = tans.reduce((s, r) => s + num(r.galones), 0);
+        const valTan = tans.reduce((s, r) => s + Math.round(num(r.valor)), 0);
+        const valNov = novs.reduce((s, r) => s + Math.round(num(r.valor)), 0);
+        const valMtt = mtts.reduce((s, r) => s + Math.round(num(r.valor)), 0);
+        const costoTotal = valTan + valNov + valMtt;
+        const costoRegs = tans.concat(novs, mtts);
+        return [
+          { t: 'Salidas', cantidad: sals.length, unidad: ['salida', 'salidas'], valor: km(kmTot), nota: 'Kilómetros recorridos', registros: sals },
+          { t: 'Tanqueos', cantidad: tans.length, unidad: ['tanqueo', 'tanqueos'], valor: cop(valTan), nota: `${nGal(galTot)} galones`, registros: tans },
+          { t: 'Novedades', cantidad: novs.length, unidad: ['novedad', 'novedades'], valor: cop(valNov), registros: novs },
+          { t: 'Mantenimientos', cantidad: mtts.length, unidad: ['mantenimiento', 'mantenimientos'], valor: cop(valMtt), registros: mtts },
+          { t: 'Costo total', cantidad: costoRegs.length, unidad: ['registro', 'registros'], valor: cop(costoTotal), nota: 'Combustible + novedades + mantenimientos', registros: costoRegs }
+        ];
+      },
+      fila: r => {
+        const TIPO_ET = { salidas: 'Salida', tanqueos: 'Tanqueo', novedades: 'Novedad', mantenimientos: 'Mantenimiento', reservas: 'Reserva' };
+        const valTxt = r._tipo === 'salidas' ? (r.km > 0 ? km(r.km) : 'En ruta') : (r.valor > 0 ? cop(r.valor) : '');
+        return {
+          titulo: r.titulo,
+          sub: r.sub,
+          quien: r.conductor || '',
+          fecha: App.fechaHora(r.fecha),
+          valor: valTxt,
+          estado: r.estado, estadoClase: r.estadoClase, tono: r.tono,
+          sede: 'Sede ' + r.sede,
+          sinAbrir: !r.v,
+          abrir: x => { if (x.v) ver(x.v); },
+          datos: {
+            fecha: fechaExcel(r.fecha), tipo: TIPO_ET[r._tipo] || r._tipo, sede: r.sede,
+            placa: r.placa, conductor: r.conductor || '', detalle: r.sub || r.titulo,
+            km: r._tipo === 'salidas' ? num(r.km) : num(r.kmReg), galones: num(r.galones),
+            valor: Math.round(num(r.valor)), estado: r.estado
+          }
+        };
+      },
+      elementoUnico: st => {
+        if (st.selId && st.selId.carro) {
+          const v = vehPorId(st.selId.carro);
+          return v && idsAll.has(v.id) ? { id: v.id, nombre: v.placa } : null;
+        }
+        const q = String(st.valores.carro || '').trim();
+        if (!q) return null;
+        const np = normPlaca(q), nq = normV(q);
+        const base = vsAll.filter(v => !st.valores.sede || sedeDe(v) === st.valores.sede);
+        const exactos = base.filter(v => np && normPlaca(v.placa) === np);
+        if (exactos.length === 1) return { id: exactos[0].id, nombre: exactos[0].placa };
+        const parciales = base.filter(v => (np && normPlaca(v.placa).includes(np)) || normV(`${v.placa} ${v.marca} ${v.modelo}`).includes(nq));
+        return parciales.length === 1 ? { id: parciales[0].id, nombre: parciales[0].placa } : null;
+      },
+      historiaDe: (id, { rango, sinLimite }) => {
+        const v = vehPorId(id); if (!v || !idsAll.has(v.id)) return null;
+        const pasos = pasosDe(v).slice();
+        // Asegurar que mantenimientos registrados en el plan también aparezcan con su km y costo aunque no estén en historial
+        mttosDe(v).forEach(m => {
+          const hs = Array.isArray(m.hechos) ? m.hechos.filter(h => h && typeof h === 'object') : [];
+          hs.forEach(h => {
+            if (!h.fecha) return;
+            const dH = diaCol(h.fecha);
+            const ya = pasos.some(p => p.tipos && p.tipos.includes('mtto') && diaCol(p.fecha) === dH && normV(p.titulo).includes(normV(m.tarea || '')));
+            if (!ya) {
+              pasos.push({
+                fecha: h.fecha, titulo: `Mantenimiento: ${m.tarea || 'Plan'}`, quien: h.por || '',
+                detalle: [h.km ? km(h.km) : '', num(h.costo) > 0 ? cop(h.costo) : '', h.nota].filter(Boolean).join(' · ')
+              });
+            }
+          });
+        });
+        pasos.sort((a, b) => msFecha(a.fecha) - msFecha(b.fecha));
+        const vis = sinLimite ? pasos : pasos.filter(p => enRango(p.fecha, rango.desde, rango.hasta));
+        return {
+          titulo: `Historia del ${v.placa}`,
+          sub: `${v.marca} ${v.modelo} ${v.anio} · Sede ${sedeDe(v)}`,
+          saldoLbl: 'Estado actual',
+          saldoTxt: `${km(v.km)} · ${v.conductor || 'Sin conductor'} · ${(EST[v.estado] || [v.estado])[0]}`,
+          pasos: vis.map(p => ({
+            titulo: p.titulo,
+            fecha: App.fechaHora(p.fecha),
+            quien: p.quien || '',
+            detalle: p.detalle || ''
+          }))
+        };
+      },
+      excel: {
+        archivo: 'Consultar Vehículos',
+        columnas: [
+          { t: 'Fecha', k: 'fecha' }, { t: 'Tipo', k: 'tipo' }, { t: 'Sede', k: 'sede' },
+          { t: 'Placa', k: 'placa' }, { t: 'Conductor', k: 'conductor' }, { t: 'Detalle', k: 'detalle', ancho: 32 },
+          { t: 'Km', k: 'km', tipo: 'numero', sinTotal: true }, { t: 'Galones', k: 'galones', tipo: 'numero' },
+          { t: 'Valor', k: 'valor', tipo: 'dinero' }, { t: 'Estado', k: 'estado' }
+        ]
+      }
+    });
   }
 
   /* --- Reportes (Gerente, Consulta, Jefe y Transporte) --- */
@@ -1705,6 +1990,22 @@
   function alTocar(e) {
     const pr = e.target.closest('[data-res-per]');
     if (pr) { perRes = pr.dataset.resPer; A().pintarTodo(); return; }
+    const fl = e.target.closest('[data-res-filtrar]');
+    if (fl) {
+      abrirConsultarCon({
+        per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
+        valores: { sede: veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona()) }
+      });
+      return;
+    }
+    const ci = e.target.closest('[data-cuadre-ir="vehiculos"]');
+    if (ci) {
+      abrirConsultarCon({
+        per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
+        valores: { sede: veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona()) }
+      });
+      return;
+    }
     const dt = e.target.closest('[data-det]');
     if (dt && detReg && detReg.abrir(dt.dataset.det)) return;
     const sd = e.target.closest('[data-sede]');
@@ -1804,6 +2105,15 @@
     const n = $('qVeh'); if (n && seguia && $('shVeh').hidden) { n.focus(); try { n.setSelectionRange(pos, pos); } catch (x) {} }
   }, 300);
   $('vehContenido').addEventListener('input', e => { if (e.target.id === 'qVeh') { buscar = e.target.value; buscarLuego(); } });
+  $('vehContenido').addEventListener('change', e => {
+    const rf = e.target.closest('[data-res-fecha]');
+    if (!rf) return;
+    const c = rf.dataset.resFecha;
+    if (c === 'dia') diaRes = rf.value;
+    else if (c === 'desde') desdeRes = rf.value;
+    else if (c === 'hasta') hastaRes = rf.value;
+    A().pintarTodo();
+  });
   $('veForm').addEventListener('submit', e => { e.preventDefault(); guardar(); });
 
   /* ---------- base de datos en Excel (excel-bd.js): solo la Jefe agrega, cambia y elimina carros ---------- */
