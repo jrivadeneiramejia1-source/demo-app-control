@@ -791,6 +791,31 @@ button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: va
 .sem-auto-lbl { font-size: .78rem; font-weight: 700; color: var(--muted); }
 .sem-auto-val { font-family: var(--f-display); font-size: 1.2rem; font-weight: 760; color: var(--fg); font-variant-numeric: tabular-nums; }
 
+.sem-modo-box {
+  padding: 12px; border-radius: 14px; background: var(--surface-2); border: 1px solid var(--line);
+  margin: 10px 0 14px; display: flex; flex-direction: column; gap: 10px; min-width: 0; max-width: 100%;
+}
+.sem-modo-cab { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.sem-modo-cab h3 { margin: 0; font-size: .96rem; font-weight: 760; color: var(--fg); }
+.sem-modo-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sem-modo-btns .btn { flex: 1 1 160px; justify-content: center; min-height: 44px; }
+.sem-auto-aviso {
+  display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 12px;
+  background: var(--disco-bg); color: var(--fg); font-size: .88rem; overflow-wrap: anywhere;
+}
+.sem-auto-aviso .ph { width: 18px; height: 18px; flex: none; margin-top: 2px; color: var(--disco); }
+.sem-auto-preg {
+  display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; border-radius: 12px;
+  background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--org);
+  font-size: .88rem; color: var(--fg); overflow-wrap: anywhere;
+}
+.sem-auto-preg-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.sem-auto-preg-btns .btn { flex: 1 1 130px; justify-content: center; min-height: 44px; }
+.sem-sin-datos {
+  margin: 8px 0 12px; padding: 9px 12px; border-radius: 12px; background: var(--surface-2);
+  border: 1px solid var(--line); font-size: .86rem; color: var(--muted);
+}
+
 .sem-lbl-fila { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
 .sem-req { font-weight: 500; color: var(--muted); font-size: .82rem; }
 .sem-cnt { font-size: .76rem; font-variant-numeric: tabular-nums; }

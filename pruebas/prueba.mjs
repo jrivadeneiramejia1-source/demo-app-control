@@ -5773,6 +5773,270 @@ try {
       f2.errores.length === 0, f2.errores.join(' | '));
     await f2.ctx.close();
   }
+
+  console.log('19. Informe semanal automático (Fase F3)');
+  {
+    const f3 = await telefono({ ancho: 960 });
+    const datosCargadosF3 = () => hasta(f3.page, () => window.App && window.App.S.suscritas.size > 0 && [...window.App.S.suscritas].every(c => window.App.S.llegaron.has(c)), null, 8000);
+    const cambiarF3 = async correo => {
+      if (await f3.page.evaluate(() => !document.getElementById('shSemanal').hidden)) {
+        await f3.page.keyboard.press('Escape');
+        await hasta(f3.page, () => document.getElementById('shSemanal').hidden);
+      }
+      await f3.page.click('#btnPersona');
+      await f3.page.waitForSelector('#shPersona:not([hidden])');
+      await f3.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await f3.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(f3.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await datosCargadosF3();
+      await esp(150);
+    };
+    const abrirMiInfF3 = async () => {
+      await hasta(f3.page, () => !!document.getElementById('btnMiInformeSemanal'));
+      await f3.page.click('#btnMiInformeSemanal');
+      await hasta(f3.page, () => !document.getElementById('shSemanal').hidden && !!document.getElementById('semHecho'));
+    };
+
+    await f3.page.goto(URL);
+    await entrar(f3.page, 'jefe');
+    await datosListos(f3.page);
+    await datosCargadosF3();
+
+    // 19.1 Wilson Muñoz (Transporte): limpia su informe sembrado de esta semana para probar Sin empezar -> Llenar -> Borrador -> Enviado
+    await cambiarF3('carros.wilson.munoz@example.com');
+    await hasta(f3.page, () => !!document.getElementById('btnMiInformeSemanal'));
+    await f3.page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      const sem = window.Semanal.semanaActual().semanaIni;
+      const id = window.Semanal.docId(sem, 'carros.wilson.munoz@example.com');
+      if (d.informesSemanales) delete d.informesSemanales[id];
+      localStorage.setItem('__fb_datos', JSON.stringify(d));
+    });
+    await f3.page.reload();
+    await datosCargadosF3();
+    await hasta(f3.page, () => !!document.getElementById('btnMiInformeSemanal') && /Sin empezar/.test(document.getElementById('btnMiInformeSemanal').textContent));
+    await abrirMiInfF3();
+    const tieneCajaModo = await f3.page.evaluate(() => {
+      const txt = document.getElementById('semCuerpo').textContent;
+      return /¿Cómo quieres llenarlo\?/.test(txt)
+        && !!document.querySelector('#semCuerpo [data-sem="modo-manual"]')
+        && !!document.querySelector('#semCuerpo [data-sem="auto-llenar"]');
+    });
+    log('19. Wilson Muñoz (Transporte) ve la caja «¿Cómo quieres llenarlo?» con «Lo escribo yo» y «Llenar con datos de la app»', tieneCajaModo);
+
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => /Listo: lo llenó la app/.test(document.getElementById('semCuerpo').textContent));
+    await f3.page.evaluate(() => { document.querySelector('#semCuerpo .sem-modo-box')?.scrollIntoView({ block: 'start' }); });
+    await esp(120);
+    await f3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '111-semanal-auto-wilson-transporte.png') });
+
+    const resWilson = await f3.page.evaluate(() => {
+      const per = window.Informes.periodo('semana');
+      const infVeh = window.Vehiculos.informe({ periodo: per, sede: 'Todas' });
+      const cSal = infVeh.cifras.find(c => c.k === 'salidas');
+      const cKm = infVeh.cifras.find(c => c.k === 'km');
+      const kmTxt = window.Informes.formatoValor(cKm.valor, 'km');
+      const val = id => document.getElementById(id).value;
+      const hecho = val('semHecho'), pendiente = val('semPendiente'), problemas = val('semProblemas');
+      const recomendaciones = val('semRecomendaciones'), temas = val('semTemas');
+      const cifras = Array.from(document.querySelectorAll('#semCifrasLista .sem-cifra-fila')).map(r => ({
+        t: r.querySelector('[data-sem-ct]').value,
+        v: r.querySelector('[data-sem-cv]').value
+      }));
+      const sem = window.Semanal.semanaActual().semanaIni;
+      const enSS = !!sessionStorage.getItem('semanal.borr.' + window.Semanal.claveAutor('carros.wilson.munoz@example.com') + '.' + sem);
+      const btnTxt = document.querySelector('#semCuerpo [data-sem="auto-llenar"]')?.textContent.trim() || '';
+      const conductores = ['Oscar Farfán', 'Hernán Brito', 'Camilo Rojas', 'Rafael Ospino', 'Yesid Pabón', 'Luis Mendoza'];
+      return {
+        todosLlenos: !!(hecho && pendiente && problemas && recomendaciones && temas && cifras.length >= 4),
+        coincideSal: hecho.includes(String(cSal.valor)),
+        coincideKm: hecho.includes(kmTxt),
+        nombraConductor: conductores.some(c => hecho.includes(c)),
+        nombraDef456: /DEF 456/.test(problemas),
+        enSS,
+        btnVolver: /Volver a llenar/.test(btnTxt),
+        limitesOk: [hecho, pendiente, problemas, recomendaciones, temas].every(x => x.length <= 2000)
+          && cifras.length <= 10 && cifras.every(c => c.t.length >= 1 && c.t.length <= 60 && c.v.length >= 1 && c.v.length <= 40),
+        muestra: { sal: cSal.valor, kmTxt, hecho: hecho.slice(0, 180), problemas: problemas.slice(0, 180) }
+      };
+    });
+    log('19. Wilson Muñoz: «Llenar con datos de la app» llena los 5 cuadros + cifras, coincide con salidas y km de Vehículos, nombra conductor, cita DEF 456 en Problemas y guarda borrador local',
+      resWilson.todosLlenos && resWilson.coincideSal && resWilson.coincideKm && resWilson.nombraConductor && resWilson.nombraDef456 && resWilson.enSS && resWilson.btnVolver && resWilson.limitesOk,
+      JSON.stringify(resWilson));
+
+    // 19.2 Con texto ya escrito: pregunta Reemplazar / Agregar al final / Cancelar
+    const MARCA_MAN = 'NOTA MANUAL DE PRUEBA WILSON.';
+    await f3.page.fill('#semHecho', MARCA_MAN);
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    await f3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '112-semanal-auto-pregunta.png') });
+    const pregOk = await f3.page.evaluate(() => {
+      const c = document.getElementById('semCuerpo');
+      return !!c.querySelector('[data-sem="auto-reemplazar"]')
+        && !!c.querySelector('[data-sem="auto-agregar"]')
+        && !!c.querySelector('[data-sem="auto-cancelar"]');
+    });
+    // Cancelar no toca nada
+    await f3.page.click('#semCuerpo [data-sem="auto-cancelar"]');
+    await hasta(f3.page, () => !document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    const trasCancelar = await f3.page.evaluate(() => document.getElementById('semHecho').value);
+    // Agregar al final conserva lo escrito y agrega lo de la app
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-agregar"]'));
+    await f3.page.click('#semCuerpo [data-sem="auto-agregar"]');
+    await hasta(f3.page, () => !document.querySelector('#semCuerpo [data-sem="auto-agregar"]'));
+    const trasAgregar = await f3.page.evaluate(() => document.getElementById('semHecho').value);
+    // Reemplazar quita la nota manual y deja solo lo de la app
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    await f3.page.click('#semCuerpo [data-sem="auto-reemplazar"]');
+    await hasta(f3.page, () => !document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    const trasReemplazar = await f3.page.evaluate(() => document.getElementById('semHecho').value);
+    log('19. Con texto ya escrito: pregunta con 3 opciones; Cancelar no toca nada, Agregar conserva y suma, Reemplazar sustituye',
+      pregOk
+      && trasCancelar === MARCA_MAN
+      && trasAgregar.startsWith(MARCA_MAN) && trasAgregar.length > MARCA_MAN.length + 30
+      && !trasReemplazar.includes(MARCA_MAN) && /salidas?/i.test(trasReemplazar),
+      JSON.stringify({ pregOk, cancOk: trasCancelar === MARCA_MAN, agrLen: trasAgregar.length, reempOk: !trasReemplazar.includes(MARCA_MAN) }));
+
+    // 19.3 Editar un cuadro después de llenar, guardar borrador y enviar (Firebase acepta límites)
+    const EDIT_TAG = ' [Revisado por Wilson]';
+    await f3.page.evaluate(tag => {
+      const el = document.getElementById('semTemas');
+      el.value = (el.value + tag).slice(0, 2000);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    }, EDIT_TAG);
+    await f3.page.click('#semCuerpo [data-sem="borrador"]');
+    await hasta(f3.page, () => /Borrador guardado/.test(document.getElementById('semCuerpo').textContent));
+    const borrGuardado = await f3.page.evaluate(tag => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      const id = window.Semanal.docId(window.Semanal.semanaActual().semanaIni, 'carros.wilson.munoz@example.com');
+      const doc = d.informesSemanales && d.informesSemanales[id];
+      return !!(doc && doc.estado === 'borrador' && String(doc.temas || '').includes(tag.trim()));
+    }, EDIT_TAG);
+    await f3.page.click('#semCuerpo [data-sem="enviar"]');
+    await hasta(f3.page, () => /Enviado el /.test(document.getElementById('semCuerpo').textContent));
+    const envGuardado = await f3.page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      const id = window.Semanal.docId(window.Semanal.semanaActual().semanaIni, 'carros.wilson.munoz@example.com');
+      const doc = d.informesSemanales && d.informesSemanales[id];
+      if (!doc || doc.estado !== 'enviado') return false;
+      const textosOk = [doc.hecho, doc.pendiente, doc.problemas, doc.recomendaciones, doc.temas].every(x => typeof x === 'string' && x.length <= 2000);
+      const cifOk = Array.isArray(doc.cifras) && doc.cifras.length <= 10
+        && doc.cifras.every(c => typeof c.t === 'string' && c.t.length >= 1 && c.t.length <= 60 && typeof c.v === 'string' && c.v.length >= 1 && c.v.length <= 40);
+      return textosOk && cifOk;
+    });
+    log('19. Después de llenar se edita un cuadro, se guarda borrador y se envía (cumpliendo todos los límites de Firebase)',
+      borrGuardado && envGuardado, JSON.stringify({ borrGuardado, envGuardado }));
+
+    // 19.4 Andrés Beltrán (Bodega), Mauricio Giraldo (Coord. Compras) y Ángel Ortiz (TI) obtienen texto de su área
+    await cambiarF3('asistente.andres.beltran@example.com');
+    await abrirMiInfF3();
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => /Listo: lo llenó la app/.test(document.getElementById('semCuerpo').textContent));
+    const resBodega = await f3.page.evaluate(() => {
+      const todo = ['semHecho', 'semPendiente', 'semProblemas', 'semRecomendaciones', 'semTemas'].map(id => document.getElementById(id).value).join('\n');
+      return { hecho: !!document.getElementById('semHecho').value, agotado: /Café molido|Botas de seguridad talla 40/i.test(todo) };
+    });
+    log('19. Andrés Beltrán (Bodega) llena su informe y nombra artículo agotado', resBodega.hecho && resBodega.agotado, JSON.stringify(resBodega));
+
+    await cambiarF3('coordcompras.mauricio.giraldo@example.com');
+    await abrirMiInfF3();
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    await f3.page.click('#semCuerpo [data-sem="auto-reemplazar"]');
+    await hasta(f3.page, () => /Listo: lo llenó la app/.test(document.getElementById('semCuerpo').textContent));
+    const resCompras = await f3.page.evaluate(() => {
+      const todo = ['semHecho', 'semPendiente', 'semProblemas', 'semRecomendaciones', 'semTemas'].map(id => document.getElementById(id).value).join('\n');
+      return { hecho: !!document.getElementById('semHecho').value, porAut: /Botas de seguridad|Mouse inalámbrico|Portátiles para el equipo de campo/i.test(todo) };
+    });
+    log('19. Mauricio Giraldo (Coord. Compras) llena su informe y nombra compras por autorizar', resCompras.hecho && resCompras.porAut, JSON.stringify(resCompras));
+
+    await cambiarF3('soporte.angel.ortiz@example.com');
+    await abrirMiInfF3();
+    await f3.page.click('#semCuerpo [data-sem="auto-llenar"]');
+    await hasta(f3.page, () => !!document.querySelector('#semCuerpo [data-sem="auto-reemplazar"]'));
+    await f3.page.click('#semCuerpo [data-sem="auto-reemplazar"]');
+    await hasta(f3.page, () => /Listo: lo llenó la app/.test(document.getElementById('semCuerpo').textContent));
+    const resTI = await f3.page.evaluate(() => {
+      const todo = ['semHecho', 'semPendiente', 'semProblemas', 'semRecomendaciones', 'semTemas'].map(id => document.getElementById(id).value).join('\n');
+      return { hecho: !!document.getElementById('semHecho').value, recibidos: /Recibidos/i.test(todo) && /DEMO-001[012]/.test(todo) };
+    });
+    log('19. Ángel Ortiz (TI) llena su informe y nombra equipos en Recibidos', resTI.hecho && resTI.recibidos, JSON.stringify(resTI));
+
+    // 19.5 Margaret Pulido (SGI): no ve el botón y ve «Tu área no tiene datos en la app»
+    await cambiarF3('profesional.margaret.pulido@example.com');
+    await abrirMiInfF3();
+    await f3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '113-semanal-auto-sgi-sin-datos.png') });
+    const resSgi = await f3.page.evaluate(() => ({
+      sinBtn: !document.querySelector('#semCuerpo [data-sem="auto-llenar"]'),
+      aviso: /Tu área no tiene datos en la app: escribe tu informe\./.test(document.getElementById('semCuerpo').textContent)
+    }));
+    log('19. Margaret Pulido (SGI) no ve el botón y ve «Tu área no tiene datos en la app: escribe tu informe.»',
+      resSgi.sinBtn && resSgi.aviso, JSON.stringify(resSgi));
+
+    // 19.6 Prueba directa de Semanal.autoLlenar con datos gigantes: textos ≤ 2000 (cortados en frase completa + «…») y cifras ≤ 10 / t ≤ 60 / v ≤ 40
+    const stressOk = await f3.page.evaluate(() => {
+      const sem = window.Semanal.semanaActual().semanaIni;
+      const hoy = window.Informes.hoyCol();
+      const base = JSON.parse(JSON.stringify(window.App.S.datos));
+      // Agrega cientos de registros con textos muy largos para forzar recorte en todas las áreas.
+      for (let i = 0; i < 80; i++) {
+        const placa = `ZZ${String(i).padStart(2, '0')}99`;
+        const vid = `ve-s-${i}`;
+        base.vehiculos.push({ id: vid, placa, marca: 'Toyota', modelo: 'Hilux Extra Larga de Prueba', anio: 2018, sede: 'Bogotá', conductor: `Conductor Largo Número ${i} Apellido`, conductorCorreo: `cond${i}@example.com`, km: 95000 + i * 10, soat: '2020-01-01', tecno: '2020-01-01', estado: 'en-taller', historial: [{ fecha: sem, texto: 'Entró al taller por mantenimiento general', por: 'Wilson Muñoz' }], mttos: [] });
+        base.novedades.push({ id: `no-s-${i}`, vehiculoId: vid, placa, sede: 'Bogotá', tipo: 'choque', fecha: sem, km: 95000, descripcion: `Descripción muy larga de daño reportado número ${i} con detalle completo de latonería y frenos para probar el límite de dos mil caracteres.`, reporta: `Conductor Largo Número ${i} Apellido`, conductorCorreo: `cond${i}@example.com`, costo: 500000, revisada: false });
+        base.novedades.push({ id: `no-s2-${i}`, vehiculoId: vid, placa, sede: 'Bogotá', tipo: 'llanta', fecha: sem, km: 95005, descripcion: `Segunda novedad semanal del mismo conductor número ${i} para probar alerta de dos o más novedades.`, reporta: `Conductor Largo Número ${i} Apellido`, conductorCorreo: `cond${i}@example.com`, costo: 200000, revisada: false });
+        base.articulos.push({ id: `ar-s-${i}`, nombre: `Artículo de Bodega Muy Largo Número ${i} Especializado Para Campo`, categoria: 'EPP', unidad: 'unidades', cantidad: 0, minimo: 5, maximo: 20, costo: 45000, bodega: 'Bogotá', ultimoConteo: '2020-01-01' });
+        base.solicitudes.push({ id: `so-s-${i}`, articuloId: `ar-s-${i}`, articulo: `Artículo de Bodega Muy Largo Número ${i} Especializado Para Campo`, cantidad: 4, pide: `Persona Solicitante Larga ${i}`, proyecto: 'Proyecto Costa Norte', estado: 'pendiente', fecha: '2026-01-01', bodega: 'Bogotá' });
+        base.compras.push({ id: `co-s-${i}`, que: `Compra Muy Larga de Suministros Especiales Número ${i} para Proyectos de Campo`, cantidad: 5, unidad: 'unidades', categoria: 'EPP', valorAprox: 6000000, valorReal: 7500000, paraQue: 'Proyectos de campo', pide: `Persona Compra Larga ${i}`, estado: i % 2 === 0 ? 'sin-autorizar' : 'por-gerente', proveedor: `Proveedor Largo ${i}`, fechaPedido: sem, fechaCompra: sem, revisada: false, historial: [] });
+        base.equipos.push({ id: `eq-s-${i}`, serial: `STRESS-${String(i).padStart(4, '0')}`, tipo: 'Portátil', marca: 'Lenovo', modelo: 'ThinkPad', estado: 'recibido', asignadoA: `Usuario Equipo Largo ${i}`, sede: 'Bogotá', ultimoMtto: '2020-01-01', ultimoBackup: '2020-01-01', garantiaHasta: hoy, obs: `Pantalla rota y falla de batería reportada en el equipo número ${i}`, pendientes: { mtto: true, backup: true }, historial: [], bajaPedida: { motivo: 'danado', nota: 'Daño grave sin arreglo', por: 'Fabián Barbosa', en: sem } });
+      }
+      const correos = [
+        'carros.wilson.munoz@example.com',
+        'asistente.andres.beltran@example.com',
+        'coordcompras.mauricio.giraldo@example.com',
+        'soporte.angel.ortiz@example.com',
+        'jefe.carolina.castillo@example.com'
+      ];
+      const checks = correos.map(c => {
+        const per = window.DEMO.porCorreo(c);
+        const r = window.Semanal.autoLlenar(per, sem, base);
+        if (!r) return { c, ok: false, r: null };
+        const campos = [r.hecho, r.pendiente, r.problemas, r.recomendaciones, r.temas];
+        const maxLen = Math.max(...campos.map(x => x.length));
+        const lenOk = campos.every(x => typeof x === 'string' && x.length <= 2000);
+        const cifOk = Array.isArray(r.cifras) && r.cifras.length <= 10
+          && r.cifras.every(x => typeof x.t === 'string' && x.t.length >= 1 && x.t.length <= 60 && typeof x.v === 'string' && x.v.length >= 1 && x.v.length <= 40);
+        const cortoConElipsis = campos.some(x => x.endsWith('…')) || maxLen < 1900;
+        return { c, ok: lenOk && cifOk && cortoConElipsis, maxLen, nCif: r.cifras.length };
+      });
+      return { ok: checks.every(x => x.ok), checks };
+    });
+    log('19. Prueba directa de Semanal.autoLlenar con datos gigantes: textos ≤ 2000 (con «…») y cifras ≤ 10 / 60 / 40 en las 5 áreas',
+      stressOk.ok, JSON.stringify(stressOk.checks));
+
+    // 19.7 360 px y tema oscuro sin desbordes (formulario con caja «¿Cómo quieres llenarlo?» y aviso)
+    await cambiarF3('carros.wilson.munoz@example.com');
+    await abrirMiInfF3();
+    await f3.page.setViewportSize({ width: 360, height: 800 });
+    await f3.page.emulateMedia({ colorScheme: 'dark' });
+    await f3.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabeF3 = await f3.page.evaluate(() => {
+      const sh = document.querySelector('#shSemanal .sheet');
+      return document.documentElement.scrollWidth <= innerWidth + 1 && !!sh && sh.scrollWidth <= sh.clientWidth + 2;
+    });
+    await f3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '114-semanal-auto-360px-oscuro.png') });
+    log('19. Informe semanal automático cabe bien a 360 px y en tema oscuro sin desborde horizontal', cabeF3);
+    await f3.page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    await f3.page.emulateMedia({ colorScheme: 'light' });
+    await f3.page.setViewportSize({ width: 960, height: 860 });
+
+    log('19. Informe semanal automático (Fase F3): sin errores de consola ni salidas a internet',
+      f3.errores.length === 0, f3.errores.join(' | '));
+    await f3.ctx.close();
+  }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);
 } finally {
