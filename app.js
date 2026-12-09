@@ -16,7 +16,7 @@
     persona: null,
     vista: 'inicio',
     quien: '',
-    datos: { equipos: [], hojas: [], tareasEq: [], compras: [], articulos: [], disponibilidad: [], movimientos: [], solicitudes: [], vehiculos: [], novedades: [], entregas: [], tanqueos: [], reservas: [], proveedores: [], reuniones: [], necesidades: [], avisos: [], usuarios: [], codigos: [], codigosDireccion: [], buzon: [], ajustesApp: [], invitaciones: [], plantillasRol: [] },
+    datos: { equipos: [], hojas: [], tareasEq: [], compras: [], articulos: [], disponibilidad: [], movimientos: [], solicitudes: [], vehiculos: [], novedades: [], entregas: [], tanqueos: [], reservas: [], proveedores: [], reuniones: [], necesidades: [], avisos: [], informesSemanales: [], usuarios: [], codigos: [], codigosDireccion: [], buzon: [], ajustesApp: [], invitaciones: [], plantillasRol: [] },
     llegaron: new Set(),   // colecciones que ya respondieron al menos una vez
     suscritas: new Set(),  // colecciones a las que esta persona se suscribió (las demás no las puede leer y nunca «cargan»)
     oyentes: [],
@@ -285,8 +285,9 @@
     const ve = m => permiso(m) !== 'no';
     // Funciones sueltas: sin la de «ve cantidades» solo se lee «disponibilidad» (Hay / No hay); sin la de «ve todos los carros» solo se lee lo del carro asignado.
     const soloHayInv = !window.DEMO.funcionDe(p, 'veCantidades'), soloSuyoVeh = !window.DEMO.funcionDe(p, 'veTodosCarros');
+    const veInfSem = p.rol === 'jefe' || p.rol === 'gerente' || window.DEMO.funcionDe(p, 'informeSemanal');
     const cols = ['avisos', 'ajustesApp']
-      .concat(ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], ['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) ? ['proveedores'] : []) : [],
+      .concat(veInfSem ? ['informesSemanales'] : [], ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], ['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) ? ['proveedores'] : []) : [],
         ve('vehiculos') ? ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'] : [], ve('reuniones') ? ['reuniones', 'necesidades'] : [], panel);
     // Quien solo pide material (cuenta propia o persona de prueba) solo puede leer SUS pedidos y compras (las reglas lo exigen): se piden filtrados por su correo
     // y, en una cuenta propia, también por su id de cuenta (lo que se pidió antes de que los pedidos llevaran el correo).
@@ -300,6 +301,7 @@
       if (soloMiCarro && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col)) return ['conductorCorreo', miCorreo];
       if (soloSedeVeh && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col)) return ['sede', miSede];
       if (soloSedeEq && ['equipos', 'hojas', 'tareasEq'].includes(col)) return ['sede', miSede];
+      if (col === 'informesSemanales' && !['jefe', 'gerente'].includes(p.rol)) return ['autor', miCorreo];
       return null;
     };
     const entradas = [];
@@ -359,7 +361,8 @@
     $('permNombre').textContent = p.nombre;
     $('permTabla').innerHTML = `<div><span>Sede</span>${pill(sede, 's-disco')}</div>` +
       MODULOS.map(m => `<div><span>${esH(m.n)}</span>${pill(window.DEMO.PERMISO_TXT[permiso(m.k)], permiso(m.k) === 'no' ? 'none' : 's-disco')}</div>`).join('') +
-      window.DEMO.EXTRAS.filter(e => tieneExtra(e.id)).map(e => `<div><span>Permiso extra</span>${pill(e.txt, 's-disco', 'check')}</div>`).join('');
+      window.DEMO.EXTRAS.filter(e => tieneExtra(e.id)).map(e => `<div><span>Permiso extra</span>${pill(e.txt, 's-disco', 'check')}</div>`).join('') +
+      (window.DEMO.funcionDe(p, 'informeSemanal') ? `<div><span>Reunión semanal</span>${pill('Da informe semanal', 's-disco', 'check')}</div>` : '');
     // Reiniciar los datos es para presentar: solo con la Jefe de prueba (no con cuentas propias).
     $('ajustesJefe').hidden = !(p.rol === 'jefe' && p.prueba);
     pintarAvisosTel();
@@ -512,9 +515,15 @@
       UI.poner(boxInf, verInf ? `<div class="section-label">Reunión de los miércoles</div>
         <button type="button" class="card clic inf-general-card" id="btnInformeGeneral" data-accion="informe-general">
           <span class="ico">${ico('hojas')}</span>
-          <span class="ig-t"><b>Informe para la reunión del miércoles</b><span class="meta">Vehículos, Inventario, Equipos y Reuniones en un solo informe (ver, PDF y Excel)</span></span>
+          <span class="ig-t"><b>Informe para la reunión del miércoles</b><span class="meta">Vehículos, Inventario, Equipos, Reuniones y Coordinadores en un solo informe (ver, PDF y Excel)</span></span>
           <span class="ig-ir" aria-hidden="true">${ico('flecha')}</span>
-        </button>` : '');
+        </button>${window.Semanal ? window.Semanal.htmlTarjetaDireccion() : ''}` : '');
+    }
+    const boxMiInf = $('inicioMiInforme');
+    if (boxMiInf) {
+      const htmlMi = window.Semanal ? window.Semanal.htmlTarjetaInicio() : '';
+      boxMiInf.hidden = !htmlMi;
+      UI.poner(boxMiInf, htmlMi);
     }
     // En Inicio salen SOLO los módulos que la persona puede usar (lo que no puede usar no se muestra: ni tarjeta con candado ni aviso de «sin permiso»).
     UI.poner($('modulosLista'), MODULOS.filter(m => puedeVer(m.k)).map(m => `<button type="button" class="card modulo" data-ir="${m.k}">
@@ -621,6 +630,7 @@
     pintarAvisos();
     ({ inicio: pintarInicio, equipos: () => window.Equipos.pintar(), inventario: () => window.Inventario.pintar(), vehiculos: () => window.Vehiculos.pintar(), reuniones: () => window.Reuniones.pintar() })[S.vista]();
     if (window.Gente) window.Gente.pintar();
+    if (window.Semanal) window.Semanal.refrescar();
   }
 
   /* ---------- hojas y confirmación ---------- */
@@ -684,7 +694,7 @@
     };
     $('btnSalir').onclick = salirConLimpieza;
     // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
-    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=16').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
+    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=17').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
     $('entradaModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modoEntrada = b.dataset.modo; $('entradaErr').hidden = true; pintarModoEntrada(); });
     $('ctCambiar').onclick = () => { modoCuenta = modoCuenta === 'crear' ? 'entrar' : 'crear'; $('ctErr').hidden = true; pintarModoEntrada(); };
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });
@@ -729,7 +739,13 @@
       finally { b.disabled = false; S.entrando = false; document.querySelectorAll('#personaLista .persona-card').forEach(x => x.removeAttribute('aria-disabled')); }
     };
     document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('.tab[data-vista]'); if (t) irA(t.dataset.vista); });
-    if ($('inicioInforme')) $('inicioInforme').addEventListener('click', e => { if (e.target.closest('[data-accion="informe-general"]')) abrirInformeGeneral(); });
+    if ($('inicioInforme')) $('inicioInforme').addEventListener('click', e => {
+      if (e.target.closest('[data-accion="informe-general"]')) abrirInformeGeneral();
+      else if (e.target.closest('[data-accion="lista-coordinadores"]') && window.Semanal) window.Semanal.abrirListaCoordinadores();
+    });
+    if ($('inicioMiInforme')) $('inicioMiInforme').addEventListener('click', e => {
+      if (e.target.closest('[data-accion="mi-informe"]') && window.Semanal) window.Semanal.abrirMiInforme();
+    });
     $('modulosLista').addEventListener('click', e => {
       const b = e.target.closest('[data-ir]'); if (!b) return;
       irA(b.dataset.ir);   // (irA no deja entrar a un módulo sin permiso: solo pasa si alguien llega por un enlace)
@@ -807,14 +823,16 @@
     ['vehiculos', 'Vehículos'],
     ['inventario', 'Inventario'],
     ['equipos', 'Equipos'],
-    ['reuniones', 'Reuniones']
+    ['reuniones', 'Reuniones'],
+    ['coordinadores', 'Coordinadores']
   ];
   function construirInformeGeneral({ periodo, sede, areas: areasSel }) {
     const todas = [
       { k: 'vehiculos', titulo: 'Vehículos', sedeAplica: true, sedeLabel: 'Sede', fn: window.Vehiculos && window.Vehiculos.informe },
       { k: 'inventario', titulo: 'Inventario', sedeAplica: true, sedeLabel: 'Bodega', fn: window.Inventario && window.Inventario.informe },
       { k: 'equipos', titulo: 'Equipos', sedeAplica: true, sedeLabel: 'Sede', fn: window.Equipos && window.Equipos.informe },
-      { k: 'reuniones', titulo: 'Reuniones', sedeAplica: false, sedeLabel: '', fn: window.Reuniones && window.Reuniones.informe }
+      { k: 'reuniones', titulo: 'Reuniones', sedeAplica: false, sedeLabel: '', fn: window.Reuniones && window.Reuniones.informe },
+      { k: 'coordinadores', titulo: 'Coordinadores', sedeAplica: false, sedeLabel: '', fn: window.Semanal && window.Semanal.informeArea }
     ].filter(a => typeof a.fn === 'function');
     const sel = Array.isArray(areasSel) && areasSel.length ? todas.filter(a => areasSel.includes(a.k)) : todas;
     const lista = sel.length ? sel : todas;
@@ -839,11 +857,15 @@
     });
     const temas = [];
     areas.forEach(a => {
-      ((a.informe && a.informe.alertas) || []).slice(0, 3).forEach(al => {
-        temas.push(`${a.titulo}: ${al.txt}`);
-      });
+      if (a.k === 'coordinadores') {
+        ((a.informe && a.informe.temas) || []).forEach(t => temas.push(`Coordinadores · ${t}`));
+      } else {
+        ((a.informe && a.informe.alertas) || []).slice(0, 3).forEach(al => {
+          temas.push(`${a.titulo}: ${al.txt}`);
+        });
+      }
     });
-    return { general: true, resumen, areas, temas: temas.slice(0, 12) };
+    return { general: true, resumen, areas, temas: temas.slice(0, 20) };
   }
   function abrirInformeGeneral() {
     if (!puedeInformeGeneral() || !window.Informes) return;
@@ -860,7 +882,7 @@
   /* ---------- ayudas para inventario.js ---------- */
   window.App = Object.freeze({
     S, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, tablero, cargando, iniciales, montoGerente,
-    abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, diasHasta, lineaTiempo, informeGeneral: construirInformeGeneral
+    abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, diasHasta, lineaTiempo, informeGeneral: construirInformeGeneral, abrirInformeGeneral
   });
 
   /* ---------- arranque ---------- */

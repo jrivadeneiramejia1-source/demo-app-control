@@ -117,9 +117,9 @@ try {
   log('siembra los datos y llena el tablero', await datosListos(t.page));
   await esp(900); // las cifras cuentan hasta su valor
   const sem = await t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos') || '{}'));
-  const COLS = ['equipos', 'hojas', 'tareasEq', 'compras', 'proveedores', 'articulos', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'reuniones', 'necesidades', 'avisos'];
-  log('sembró 23 equipos (21 en uso o en bodega y 2 de baja), 21 actas, 13 tareas de equipos, 25 compras, 5 proveedores, 20 artículos, 71 movimientos, 43 pedidos, 7 carros, 23 novedades, 84 salidas/llegadas, 15 reuniones, 98 tareas de reuniones y 14 avisos',
-    COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '23,21,13,25,5,20,71,43,7,23,84,15,98,14', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
+  const COLS = ['equipos', 'hojas', 'tareasEq', 'compras', 'proveedores', 'articulos', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
+  log('sembró 23 equipos (21 en uso o en bodega y 2 de baja), 21 actas, 13 tareas de equipos, 25 compras, 5 proveedores, 20 artículos, 71 movimientos, 43 pedidos, 7 carros, 23 novedades, 84 salidas/llegadas, 15 reuniones, 98 tareas de reuniones, 14 avisos y 7 informes semanales',
+    COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '23,21,13,25,5,20,71,43,7,23,84,15,98,14,7', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
   log('el saludo dice Hola, Carolina', (await texto(t.page, '#tInicio')) === 'Hola, Carolina');
   log('Jefe ve 9 cifras de pendientes (ya no autoriza compras)', (await t.page.locator('#sumInicio .sum').count()) === 9);
   log('bodega: 5 agotados o bajos y 6 pedidos por entregar', (await cifra(t.page, 'sumInicio', 0)) === 5 && (await cifra(t.page, 'sumInicio', 1)) === 6);
@@ -2209,7 +2209,7 @@ try {
   const radioFn = (uid, f, v) => `#genteCuerpo input[data-g="funcion"][data-id="${uid}"][data-f="${f}"][value="${v}"]`;
   const clicFn = (uid, f, v) => t.page.evaluate(q => document.querySelector(q).click(), radioFn(uid, f, v));
   const perfilFn = async () => ((await bd('usuarios')).find(x => x.id === uidBruno) || {}).funciones || {};
-  log('cada persona trae «Funciones» con interruptores de «Como su rol · Sí · No» y lo que cambia dicho en simple, solo los de los módulos que tiene (a Bruno, de Bodega, 2 de Inventario y ninguna de carros)', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 2 && !/carro/i.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Puede pedir compras/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Como su rol \(sí\)/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Podrá pedir compras|Ya no podrá/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent), uidBruno));
+  log('cada persona trae «Funciones» con interruptores de «Como su rol · Sí · No» y lo que cambia dicho en simple, solo los de los módulos que tiene (a Bruno, de Bodega, 1 de reunión semanal + 2 de Inventario y ninguna de carros)', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 3 && !/carro/i.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Da informe en la reunión del miércoles/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Puede pedir compras/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Como su rol \(sí\)/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent) && /Podrá pedir compras|Ya no podrá/.test(document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent), uidBruno));
   await t.page.evaluate(u => document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).scrollIntoView({ block: 'center' }), uidBruno); await esp(250);
   await t.page.screenshot({ path: path.join(CAPTURAS, '45-funciones-persona.png') });
   await clicFn(uidBruno, 'pideCompra', 'no');
@@ -2223,14 +2223,14 @@ try {
   await t.page.selectOption(`#pm-${uidBruno}-vehiculos`, 'autoriza');
   log('darle «Vehículos: Transporte» a Bodega avisa antes que mezcla aprobar carros con manejar la bodega', await hasta(t.page, () => !document.getElementById('shConfirmar').hidden && /aprobar pedidos de carro además de manejar la bodega/.test(document.getElementById('cfTxt').textContent)));
   await t.page.click('#cfSi'); await esp(600);
-  log('al tener Vehículos, la ficha de Bruno ofrece también las funciones de carros (ve todos los carros, registra salidas, puede pedir carro)', await hasta(t.page, u => { const x = document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent; return document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 5 && /Ve todos los carros/.test(x) && /Registra salidas y llegadas de cualquier carro/.test(x) && /Puede pedir un carro/.test(x); }, uidBruno));
+  log('al tener Vehículos, la ficha de Bruno ofrece también las funciones de carros (ve todos los carros, registra salidas, puede pedir carro)', await hasta(t.page, u => { const x = document.querySelector(`#genteCuerpo fieldset[data-fn-u="${u}"]`).textContent; return document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 6 && /Ve todos los carros/.test(x) && /Registra salidas y llegadas de cualquier carro/.test(x) && /Puede pedir un carro/.test(x); }, uidBruno));
   await clicFn(uidBruno, 'registraSalidas', 'si');
   log('darle «Registra salidas» a quien también aprueba carros avisa que juntaría las dos cosas', await hasta(t.page, () => !document.getElementById('shConfirmar').hidden && /sacar los carros/.test(document.getElementById('cfTxt').textContent)));
   await t.page.click('#cfSi'); await esp(600);
   log('la función «registraSalidas» queda en el perfil (y en el historial)', (await perfilFn()).registraSalidas === true && (await bd('auditoriaPermisos')).some(x => x.aQuien === uidBruno && x.despues.funciones && x.despues.funciones.registraSalidas === true));
   await clicFn(uidBruno, 'registraSalidas', ''); await hasta(t.page, () => !document.getElementById('shConfirmar').hidden); await t.page.click('#cfSi'); await esp(500);
   await t.page.selectOption(`#pm-${uidBruno}-vehiculos`, ''); await esp(600);
-  log('al devolverle «Vehículos: como su rol» (sin acceso) las funciones de carros desaparecen otra vez', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 2, uidBruno) && !('registraSalidas' in await perfilFn()));
+  log('al devolverle «Vehículos: como su rol» (sin acceso) las funciones de carros desaparecen otra vez', await hasta(t.page, u => document.querySelectorAll(`#genteCuerpo fieldset[data-fn-u="${u}"] .seg`).length === 3, uidBruno) && !('registraSalidas' in await perfilFn()));
   await t.page.selectOption(`#pm-${uidBruno}-vehiculos`, 'ver'); await esp(600); await clicFn(uidBruno, 'pideCarro', 'si'); await esp(600);
   log('«Puede pedir un carro» queda en el perfil de Bruno', (await perfilFn()).pideCarro === true);
   await t.page.click(`#genteCuerpo [data-g="histpersona"][data-id="${uidBruno}"]`);
@@ -3761,8 +3761,8 @@ try {
         pie: /Generado con Control · datos de ejemplo/.test(txt)
       };
     });
-    log('Informe general (Jefe): trae portada con índice, las 4 áreas (Vehículos, Inventario, Equipos, Reuniones) con cifras, flechas ▲/▼, máx. 3 alertas y recomendaciones, más «Temas y acuerdos de la reunión»',
-      estGen.portada && estGen.indice === 5 && estGen.areasK.join(',') === 'vehiculos,inventario,equipos,reuniones'
+    log('Informe general (Jefe): trae portada con índice, las 5 áreas (Vehículos, Inventario, Equipos, Reuniones, Coordinadores) con cifras, flechas ▲/▼, máx. 3 alertas y recomendaciones, más «Temas y acuerdos de la reunión»',
+      estGen.portada && estGen.indice === 6 && estGen.areasK.join(',') === 'vehiculos,inventario,equipos,reuniones,coordinadores'
       && estGen.saltoTodas && estGen.cifrasPorArea.every(n => n >= 4) && estGen.alertasMax3
       && estGen.recsPorArea.every(n => n >= 1) && estGen.flechas && estGen.temas && estGen.acuerdos && estGen.pie,
       JSON.stringify(estGen));
@@ -3792,9 +3792,9 @@ try {
         saltos: areas.every(a => { const s = getComputedStyle(a); return s.breakBefore === 'page' || s.pageBreakBefore === 'always'; })
       };
     });
-    log('Informe general: en modo impresión muestra las 4 áreas, cada una con salto de página, sin barra ni pestañas',
+    log('Informe general: en modo impresión muestra las 5 áreas, cada una con salto de página, sin barra ni pestañas',
       impGen.llamado === 1 && impGen.barraOculta && impGen.tabsOcultos
-      && impGen.areasK.join(',') === 'vehiculos,inventario,equipos,reuniones' && impGen.saltos,
+      && impGen.areasK.join(',') === 'vehiculos,inventario,equipos,reuniones,coordinadores' && impGen.saltos,
       JSON.stringify(impGen));
     await inf2.page.screenshot({ path: path.join(CAPTURAS, '80-informe-general-impresion.png'), fullPage: true });
     await inf2.page.evaluate(() => window.dispatchEvent(new Event('afterprint')));
@@ -4213,11 +4213,12 @@ try {
     // 13.5 Informe general: chips de áreas/partes, no deja desmarcar la última, solo Vehículos en vista y Excel
     await irVistaD1('inicio');
     await d1.page.click('#btnInformeGeneral');
-    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-area]').length === 4);
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-area]').length === 5);
     await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '83-informe-chips-partes.png') });
     await d1.page.click('#infCuerpo [data-inf-area="inventario"]');
     await d1.page.click('#infCuerpo [data-inf-area="equipos"]');
     await d1.page.click('#infCuerpo [data-inf-area="reuniones"]');
+    await d1.page.click('#infCuerpo [data-inf-area="coordinadores"]');
     // Intentar desmarcar la última área («vehiculos») -> no deja y muestra aviso
     await d1.page.click('#infCuerpo [data-inf-area="vehiculos"]');
     const bloqueoUlt = await d1.page.evaluate(() => ({
@@ -4536,6 +4537,277 @@ try {
 
     log('14. Resúmenes con detalle (Fase D2): sin errores de consola ni salidas a internet', d2.errores.length === 0, d2.errores.join(' | '));
     await d2.ctx.close();
+  }
+
+  // ==================== 15. INFORME DE LOS COORDINADORES (FASE D3) ====================
+  console.log('\n15. Informe de los coordinadores');
+  {
+    const d3 = await telefono({ ancho: 960 });
+    const cambiarD3 = async correo => {
+      await d3.page.click('#btnPersona');
+      await d3.page.waitForSelector('#shPersona:not([hidden])');
+      await d3.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await d3.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(d3.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await esp(250);
+    };
+    const bajarExcelD3 = async (sel, nombreArchivo) => {
+      const [dl] = await Promise.all([
+        d3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+        d3.page.click(sel)
+      ]);
+      if (!dl) return { dl: null, hojas: [] };
+      const ruta = path.join(CAPTURAS, nombreArchivo);
+      await dl.saveAs(ruta);
+      const hojas = await d3.page.evaluate(async b64 => {
+        const E = await window.Excel.cargar(), wb = new E.Workbook();
+        await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+        return wb.worksheets.map(ws => {
+          const titulos = []; ws.getRow(4).eachCell(c => titulos.push(String(c.value)));
+          const filas = [];
+          for (let i = 5; i <= ws.rowCount; i++) {
+            const v = [];
+            for (let j = 1; j <= titulos.length; j++) v.push(ws.getRow(i).getCell(j).value == null ? '' : String(ws.getRow(i).getCell(j).value));
+            if (v.some(Boolean)) filas.push(v);
+          }
+          return { nombre: ws.name, titulos, filas };
+        });
+      }, fs.readFileSync(ruta).toString('base64'));
+      return { dl, hojas };
+    };
+
+    await d3.page.goto(URL);
+    // Sembrar con Jefe de prueba
+    await entrar(d3.page, 'jefe');
+    await datosListos(d3.page);
+
+    // 15.1 Gerente: tarjeta «Informes de coordinadores: 4 de 9 enviados», lista de lectura, informe general con Coordinadores y «Falta por enviar» + Excel con hoja «Coordinadores» y «Temas para decidir»
+    await cambiarD3('gerente.oscar.munoz@example.com');
+    await hasta(d3.page, () => !!document.getElementById('btnListaCoordinadores'));
+    const dirCardTxt = await texto(d3.page, '#btnListaCoordinadores');
+    log('15. Gerente ve en Inicio «Informes de coordinadores: 4 de 9 enviados»',
+      /Informes de coordinadores:\s*4 de 9 enviados/.test(dirCardTxt), dirCardTxt);
+    await d3.page.click('#btnListaCoordinadores');
+    await hasta(d3.page, () => !document.getElementById('shSemanal').hidden && /Enviados \(4\)/.test(document.getElementById('semCuerpo').textContent));
+    const listaDirOk = await d3.page.evaluate(() => {
+      const txt = document.getElementById('semCuerpo').textContent;
+      return /Mauricio Giraldo/.test(txt) && /Wilson Muñoz/.test(txt) && /Ángel Ortiz/.test(txt) && /Margaret Pulido/.test(txt)
+        && /Falta por enviar \(5\)/.test(txt)
+        && /Luisa Quintero[\s\S]{0,80}Tiene borrador/.test(txt)
+        && /Osler Monroy[\s\S]{0,80}Sin empezar/.test(txt)
+        && !/póliza de seriedad/.test(txt);   // el borrador de Luisa NUNCA se muestra
+    });
+    log('15. Lista de coordinadores (Gerente): muestra los 4 enviados y «Falta por enviar (5)» con «Tiene borrador» para Luisa sin revelar su texto',
+      listaDirOk, (await texto(d3.page, '#semCuerpo')).slice(0, 300));
+    await d3.page.click('#semCuerpo [data-sem="leer-doc"]');
+    await hasta(d3.page, () => !!document.querySelector('#semCuerpo .sem-leer-doc'));
+    log('15. Tocar un informe enviado abre su vista de lectura completa',
+      await d3.page.evaluate(() => /¿Qué se hizo\?/.test(document.getElementById('semCuerpo').textContent)));
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shSemanal').hidden);
+
+    // Informe general del Gerente con área «Coordinadores»
+    await d3.page.click('#btnInformeGeneral');
+    await hasta(d3.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-area="coordinadores"]'));
+    await d3.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d3.page, () => !!document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]'));
+    const genCoordOk = await d3.page.evaluate(() => {
+      const sec = document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]');
+      const txt = sec ? sec.textContent : '';
+      const temasTxt = document.querySelector('#infCuerpo .inf-reunion')?.textContent || '';
+      return /Mauricio Giraldo/.test(txt) && /Wilson Muñoz/.test(txt) && /Ángel Ortiz/.test(txt) && /Margaret Pulido/.test(txt)
+        && /Falta por enviar \(5\)/.test(txt)
+        && /Luisa Quintero/.test(txt) && /Tiene borrador/.test(txt) && /Osler Monroy/.test(txt)
+        && !/póliza de seriedad/.test(txt)
+        && /Coordinadores ·/.test(temasTxt);
+    });
+    log('15. Informe general (Gerente) con área «Coordinadores»: muestra los 4 enviados, «Falta por enviar» con los nombres correctos (sin texto del borrador) y junta los temas al final',
+      genCoordOk);
+    await d3.page.evaluate(() => document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]')?.scrollIntoView({ block: 'start' }));
+    await esp(200);
+    await d3.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '96-informe-general-coordinadores.png') });
+    const exGenD3 = await bajarExcelD3('#infCuerpo [data-inf="excel"]', 'd3-informe-general-coordinadores.xlsx');
+    const hCoord = exGenD3.hojas.find(h => h.nombre === 'Coordinadores');
+    const hTemas = exGenD3.hojas.find(h => h.nombre === 'Temas para decidir');
+    log('15. Excel del informe general trae la hoja «Coordinadores» (4 filas) y «Temas para decidir»',
+      !!hCoord && hCoord.filas.length === 4 && !!hTemas && hTemas.filas.length === 4,
+      JSON.stringify(exGenD3.hojas.map(h => [h.nombre, h.filas.length])));
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shInforme').hidden);
+
+    // 15.2 Margaret Pulido (SGI) ve la tarjeta, guarda borrador y envía; Milena Bermúdez (sin permiso) no ve la tarjeta
+    await cambiarD3('profesional.milena.bermudez@example.com');
+    log('15. Milena Bermúdez (Profesional SGI, sin permiso) NO ve la tarjeta «Mi informe para la reunión del miércoles»',
+      await d3.page.evaluate(() => document.getElementById('inicioMiInforme').hidden && !document.getElementById('btnMiInformeSemanal')));
+
+    await cambiarD3('profesional.margaret.pulido@example.com');
+    await hasta(d3.page, () => !document.getElementById('inicioMiInforme').hidden && !!document.getElementById('btnMiInformeSemanal'));
+    await d3.page.screenshot({ path: path.join(CAPTURAS, '93-inicio-mi-informe-sgi.png'), fullPage: true });
+    // Limpia el documento sembrado de Margaret de esta semana para probar el ciclo completo Sin empezar -> Borrador -> Enviado
+    await d3.page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      const sem = window.Semanal.semanaActual().semanaIni;
+      const id = window.Semanal.docId(sem, 'profesional.margaret.pulido@example.com');
+      if (d.informesSemanales) delete d.informesSemanales[id];
+      localStorage.setItem('__fb_datos', JSON.stringify(d));
+    });
+    await d3.page.reload();
+    await hasta(d3.page, () => !!document.getElementById('btnMiInformeSemanal') && /Sin empezar/.test(document.getElementById('btnMiInformeSemanal').textContent));
+    await d3.page.click('#btnMiInformeSemanal');
+    await hasta(d3.page, () => !document.getElementById('shSemanal').hidden && !!document.getElementById('semHecho'));
+    await d3.page.fill('#semHecho', 'Se realizaron 3 inspecciones SGI en campo y seguimiento a protocolos.');
+    await d3.page.fill('#semPendiente', 'Cerrar informe fotográfico de la visita de ayer.');
+    await d3.page.fill('#semProblemas', 'Retraso en entrega de botas talla 40.');
+    await d3.page.fill('#semRecomendaciones', 'Mantener stock mínimo de EPP en todas las sedes.');
+    await d3.page.fill('#semTemas', 'Aprobar fechas de auditoría interna SGI.');
+    await d3.page.click('#semCuerpo [data-sem="agregar-cifra"]');
+    await d3.page.fill('#semCifrasLista [data-sem-ct]', 'Inspecciones SGI');
+    await d3.page.fill('#semCifrasLista [data-sem-cv]', '3');
+    await d3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '94-formulario-informe-semanal.png') });
+    // Auto-guardado en sessionStorage antes de guardar en Firebase
+    const enSS = await d3.page.evaluate(() => {
+      const sem = window.Semanal.semanaActual().semanaIni;
+      return !!sessionStorage.getItem('semanal.borr.' + window.Semanal.claveAutor('profesional.margaret.pulido@example.com') + '.' + sem);
+    });
+    log('15. Auto-guardado en sessionStorage respalda el texto mientras Margaret escribe', enSS);
+    await d3.page.click('#semCuerpo [data-sem="borrador"]');
+    await hasta(d3.page, () => /Borrador guardado/.test(document.getElementById('semCuerpo').textContent));
+    log('15. Margaret guarda borrador en Firebase y queda con estado «borrador»',
+      await d3.page.evaluate(() => {
+        const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+        const id = window.Semanal.docId(window.Semanal.semanaActual().semanaIni, 'profesional.margaret.pulido@example.com');
+        return d.informesSemanales && d.informesSemanales[id] && d.informesSemanales[id].estado === 'borrador';
+      }));
+    await d3.page.click('#semCuerpo [data-sem="enviar"]');
+    await hasta(d3.page, () => /Enviado el /.test(document.getElementById('semCuerpo').textContent) && /Guardar cambios/.test(document.getElementById('semCuerpo').textContent));
+    const exMarg = await bajarExcelD3('#semCuerpo [data-sem="excel"]', 'd3-informe-margaret.xlsx');
+    log('15. Margaret envía su informe (queda «enviado» con su cifra y baja su Excel)',
+      !!exMarg.dl && exMarg.hojas.some(h => h.nombre === 'Informe semanal') && exMarg.hojas.some(h => h.nombre === 'Cifras'),
+      JSON.stringify(exMarg.hojas.map(h => h.nombre)));
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shSemanal').hidden && /Enviado/.test(document.getElementById('btnMiInformeSemanal').textContent));
+
+    // 15.3 Mauricio Giraldo (Coord. Compras) ve «Tus cifras de la semana» + historial; TI (Ángel) ve Equipos más completo
+    await cambiarD3('coordcompras.mauricio.giraldo@example.com');
+    await hasta(d3.page, () => !!document.getElementById('btnMiInformeSemanal'));
+    await d3.page.click('#btnMiInformeSemanal');
+    await hasta(d3.page, () => !document.getElementById('shSemanal').hidden && /Tus cifras de la semana/.test(document.getElementById('semCuerpo').textContent));
+    const mauOk = await d3.page.evaluate(() => {
+      const txt = document.getElementById('semCuerpo').textContent;
+      return /Tus cifras de la semana/.test(txt) && /Compras/.test(txt)
+        && !!document.querySelector('#semCuerpo [data-sem="ver-completo"]')
+        && document.querySelectorAll('#semCuerpo .sem-auto-it').length >= 2
+        && document.querySelectorAll('#semCuerpo .sem-hist-card').length >= 1;
+    });
+    log('15. Mauricio Giraldo (Coord. Compras) ve «Tus cifras de la semana», «Ver mi informe completo» y su historial de semanas anteriores', mauOk);
+    await d3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '95-formulario-compras-cifras-auto.png') });
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shSemanal').hidden);
+
+    // TI (Ángel Ortiz): ve «Tus cifras de la semana» y el informe de Equipos trae los indicadores completos de TI
+    await cambiarD3('soporte.angel.ortiz@example.com');
+    await hasta(d3.page, () => !!document.getElementById('btnMiInformeSemanal'));
+    await d3.page.click('#btnMiInformeSemanal');
+    await hasta(d3.page, () => !document.getElementById('shSemanal').hidden && /Tus cifras de la semana/.test(document.getElementById('semCuerpo').textContent));
+    await d3.page.click('#semCuerpo [data-sem="ver-completo"]');
+    await hasta(d3.page, () => !document.getElementById('shInforme').hidden);
+    await d3.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d3.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
+    const tiInfOk = await d3.page.evaluate(() => {
+      const txt = document.querySelector('#infCuerpo .inf-doc')?.textContent || '';
+      return /Mantenimientos hechos/.test(txt) && /Backups hechos/.test(txt) && /sin backup reciente/i.test(txt)
+        && /Equipos en Recibidos \(hoy\)/.test(txt) && /Sin mantenimiento > 6 meses \(hoy\)/.test(txt)
+        && /Garantías ≤ 90 días \(hoy\)/.test(txt) && /Tareas atrasadas \(hoy\)/.test(txt);
+    });
+    log('15. TI (Ángel Ortiz): «Ver mi informe completo» abre el informe de Equipos con Recibidos, > 6 meses sin mtto, sin backup reciente, garantías ≤ 90 días y tareas atrasadas', tiInfOk);
+
+    // 15.4 360 px y tema oscuro en #shSemanal (sin desbordes)
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shInforme').hidden && !document.getElementById('shSemanal').hidden);
+    await d3.page.setViewportSize({ width: 360, height: 800 });
+    await d3.page.emulateMedia({ colorScheme: 'dark' });
+    await d3.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabeD3 = await d3.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shSemanal .sheet').scrollWidth <= document.querySelector('#shSemanal .sheet').clientWidth + 2);
+    await d3.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '97-semanal-360px-oscuro.png') });
+    log('15. Formulario de informe semanal cabe bien a 360 px y en tema oscuro sin desborde', cabeD3);
+    await d3.page.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+    await d3.page.emulateMedia({ colorScheme: 'light' });
+    await d3.page.setViewportSize({ width: 960, height: 860 });
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shSemanal').hidden);
+
+    // 15.5 La Jefe (cuenta propia) pone y quita el permiso informeSemanal y la tarjeta aparece y desaparece
+    const salirD3 = async () => {
+      await d3.page.click('#btnPersona');
+      await d3.page.waitForSelector('#shPersona:not([hidden])');
+      await d3.page.click('#btnSalir');
+      await hasta(d3.page, () => !document.getElementById('vEntrada').hidden);
+    };
+    await salirD3();
+    // Siembra una cuenta propia de Jefe y una cuenta propia de Colaborador (sin informeSemanal)
+    await d3.page.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      d.usuarios = d.usuarios || {};
+      d.usuarios['uid-d3-jefe'] = { nombre: 'Jefa D3', correo: 'jefa.d3@ejemplo.test', rol: 'jefe', codigo: 'X', activo: true, en: new Date().toISOString() };
+      d.usuarios['uid-d3-col'] = { nombre: 'Colaborador D3', correo: 'col.d3@ejemplo.test', rol: 'colaborador', codigo: 'X', activo: true, en: new Date().toISOString() };
+      localStorage.setItem('__fb_datos', JSON.stringify(d));
+      const us = JSON.parse(localStorage.getItem('__fb_usuarios') || '{}');
+      us['jefa.d3@ejemplo.test'] = { uid: 'uid-d3-jefe', correo: 'jefa.d3@ejemplo.test', clave: 'clave-d3-12345', verificado: true };
+      us['col.d3@ejemplo.test'] = { uid: 'uid-d3-col', correo: 'col.d3@ejemplo.test', clave: 'clave-d3-12345', verificado: true };
+      localStorage.setItem('__fb_usuarios', JSON.stringify(us));
+    });
+    const entrarRealD3 = async correo => {
+      await d3.page.click('#entradaModo [data-modo="cuenta"]');
+      await d3.page.fill('#ctCorreo', correo);
+      await d3.page.fill('#ctClave', 'clave-d3-12345');
+      await d3.page.click('#ctBoton');
+      await hasta(d3.page, c => !document.getElementById('vInicio').hidden && window.App.S.persona && window.App.S.persona.correo === c, correo);
+      await esp(250);
+    };
+    await entrarRealD3('col.d3@ejemplo.test');
+    const antesD3 = await d3.page.evaluate(() => document.getElementById('inicioMiInforme').hidden && !document.getElementById('btnMiInformeSemanal'));
+    await salirD3();
+
+    // Jefe activa informeSemanal al colaborador
+    await entrarRealD3('jefa.d3@ejemplo.test');
+    await d3.page.click('#btnPersona'); await d3.page.waitForSelector('#shPersona:not([hidden])');
+    await d3.page.click('#btnGente');
+    await hasta(d3.page, () => !document.getElementById('shGente').hidden && !!document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="si"]'));
+    await d3.page.evaluate(() => document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="si"]').click());
+    await hasta(d3.page, () => {
+      const u = JSON.parse(localStorage.getItem('__fb_datos') || '{}').usuarios?.['uid-d3-col'];
+      return u && u.funciones && u.funciones.informeSemanal === true;
+    });
+    await d3.page.keyboard.press('Escape');
+    await salirD3();
+
+    await entrarRealD3('col.d3@ejemplo.test');
+    const conPermD3 = await hasta(d3.page, () => !document.getElementById('inicioMiInforme').hidden && !!document.getElementById('btnMiInformeSemanal'));
+    await salirD3();
+
+    // Jefe quita informeSemanal al colaborador
+    await entrarRealD3('jefa.d3@ejemplo.test');
+    await d3.page.click('#btnPersona'); await d3.page.waitForSelector('#shPersona:not([hidden])');
+    await d3.page.click('#btnGente');
+    await hasta(d3.page, () => !document.getElementById('shGente').hidden && !!document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="no"]'));
+    await d3.page.evaluate(() => document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="no"]').click());
+    await hasta(d3.page, () => !document.getElementById('shConfirmar').hidden);
+    await d3.page.click('#cfSi');
+    await hasta(d3.page, () => {
+      const u = JSON.parse(localStorage.getItem('__fb_datos') || '{}').usuarios?.['uid-d3-col'];
+      return u && u.funciones && u.funciones.informeSemanal === false;
+    });
+    await d3.page.keyboard.press('Escape');
+    await salirD3();
+
+    await entrarRealD3('col.d3@ejemplo.test');
+    const sinPermOtraVez = await d3.page.evaluate(() => document.getElementById('inicioMiInforme').hidden && !document.getElementById('btnMiInformeSemanal'));
+    log('15. La Jefe pone y quita el permiso «informeSemanal» en Personas y permisos y la tarjeta aparece y desaparece',
+      antesD3 && conPermD3 && sinPermOtraVez, JSON.stringify({ antesD3, conPermD3, sinPermOtraVez }));
+
+    log('15. Informe de los coordinadores (Fase D3): sin errores de consola ni salidas a internet', d3.errores.length === 0, d3.errores.join(' | '));
+    await d3.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

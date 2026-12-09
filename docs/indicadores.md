@@ -51,14 +51,14 @@ Fuente: colecciones `equipos`, `hojas` (actas) y `tareasEq` (agenda), filtradas 
 
 | Indicador | Qué significa en palabras simples | Cómo se calcula (fuente y filtros) | Tipo |
 |---|---|---|---|
-| **Actas del período** | Entregas y devoluciones de equipos registradas con acta durante el período. Coincide con la pantalla Resumen para «Este mes». | Actas de `hojas` de la sede con `fecha` en el período (entregas) + elementos de `hojas[].devoluciones` con `fecha` en el período (devoluciones). | Del período |
+| **Actas del período** | Entregas y devoluciones de equipos registradas con acta durante el período, más las que faltan por revisar hoy. | Actas de `hojas` de la sede con `fecha` en el período (entregas) + elementos de `hojas[].devoluciones` con `fecha` en el período (devoluciones); detalle incluye pendientes de revisión y con problema hoy. | Del período |
 | **Mantenimientos hechos** | Mantenimientos anotados en la hoja de vida de los equipos en el período. | Pasos en `equipos[].historial` con `tipo === 'mantenimiento'` y `fecha` en el período. | Del período |
-| **Backups hechos** | Copias de respaldo registradas en los equipos durante el período. | Pasos en `equipos[].historial` con `tipo === 'backup'` y `fecha` en el período. | Del período |
+| **Backups hechos** | Copias de respaldo registradas en los equipos durante el período, junto con los equipos con datos sin backup reciente. | Pasos en `equipos[].historial` con `tipo === 'backup'` y `fecha` en el período. El detalle indica equipos en Recibidos sin backup y equipos con información (portátiles, tabletas, celulares y discos) con `ultimoBackup` vacío o > 90 días. | Del período |
 | **Tareas de agenda hechas** | Tareas programadas (mantenimiento, backup o revisión) cerradas en el período. | Registros en `tareasEq` de la sede con `estado === 'hecha'` y `hechaEn || fecha` en el período. | Del período |
-| **Equipos activos (hoy)** | Equipos en operación o disponibles hoy (asignados, en bodega y en Recibidos). Coincide con Resumen. | `equipos` de la sede con `estado !== 'baja'`. Los equipos `de baja` se informan aparte en el detalle y fuera de la cifra. | A hoy |
-| **Tareas vencidas (hoy)** | Tareas de agenda cuya fecha programada ya pasó y siguen pendientes hoy. | `tareasEq` de la sede con `estado === 'pendiente'` y `fecha < hoyCol`. | A hoy |
-| **Garantías ≤ 30 días (hoy)** | Equipos activos cuya garantía vence entre hoy y los próximos 30 días. | `equipos` activos de la sede donde `0 <= diasHasta(garantiaHasta) <= 30`. | A hoy |
-| **Bajas por aprobar (hoy)** | Solicitudes de baja en bodega o Recibidos que hoy esperan decisión de la Jefe. | `equipos` de la sede en estado `bodega` o `recibido` con `bajaPedida` activa. El detalle muestra cuántas bajas se pidieron y aprobaron en el período. | A hoy |
+| **Equipos en Recibidos (hoy)** | Equipos devueltos que hoy esperan mantenimiento y backup antes de volver a bodega (dentro del total de activos hoy). | `equipos` de la sede con `estado === 'recibido'`. El detalle informa cuántos esperan mantenimiento o backup y el desglose completo de equipos activos (asignados y en bodega; los `de baja` quedan fuera). | A hoy |
+| **Sin mantenimiento > 6 meses (hoy)** | Equipos activos que llevan más de 180 días (6 meses) sin mantenimiento registrado. | `equipos` activos de la sede con `ultimoMtto` vacío o anterior a 180 días desde hoy. El detalle también resume equipos con información sin backup en los últimos 90 días. | A hoy |
+| **Garantías ≤ 90 días (hoy)** | Equipos activos cuya garantía vence entre hoy y los próximos 90 días. | `equipos` activos de la sede donde `0 <= diasHasta(garantiaHasta) <= 90`. El detalle destaca cuántas vencen en 30 días o menos y cuál es la más próxima. | A hoy |
+| **Tareas atrasadas (hoy)** | Tareas de agenda cuya fecha programada ya pasó y siguen pendientes hoy. | `tareasEq` de la sede con `estado === 'pendiente'` y `fecha < hoyCol`. El detalle también informa cuántas solicitudes de baja esperan aprobación de la Jefe. | A hoy |
 
 ---
 
@@ -77,9 +77,22 @@ Fuente: colecciones `reuniones` y `necesidades`. Este módulo es general (no tie
 
 ---
 
-## 5. Informe general (`app.js`)
+## 5. Informe semanal de coordinadores y TI (`semanal.js`)
 
-Reúne las áreas que la persona marque (Vehículos, Inventario, Equipos y Reuniones; por defecto las 4) usando las mismas funciones de cada módulo. El índice, el resumen general, los temas para la reunión, el glosario y las hojas del Excel se adaptan automáticamente a las áreas y partes seleccionadas.
+Fuente: colección `informesSemanales`, filtrada por la semana de la reunión (`semanaIni`, miércoles a martes en hora de Colombia) o por el rango elegido en el informe general.
+
+| Indicador | Qué significa en palabras simples | Cómo se calcula (fuente y filtros) | Tipo |
+|---|---|---|---|
+| **Informes enviados** | Coordinadores y TI que ya enviaron su informe semanal en el período. | Documentos de `informesSemanales` con `estado === 'enviado'` cuya `semanaIni` corresponde al período. Los borradores nunca se muestran ni se cuentan como enviados. | Del período |
+| **Falta por enviar (hoy)** | Personas con la función «Da informe en la reunión del miércoles» que aún no enviaron su informe de esa semana. | Personas activas con `informeSemanal` sin documento `enviado` para la semana del informe (indica «tiene borrador» sin mostrar el contenido, o «sin empezar»). | A hoy |
+| **Problemas reportados** | Informes enviados que reportaron bloqueos o problemas. | Informes enviados del período con el campo `problemas` no vacío. | Del período |
+| **Temas para decidir** | Informes enviados que trajeron temas para decidir en la reunión. | Informes enviados del período con el campo `temas` no vacío (se consolidan en la sección «Temas y acuerdos de la reunión» y en la hoja Excel «Temas para decidir»). | Del período |
+
+---
+
+## 6. Informe general (`app.js`)
+
+Reúne las áreas que la persona marque (Vehículos, Inventario, Equipos, Reuniones y Coordinadores; por defecto las 5) usando las mismas funciones de cada módulo. El índice, el resumen general, los temas para la reunión, el glosario y las hojas del Excel (incluidas «Coordinadores» y «Temas para decidir») se adaptan automáticamente a las áreas y partes seleccionadas.
 
 ---
 

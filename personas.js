@@ -76,7 +76,18 @@
       rol: 'Registran salidas y llegadas el Conductor (su carro) y la Jefe. Transporte aprueba pero no las registra.' },
     { id: 'pideCarro', txt: 'Puede pedir un carro', modulo: 'vehiculos', porDefecto: p => ['jefe', 'autoriza', 'reporta'].includes(p.vehiculos),
       si: 'Podrá pedir un carro para un viaje (lo aprueba Transporte o la Jefe, nunca quien lo pide). Necesita ver el módulo Vehículos.', no: 'No podrá pedir carros.',
-      rol: 'Piden carro la Jefe, Transporte y el Conductor.' }
+      rol: 'Piden carro la Jefe, Transporte y el Conductor.' },
+    { id: 'informeSemanal', txt: 'Da informe en la reunión del miércoles', modulo: 'general', porDefecto: p => p.equipos === 'jefe' && p.inventario === 'jefe',
+      si: 'Puede llenar y enviar su informe semanal para la reunión del miércoles.', no: 'No llena informe semanal para la reunión del miércoles.',
+      rol: 'Lo llenan la Jefe, los coordinadores y TI; la Jefe lo activa o quita por persona.' }
+  ];
+  // Personas de prueba que dan informe semanal en la reunión del miércoles (coordinadores, TI, Bodega y la Jefe). Debe coincidir con firestore.rules (daInformePrueba).
+  const INFORME_SEMANAL_PRUEBA = [
+    'coordcompras.mauricio.giraldo@example.com', 'carros.wilson.munoz@example.com',
+    'profesional.margaret.pulido@example.com', 'profesional.luisa.quintero@example.com',
+    'colaborador.osler.monroy@example.com', 'soporte.angel.ortiz@example.com',
+    'equipos.fabian.barbosa@example.com', 'jefe.carolina.castillo@example.com',
+    'asistente.andres.beltran@example.com'
   ];
   /** Deja solo las funciones válidas (mapa id -> verdadero o falso). */
   const funcionesValidas = f => { const o = {}; if (f && typeof f === 'object') FUNCIONES.forEach(x => { if (typeof f[x.id] === 'boolean') o[x.id] = f[x.id]; }); return o; };
@@ -190,11 +201,12 @@
     const x = Object.assign({}, extra || {});
     x.extras = Object.freeze(extrasDe(rol, x.extras));   // solo los permisos extra que sirven para ese rol
     x.sede = sedeDe(x.sede);
-    // Lo que la Jefe le marcó a la persona (por módulo) manda sobre lo de su rol. Las personas de prueba no lo llevan.
+    // Lo que la Jefe le marcó a la persona (por módulo) manda sobre lo de su rol. Las personas de prueba solo traen informeSemanal si están en INFORME_SEMANAL_PRUEBA.
     const ajustes = Object.freeze(x.real ? permisosValidos(x.permisos) : {});
-    const funciones = Object.freeze(x.real ? funcionesValidas(x.funciones) : {});   // las personas de prueba usan siempre lo de su nivel
+    const correoNorm = String(correo || '').toLowerCase();
+    const funciones = Object.freeze(x.real ? funcionesValidas(x.funciones) : (INFORME_SEMANAL_PRUEBA.includes(correoNorm) ? { informeSemanal: true } : {}));
     delete x.permisos; delete x.funciones;
-    return Object.freeze(Object.assign({ rol, nombre, corto: corto(nombre), correo: String(correo || '').toLowerCase(), cargo: cargo || r.cargo,
+    return Object.freeze(Object.assign({ rol, nombre, corto: corto(nombre), correo: correoNorm, cargo: cargo || r.cargo,
       rolTxt: r.rolTxt, area: r.area, ajustes, funciones, permisos: Object.freeze(Object.assign({}, r.permisos, ajustes)) }, x));
   }
   // Permisos extra fijos de cuatro personas de prueba (Ángel revisa las actas, Solanyi es encargada de reuniones, Oscar es el Gerente general, Wilson ve las 3 sedes). Debe coincidir con firestore.rules (extrasPrueba).
@@ -216,6 +228,7 @@
     EXTRAS: Object.freeze(EXTRAS.map(e => Object.freeze(e))),
     extrasDe,
     FUNCIONES: Object.freeze(FUNCIONES.map(f => Object.freeze(f))), funcionesValidas, funcionDe,
+    INFORME_SEMANAL_PRUEBA: Object.freeze(INFORME_SEMANAL_PRUEBA),
     NIVELES: Object.freeze(NIVELES),
     permisosValidos,
     rolDe,

@@ -217,7 +217,7 @@ Un renglón por rol, con **Crear código**, **Copiar** y **Cambiar**.
 - **Lo pueden usar varias personas** del mismo rol.
 - **Cambiar** hace uno nuevo y el viejo **deja de servir**.
 
-**E) Funciones sueltas (dentro de la ficha de cada persona).** Cinco interruptores de «Como su rol (sí/no) · Sí · No»: **Puede pedir compras**, **Ve las cantidades de la bodega**, **Ve todos los carros**, **Registra salidas y llegadas de cualquier carro** y **Puede pedir un carro**. Debajo de cada uno dice en simple qué cambia («Ya no podrá pedir compras (solo material)»). Si le quitas algo que hoy puede hacer, la app avisa antes. Cada cambio deja una línea en el historial y el botón **«Historial de esta persona»** muestra solo los de ella. Las plantillas de rol también llevan funciones. Solo sirven con cuenta propia (las personas de prueba usan siempre lo de su rol) y Firebase las hace cumplir.
+**E) Funciones sueltas (dentro de la ficha de cada persona).** Seis interruptores de «Como su rol (sí/no) · Sí · No»: **Da informe en la reunión del miércoles** (disponible para cualquier rol), **Puede pedir compras**, **Ve las cantidades de la bodega**, **Ve todos los carros**, **Registra salidas y llegadas de cualquier carro** y **Puede pedir un carro**. Debajo de cada uno dice en simple qué cambia («Ya no podrá pedir compras (solo material)»). Si le quitas algo que hoy puede hacer, la app avisa antes. Cada cambio deja una línea en el historial y el botón **«Historial de esta persona»** muestra solo los de ella. Las plantillas de rol también llevan funciones. Solo sirven con cuenta propia (las personas de prueba usan siempre lo de su rol, salvo «Da informe en la reunión del miércoles» que viene activado para los coordinadores, TI, Bodega y la Jefe) y Firebase las hace cumplir.
 
 **Al final: «Seguridad».** Un interruptor para **apagar las personas de prueba**. Se usa cuando la app se vaya a usar con datos reales (ver capítulo 14).
 
@@ -924,7 +924,7 @@ Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no
 
 **Quién registra la salida y la llegada de un carro:** el **Conductor** de ese carro (desde su teléfono, con las 5 fotos y la revisión), la **Jefe**, o quien la Jefe marque con la función **«Registra salidas y llegadas de cualquier carro»**. Transporte aprueba el pedido, asigna el conductor y entrega las llaves, pero no la registra.
 
-**Funciones sueltas que da la Jefe (aparte del rol):** Puede pedir compras · Ve las cantidades de la bodega · Ve todos los carros · **Registra salidas y llegadas de cualquier carro** · **Puede pedir un carro**. En la ficha de cada persona salen **solo las funciones de los módulos que tiene**, agrupadas por módulo; arriba hay **un resumen en una línea** («Bodega · Inventario: encargada de bodega · Vehículos: sin acceso · …») y, si un cambio junta aprobar con hacer (por ejemplo darle a Bodega «Vehículos: Transporte»), la app **avisa antes** y deja el cambio en el historial. Las personas de prueba (clave pública) no tienen perfil: para mostrar el cambio en vivo hay que usar una cuenta propia de Jefe y una cuenta propia de prueba.
+**Funciones sueltas que da la Jefe (aparte del rol):** **Da informe en la reunión del miércoles** (para cualquier rol) · Puede pedir compras · Ve las cantidades de la bodega · Ve todos los carros · **Registra salidas y llegadas de cualquier carro** · **Puede pedir un carro**. En la ficha de cada persona salen la función de informe semanal y **las funciones de los módulos que tiene**, agrupadas por módulo; arriba hay **un resumen en una línea** («Bodega · Inventario: encargada de bodega · Vehículos: sin acceso · …») y, si un cambio junta aprobar con hacer (por ejemplo darle a Bodega «Vehículos: Transporte»), la app **avisa antes** y deja el cambio en el historial. Las personas de prueba (clave pública) no tienen perfil: para mostrar el cambio en vivo hay que usar una cuenta propia de Jefe y una cuenta propia de prueba.
 
 **Gastos de los carros (Resumen y Reportes):** todo sale de una sola cuenta: del 1 al último día del mes (en Reportes, del periodo elegido), sin lo de otros meses. **Las novedades sin carro se muestran aparte** y no entran en el total. **«Por conductor»** reparte el combustible y las novedades por el conductor que llevaba cada registro (un carro que cambió de conductor reparte bien; lo viejo sin conductor anotado va en «Sin conductor anotado»). **Los mantenimientos no son del conductor:** salen aparte, por carro, y los conductores más los mantenimientos suman el total.
 
@@ -1049,7 +1049,7 @@ Cada cifra clave indica claramente a qué corresponde:
 En la ventana del informe puedes armar el reporte a tu medida antes de tocar **Ver informe**, **Descargar PDF** o **Descargar Excel**:
 
 - **Sede o bodega:** quien ve las 3 sedes puede filtrar por **Todas · Bogotá · Riohacha · Guamal** (en Inventario, **Todas las bodegas** o una bodega; Bodega abre en su sede pero puede ver todas). Quien solo maneja una sede saca el informe solo de su sede. Reuniones es general (sin sede).
-- **Áreas (solo en el Informe general de Inicio):** marca o desmarca **Vehículos, Inventario, Equipos y Reuniones** (todas vienen marcadas). El índice, el resumen general, los temas, el PDF y el Excel incluyen solo las áreas marcadas; si no son todas, el nombre del archivo dice cuáles lleva (por ejemplo `Informe reunion 2026-12-09 Vehiculos e Inventario.xlsx`). No deja quitar la última área.
+- **Áreas (solo en el Informe general de Inicio):** marca o desmarca **Vehículos, Inventario, Equipos, Reuniones y Coordinadores** (todas vienen marcadas). El índice, el resumen general, los temas, el PDF y el Excel incluyen solo las áreas marcadas; si no son todas, el nombre del archivo dice cuáles lleva (por ejemplo `Informe reunion 2026-12-09 Vehiculos e Inventario.xlsx`). No deja quitar la última área.
 - **Qué incluir (solo en Inventario):** marca o desmarca **Bodega (existencias y movimientos)**, **Compras** y **Pedidos de material**. Si dejas solo «Compras», no salen tarjetas, gráficas ni hojas de bodega.
 - **Partes (en todos los informes):** marca o desmarca **Resumen y cifras**, **Gráficas**, **Alertas y recomendaciones** y **Detalle (anexo y tablas)**. Quitar «Gráficas» las omite en pantalla y PDF; quitar «Detalle» quita el anexo en PDF y las hojas de detalle en Excel.
 - La app recuerda tu última selección por tipo de informe mientras dure la sesión (`sessionStorage`) y siempre exige dejar al menos una opción marcada en cada grupo.
@@ -1086,12 +1086,13 @@ El botón **«Descargar Excel»** baja un archivo `.xlsx` con el formato estánd
 
 ### 21.7 Informe general en Inicio
 
-La **Jefe** y los **Gerentes** ven en la pestaña **Inicio** una tarjeta **«Informe para la reunión del miércoles»** que junta las **4 áreas** (o las que escojas) en un solo documento:
+La **Jefe** y los **Gerentes** ven en la pestaña **Inicio** una tarjeta **«Informe para la reunión del miércoles»** que junta las **5 áreas** (Vehículos, Inventario, Equipos, Reuniones y **Coordinadores**, o las que escojas) en un solo documento, y debajo la tarjeta **«Informes de coordinadores: X de Y enviados»** para abrir y leer cada informe semanal directamente:
 
 - **Portada con índice** y resumen general adaptados a las áreas elegidas.
 - **Una página por cada área marcada** (al imprimir, cada área empieza en página nueva) con «Lo más importante de la semana», cifras clave explicadas, gráficas, sus 3 alertas principales y sus recomendaciones.
-- **Cierre «Temas y acuerdos de la reunión»** y **Glosario** solo con lo que aparece en las áreas elegidas.
-- En **Excel**, trae «Resumen general», «Alertas y recomendaciones» y las hojas de detalle de las áreas y partes marcadas.
+- En el área **Coordinadores** salen todos los informes **enviados** de esa semana y la lista **«Falta por enviar»** (los borradores nunca se muestran: solo dicen «Tiene borrador»).
+- **Cierre «Temas y acuerdos de la reunión»** (que reúne las alertas y los temas propuestos por los coordinadores) y **Glosario** solo con lo que aparece en las áreas elegidas.
+- En **Excel**, trae «Resumen general», «Alertas y recomendaciones», las hojas de detalle de las áreas marcadas, y las hojas **«Coordinadores»** (una fila por informe enviado) y **«Temas para decidir»**.
 
 ### 21.8 Mejoras en «Descargar base de datos»
 
@@ -1104,6 +1105,15 @@ El botón **«Descargar base de datos»** (disponible en Vehículos, Equipos, Re
 - **Columna «¿Lista?» y colores:** va al final, en gris y con fórmula automática. Dice **«Lista»** o **«Falta: Placa, Sede»** en las filas nuevas sin ID, pinta la fila de **amarillo claro** si falta algún dato obligatorio y marca en **rojo** las fechas vencidas (SOAT, técnico-mecánica o garantía, según el módulo). Al subir el Excel, la app ignora esta columna igual que las demás columnas grises.
 - **Hoja «Resumen» con fórmulas:** usa `COUNTIF`/`COUNTIFS` para contar totales por estado, sede, bodega, categoría o comunidad sin contar la fila de ejemplo; se actualiza sola mientras llenas la tabla.
 - **Sin contraseña:** la hoja no se bloquea con contraseña, para que puedas filtrar, copiar y trabajar cómodo en Excel.
+
+### 21.9 Informe semanal de los coordinadores
+
+Todos los coordinadores (tengan o no un módulo propio en la app), TI y la Jefe pueden llenar y enviar su **informe semanal** para la reunión del miércoles:
+
+- **Quién lo llena:** quien tenga la función **«Da informe en la reunión del miércoles»** (`informeSemanal`). En la demo viene activada para **Mauricio Giraldo** (Coord. Compras), **Wilson Muñoz** (Coord. Transporte), **Margaret Pulido** (Coordinador SGI), **Luisa Quintero** (Coord. Licitaciones), **Osler Monroy** (Coord. Gestión Humana), **Ángel Ortiz** (Asistente TI), **Fabián Barbosa** (Auxiliar TI), **Andrés Beltrán** (Bodega) y **Carolina Castillo** (Jefe). En cuentas propias, la Jefe la activa o quita desde **Personas y permisos** a cualquier rol.
+- **Cómo se llena y envía:** en **Inicio** aparece la tarjeta **«Mi informe para la reunión del miércoles»** con su estado (**Sin empezar**, **Borrador guardado** o **Enviado el martes 8, 4:10 p. m.**). Al abrirla se escoge la semana (por defecto la de la reunión, de miércoles a martes) y se llenan 5 campos: *Qué se hizo* (obligatorio al enviar), *Qué quedó pendiente*, *Problemas o bloqueos*, *Recomendaciones* y *Temas para decidir*, más hasta 10 **«Cifras que quiero mostrar»** opcionales. Lo que se escribe se respalda solo en la sesión (`sessionStorage`) por si se cierra la app. Se puede **Guardar borrador** (y borrarlo mientras sea borrador) o **Enviar informe** (después de enviar se puede editar y queda la hora de la última edición). También trae **Descargar PDF**, **Descargar Excel** y el **historial** de semanas anteriores.
+- **Cifras automáticas al lado:** si la persona coordina un módulo de la app (Compras → Inventario/compras, Transporte → Vehículos, TI → Equipos, Bodega → Inventario, Jefe → las 4 áreas), arriba del formulario ve **«Tus cifras de la semana»** en solo lectura y el botón **«Ver mi informe completo»**. El informe de **Equipos (TI)** ahora muestra además los equipos **sin mantenimiento hace más de 6 meses**, los equipos con datos **sin backup reciente (> 90 días)**, los equipos en **Recibidos** y las **garantías que vencen en 90 días**.
+- **Dónde lo ven el Gerente y la Jefe:** cada autor ve y edita solo lo suyo (lo hacen cumplir las reglas de Firebase). La Jefe y los Gerentes ven todos los informes **enviados** desde la tarjeta **«Informes de coordinadores: X de Y enviados»** en Inicio y dentro del **Informe general** (área **«Coordinadores»**, hoja Excel **«Coordinadores»** y hoja **«Temas para decidir»**), junto con la lista **«Falta por enviar»** (los borradores nunca se muestran; solo dicen «Tiene borrador»).
 
 ---
 

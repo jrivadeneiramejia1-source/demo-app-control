@@ -1356,9 +1356,16 @@
     const tsPend = tsTodas.filter(t => t.estado === 'pendiente').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
     const tsVenc = tsPend.filter(t => String(t.fecha) < hoyC);
 
-    // Garantías y bajas
-    const garPronto = act.filter(garantiaPronto).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
+    // Garantías (90 días y 30 días), equipos sin mantenimiento > 6 meses, sin backup reciente (> 90 días) y bajas
+    const gar90 = act.filter(e => { const d = dias(e.garantiaHasta); return d != null && d >= 0 && d <= 90; }).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
+    const gar30 = gar90.filter(e => dias(e.garantiaHasta) <= 30);
     const viejosMtto = act.filter(viejoMtto);
+    const TIPOS_CON_BACKUP = ['Portátil', 'Computador de escritorio', 'Tableta', 'Celular', 'Disco duro externo'];
+    const sinBackRec = act.filter(e => {
+      if (!TIPOS_CON_BACKUP.includes(e.tipo)) return false;
+      const d = dias(e.ultimoBackup);
+      return d == null || d < -90;
+    });
     const bajasPendSede = bajasPend().filter(enSede);
     const bajasPedPer = todosEq.filter(e => bajaDe(e) && enR(bajaDe(e).en, per));
     const bajasAprobPer = baj.filter(e => enR(e.bajaEn, per));
@@ -1383,48 +1390,50 @@
     const cmpAct = totActasAnt === 0 && totActasPer > 0 ? 'sin actas en el período anterior'
       : difAct === 0 ? 'igual que el período anterior' : `${Math.abs(difAct)} ${difAct > 0 ? 'más' : 'menos'} que el período anterior`;
     resumen.push(`En el período se registraron ${pl(entPer.length, 'entrega', 'entregas')} y ${pl(devPer.length, 'devolución', 'devoluciones')} (${cmpAct}); quedan ${pl(actasRev.length, 'acta por revisar', 'actas por revisar')}${actasProb.length ? ` y ${actasProb.length} con problema` : ''}.`);
-    resumen.push(`Se completaron ${pl(mttosPer.length, 'mantenimiento', 'mantenimientos')}, ${pl(backsPer.length, 'backup', 'backups')} y ${pl(tsHechasPer.length, 'tarea de agenda', 'tareas de agenda')}; ${tsVenc.length ? `hay ${pl(tsVenc.length, 'tarea vencida hoy', 'tareas vencidas hoy')}` : 'la agenda está al día hoy'}.`);
+    resumen.push(`Se completaron ${pl(mttosPer.length, 'mantenimiento', 'mantenimientos')}, ${pl(backsPer.length, 'backup', 'backups')} y ${pl(tsHechasPer.length, 'tarea de agenda', 'tareas de agenda')}; ${tsVenc.length ? `hay ${pl(tsVenc.length, 'tarea atrasada hoy', 'tareas atrasadas hoy')}` : 'la agenda está al día hoy'}.`);
+    if (viejosMtto.length || sinBackRec.length) {
+      resumen.push(`Hoy hay ${pl(viejosMtto.length, 'equipo sin mantenimiento', 'equipos sin mantenimiento')} hace más de 6 meses y ${pl(sinBackRec.length, 'equipo con datos sin backup reciente', 'equipos con datos sin backup reciente')} (más de 90 días o sin registro).`);
+    }
     if (recViejosMtto.length) {
       resumen.push(`${pl(recViejosMtto.length, 'equipo lleva', 'equipos llevan')} más de 7 días en «Recibidos» sin mantenimiento (${recViejosMtto.map(x => `${x.e.serial}: ${x.d} días`).join(', ')}), por lo que no se pueden volver a entregar.`);
-    }
-    if (garPronto.length || bajasPendSede.length) {
-      resumen.push(`Hoy ${pl(garPronto.length, 'garantía vence', 'garantías vencen')} en los próximos 30 días y hay ${pl(bajasPendSede.length, 'baja pendiente', 'bajas pendientes')} de aprobación por la Jefe.`);
+    } else if (gar90.length || bajasPendSede.length) {
+      resumen.push(`Hoy ${pl(gar90.length, 'garantía vence', 'garantías vencen')} en los próximos 90 días (${gar30.length} en ≤ 30 días) y hay ${pl(bajasPendSede.length, 'baja pendiente', 'bajas pendientes')} de aprobación por la Jefe.`);
     }
 
     // 2. Cifras clave (8 tarjetas: 4 del período + 4 foto de hoy, cada una con su explicación)
     const cifras = [
       { k: 'actas', t: 'Actas del período', tipo: 'periodo', valor: totActasPer, antes: totActasAnt, formato: 'entero', subirEsMalo: false,
         semaforo: actasProb.length > 0 ? 'rojo' : actasRev.length > 0 ? 'naranja' : 'verde',
-        detalle: `${entPer.length} entregas · ${devPer.length} devoluciones · ${actasRev.length} por revisar hoy`,
-        explicacion: 'Cantidad de entregas y devoluciones de equipos registradas con acta en el período.' },
+        detalle: `${entPer.length} entregas · ${devPer.length} devoluciones · ${actasRev.length} por revisar${actasProb.length ? ` · ${actasProb.length} con problema` : ''}`,
+        explicacion: 'Entregas y devoluciones de equipos registradas con acta en el período, más las que hoy faltan por revisar.' },
       { k: 'mttos', t: 'Mantenimientos hechos', tipo: 'periodo', valor: mttosPer.length, antes: mttosAnt.length, formato: 'entero', subirEsMalo: false,
         semaforo: recViejosMtto.length > 0 ? 'rojo' : pendMttoRec.length > 0 ? 'naranja' : 'verde',
         detalle: `${pendMttoRec.length} pendientes en Recibidos · ${viejosMtto.length} > 6 meses`,
         explicacion: 'Mantenimientos preventivos o de alistamiento anotados en la hoja de vida en el período.' },
       { k: 'backups', t: 'Backups hechos', tipo: 'periodo', valor: backsPer.length, antes: backsAnt.length, formato: 'entero', subirEsMalo: false,
-        semaforo: pendBackRec.length > 0 ? 'naranja' : 'verde',
-        detalle: `${pendBackRec.length} pendientes en Recibidos hoy`,
-        explicacion: 'Copias de respaldo de información registradas en equipos durante el período.' },
+        semaforo: sinBackRec.length > 0 || pendBackRec.length > 0 ? 'naranja' : 'verde',
+        detalle: `${pendBackRec.length} pendientes en Recibidos · ${sinBackRec.length} sin backup reciente (> 90 días)`,
+        explicacion: 'Copias de respaldo registradas en el período y equipos con información (portátiles, tabletas, celulares y discos) sin copia reciente.' },
       { k: 'tareasHechas', t: 'Tareas de agenda hechas', tipo: 'periodo', valor: tsHechasPer.length, antes: tsHechasAnt.length, formato: 'entero', subirEsMalo: false,
         semaforo: tsHechasPer.length > 0 ? 'verde' : 'naranja',
-        detalle: `${pl(tsPend.length, 'pendiente', 'pendientes')} en agenda hoy`,
+        detalle: `${pl(tsPend.length, 'pendiente', 'pendientes')} hoy · ${tsVenc.length} atrasadas`,
         explicacion: 'Tareas programadas de mantenimiento, backup o revisión cerradas en el período.' },
-      { k: 'activos', t: 'Equipos activos (hoy)', tipo: 'hoy', valor: act.length, antes: null, formato: 'entero', subirEsMalo: false,
-        semaforo: nRec > 3 ? 'naranja' : 'verde',
-        detalle: `${nAsig} asignados · ${nBod} en bodega · ${nRec} en Recibidos (${baj.length} de baja fuera)`,
-        explicacion: 'Equipos en operación o disponibles hoy; excluye los dados de baja definitiva.' },
-      { k: 'tareasVenc', t: 'Tareas vencidas (hoy)', tipo: 'hoy', valor: tsVenc.length, antes: null, formato: 'entero', subirEsMalo: true,
-        semaforo: tsVenc.length > 0 ? 'rojo' : 'verde',
-        detalle: tsVenc.length ? `Más antigua: ${App.fechaCorta(tsVenc[0].fecha)}` : 'Agenda al día',
-        explicacion: 'Tareas programadas cuya fecha límite ya pasó y siguen pendientes hoy.' },
-      { k: 'garantias', t: 'Garantías ≤ 30 días (hoy)', tipo: 'hoy', valor: garPronto.length, antes: null, formato: 'entero', subirEsMalo: true,
-        semaforo: garPronto.some(e => dias(e.garantiaHasta) <= 10) ? 'rojo' : garPronto.length > 0 ? 'naranja' : 'verde',
-        detalle: garPronto.length ? `Próxima: ${garPronto[0].serial} (${textoGarantia(garPronto[0])})` : 'Sin vencimientos próximos',
-        explicacion: 'Equipos activos cuya garantía de fábrica vence en los próximos 30 días desde hoy.' },
-      { k: 'bajas', t: 'Bajas por aprobar (hoy)', tipo: 'hoy', valor: bajasPendSede.length, antes: null, formato: 'entero', subirEsMalo: true,
-        semaforo: bajasPendSede.length > 0 ? 'naranja' : 'verde',
-        detalle: `${bajasPedPer.length} pedidas y ${bajasAprobPer.length} aprobadas en el período`,
-        explicacion: 'Solicitudes de retiro definitivo que esperan decisión de la Jefe hoy.' }
+      { k: 'recibidos', t: 'Equipos en Recibidos (hoy)', tipo: 'hoy', valor: nRec, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: recViejosMtto.length > 0 ? 'rojo' : nRec > 0 ? 'naranja' : 'verde',
+        detalle: `${pendMttoRec.length} sin mtto · ${pendBackRec.length} sin backup · ${act.length} activos (${nAsig} asig., ${nBod} bod., ${baj.length} baja)`,
+        explicacion: 'Equipos devueltos que hoy esperan mantenimiento y backup antes de volver a bodega (los de baja quedan fuera).' },
+      { k: 'sinMtto', t: 'Sin mantenimiento > 6 meses (hoy)', tipo: 'hoy', valor: viejosMtto.length, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: viejosMtto.length > 3 ? 'rojo' : viejosMtto.length > 0 ? 'naranja' : 'verde',
+        detalle: `${sinBackRec.length} sin backup > 90 días${viejosMtto.length ? ` · Ej: ${viejosMtto.slice(0, 3).map(e => e.serial).join(', ')}` : ' · Todos al día'}`,
+        explicacion: 'Equipos activos que llevan más de 180 días (6 meses) sin mantenimiento registrado en su hoja de vida.' },
+      { k: 'garantias', t: 'Garantías ≤ 90 días (hoy)', tipo: 'hoy', valor: gar90.length, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: gar30.some(e => dias(e.garantiaHasta) <= 10) ? 'rojo' : gar90.length > 0 ? 'naranja' : 'verde',
+        detalle: gar90.length ? `${gar30.length} en ≤ 30 días · Próxima: ${gar90[0].serial} (${textoGarantia(gar90[0])})` : 'Sin vencimientos en 90 días',
+        explicacion: 'Equipos activos cuya garantía de fábrica vence en los próximos 90 días desde hoy.' },
+      { k: 'tareasVenc', t: 'Tareas atrasadas (hoy)', tipo: 'hoy', valor: tsVenc.length, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: tsVenc.length > 0 ? 'rojo' : bajasPendSede.length > 0 ? 'naranja' : 'verde',
+        detalle: `${tsVenc.length ? `Más antigua: ${App.fechaCorta(tsVenc[0].fecha)}` : 'Agenda al día'} · ${pl(bajasPendSede.length, 'baja por aprobar', 'bajas por aprobar')}`,
+        explicacion: 'Tareas programadas en agenda cuya fecha límite ya pasó y siguen pendientes hoy (y solicitudes de baja pendientes).' }
     ];
 
     // 3. Gráficas SVG con frase de lectura debajo
@@ -1467,12 +1476,14 @@
     // 5. Pendiente y alertas
     const alertas = [];
     recViejosMtto.forEach(({ e, d }) => alertas.push({ nivel: 'rojo', txt: `${e.serial} (${sedeDe(e)}): lleva ${d} días en «Recibidos» sin mantenimiento.` }));
-    tsVenc.forEach(t => alertas.push({ nivel: 'rojo', txt: `Tarea vencida (${TIPO_TAREA[t.tipo] || t.tipo}) en ${t.serial} (${sedeDe(t)}): era para el ${App.fechaCorta(t.fecha)}.` }));
+    tsVenc.forEach(t => alertas.push({ nivel: 'rojo', txt: `Tarea atrasada (${TIPO_TAREA[t.tipo] || t.tipo}) en ${t.serial} (${sedeDe(t)}): era para el ${App.fechaCorta(t.fecha)}.` }));
     actasProb.forEach(h => alertas.push({ nivel: 'rojo', txt: `Acta ${numActa(h)} (${h.persona}, ${sedeDe(h)}) con problema: ${h.notaRevision || 'revisar'}.` }));
-    garPronto.forEach(e => {
+    gar90.forEach(e => {
       const d = dias(e.garantiaHasta);
       alertas.push({ nivel: d <= 10 ? 'rojo' : 'naranja', txt: `${e.serial} (${e.tipo} ${e.marca}, ${sedeDe(e)}): garantía ${textoGarantia(e)} (${App.fechaCorta(e.garantiaHasta)}).` });
     });
+    if (viejosMtto.length) alertas.push({ nivel: 'naranja', txt: `Hay ${pl(viejosMtto.length, 'equipo activo sin mantenimiento', 'equipos activos sin mantenimiento')} hace más de 6 meses (${viejosMtto.slice(0, 4).map(e => e.serial).join(', ')}${viejosMtto.length > 4 ? '…' : ''}).` });
+    if (sinBackRec.length) alertas.push({ nivel: 'naranja', txt: `Hay ${pl(sinBackRec.length, 'equipo con información sin backup reciente', 'equipos con información sin backup reciente')} (> 90 días o sin registro: ${sinBackRec.slice(0, 4).map(e => e.serial).join(', ')}${sinBackRec.length > 4 ? '…' : ''}).` });
     bajasPendSede.forEach(e => alertas.push({ nivel: 'naranja', txt: `${e.serial} (${sedeDe(e)}): baja pedida por ${bajaDe(e).por} (${MOTIVO_BAJA[bajaDe(e).motivo] || bajaDe(e).motivo}), espera aprobación de la Jefe.` }));
     if (actasRev.length) alertas.push({ nivel: 'naranja', txt: `Hay ${pl(actasRev.length, 'acta pendiente', 'actas pendientes')} por revisar por Soporte.` });
 
@@ -1486,13 +1497,21 @@
       agregarRec(`Completar mantenimiento y backup de ${pendMttoRec.slice(0, 3).map(e => e.serial).join(', ')}`,
         'Están en «Recibidos» y no pueden volver a bodega hasta terminar su alistamiento.', 'Encargado de equipos');
     }
-    if (garPronto.length) {
-      agregarRec(`Revisar fallas de ${garPronto.slice(0, 3).map(e => e.serial).join(', ')} antes de que venza la garantía`,
-        `${pl(garPronto.length, 'equipo tiene', 'equipos tienen')} garantía por vencer en menos de 30 días (${garPronto.slice(0, 3).map(e => `${e.serial}: ${textoGarantia(e)}`).join('; ')}).`, 'Encargado de equipos y Soporte');
+    if (gar90.length) {
+      agregarRec(`Revisar fallas de ${gar90.slice(0, 3).map(e => e.serial).join(', ')} antes de que venza la garantía`,
+        `${pl(gar90.length, 'equipo tiene', 'equipos tienen')} garantía por vencer en los próximos 90 días (${gar90.slice(0, 3).map(e => `${e.serial}: ${textoGarantia(e)}`).join('; ')}).`, 'Encargado de equipos y Soporte');
     }
     if (tsVenc.length) {
-      agregarRec(`Cerrar ${pl(tsVenc.length, 'tarea vencida', 'tareas vencidas')} en la agenda de equipos`,
+      agregarRec(`Cerrar ${pl(tsVenc.length, 'tarea atrasada', 'tareas atrasadas')} en la agenda de equipos`,
         `Siguen pendientes después de su fecha programada (${tsVenc.slice(0, 3).map(t => `${t.serial} ${TIPO_TAREA[t.tipo] || t.tipo} del ${App.fechaCorta(t.fecha)}`).join('; ')}).`, 'Encargado de equipos');
+    }
+    if (viejosMtto.length) {
+      agregarRec(`Programar mantenimiento preventivo a ${pl(viejosMtto.length, 'equipo', 'equipos')} sin revisión hace más de 6 meses`,
+        `Llevan más de 180 días sin mantenimiento registrado (${viejosMtto.slice(0, 4).map(e => e.serial).join(', ')}${viejosMtto.length > 4 ? '…' : ''}).`, 'Soporte y Encargado de equipos');
+    }
+    if (sinBackRec.length) {
+      agregarRec(`Hacer backup a ${pl(sinBackRec.length, 'equipo', 'equipos')} sin copia reciente`,
+        `Tienen información de campo y llevan más de 90 días sin respaldo o nunca se respaldaron (${sinBackRec.slice(0, 4).map(e => e.serial).join(', ')}${sinBackRec.length > 4 ? '…' : ''}).`, 'Encargado de equipos');
     }
     if (enBodLibres.length) {
       agregarRec(`Reutilizar ${pl(enBodLibres.length, 'equipo disponible', 'equipos disponibles')} en bodega antes de comprar nuevos`,

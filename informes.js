@@ -407,6 +407,32 @@
     if (partes.includes('detalle')) (aInf.hecho || []).forEach(x => t.push(x));
     return t.filter(Boolean).join(' ');
   }
+  function htmlCoordinadoresArea(aInf, tiene) {
+    let out = '';
+    if (Array.isArray(aInf.coordinadores) && (tiene('resumen') || tiene('detalle'))) {
+      const lista = aInf.coordinadores;
+      const blq = (t, v) => v ? `<div class="inf-coord-blq"><b>${esH(t)}:</b> ${esH(v)}</div>` : '';
+      out += `<div class="inf-sec inf-coord-sec"><h4>Informes enviados (${lista.length})</h4>` +
+        (lista.length ? `<div class="inf-coord-lista">${lista.map(c => `<article class="inf-coord-card">
+          <div class="inf-coord-cab"><b>${esH(c.nombre)}</b><span class="meta">${esH([c.cargo, c.area, c.enviado ? 'Enviado el ' + c.enviado : ''].filter(Boolean).join(' · '))}</span></div>
+          ${Array.isArray(c.cifras) && c.cifras.length ? `<div class="inf-coord-cifras">${c.cifras.map(x => `<span class="pill s-disco">${esH(x.t)}: ${esH(x.v)}</span>`).join('')}</div>` : ''}
+          ${blq('Qué se hizo', c.hecho)}
+          ${blq('Qué quedó pendiente', c.pendiente)}
+          ${blq('Problemas', c.problemas)}
+          ${blq('Recomendaciones', c.recomendaciones)}
+          ${blq('Temas para decidir', c.temas)}
+        </article>`).join('')}</div>` : '<p class="meta">Ningún coordinador ha enviado su informe para este período.</p>') + '</div>';
+    }
+    if (Array.isArray(aInf.faltan)) {
+      const fal = aInf.faltan;
+      out += `<div class="inf-sec inf-faltan-sec"><h4>Falta por enviar (${fal.length})</h4>` +
+        (fal.length ? `<ul class="inf-faltan-lista">${fal.map(f => `<li class="inf-faltan-it">
+          <span><b>${esH(f.nombre)}</b>${f.cargo ? ` <span class="meta">· ${esH(f.cargo)}</span>` : ''}</span>
+          <span class="pill ${f.estado === 'borrador' ? 's-org' : 's-pend'}">${f.estado === 'borrador' ? 'Tiene borrador' : 'Sin empezar'}</span>
+        </li>`).join('')}</ul>` : '<p class="meta">Todos los coordinadores ya enviaron su informe.</p>') + '</div>';
+    }
+    return out;
+  }
   function htmlGeneral(inf, m, idP, per, quien, genEn, tit) {
     const areas = Array.isArray(inf.areas) ? inf.areas : [];
     const partes = partesActivas(m);
@@ -454,7 +480,8 @@
         ${tiene('graficas') && aGraf.length ? `<div class="inf-sec"><h4>Gráficas</h4><div class="inf-graficas">${aGraf.map(svgBarras).join('')}</div></div>` : ''}
         ${tiene('alertas') ? `<div class="inf-sec"><h4>Alertas principales${aInf.alertas && aInf.alertas.length > 3 ? ` (3 de ${aInf.alertas.length})` : ''}</h4>${htmlAlertasLista(aAl)}</div>` : ''}
         ${tiene('alertas') ? `<div class="inf-sec"><h4>Recomendaciones</h4>${htmlRecsLista(aRec)}</div>` : ''}
-        ${tiene('detalle') && aHec.length ? `<div class="inf-sec"><h4>Lo que se hizo</h4><ul class="inf-lista">${aHec.map(x => `<li>${esH(x)}</li>`).join('')}</ul></div>` : ''}
+        ${htmlCoordinadoresArea(aInf, tiene)}
+        ${tiene('detalle') && aHec.length && !Array.isArray(aInf.coordinadores) ? `<div class="inf-sec"><h4>Lo que se hizo</h4><ul class="inf-lista">${aHec.map(x => `<li>${esH(x)}</li>`).join('')}</ul></div>` : ''}
       </section>`;
     }).join('');
 
