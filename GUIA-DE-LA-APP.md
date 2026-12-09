@@ -26,7 +26,8 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 16. [Problemas comunes y qué hacer](#16-problemas-comunes-y-qué-hacer)
 17. [Tabla resumen: quién puede qué](#17-tabla-resumen-quién-puede-qué)
 18. [Quién hace qué (la matriz de roles)](#18-quién-hace-qué-la-matriz-de-roles)
-19. [Datos de ejemplo con historia (versión 26)](#19-datos-de-ejemplo-con-historia-versión-26)
+19. [Datos de ejemplo con historia (versión 27)](#19-datos-de-ejemplo-con-historia-versión-27)
+20. [Sedes: quién ve qué](#20-sedes-quién-ve-qué)
 
 ---
 
@@ -921,26 +922,78 @@ Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no
 
 ---
 
-## 19. Datos de ejemplo con historia (versión 26)
+## 19. Datos de ejemplo con historia (versión 27)
 
-Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas relativas a hoy, repartidas en meses distintos). Todo deja su rastro como lo deja la app cuando una persona lo hace, y lo registra el rol que de verdad puede hacerlo.
+Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas relativas a hoy, repartidas en meses distintos) y **3 sedes** (Bogotá, Riohacha y Guamal). Todo deja su rastro como lo deja la app cuando una persona lo hace, y lo registra el rol que de verdad puede hacerlo.
 
-| Qué | Cuánto se agregó | Quién lo registra |
+| Qué | Cuánto hay (versión 27) | Quién lo registra |
 |---|---|---|
-| Tanqueos | 32 (hoy 49), con 3 de consumo raro | El Conductor de ese carro; cada cuarto, Transporte |
-| Salidas y llegadas | 15 viajes más (30 registros; hoy son 34) | El Conductor de ese carro (uno lo registró la Jefe). Transporte solo entrega las llaves |
-| Novedades | 14 (hoy 17): unas revisadas con costo, 4 sin revisar | Las reporta el Conductor (o Transporte); las revisa Transporte o la Jefe, nunca quien reportó |
-| Mantenimientos «Hecho» | 10, con costo (el plan de cada carro) | Transporte |
-| Equipos | 10 más (hoy 23), con entregas, devoluciones, reparaciones y 1 baja | Encargado (Fabián); Soporte revisa las actas; la Jefe aprueba la baja |
-| Pedidos de material | 25 más (hoy 32): entregados, 1 parcial, rechazados («no había») y 2 pendientes | Piden las personas de la empresa; entrega Bodega o la Jefe |
-| Compras | 8 más (hoy 22): pedida, autorizada, comprada, recibida y rechazada | Pide quien puede pedir compras; autoriza la Coordinadora; compra Fredy; recibe Bodega o la Jefe |
-| Movimientos de bodega | 38 más (hoy 54): entradas por compra, salidas por entrega, un daño y un conteo | Bodega o la Jefe |
-| Reuniones | 7 más (6 hechas con su acta y 1 cancelada), cada una con su carro, su conductor y su gente | Como en Reuniones: Jefe autoriza, Conductor confirma, Profesional confirma, Administrativo hace el acta |
+| Carros | **7** (2 en Bogotá, 3 en Riohacha, 2 en Guamal; 1 en taller en Riohacha) | La Jefe; todos con `sede` y su conductor de la misma sede |
+| Tanqueos | **57**, con 3 de consumo raro | El Conductor de ese carro; cada cuarto, Transporte |
+| Salidas y llegadas | **20 viajes** (**40 registros**) | El Conductor de ese carro (uno lo registró la Jefe). Transporte solo entrega las llaves |
+| Novedades | **20**: unas revisadas con costo, 4 sin revisar (3 con datos de foto) | Las reporta el Conductor (o Transporte); las revisa Transporte o la Jefe, nunca quien reportó |
+| Reservas | **5**: 1 aprobada hoy, 1 rechazada y 3 pedidas (Bogotá, Riohacha y Guamal) | Piden conductores; aprueban Transporte de esa sede, Wilson o la Jefe |
+| Equipos | **23** repartidos en las 3 sedes (13 Bogotá, 5 Riohacha, 5 Guamal), **17 actas** y **8 tareas** | Encargado de cada sede (Fabián, Kevin, Mónica); Soporte revisa actas; la Jefe aprueba bajas y traslados |
+| Pedidos de material | **34** (incluidos pedidos de Daniela en Riohacha y Jhon en Guamal; 6 pendientes) | Piden las personas de la empresa; entrega Bodega o la Jefe |
+| Compras | **22**: pedida, autorizada, comprada, recibida y rechazada | Pide quien puede pedir compras; autoriza la Coordinadora; compra Fredy; recibe Bodega o la Jefe |
+| Movimientos de bodega | **56**: entradas por compra, salidas por entrega, daños y conteos | Bodega o la Jefe |
+| Reuniones | **11** (6 hechas con su acta, 2 próximas, 1 cancelada…), **74 tareas** | Como en Reuniones: Jefe autoriza, Conductor confirma, Profesional confirma, Administrativo hace el acta |
 
-**Lo que se cuida:** los kilómetros de cada carro solo suben; cada registro lleva el conductor que tenía el carro ese día (el **GHI 789** lo llevó Rafael Ospino hasta hace 46 días, cuando pasó al **JKL 012** y el GHI quedó sin conductor); cada conductor tiene un solo carro; las existencias de cada artículo son la suma de sus movimientos; los ids no se repiten.
+**Lo que se cuida:** los kilómetros de cada carro solo suben; cada registro de Vehículos y Equipos lleva su `sede`; cada conductor tiene un solo carro de su misma sede; las existencias de cada artículo son la suma de sus movimientos; los ids no se repiten (las actas nuevas llevan prefijo de sede para que dos sedes no choquen).
 
-**Para presentar:** en Reportes de Vehículos escoge **«Últimos 3 meses»** o **«Todo»** (el «Este mes» solo tiene los días que van del mes). Con tantos registros se ven las listas largas: el historial del ABC 123 trae 46 pasos de 30 en 30 («Ver más») y Movimientos muestra 50 y «Ver más».
+**Para presentar:** en Reportes de Vehículos escoge **«Últimos 3 meses»** o **«Todo»** (el «Este mes» solo tiene los días que van del mes). Con tantos registros se ven las listas largas: el historial del ABC 123 trae más de 40 pasos de 30 en 30 («Ver más») y Movimientos muestra 50 y «Ver más».
 
-**Se recarga solo:** los datos suben a la **versión 26** (la 26 agrega, a 3 novedades de ejemplo, los datos de la foto con coordenadas inventadas: «GPS ±12 m», «No se tomó en la app» y un aviso de «se guardó 3 horas después»); la primera vez que entre la Jefe de prueba se borran y se vuelven a cargar (se pierde lo que se haya cambiado en la demo). Avisa antes de la presentación.
+**Se recarga solo:** los datos suben a la **versión 27**; la primera vez que entre la Jefe de prueba se borran y se vuelven a cargar (se pierde lo que se haya cambiado en la demo). Avisa antes de la presentación.
 
-**Cambios que se notan:** la clase ABC ahora sale 6 A, 6 B y 8 C, «Te toca contar hoy» trae 7 artículos y la próxima acta de entrega es la AC-0018.
+**Cambios que se notan:** la clase ABC sale **7 A, 5 B y 8 C** y «Te toca contar hoy» trae **8 artículos** (6 en Riohacha, 1 en Guamal y 1 en Bogotá).
+
+---
+
+## 20. Sedes: quién ve qué
+
+La empresa trabaja en **3 sedes**: **Bogotá**, **Riohacha** y **Guamal**. En **Vehículos** y **Equipos**, cada persona ve solo lo de su sede, salvo quien tiene permiso para ver las 3. Esto lo aplica **la pantalla y también las reglas de Firebase** (`firestore.rules`).
+
+### Vehículos (carros, novedades, tanqueos, salidas y llegadas, reservas)
+| Nivel en Vehículos | Qué ve |
+|---|---|
+| **Conductor** (`reporta`) | Solo **su carro** asignado (igual que antes) |
+| **Transporte** (`autoriza`) **sin** el extra `todasSedes` | Solo los carros, registros y reservas de **su sede** (y asigna solo conductores y carros de esa sede) |
+| **Transporte** (`autoriza`) **con** el extra `todasSedes` (ej. Wilson Muñoz) | **Las 3 sedes**, con filtro por sede y resumen «Cómo está cada sede» |
+| **Jefe**, **Gerente** y **Consulta** | **Las 3 sedes**, con filtro y resumen por sede |
+
+### Equipos (equipos, actas y agenda)
+| Nivel en Equipos | Qué ve |
+|---|---|
+| **Encargado de equipos** (`encargado`) **sin** `todasSedes` | Solo los equipos, actas y tareas de **su sede** |
+| **Encargado de equipos** (`encargado`) **con** `todasSedes` | **Las 3 sedes** |
+| **Soporte** (Ángel Ortiz), **Jefe** y **Gerente** | **Las 3 sedes**, con filtro y resumen por sede |
+
+Solo la **Jefe** puede cambiar un equipo de sede (botón **«Cambiar de sede»** en la hoja de vida, que deja línea en el historial) y cambiar la **Sede** o el extra **«Ve las 3 sedes»** (`todasSedes`) de una cuenta propia en «Personas y permisos».
+
+### Inventario y Reuniones
+- **Inventario (Bodega):** **todos siguen viendo las 3 bodegas** (las reglas no cambian). Si la persona es de Bodega, la app abre filtrada en **su sede** (por ejemplo, Daniela abre en Riohacha) y puede tocar «Todas las bodegas» cuando quiera.
+- **Reuniones:** no cambia en esta fase.
+
+### Personas para probar en la reunión
+En la pantalla de entrada hay un desplegable **«Agrupar por: Unidad / Sede»** (por sede salen 3 grupos: Bogotá, Riohacha y Guamal) y cada tarjeta dice abajo **qué ve** esa persona. Las 11 personas nuevas terminan en *(ejemplo)* y están en la unidad *Sedes regionales (personas de ejemplo)*:
+
+| Persona | Rol | Sede | Qué debe ver al entrar |
+|---|---|---|---|
+| **Carolina Castillo** | Jefe | Bogotá | Todo en las 3 sedes: los **7 carros** y **21 equipos activos** con filtro y «Cómo está cada sede» |
+| **Wilson Muñoz** | Transporte *(todasSedes)* | Bogotá | Los **7 carros** de las 3 sedes, con filtro y resumen por sede |
+| **Oscar Farfán** | Conductor | Bogotá | Solo su carro **ABC 123** |
+| **Camilo Rojas** *(ejemplo)* | Conductor | Bogotá | Solo su carro **MNO 345** |
+| **Hernán Brito** *(ejemplo)* | Conductor | Riohacha | Solo su carro **DEF 456** |
+| **Rafael Ospino** *(ejemplo)* | Conductor | Riohacha | Solo su carro **JKL 012** |
+| **Yesid Pabón** *(ejemplo)* | Conductor | Guamal | Solo su carro **GHI 789** |
+| **Luis Mendoza** *(ejemplo)* | Conductor | Guamal | Solo su carro **STU 901** |
+| **Ana Fuentes** *(ejemplo)* | Transporte | Riohacha | «Solo tu sede: Riohacha»: solo **DEF 456, JKL 012, PQR 678** y la reserva de Riohacha; nada de Bogotá ni Guamal |
+| **Edwin Castaño** *(ejemplo)* | Transporte | Guamal | «Solo tu sede: Guamal»: solo **GHI 789 y STU 901** y la reserva de Guamal; nada de Bogotá ni Riohacha |
+| **Fabián Barbosa** | Encargado de equipos | Bogotá | «Solo tu sede: Bogotá»: solo los **12 equipos activos** (DEMO-0001 a 0012), actas y tareas de Bogotá |
+| **Kevin Solano** *(ejemplo)* | Encargado de equipos | Riohacha | «Solo tu sede: Riohacha»: solo los **5 equipos** (DEMO-0014 a 0018), actas y tarea de Riohacha |
+| **Mónica Rangel** *(ejemplo)* | Encargado de equipos | Guamal | «Solo tu sede: Guamal»: solo los **4 equipos activos** (DEMO-0019, 0020, 0022, 0023), actas y tarea de Guamal |
+| **Ángel Ortiz** | Soporte | Bogotá | **Los 21 equipos** y todas las actas de las 3 sedes, con filtro y resumen por sede |
+| **Daniela Gómez** *(ejemplo)* | Bodega | Riohacha | Abre filtrada en **Riohacha** y puede ver **las 3 bodegas** (20 artículos en «Todas») |
+| **Jhon Ruiz** *(ejemplo)* | Bodega | Guamal | Abre filtrada en **Guamal** y puede ver **las 3 bodegas** |
+
+**Importante al publicar:** reglas (`firestore.rules`) y app se publican **JUNTAS** (pegar las reglas en Firebase justo antes de pasar `desarrollo` a `main`).

@@ -124,7 +124,7 @@ await prueba('el Conductor lee Vehículos (el carro que tiene asignado)', () => 
 await prueba('el Encargado de equipos lee Equipos', () => assertSucceeds(lee('equipos', 'equipos', 'eq-1')));
 
 console.log('Permisos por persona (A2)');
-const equipoNuevo = { serial: 'SER1', estado: 'bodega', historial: [{ fecha: '2026-11-20', texto: 'Creado', por: 'X' }] };
+const equipoNuevo = { serial: 'SER1', estado: 'bodega', sede: 'Bogotá', historial: [{ fecha: '2026-11-20', texto: 'Creado', por: 'X' }] };
 await prueba('Bodega con «Equipos: solo ver» lee pero no cambia nada', async () => {
   const db = await cuenta('bod2', 'asistente', { permisos: { equipos: 'ver' } });
   await assertSucceeds(getDoc(doc(db, 'equipos', 'eq-1'))); await assertFails(setDoc(doc(db, 'equipos', 'eq-nuevo1'), equipoNuevo)); });
@@ -267,9 +267,9 @@ await prueba('los niveles de las reglas coinciden con personas.js', async () => 
   }
   const rolesRegla = txt.match(/function ROLES\(\) \{ return \[([^\]]*)\]/)[1].split(',').map(x => x.replace(/[' ]/g, '')).sort().join();
   if (rolesRegla !== D.ROLES.map(r => r.rol).sort().join()) throw new Error('ROLES() de las reglas no coincide con personas.js: ' + rolesRegla);
-  // Los permisos extra fijos de las personas de prueba están en las reglas (y solo esas tres personas los tienen).
+  // Los permisos extra fijos de las personas de prueba están en las reglas (y solo esas cuatro personas los tienen).
   for (const p of D.PERSONAS) for (const x of p.extras) if (!txt.includes(`'${p.correo}' ? ['${x}']`)) throw new Error('falta en las reglas el permiso extra «' + x + '» de ' + p.nombre);
-  if (D.PERSONAS.filter(p => p.extras.length).length !== 3) throw new Error('las reglas solo conocen 3 personas de prueba con permisos extra'); });
+  if (D.PERSONAS.filter(p => p.extras.length).length !== 4) throw new Error('las reglas solo conocen 4 personas de prueba con permisos extra'); });
 await prueba('la matriz de roles (pruebas/matriz.mjs, plan sección 3) coincide con personas.js y con las reglas: Bodega sin Vehículos; Colaborador y Financiero sin Reuniones', async () => {
   globalThis.window = globalThis.window || {}; if (!globalThis.window.DEMO) await import('../personas.js');
   const D = globalThis.window.DEMO, { MATRIZ } = await import('./matriz.mjs'), txt = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
@@ -640,8 +640,11 @@ await prueba('la Jefe de prueba carga TODOS los datos de ejemplo (versión actua
   const datos = globalThis.window.DatosDemo.generar(new Date()), cols = Object.keys(datos), jefe = prueba_('jefe'), ops = [];
   for (const col of cols) for (const [id, v] of Object.entries(datos[col])) ops.push([col, id, v]);
   if (!ops.length) throw new Error('los datos de ejemplo salieron vacíos');
+  if (globalThis.window.DatosDemo.VERSION !== 27) throw new Error('se esperaba DatosDemo.VERSION 27 y salió ' + globalThis.window.DatosDemo.VERSION);
   for (const m of Object.values(datos.movimientos)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('movimiento sin bodega válida: ' + (m.articulo || ''));
   for (const m of Object.values(datos.solicitudes)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('pedido sin bodega válida: ' + (m.articulo || ''));
+  for (const col of ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'equipos', 'hojas', 'tareasEq'])
+    for (const [id, x] of Object.entries(datos[col])) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(x.sede)) throw new Error(`${col}/${id} sin sede válida`);
   for (let i = 0; i < ops.length; i += 450) await assertSucceeds(lote(jefe, b => ops.slice(i, i + 450).forEach(([col, id, v]) => b.set(doc(jefe, col, id), v)))); });
 
 console.log('Revisión de seguridad, paso 7: los teléfonos con avisos ya no están en Firestore');
@@ -785,7 +788,7 @@ await limpiar();
 const histE = n => Array.from({ length: n }, (_, i) => ({ fecha: '2026-11-20', tipo: 'registro', persona: 'X', nota: 'Paso ' + i, por: 'X' }));
 await prueba('Equipos: el Encargado agrega un equipo en bodega y cambia fechas y observaciones con una línea de historial; solo la Jefe elimina', async () => {
   const enc = await cuenta('encX', 'equipos'), jefe = await cuenta('jefEq', 'jefe');
-  const nuevoEq = { serial: 'DEMO-0099', tipo: 'Portátil', marca: 'Lenovo', modelo: 'E14', estado: 'bodega', asignadoA: '', asignadoCedula: '', proyecto: '', ultimoMtto: '', ultimoBackup: '', obs: '', pendientes: { mtto: false, backup: false }, historial: histE(1) };
+  const nuevoEq = { serial: 'DEMO-0099', tipo: 'Portátil', marca: 'Lenovo', modelo: 'E14', estado: 'bodega', sede: 'Bogotá', asignadoA: '', asignadoCedula: '', proyecto: '', ultimoMtto: '', ultimoBackup: '', obs: '', pendientes: { mtto: false, backup: false }, historial: histE(1) };
   await assertSucceeds(setDoc(doc(enc, 'equipos', 'eq-nuevo1'), nuevoEq));
   await assertFails(setDoc(doc(enc, 'equipos', 'eq-nuevo2'), Object.assign({}, nuevoEq, { estado: 'asignado' })));
   await assertSucceeds(setDoc(doc(enc, 'equipos', 'eq-nuevo1'), { obs: 'Se copiaron las fotos', ultimoBackup: '2026-11-20', historial: histE(2) }, { merge: true }));
@@ -830,12 +833,12 @@ await prueba('cuenta propia de Transporte: el Conductor registra una salida (veh
   await sembrar(db0 => setDoc(doc(db0, 'vehiculos', 've-l'), { placa: 'AAA111', estado: 'disponible', km: 1000, conductor: 'Persona', conductorCorreo: correoCuenta('lmV'), historial: H1, soat: '2027-01-01', tecno: '2027-01-01' }));
   const fotos = { frente: JPG, atras: JPG, izquierda: JPG, derecha: JPG, llantas: JPG };
   await assertSucceeds(lote(db, b => { b.update(doc(db, 'vehiculos', 've-l'), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: 'en-l' });
-    b.set(doc(db, 'entregas', 'en-l'), { vehiculoId: 've-l', km: 1100, tipo: 'salida', porRol: 'conductor', fotos, revision: REV_OK, conductorCorreo: correoCuenta('lmV') }); })); });
+    b.set(doc(db, 'entregas', 'en-l'), { vehiculoId: 've-l', km: 1100, tipo: 'salida', porRol: 'conductor', fotos, revision: REV_OK, conductorCorreo: correoCuenta('lmV'), sede: 'Bogotá' }); })); });
 await prueba('un carro con el SOAT o la técnico-mecánica vencidos (o sin fecha) no puede salir; el último día todavía sirve', async () => { const cond = await cuenta('lmV2', 'conductor'), tra = await cuenta('lmT2', 'carros');
   const fotos = { frente: JPG, atras: JPG, izquierda: JPG, derecha: JPG, llantas: JPG };
   const hoy = new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10), ayer = new Date(Date.now() - 29 * 3600 * 1000).toISOString().slice(0, 10);
   const sale = (db, id, ent) => lote(db, b => { b.update(doc(db, 'vehiculos', id), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: ent });
-    b.set(doc(db, 'entregas', ent), { vehiculoId: id, km: 1100, tipo: 'salida', porRol: db === cond ? 'conductor' : 'carros', fotos, revision: REV_OK, conductorCorreo: db === cond ? correoCuenta('lmV2') : '' }); });
+    b.set(doc(db, 'entregas', ent), { vehiculoId: id, km: 1100, tipo: 'salida', porRol: db === cond ? 'conductor' : 'carros', fotos, revision: REV_OK, conductorCorreo: db === cond ? correoCuenta('lmV2') : '', sede: 'Bogotá' }); });
   await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-p1'), { placa: 'AAA111', estado: 'disponible', km: 1000, conductor: 'Persona', conductorCorreo: correoCuenta('lmV2'), historial: H1, soat: ayer, tecno: '2027-01-01' });
     await setDoc(doc(d, 'vehiculos', 've-p2'), { placa: 'AAA111', estado: 'disponible', km: 1000, conductor: 'Persona', conductorCorreo: correoCuenta('lmV2'), historial: H1, soat: '2027-01-01', tecno: ayer });
     await setDoc(doc(d, 'vehiculos', 've-p3'), { placa: 'AAA111', estado: 'disponible', km: 1000, conductor: 'Persona', conductorCorreo: correoCuenta('lmV2'), historial: H1, soat: hoy, tecno: hoy }); });
@@ -844,7 +847,7 @@ await prueba('un carro con el SOAT o la técnico-mecánica vencidos (o sin fecha
   await assertSucceeds(sale(cond, 've-p3', 'en-p3'));
   await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-p4'), { placa: 'AAA111', estado: 'disponible', km: 1000, conductor: '', conductorCorreo: '', historial: H1, soat: ayer, tecno: '2027-01-01' }); });
   await assertFails(lote(tra, b => { b.update(doc(tra, 'vehiculos', 've-p4'), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: 'en-p4' });
-    b.set(doc(tra, 'entregas', 'en-p4'), { vehiculoId: 've-p4', km: 1100, tipo: 'salida', porRol: 'carros', fotos, revision: REV_OK, conductorCorreo: '' }); }));
+    b.set(doc(tra, 'entregas', 'en-p4'), { vehiculoId: 've-p4', km: 1100, tipo: 'salida', porRol: 'carros', fotos, revision: REV_OK, conductorCorreo: '', sede: 'Bogotá' }); }));
   // Poner al día los papeles y recién ahí salir sí se puede; y una llegada con papeles vencidos no se bloquea.
   await assertSucceeds(updateDoc(doc(tra, 'vehiculos', 've-p4'), { soat: '2027-06-30', historial: H2 })); });
 await prueba('cuenta propia Administrativo: registrar el acta (reunión realizada + acta lista)', async () => { const db = await cuenta('lmA', 'administrativo');
@@ -856,7 +859,7 @@ await prueba('cuenta propia Encargado de equipos: entregar un equipo con su acta
   await sembrar(d => setDoc(doc(d, 'equipos', 'eq-l'), { serial: 'S1', estado: 'bodega', historial: H1, asignadoA: '', asignadoCedula: '', proyecto: '' }));
   const paso = { fecha: '2026-11-20T10:00:00Z', texto: 'Entregado', por: 'Fabián', hojaId: 'ac7', tipo: 'entrega' };
   await assertSucceeds(lote(db, b => { b.update(doc(db, 'equipos', 'eq-l'), { estado: 'asignado', asignadoA: 'Persona Uno', asignadoCedula: '123456', proyecto: 'P', historial: H1.concat([paso]) });
-    b.set(doc(db, 'hojas', 'ac7'), { numero: 7, porRol: 'equipos', revision: 'pendiente', devoluciones: [], persona: 'Persona Uno', cedula: '123456', equipos: [{ serial: 'S1' }], otros: [], firmaPersona: PNG }); })); });
+    b.set(doc(db, 'hojas', 'ac7'), { numero: 7, porRol: 'equipos', sede: 'Bogotá', revision: 'pendiente', devoluciones: [], persona: 'Persona Uno', cedula: '123456', equipos: [{ serial: 'S1' }], otros: [], firmaPersona: PNG }); })); });
 await prueba('cuenta propia de Compras informa lo que hay y cuenta propia de Profesional confirma SU asistencia', async () => {
   await sembrar(async d => { await setDoc(doc(d, 'necesidades', 'ne-i'), { reunionId: 're-l', tipo: 'refrigerios', responsableRol: 'jefe', estado: 'pendiente', informes: [] });
     await setDoc(doc(d, 'necesidades', 'ne-as'), { reunionId: 're-l', tipo: 'asistencia', responsableRol: 'profesional', responsableCorreo: correoCuenta('lmQ'), estado: 'pendiente' }); });
@@ -913,7 +916,7 @@ await prueba('Plan de mantenimiento: sigue sin poderse cambiar otro dato del car
 console.log('Fase 10: tanqueos (combustible, con la foto del recibo)');
 await limpiar();
 // El carro ve-t1 es de un conductor (por defecto la cuenta «tqCon»; las demás pruebas de conductor de este bloque usan esa misma cuenta) y cada tanqueo lleva el correo de ese conductor.
-const TQ = extra => Object.assign({ vehiculoId: 've-t1', placa: 'AAA111', fecha: '2026-11-25T10:00:00Z', km: 45500, galones: 12.5, valor: 160000, lleno: true, foto: JPG, por: 'Persona', porRol: 'conductor', conductorCorreo: correoCuenta('tqCon') }, extra);
+const TQ = extra => Object.assign({ vehiculoId: 've-t1', placa: 'AAA111', fecha: '2026-11-25T10:00:00Z', km: 45500, galones: 12.5, valor: 160000, lleno: true, foto: JPG, por: 'Persona', porRol: 'conductor', conductorCorreo: correoCuenta('tqCon'), sede: 'Bogotá' }, extra);
 const sembrarT = (dueno = correoCuenta('tqCon')) => sembrar(d => setDoc(doc(d, 'vehiculos', 've-t1'), { placa: 'AAA111', estado: 'disponible', km: 45210, conductor: 'Persona', conductorCorreo: dueno, historial: H1, soat: '2027-01-01', tecno: '2027-01-01' }));
 await prueba('Tanqueos: el Conductor, Transporte, la Jefe (y una Bodega con el nivel que le dé la Jefe) crean un tanqueo a su nombre; Bodega sin ese nivel no', async () => {
   await sembrarT();
@@ -1004,7 +1007,7 @@ await prueba('Tanqueos: un lote de 100 tanqueos de una cuenta propia cabe en el 
 
 console.log('Fase 11: equipos (baja, verificación y compra/garantía)');
 await limpiar();
-const EQ11 = extra => Object.assign({ serial: 'S1', tipo: 'Portátil', marca: 'Lenovo', modelo: 'E14', estado: 'bodega', asignadoA: '', asignadoCedula: '', proyecto: '', ultimoMtto: '', ultimoBackup: '', obs: '', pendientes: { mtto: false, backup: false }, historial: H1 }, extra);
+const EQ11 = extra => Object.assign({ serial: 'S1', tipo: 'Portátil', marca: 'Lenovo', modelo: 'E14', estado: 'bodega', sede: 'Bogotá', asignadoA: '', asignadoCedula: '', proyecto: '', ultimoMtto: '', ultimoBackup: '', obs: '', pendientes: { mtto: false, backup: false }, historial: H1 }, extra);
 const BP = extra => Object.assign({ motivo: 'danado', nota: 'No enciende y no tiene arreglo', por: 'Persona', porRol: 'equipos', en: '2026-11-25' }, extra);
 const sembrarEq = (id, extra) => sembrar(d => setDoc(doc(d, 'equipos', id), EQ11(extra)));
 await prueba('Baja: el Encargado pide la baja de un equipo en bodega y de uno en Recibidos, con su línea de historial', async () => {
@@ -1072,7 +1075,7 @@ await prueba('Baja: lo pedido o lo dado de baja directo lleva el rol de quien lo
 await prueba('Baja: un equipo con la baja pedida no se entrega (su solicitud quedaría colgada); uno sin baja pedida sí', async () => {
   await sembrarEq('eq-h1', { bajaPedida: BP() }); await sembrarEq('eq-h2'); const enc = await cuenta('bjEnc9', 'equipos');
   const paso = hojaId => ({ fecha: '2026-11-20T10:00:00Z', texto: 'Entregado', por: 'Fabián', hojaId, tipo: 'entrega' });
-  const hoja = n => ({ numero: n, porRol: 'equipos', revision: 'pendiente', devoluciones: [], persona: 'Persona Uno', cedula: '123456', equipos: [{ serial: 'S1' }], otros: [], firmaPersona: PNG });
+  const hoja = n => ({ numero: n, porRol: 'equipos', sede: 'Bogotá', revision: 'pendiente', devoluciones: [], persona: 'Persona Uno', cedula: '123456', equipos: [{ serial: 'S1' }], otros: [], firmaPersona: PNG });
   const entrega = id => ({ estado: 'asignado', asignadoA: 'Persona Uno', asignadoCedula: '123456', proyecto: 'P', historial: H1.concat([paso(id)]) });
   await assertFails(lote(enc, b => { b.update(doc(enc, 'equipos', 'eq-h1'), entrega('ac81')); b.set(doc(enc, 'hojas', 'ac81'), hoja(81)); }));
   await assertSucceeds(lote(enc, b => { b.update(doc(enc, 'equipos', 'eq-h2'), entrega('ac82')); b.set(doc(enc, 'hojas', 'ac82'), hoja(82)); })); });
@@ -1280,9 +1283,9 @@ console.log('Fase 14: reservas de carro');
 await limpiar();
 // Cada carro tiene su conductor asignado (nombre y correo); aprobar una reserva copia ese correo.
 const CC14 = correoCuenta('rsCondCar');
-const VE14 = o => Object.assign({ placa: 'ABC123', marca: 'Toyota', modelo: 'Hilux', estado: 'disponible', km: 1000, conductor: 'Persona', conductorCorreo: CC14, historial: H1, soat: '2027-01-01', tecno: '2027-01-01' }, o);
-/** Una reserva pedida por una cuenta (su correo va dentro, como lo exigen las reglas). */
-const RS = (uid, rol, o = {}) => Object.assign({ fecha: '2026-12-05', hora: '08:30', destino: 'Maicao: llevar documentos', motivo: 'Entregar los contratos firmados', estado: 'pedida', por: 'Persona ' + uid, porRol: rol, pideCorreo: correoCuenta(uid), en: '2026-11-25' }, o);
+const VE14 = o => Object.assign({ placa: 'ABC123', marca: 'Toyota', modelo: 'Hilux', estado: 'disponible', sede: 'Bogotá', km: 1000, conductor: 'Persona', conductorCorreo: CC14, historial: H1, soat: '2027-01-01', tecno: '2027-01-01' }, o);
+/** Una reserva pedida por una cuenta (su correo y su sede van dentro, como lo exigen las reglas). */
+const RS = (uid, rol, o = {}) => Object.assign({ fecha: '2026-12-05', hora: '08:30', destino: 'Maicao: llevar documentos', motivo: 'Entregar los contratos firmados', estado: 'pedida', por: 'Persona ' + uid, porRol: rol, pideCorreo: correoCuenta(uid), en: '2026-11-25', sede: 'Bogotá' }, o);
 const APRUEBA = (uid, o = {}) => Object.assign({ estado: 'aprobada', vehiculoId: 've-r1', placa: 'ABC123', conductor: 'Oscar Farfán', conductorCorreo: CC14, decidePor: 'Persona ' + uid, decideCorreo: correoCuenta(uid), decideEn: '2026-11-25' }, o);
 const RECHAZA = (uid, o = {}) => Object.assign({ estado: 'rechazada', motivoRechazo: 'Ese día no hay carro libre', decidePor: 'Persona ' + uid, decideCorreo: correoCuenta(uid), decideEn: '2026-11-25' }, o);
 const sembrarRs = (id, rol, quien, o = {}) => sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-r1'), VE14()); await setDoc(doc(d, 'reservas', id), RS(quien, rol, o)); });
@@ -1380,7 +1383,7 @@ await prueba('Reservas: solo la Jefe las borra; la Jefe de prueba las carga con 
 const FT14 = { frente: JPG, atras: JPG, izquierda: JPG, derecha: JPG, llantas: JPG };
 const salidaConReserva = async (uid, ve, resId, entId, extra = {}) => { const db = await cuenta(uid, 'conductor');
   return lote(db, b => { b.update(doc(db, 'vehiculos', ve), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: entId });
-    b.set(doc(db, 'entregas', entId), Object.assign({ vehiculoId: ve, km: 1100, tipo: 'salida', porRol: 'conductor', fotos: FT14, revision: REV_OK, conductorCorreo: correoCuenta(uid) }, resId ? { reservaId: resId } : {}, extra)); }); };
+    b.set(doc(db, 'entregas', entId), Object.assign({ vehiculoId: ve, km: 1100, tipo: 'salida', porRol: 'conductor', fotos: FT14, revision: REV_OK, conductorCorreo: correoCuenta(uid), sede: 'Bogotá' }, resId ? { reservaId: resId } : {}, extra)); }); };
 await prueba('Salida de un carro con reserva: el Conductor la registra ligada a una reserva aprobada de ese mismo carro', async () => {
   await sembrar(async d => { await setDoc(doc(d, 'vehiculos', 've-r2'), VE14({ conductorCorreo: correoCuenta('rsEn1') })); await setDoc(doc(d, 'reservas', 'rs-en1'), RS('rsEn0', 'carros', { estado: 'aprobada', vehiculoId: 've-r2', placa: 'ABC123', conductor: 'Persona', conductorCorreo: correoCuenta('rsEn1') })); });
   await assertSucceeds(salidaConReserva('rsEn1', 've-r2', 'rs-en1', 'en-rs1')); });
@@ -1399,17 +1402,17 @@ await prueba('Salida de un carro: con un punto crítico mal (frenos, llantas, lu
   await sembrar(d => setDoc(doc(d, 'vehiculos', 've-c6'), VE14({ estado: 'en-uso', conductorCorreo: correoCuenta('rsCr5') })));
   const db = await cuenta('rsCr5', 'conductor');
   await assertSucceeds(lote(db, b => { b.update(doc(db, 'vehiculos', 've-c6'), { estado: 'disponible', km: 1100, historial: H2, ultimaEntrega: 'en-cr6' });
-    b.set(doc(db, 'entregas', 'en-cr6'), { vehiculoId: 've-c6', km: 1100, tipo: 'llegada', porRol: 'conductor', fotos: FT14, revision: Object.assign({}, REV_OK, { luces: false }), conductorCorreo: correoCuenta('rsCr5') }); })); });
+    b.set(doc(db, 'entregas', 'en-cr6'), { vehiculoId: 've-c6', km: 1100, tipo: 'llegada', porRol: 'conductor', fotos: FT14, revision: Object.assign({}, REV_OK, { luces: false }), conductorCorreo: correoCuenta('rsCr5'), sede: 'Bogotá' }); })); });
 await prueba('Salida de un carro sin reserva (reunión o viaje suelto): sigue como antes', async () => {
   await sembrar(d => setDoc(doc(d, 'vehiculos', 've-r6'), VE14({ conductorCorreo: correoCuenta('rsEn5') })));
   await assertSucceeds(salidaConReserva('rsEn5', 've-r6', '', 'en-rs5')); });
 
 console.log('Fase 15: cada carro tiene su conductor asignado (nombre y correo), y novedades, tanqueos y salidas llevan ese correo');
 await limpiar();
-const CA = o => Object.assign({ placa: 'ABC123', marca: 'Toyota', modelo: 'Hilux', estado: 'disponible', km: 1000, conductor: 'Persona Uno', conductorCorreo: correoCuenta('caUno'), historial: H1, soat: '2027-01-01', tecno: '2027-01-01' }, o);
+const CA = o => Object.assign({ placa: 'ABC123', marca: 'Toyota', modelo: 'Hilux', estado: 'disponible', sede: 'Bogotá', km: 1000, conductor: 'Persona Uno', conductorCorreo: correoCuenta('caUno'), historial: H1, soat: '2027-01-01', tecno: '2027-01-01' }, o);
 const sembrarCA = (id, o) => sembrar(d => setDoc(doc(d, 'vehiculos', id), CA(o)));
-const NOV = o => Object.assign({ vehiculoId: 've-ca1', placa: 'ABC123', tipo: 'rayon', fecha: '2026-11-25T10:00:00Z', km: 1000, descripcion: 'Rayón en la puerta', foto: JPG, reporta: 'Persona', reportaRol: 'conductor', costo: 0, revisada: false, revisadaPor: '', revisadaEn: '', nota: '', conductorCorreo: correoCuenta('caUno') }, o);
-const ENT = o => { const r = Object.assign({ vehiculoId: 've-ca1', km: 1100, tipo: 'salida', porRol: 'conductor', fotos: { frente: JPG, atras: JPG, izquierda: JPG, derecha: JPG, llantas: JPG }, revision: REV_OK, conductorCorreo: correoCuenta('caUno') }, o);
+const NOV = o => Object.assign({ vehiculoId: 've-ca1', placa: 'ABC123', tipo: 'rayon', fecha: '2026-11-25T10:00:00Z', km: 1000, descripcion: 'Rayón en la puerta', foto: JPG, reporta: 'Persona', reportaRol: 'conductor', costo: 0, revisada: false, revisadaPor: '', revisadaEn: '', nota: '', conductorCorreo: correoCuenta('caUno'), sede: 'Bogotá' }, o);
+const ENT = o => { const r = Object.assign({ vehiculoId: 've-ca1', km: 1100, tipo: 'salida', porRol: 'conductor', fotos: { frente: JPG, atras: JPG, izquierda: JPG, derecha: JPG, llantas: JPG }, revision: REV_OK, conductorCorreo: correoCuenta('caUno'), sede: 'Bogotá' }, o);
   if (o && 'conductorCorreo' in o && o.conductorCorreo === undefined) delete r.conductorCorreo; return r; };   // «conductorCorreo: undefined» = sin ese campo
 await prueba('Carro asignado: Transporte y la Jefe asignan el conductor (nombre y correo juntos, con una línea de historial)', async () => {
   for (const [uid, rol] of [['caTra', 'carros'], ['caJef', 'jefe']]) { await sembrarCA('ve-as-' + uid);
@@ -1534,14 +1537,19 @@ await prueba('Persona de prueba (Oscar, Conductor): lo mismo, por su correo; nad
   await assertSucceeds(getDoc(doc(db, 'vehiculos', 've-os1'))); await assertFails(getDoc(doc(db, 'vehiculos', 've-os2')));
   await assertSucceeds(getDocs(query(collection(db, 'tanqueos'), where('conductorCorreo', '==', CORREOS.conductor)))); await assertFails(getDocs(collection(db, 'tanqueos')));
   await assertFails(getDocs(query(collection(db, 'tanqueos'), where('conductorCorreo', '==', 'rafael.ospino@example.com')))); });
-await prueba('Transporte, la Jefe, el Gerente y Consulta (cuentas propias) y sus personas de prueba leen todos los carros y todo lo de ellos', async () => {
-  for (const [uid, rol] of [['lcTra', 'carros'], ['lcJef', 'jefe'], ['lcGer', 'gerente'], ['lcCns', 'consulta']]) { const db = await cuenta(uid, rol);
+await prueba('Transporte (con su sede o «todasSedes»), la Jefe, el Gerente y Consulta leen los carros que les tocan', async () => {
+  const tra = await cuenta('lcTra', 'carros');
+  for (const [col, pre] of COLS_LC) { await assertSucceeds(getDoc(doc(tra, col, pre + '2'))); const l = await assertSucceeds(getDocs(query(collection(tra, col), where('sede', '==', 'Bogotá')))); if (l.size < 3) throw new Error('carros ' + col + ': solo llegaron ' + l.size); }
+  await assertSucceeds(getDocs(query(collection(tra, 'reservas'), where('sede', '==', 'Bogotá'))));
+  for (const [uid, rol] of [['lcJef', 'jefe'], ['lcGer', 'gerente'], ['lcCns', 'consulta']]) { const db = await cuenta(uid, rol);
     for (const [col, pre] of COLS_LC) { await assertSucceeds(getDoc(doc(db, col, pre + '2'))); const l = await assertSucceeds(getDocs(collection(db, col))); if (l.size < 3) throw new Error(rol + ' ' + col + ': solo llegaron ' + l.size); }
     await assertSucceeds(getDocs(collection(db, 'reservas'))); }
   for (const rol of ['carros', 'jefe', 'gerente', 'consulta']) { const db = prueba_(rol); await assertSucceeds(getDocs(collection(db, 'vehiculos'))); await assertSucceeds(getDocs(collection(db, 'tanqueos'))); await assertSucceeds(getDocs(collection(db, 'reservas'))); } });
-await prueba('Un Conductor al que la Jefe le sube el nivel (a «Transporte (autoriza)» o «Solo ver») ve todos los carros; con «Sin acceso» no ve ni el suyo', async () => {
-  for (const [uid, nivelV] of [['lcSube1', 'autoriza'], ['lcSube2', 'ver']]) { const db = await cuenta(uid, 'conductor', { permisos: { vehiculos: nivelV } });
-    await assertSucceeds(getDocs(collection(db, 'vehiculos'))); await assertSucceeds(getDoc(doc(db, 'vehiculos', 've-lc2'))); }
+await prueba('Un Conductor al que la Jefe le sube el nivel (a «Transporte (autoriza)» o «Solo ver») ve todos los carros que le tocan; con «Sin acceso» no ve ni el suyo', async () => {
+  const s1 = await cuenta('lcSube1', 'conductor', { permisos: { vehiculos: 'autoriza' } });
+  await assertSucceeds(getDocs(query(collection(s1, 'vehiculos'), where('sede', '==', 'Bogotá')))); await assertSucceeds(getDoc(doc(s1, 'vehiculos', 've-lc2')));
+  const s2 = await cuenta('lcSube2', 'conductor', { permisos: { vehiculos: 'ver' } });
+  await assertSucceeds(getDocs(collection(s2, 'vehiculos'))); await assertSucceeds(getDoc(doc(s2, 'vehiculos', 've-lc2')));
   const sin = await cuenta('lcUno', 'conductor', { permisos: { vehiculos: 'no' } }); await assertFails(getDoc(doc(sin, 'vehiculos', 've-lc1'))); await assertFails(getDocs(query(collection(sin, 'vehiculos'), where('conductorCorreo', '==', CORREO_UNO)))); });
 await prueba('Sin Vehículos (Colaborador) o sin sesión: no se lee nada de esto', async () => {
   const col = await cuenta('lcCol', 'colaborador');
@@ -1629,10 +1637,11 @@ await prueba('veCantidades: quien solo pide lee los artículos con la función e
   await assertFails(getDoc(doc(await cuenta('fnCan3', 'profesional'), 'articulos', 'ar-d1')));
   await assertFails(getDoc(doc(await cuenta('fnCan4', 'asistente', { funciones: { veCantidades: false } }), 'articulos', 'ar-d1')));
   await assertSucceeds(getDoc(doc(await cuenta('fnCan5', 'asistente'), 'articulos', 'ar-d1'))); });
-await prueba('veTodosCarros: un Conductor con la función lee todos los carros y listas sin filtro; quien mira con «no» solo ve el suyo', async () => {
+await prueba('veTodosCarros: un Conductor con la función lee todos los carros de su sede; quien mira con «no» solo ve el suyo', async () => {
   await sembrarLC();
   const todos = await cuenta('lcUno', 'conductor', { funciones: { veTodosCarros: true } });
-  await assertSucceeds(getDoc(doc(todos, 'vehiculos', 've-lc2'))); await assertSucceeds(getDocs(collection(todos, 'vehiculos'))); await assertSucceeds(getDocs(collection(todos, 'tanqueos'))); await assertSucceeds(getDocs(collection(todos, 'reservas')));
+  await assertSucceeds(getDoc(doc(todos, 'vehiculos', 've-lc2'))); await assertSucceeds(getDocs(query(collection(todos, 'vehiculos'), where('sede', '==', 'Bogotá'))));
+  await assertSucceeds(getDocs(query(collection(todos, 'tanqueos'), where('sede', '==', 'Bogotá')))); await assertSucceeds(getDocs(query(collection(todos, 'reservas'), where('sede', '==', 'Bogotá'))));
   const ver = await cuenta('lcDos', 'consulta', { funciones: { veTodosCarros: false } });
   await assertFails(getDoc(doc(ver, 'vehiculos', 've-lc1'))); await assertSucceeds(getDoc(doc(ver, 'vehiculos', 've-lc2'))); await assertFails(getDocs(collection(ver, 'vehiculos')));
   await assertSucceeds(getDocs(query(collection(ver, 'novedades'), where('conductorCorreo', '==', CORREO_DOS))));
@@ -1752,7 +1761,7 @@ await limpiar();
 await sembrar(async d => {
   await setDoc(doc(d, 'vehiculos', 've-m2'), CA({})); await setDoc(doc(d, 'reservas', 'rs-m2'), RS('m2Pide', 'conductor'));
   await setDoc(doc(d, 'novedades', 'no-m2'), NOV({ vehiculoId: 've-m2' })); await setDoc(doc(d, 'entregas', 'en-m2'), ENT({ vehiculoId: 've-m2' }));
-  await setDoc(doc(d, 'tanqueos', 'ta-m2'), { vehiculoId: 've-m2', placa: 'ABC123', fecha: '2026-11-25T10:00:00Z', km: 1000, galones: 10, valor: 100000, lleno: true, foto: JPG, por: 'P', porRol: 'conductor', conductorCorreo: correoCuenta('caUno') });
+  await setDoc(doc(d, 'tanqueos', 'ta-m2'), { vehiculoId: 've-m2', placa: 'ABC123', fecha: '2026-11-25T10:00:00Z', km: 1000, galones: 10, valor: 100000, lleno: true, foto: JPG, por: 'P', porRol: 'conductor', conductorCorreo: correoCuenta('caUno'), sede: 'Bogotá' });
   await setDoc(doc(d, 'reuniones', 're-m2'), { comunidad: 'X', fecha: '2026-12-05', estado: 'programada', historial: [] });
   await setDoc(doc(d, 'necesidades', 'ne-m2a'), { reunionId: 're-m2', tipo: 'carros', responsableRol: 'jefe', estado: 'pendiente', informes: [] });
   await setDoc(doc(d, 'necesidades', 'ne-m2b'), { reunionId: 're-m2', tipo: 'refrigerios', responsableRol: 'jefe', estado: 'pendiente', informes: [] }); });
@@ -1776,7 +1785,7 @@ await prueba('Andrés no crea una salida ni una llegada, ni una novedad, ni un t
   await assertFails(lote(db, b => { b.update(doc(db, 'vehiculos', 've-m2'), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: 'en-m2x' });
     b.set(doc(db, 'entregas', 'en-m2x'), ENT({ vehiculoId: 've-m2', porRol: 'asistente' })); }));
   await assertFails(setDoc(doc(db, 'novedades', 'no-m2x'), NOV({ vehiculoId: 've-m2', reportaRol: 'asistente' })));
-  await assertFails(setDoc(doc(db, 'tanqueos', 'ta-m2x'), { vehiculoId: 've-m2', placa: 'ABC123', fecha: '2026-11-25T10:00:00Z', km: 1100, galones: 10, valor: 100000, lleno: true, foto: JPG, por: 'P', porRol: 'asistente', conductorCorreo: correoCuenta('caUno') })); });
+  await assertFails(setDoc(doc(db, 'tanqueos', 'ta-m2x'), { vehiculoId: 've-m2', placa: 'ABC123', fecha: '2026-11-25T10:00:00Z', km: 1100, galones: 10, valor: 100000, lleno: true, foto: JPG, por: 'P', porRol: 'asistente', conductorCorreo: correoCuenta('caUno'), sede: 'Bogotá' })); });
 await prueba('Andrés no revisa una novedad de un carro', () => assertFails(updateDoc(doc(prueba_('asistente'), 'novedades', 'no-m2'), { costo: 1000, nota: 'ok', revisada: true, revisadaPor: 'Andrés', revisadaEn: '2026-11-26' })));
 await prueba('Andrés no informa qué carros hay en una reunión (es de Transporte); la comida sí la sigue informando Bodega', async () => {
   await assertFails(updateDoc(doc(prueba_('asistente'), 'necesidades', 'ne-m2a'), INFORME()));
@@ -1935,10 +1944,10 @@ await prueba('Novedad con foto de la cámara: pasa con fotoInfo y servidorEn vá
   await assertSucceeds(setDoc(doc(con, 'novedades', 'no-fi4'), NOV({ fotoInfo: INFO({ origen: 'archivo', gps: 'no-hay', lat: null, lon: null, precision: null }), servidorEn: serverTimestamp() }))); });
 await prueba('Novedad: servidorEn inventado (hora del teléfono, de ayer o un texto) se niega', async () => {
   const con = await cuenta('caUno', 'conductor');
-  await assertFails(setDoc(doc(con, 'novedades', 'no-fi5'), NOV({ fotoInfo: INFO(), servidorEn: new Date() })));
+  await assertFails(setDoc(doc(con, 'novedades', 'no-fi5'), NOV({ fotoInfo: INFO(), servidorEn: new Date(Date.now() - 60000) })));
   await assertFails(setDoc(doc(con, 'novedades', 'no-fi6'), NOV({ fotoInfo: INFO(), servidorEn: Timestamp.fromDate(new Date(Date.now() - 86400000)) })));
   await assertFails(setDoc(doc(con, 'novedades', 'no-fi7'), NOV({ fotoInfo: INFO(), servidorEn: '2026-11-25T10:00:00Z' })));
-  await assertFails(setDoc(doc(con, 'novedades', 'no-fi8'), NOV({ servidorEn: new Date() }))); });
+  await assertFails(setDoc(doc(con, 'novedades', 'no-fi8'), NOV({ servidorEn: new Date(Date.now() - 60000) }))); });
 await prueba('Novedad: fotoInfo con claves de más (el texto del sello), claves de menos o valores malos se niega', async () => {
   const con = await cuenta('caUno', 'conductor'), ok_ = serverTimestamp;
   for (const [n, info] of [['a', INFO({ sello: ['x'] })], ['b', INFO({ tomadas: {} })], ['c', INFO({ gps: 'quizas' })], ['d', INFO({ origen: 'otro' })], ['e', INFO({ lat: '11.5' })], ['f', INFO({ lat: 91 })], ['g', INFO({ lon: -181 })], ['h', INFO({ precision: -1 })], ['i', INFO({ tomadaEn: 20261125 })], ['j', INFO({ tomadaEn: 'x'.repeat(41) })], ['k', 'hola'], ['l', ['a']]])
@@ -1950,7 +1959,7 @@ await prueba('Tanqueo con foto de la cámara: pasa con datos válidos y sin ello
   await assertSucceeds(setDoc(doc(con, 'tanqueos', 'ta-fi1'), TQ2({ fotoInfo: INFO(), servidorEn: serverTimestamp() })));
   await assertSucceeds(setDoc(doc(con, 'tanqueos', 'ta-fi2'), TQ2({})));
   await assertSucceeds(setDoc(doc(con, 'tanqueos', 'ta-fi3'), TQ2({ fotoInfo: SIN_GPS, servidorEn: serverTimestamp() })));
-  await assertFails(setDoc(doc(con, 'tanqueos', 'ta-fi4'), TQ2({ fotoInfo: INFO(), servidorEn: new Date() })));
+  await assertFails(setDoc(doc(con, 'tanqueos', 'ta-fi4'), TQ2({ fotoInfo: INFO(), servidorEn: new Date(Date.now() - 60000) })));
   await assertFails(setDoc(doc(con, 'tanqueos', 'ta-fi5'), TQ2({ fotoInfo: INFO({ sello: ['x'] }), servidorEn: serverTimestamp() })));
   await assertFails(setDoc(doc(con, 'tanqueos', 'ta-fi6'), TQ2({ fotoInfo: INFO({ gps: 'quizas' }), servidorEn: serverTimestamp() }))); });
 await prueba('Salida y llegada con fotos de la cámara: pasa con datos válidos y sin ellos; se niega con servidorEn inventado o claves de más', async () => {
@@ -1959,24 +1968,24 @@ await prueba('Salida y llegada con fotos de la cámara: pasa con datos válidos 
   const sale = (id, ent, extra) => lote(con, b => { b.update(doc(con, 'vehiculos', id), { estado: 'en-uso', km: 1100, historial: H2, ultimaEntrega: ent }); b.set(doc(con, 'entregas', ent), ENT(Object.assign({ vehiculoId: id }, extra))); });
   await assertSucceeds(sale('ve-fi1', 'en-fi1', { fotoInfo: INFO(), servidorEn: serverTimestamp() }));
   await assertSucceeds(sale('ve-fi2', 'en-fi2', {}));
-  await assertFails(sale('ve-fi3', 'en-fi3', { fotoInfo: INFO(), servidorEn: new Date() }));
+  await assertFails(sale('ve-fi3', 'en-fi3', { fotoInfo: INFO(), servidorEn: new Date(Date.now() - 60000) }));
   await assertFails(sale('ve-fi4', 'en-fi4', { fotoInfo: INFO({ sello: ['x'] }), servidorEn: serverTimestamp() })); });
 await prueba('Salida con reserva aprobada y con fotos de la cámara: sigue pasando (no se pasa del límite de lecturas de las reglas) y niega el servidorEn falso', async () => {
   await sembrar(async d => { for (const [v, dueno] of [['ve-fr1', 'fiRs1'], ['ve-fr2', 'fiRs2']]) { await setDoc(doc(d, 'vehiculos', v), VE14({ conductorCorreo: correoCuenta(dueno) }));
     await setDoc(doc(d, 'reservas', 'rs-' + v), RS('rsEn0', 'carros', { estado: 'aprobada', vehiculoId: v, placa: 'ABC123', conductor: 'Persona', conductorCorreo: correoCuenta(dueno) })); } });
   await assertSucceeds(salidaConReserva('fiRs1', 've-fr1', 'rs-ve-fr1', 'en-fr1', { fotoInfo: INFO(), servidorEn: serverTimestamp() }));
-  await assertFails(salidaConReserva('fiRs2', 've-fr2', 'rs-ve-fr2', 'en-fr2', { fotoInfo: INFO(), servidorEn: new Date() })); });
+  await assertFails(salidaConReserva('fiRs2', 've-fr2', 'rs-ve-fr2', 'en-fr2', { fotoInfo: INFO(), servidorEn: new Date(Date.now() - 60000) })); });
 await prueba('Factura de una compra: al registrarla (autorizada o sin autorización) acepta fotoInfo y servidorEn válidos y niega los falsos', async () => {
   await sembrar(async db => { for (const i of [1, 2, 3]) await setDoc(doc(db, 'compras', 'co-fi' + i), compra({ estado: 'autorizado', valorAprox: 1000000 })); });
   const cmp = await cuenta('fiCom', 'compras'), paga = extra => Object.assign({ estado: 'comprado', proveedor: 'X', valorReal: 50000, fechaCompra: '2026-11-25', factura: FOTO, compradaPorCorreo: correoCuenta('fiCom'), historial: H1 }, extra);
   await assertSucceeds(updateDoc(doc(cmp, 'compras', 'co-fi1'), paga({ fotoInfo: INFO(), servidorEn: serverTimestamp() })));
-  await assertFails(updateDoc(doc(cmp, 'compras', 'co-fi2'), paga({ fotoInfo: INFO(), servidorEn: new Date() })));
+  await assertFails(updateDoc(doc(cmp, 'compras', 'co-fi2'), paga({ fotoInfo: INFO(), servidorEn: new Date(Date.now() - 60000) })));
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-fi3'), paga({ fotoInfo: INFO({ sello: ['x'] }), servidorEn: serverTimestamp() })));
   await assertSucceeds(updateDoc(doc(cmp, 'compras', 'co-fi3'), paga({})));
   const sin = extra => nueva(correoCuenta('fiCom'), Object.assign({ estado: 'sin-autorizar', pideRol: 'compras', pideUid: 'fiCom', valorAprox: 15, lineas: [], cotizaciones: [], factura: FOTO }, extra));
   await assertSucceeds(setDoc(doc(cmp, 'compras', 'co-fi4'), sin({ fotoInfo: INFO(), servidorEn: serverTimestamp() })));
   await assertSucceeds(setDoc(doc(cmp, 'compras', 'co-fi5'), sin({})));
-  await assertFails(setDoc(doc(cmp, 'compras', 'co-fi6'), sin({ fotoInfo: INFO(), servidorEn: new Date() })));
+  await assertFails(setDoc(doc(cmp, 'compras', 'co-fi6'), sin({ fotoInfo: INFO(), servidorEn: new Date(Date.now() - 60000) })));
   await assertFails(setDoc(doc(cmp, 'compras', 'co-fi7'), sin({ fotoInfo: INFO({ gps: 'x' }), servidorEn: serverTimestamp() }))); });
 await prueba('Lista firmada de una reunión: el acta acepta fotoInfo y servidorEn válidos y niega los falsos', async () => {
   const db = await cuenta('fiAdm', 'administrativo');
@@ -1984,10 +1993,128 @@ await prueba('Lista firmada de una reunión: el acta acepta fotoInfo y servidorE
     await setDoc(doc(d, 'necesidades', 'ne-fi' + i), { reunionId: 're-fi' + i, tipo: 'acta', responsableRol: 'administrativo', estado: 'pendiente', fechaReunion: '2020-01-01' }); } });
   const acta = (i, extra) => lote(db, b => { b.update(doc(db, 'reuniones', 're-fi' + i), { estado: 'realizada', historial: H2, actaId: 'ne-fi' + i });
     b.update(doc(db, 'necesidades', 'ne-fi' + i), Object.assign({ estado: 'listo', por: 'Natalia', en: '2026-11-20', acta: { asistentes: 10, foto: FOTO } }, extra)); });
-  await assertFails(acta(1, { fotoInfo: INFO(), servidorEn: new Date() }));
+  await assertFails(acta(1, { fotoInfo: INFO(), servidorEn: new Date(Date.now() - 60000) }));
   await assertFails(acta(1, { fotoInfo: INFO({ sello: ['x'] }), servidorEn: serverTimestamp() }));
   await assertSucceeds(acta(1, { fotoInfo: INFO(), servidorEn: serverTimestamp() }));
   await assertSucceeds(acta(2, {})); });
+
+console.log('Fase 20: sedes (Bogotá, Riohacha y Guamal) y permiso extra «todasSedes»');
+await limpiar();
+const C_HERNAN = 'conductor.riohacha.hernan.brito@example.com', C_YESID = 'conductor.guamal.yesid.pabon@example.com';
+const C_ANA = 'carros.riohacha.ana.fuentes@example.com', C_EDWIN = 'carros.guamal.edwin.castano@example.com';
+const C_KEVIN = 'equipos.riohacha.kevin.solano@example.com', C_MONICA = 'equipos.guamal.monica.rangel@example.com';
+const dbHernan = comoPrueba('uid-hernan', C_HERNAN), dbAna = comoPrueba('uid-ana', C_ANA), dbEdwin = comoPrueba('uid-edwin', C_EDWIN);
+const dbKevin = comoPrueba('uid-kevin', C_KEVIN), dbMonica = comoPrueba('uid-monica', C_MONICA);
+await sembrar(async d => {
+  await setDoc(doc(d, 'vehiculos', 've-s-bog'), CA({ placa: 'BOG111', sede: 'Bogotá', conductor: 'Oscar Farfán', conductorCorreo: CORREOS.conductor }));
+  await setDoc(doc(d, 'vehiculos', 've-s-rio'), CA({ placa: 'RIO222', sede: 'Riohacha', conductor: 'Hernán Brito', conductorCorreo: C_HERNAN }));
+  await setDoc(doc(d, 'vehiculos', 've-s-gua'), CA({ placa: 'GUA333', sede: 'Guamal', conductor: 'Yesid Pabón', conductorCorreo: C_YESID }));
+  await setDoc(doc(d, 'novedades', 'no-s-bog'), NOV({ vehiculoId: 've-s-bog', placa: 'BOG111', sede: 'Bogotá', conductorCorreo: CORREOS.conductor }));
+  await setDoc(doc(d, 'novedades', 'no-s-rio'), NOV({ vehiculoId: 've-s-rio', placa: 'RIO222', sede: 'Riohacha', conductorCorreo: C_HERNAN }));
+  await setDoc(doc(d, 'novedades', 'no-s-gua'), NOV({ vehiculoId: 've-s-gua', placa: 'GUA333', sede: 'Guamal', conductorCorreo: C_YESID }));
+  await setDoc(doc(d, 'tanqueos', 'ta-s-bog'), TQ({ vehiculoId: 've-s-bog', placa: 'BOG111', sede: 'Bogotá', conductorCorreo: CORREOS.conductor }));
+  await setDoc(doc(d, 'tanqueos', 'ta-s-rio'), TQ({ vehiculoId: 've-s-rio', placa: 'RIO222', sede: 'Riohacha', conductorCorreo: C_HERNAN }));
+  await setDoc(doc(d, 'tanqueos', 'ta-s-gua'), TQ({ vehiculoId: 've-s-gua', placa: 'GUA333', sede: 'Guamal', conductorCorreo: C_YESID }));
+  await setDoc(doc(d, 'entregas', 'en-s-bog'), ENT({ vehiculoId: 've-s-bog', sede: 'Bogotá', conductorCorreo: CORREOS.conductor }));
+  await setDoc(doc(d, 'entregas', 'en-s-rio'), ENT({ vehiculoId: 've-s-rio', sede: 'Riohacha', conductorCorreo: C_HERNAN }));
+  await setDoc(doc(d, 'entregas', 'en-s-gua'), ENT({ vehiculoId: 've-s-gua', sede: 'Guamal', conductorCorreo: C_YESID }));
+  await setDoc(doc(d, 'reservas', 'rs-s-bog'), RS('sPideB', 'conductor', { sede: 'Bogotá', pideCorreo: CORREOS.conductor }));
+  await setDoc(doc(d, 'reservas', 'rs-s-rio'), RS('sPideR', 'conductor', { sede: 'Riohacha', pideCorreo: C_HERNAN }));
+  await setDoc(doc(d, 'reservas', 'rs-s-gua'), RS('sPideG', 'conductor', { sede: 'Guamal', pideCorreo: C_YESID }));
+  await setDoc(doc(d, 'equipos', 'eq-s-bog'), EQ11({ serial: 'SBOG', sede: 'Bogotá' }));
+  await setDoc(doc(d, 'equipos', 'eq-s-rio'), EQ11({ serial: 'SRIO', sede: 'Riohacha' }));
+  await setDoc(doc(d, 'equipos', 'eq-s-gua'), EQ11({ serial: 'SGUA', sede: 'Guamal' }));
+  await setDoc(doc(d, 'hojas', 'ac901'), { numero: 901, porRol: 'equipos', sede: 'Bogotá', revision: 'pendiente', devoluciones: [], persona: 'Persona Uno', cedula: '123456', equipos: [{ serial: 'SBOG' }], otros: [], firmaPersona: PNG });
+  await setDoc(doc(d, 'hojas', 'ac902'), { numero: 902, porRol: 'equipos', sede: 'Riohacha', revision: 'pendiente', devoluciones: [], persona: 'Persona Dos', cedula: '123456', equipos: [{ serial: 'SRIO' }], otros: [], firmaPersona: PNG });
+  await setDoc(doc(d, 'hojas', 'ac903'), { numero: 903, porRol: 'equipos', sede: 'Guamal', revision: 'pendiente', devoluciones: [], persona: 'Persona Tres', cedula: '123456', equipos: [{ serial: 'SGUA' }], otros: [], firmaPersona: PNG });
+  await setDoc(doc(d, 'tareasEq', 'ta-s-bog'), { equipoId: 'eq-s-bog', serial: 'SBOG', sede: 'Bogotá', tipo: 'mantenimiento', estado: 'pendiente', pidioRol: 'soporte' });
+  await setDoc(doc(d, 'tareasEq', 'ta-s-rio'), { equipoId: 'eq-s-rio', serial: 'SRIO', sede: 'Riohacha', tipo: 'mantenimiento', estado: 'pendiente', pidioRol: 'soporte' });
+  await setDoc(doc(d, 'tareasEq', 'ta-s-gua'), { equipoId: 'eq-s-gua', serial: 'SGUA', sede: 'Guamal', tipo: 'mantenimiento', estado: 'pendiente', pidioRol: 'soporte' });
+});
+await prueba('Sedes (1): Conductor de Riohacha (Hernán) lee solo su carro de Riohacha; no lee carros de Bogotá ni de Guamal', async () => {
+  await assertSucceeds(getDoc(doc(dbHernan, 'vehiculos', 've-s-rio')));
+  await assertFails(getDoc(doc(dbHernan, 'vehiculos', 've-s-bog')));
+  await assertFails(getDoc(doc(dbHernan, 'vehiculos', 've-s-gua')));
+  await assertFails(getDocs(collection(dbHernan, 'vehiculos')));
+  const r = await assertSucceeds(getDocs(query(collection(dbHernan, 'vehiculos'), where('conductorCorreo', '==', C_HERNAN))));
+  if (r.size !== 1) throw new Error('esperaba 1 carro y llegaron ' + r.size);
+  await assertSucceeds(setDoc(doc(dbHernan, 'reservas', 'rs-hernan1'), RS('h', 'conductor', { pideCorreo: C_HERNAN, sede: 'Riohacha' })));
+  await assertFails(setDoc(doc(dbHernan, 'reservas', 'rs-hernan2'), RS('h', 'conductor', { pideCorreo: C_HERNAN, sede: 'Bogotá' }))); });
+await prueba('Sedes (2): Transporte de Guamal (Edwin) lee solo Guamal y no aprueba una reserva de Riohacha ni usa un carro de otra sede', async () => {
+  for (const col of ['vehiculos', 'novedades', 'tanqueos', 'entregas', 'reservas']) {
+    const okG = await assertSucceeds(getDocs(query(collection(dbEdwin, col), where('sede', '==', 'Guamal'))));
+    if (okG.size < 1) throw new Error('Guamal vacío en ' + col);
+    await assertFails(getDocs(collection(dbEdwin, col)));
+    await assertFails(getDocs(query(collection(dbEdwin, col), where('sede', '==', 'Riohacha'))));
+    await assertFails(getDocs(query(collection(dbEdwin, col), where('sede', '==', 'Bogotá'))));
+  }
+  await assertFails(getDoc(doc(dbEdwin, 'vehiculos', 've-s-bog')));
+  await assertFails(getDoc(doc(dbEdwin, 'vehiculos', 've-s-rio')));
+  await assertSucceeds(getDoc(doc(dbEdwin, 'vehiculos', 've-s-gua')));
+  // No aprueba reserva de Riohacha; no aprueba reserva de Guamal con carro de Bogotá; sí con carro de Guamal.
+  await assertFails(updateDoc(doc(dbEdwin, 'reservas', 'rs-s-rio'), APRUEBA('ed', { vehiculoId: 've-s-rio', placa: 'RIO222', conductor: 'Hernán Brito', conductorCorreo: C_HERNAN, decideCorreo: C_EDWIN })));
+  await assertFails(updateDoc(doc(dbEdwin, 'reservas', 'rs-s-gua'), APRUEBA('ed', { vehiculoId: 've-s-bog', placa: 'BOG111', conductor: 'Oscar Farfán', conductorCorreo: CORREOS.conductor, decideCorreo: C_EDWIN })));
+  await assertSucceeds(updateDoc(doc(dbEdwin, 'reservas', 'rs-s-gua'), APRUEBA('ed', { vehiculoId: 've-s-gua', placa: 'GUA333', conductor: 'Yesid Pabón', conductorCorreo: C_YESID, decideCorreo: C_EDWIN })));
+  // Ana (Riohacha) lee solo Riohacha, revisa novedad de Riohacha y no la de Bogotá; tampoco cambia sede del carro.
+  await assertSucceeds(getDocs(query(collection(dbAna, 'vehiculos'), where('sede', '==', 'Riohacha'))));
+  await assertFails(updateDoc(doc(dbAna, 'novedades', 'no-s-bog'), { costo: 1000, revisada: true, revisadaPor: 'Ana', revisadaEn: '2026-11-26', nota: 'ok' }));
+  await assertSucceeds(updateDoc(doc(dbAna, 'novedades', 'no-s-rio'), { costo: 1000, revisada: true, revisadaPor: 'Ana', revisadaEn: '2026-11-26', nota: 'ok' }));
+  await assertFails(updateDoc(doc(dbAna, 'vehiculos', 've-s-rio'), { sede: 'Bogotá', historial: H2 })); });
+await prueba('Sedes (3): Wilson Muñoz (Transporte con extra «todasSedes») lee las 3 sedes sin filtro y aprueba con carro de la misma sede', async () => {
+  const wilson = prueba_('carros');
+  for (const col of ['vehiculos', 'novedades', 'tanqueos', 'entregas', 'reservas']) {
+    const r = await assertSucceeds(getDocs(collection(wilson, col)));
+    if (r.size < 3) throw new Error('Wilson esperaba 3+ en ' + col + ' y llegaron ' + r.size);
+  }
+  await assertFails(updateDoc(doc(wilson, 'reservas', 'rs-s-rio'), APRUEBA('w', { vehiculoId: 've-s-bog', placa: 'BOG111', conductor: 'Oscar Farfán', conductorCorreo: CORREOS.conductor, decideCorreo: CORREOS.carros })));
+  await assertSucceeds(updateDoc(doc(wilson, 'reservas', 'rs-s-rio'), APRUEBA('w', { vehiculoId: 've-s-rio', placa: 'RIO222', conductor: 'Hernán Brito', conductorCorreo: C_HERNAN, decideCorreo: CORREOS.carros }))); });
+await prueba('Sedes (4): Encargado de Riohacha (Kevin) lee y crea solo en Riohacha; Fabián solo Bogotá; Mónica solo Guamal', async () => {
+  for (const col of ['equipos', 'hojas', 'tareasEq']) {
+    await assertSucceeds(getDocs(query(collection(dbKevin, col), where('sede', '==', 'Riohacha'))));
+    await assertFails(getDocs(collection(dbKevin, col)));
+    await assertFails(getDocs(query(collection(dbKevin, col), where('sede', '==', 'Bogotá'))));
+    await assertSucceeds(getDocs(query(collection(prueba_('equipos'), col), where('sede', '==', 'Bogotá'))));
+    await assertFails(getDocs(query(collection(prueba_('equipos'), col), where('sede', '==', 'Riohacha'))));
+    await assertSucceeds(getDocs(query(collection(dbMonica, col), where('sede', '==', 'Guamal'))));
+  }
+  await assertFails(getDoc(doc(dbKevin, 'equipos', 'eq-s-bog')));
+  await assertSucceeds(getDoc(doc(dbKevin, 'equipos', 'eq-s-rio')));
+  await assertFails(setDoc(doc(dbKevin, 'equipos', 'eq-kevbog1'), EQ11({ serial: 'KBOG', sede: 'Bogotá' })));
+  await assertFails(setDoc(doc(dbKevin, 'equipos', 'eq-kevsin1'), EQ11({ serial: 'KSIN', sede: 'Medellín' })));
+  await assertSucceeds(setDoc(doc(dbKevin, 'equipos', 'eq-kevrio1'), EQ11({ serial: 'KRIO', sede: 'Riohacha' })));
+  await assertFails(updateDoc(doc(dbKevin, 'tareasEq', 'ta-s-bog'), { estado: 'hecha', hechaPor: 'Kevin', hechaEn: '2026-11-26', resultado: 'Listo' }));
+  await assertSucceeds(updateDoc(doc(dbKevin, 'tareasEq', 'ta-s-rio'), { estado: 'hecha', hechaPor: 'Kevin', hechaEn: '2026-11-26', resultado: 'Listo' })); });
+await prueba('Sedes (5): Soporte (Ángel) lee equipos, actas y tareas de las 3 sedes y revisa actas de cualquier sede', async () => {
+  const sop = prueba_('soporte');
+  for (const col of ['equipos', 'hojas', 'tareasEq']) {
+    const r = await assertSucceeds(getDocs(collection(sop, col)));
+    if (r.size < 3) throw new Error('Soporte esperaba 3+ en ' + col + ' y llegaron ' + r.size);
+  }
+  await assertSucceeds(updateDoc(doc(sop, 'hojas', 'ac902'), { revision: 'ok', revisadaPor: 'Ángel Ortiz', revisadaEn: '2026-11-26', notaRevision: '' }));
+  await assertSucceeds(setDoc(doc(sop, 'tareasEq', 'ta-sop-g'), { equipoId: 'eq-s-gua', serial: 'SGUA', sede: 'Guamal', tipo: 'backup', estado: 'pendiente', pidioRol: 'soporte' }));
+  await assertFails(setDoc(doc(sop, 'tareasEq', 'ta-sop-x'), { equipoId: 'eq-s-gua', serial: 'SGUA', sede: 'Cali', tipo: 'backup', estado: 'pendiente', pidioRol: 'soporte' })); });
+await prueba('Sedes (6): Jefe lee todo y cambia la sede de un equipo; el Encargado no cambia la sede y un equipo de baja no se traslada', async () => {
+  const jef = await cuenta('sedJef', 'jefe'), encR = await cuenta('sedEncR', 'equipos', { sede: 'Riohacha' });
+  await assertSucceeds(getDocs(collection(jef, 'equipos'))); await assertSucceeds(getDocs(collection(jef, 'vehiculos')));
+  await assertFails(updateDoc(doc(encR, 'equipos', 'eq-s-rio'), { sede: 'Guamal', historial: H2 }));
+  await assertFails(updateDoc(doc(jef, 'equipos', 'eq-s-rio'), { sede: 'Cali', historial: H2 }));
+  await assertFails(updateDoc(doc(jef, 'equipos', 'eq-s-rio'), { sede: 'Guamal' }));
+  await assertSucceeds(updateDoc(doc(jef, 'equipos', 'eq-s-rio'), { sede: 'Guamal', historial: H2 }));
+  await sembrar(d => setDoc(doc(d, 'equipos', 'eq-s-baja'), EQ11({ serial: 'SBAJA', estado: 'baja', sede: 'Bogotá' })));
+  await assertFails(updateDoc(doc(jef, 'equipos', 'eq-s-baja'), { sede: 'Riohacha', historial: H2 })); });
+await prueba('Sedes (7): cuenta propia con sede Guamal (autoriza) lee solo Guamal; la Jefe cambia sede y extra «todasSedes» (solo válido para carros/equipos)', async () => {
+  const jef = await cuenta('sedJef2', 'jefe'), traG = await cuenta('sedTraG', 'carros', { sede: 'Guamal' }), traTodas = await cuenta('sedTraT', 'carros', { sede: 'Guamal', extras: ['todasSedes'] });
+  const condFalsoTodas = await cuenta('sedConT', 'conductor', { sede: 'Guamal', extras: ['todasSedes'] });
+  await assertSucceeds(getDocs(query(collection(traG, 'vehiculos'), where('sede', '==', 'Guamal'))));
+  await assertFails(getDocs(collection(traG, 'vehiculos')));
+  await assertFails(getDoc(doc(traG, 'vehiculos', 've-s-bog')));
+  await assertSucceeds(getDocs(collection(traTodas, 'vehiculos')));
+  await assertFails(getDocs(collection(condFalsoTodas, 'vehiculos')));
+  await assertSucceeds(updateDoc(doc(jef, 'usuarios', 'sedTraG'), { sede: 'Riohacha' }));
+  await assertSucceeds(updateDoc(doc(jef, 'usuarios', 'sedTraG'), { extras: ['todasSedes'] }));
+  await assertFails(updateDoc(doc(jef, 'usuarios', 'sedTraG'), { sede: 'Medellín' }));
+  await assertSucceeds(setDoc(doc(jef, 'invitaciones', 'inv.sede@correo-inventado.test'), inv({ rol: 'carros', sede: 'Riohacha', extras: ['todasSedes'] })));
+  await assertFails(setDoc(doc(jef, 'invitaciones', 'inv.mala@correo-inventado.test'), inv({ rol: 'carros', sede: 'Medellín' }))); });
 
 await env.cleanup();
 console.log(`\n${ok} pruebas bien, ${fallas.length} con falla.`);

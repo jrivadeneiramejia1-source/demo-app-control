@@ -82,22 +82,34 @@
 
   /* ---------- entrada ---------- */
   function tarjetaPersona(p, actual) {
-    return `<button type="button" class="card persona-card" data-correo="${esH(p.correo)}" data-rol="${esH(p.rol)}" ${actual ? 'aria-current="true"' : ''}>
+    const sede = window.DEMO.sedeDe(p), ve = window.DEMO.queVe(p);
+    return `<button type="button" class="card persona-card" data-correo="${esH(p.correo)}" data-rol="${esH(p.rol)}" data-sede="${esH(sede)}" ${actual ? 'aria-current="true"' : ''}>
       <span class="avatar grande av-${esH(p.rol)}" aria-hidden="true">${esH(iniciales(p.nombre))}</span>
-      <span class="pc-t"><b>${esH(p.nombre)}</b><span>${esH(p.rolTxt)}${p.cargo && p.cargo !== p.rolTxt ? ' · ' + esH(p.cargo) : ''}</span></span>
+      <span class="pc-t"><b>${esH(p.nombre)}</b><span>${esH(p.rolTxt)} · ${esH(sede)}${p.cargo && p.cargo !== p.rolTxt ? ' · ' + esH(p.cargo) : ''}</span>${ve ? `<span class="pc-ve">${esH(ve)}</span>` : ''}</span>
       <span class="pc-ir" aria-hidden="true">${actual ? ico('check') : ico('flecha')}</span>
     </button>`;
   }
-  // Personas de la demo agrupadas por unidad del organigrama, con un buscador. La de la sesión actual deja su grupo abierto.
+  // Personas de la demo agrupadas por unidad del organigrama o por sede, con un buscador. La de la sesión actual deja su grupo abierto.
   const sinTildes = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
-  const porUnidad = (actual, abiertas) => `<div class="field"><label class="sr" for="fp-${abiertas ? 'e' : 'p'}">Buscar persona</label><input id="fp-${abiertas ? 'e' : 'p'}" class="filtro-personas" type="search" placeholder="Buscar por nombre o cargo" autocomplete="off"></div>` +
-    window.DEMO.UNIDADES.map(u => {
-      const ps = window.DEMO.PERSONAS.filter(p => p.unidad === u);
-      return ps.length ? `<details class="grupo-personas"${abiertas || ps.some(p => p.correo === actual) ? ' open' : ''}><summary>${esH(u)} <span class="n">${ps.length}</span></summary>${ps.map(p => tarjetaPersona(p, p.correo === actual)).join('')}</details>` : '';
+  let agruparPersonas = 'unidad';
+  const gruposPersonas = (actual, abiertas) => {
+    const porSede = agruparPersonas === 'sede';
+    const claves = porSede ? window.DEMO.SEDES : window.DEMO.UNIDADES;
+    return claves.map(k => {
+      const ps = window.DEMO.PERSONAS.filter(p => (porSede ? window.DEMO.sedeDe(p) === k : p.unidad === k));
+      return ps.length ? `<details class="grupo-personas" data-grupo="${esH(k)}"${abiertas || ps.some(p => p.correo === actual) ? ' open' : ''}><summary>${esH(k)} <span class="n">${ps.length}</span></summary>${ps.map(p => tarjetaPersona(p, p.correo === actual)).join('')}</details>` : '';
     }).join('');
+  };
+  const porUnidad = (actual, abiertas) => {
+    const suf = abiertas ? 'e' : 'p';
+    return `<div class="personas-barra">
+      <div class="field"><label class="sr" for="fp-${suf}">Buscar persona</label><input id="fp-${suf}" class="filtro-personas" type="search" placeholder="Buscar por nombre, cargo o sede" autocomplete="off"></div>
+      <div class="field agrupar-box"><label for="fa-${suf}">Agrupar por</label><select id="fa-${suf}" class="agrupar-personas" data-abiertas="${abiertas ? '1' : ''}" data-actual="${esH(actual || '')}"><option value="unidad"${agruparPersonas === 'unidad' ? ' selected' : ''}>Unidad</option><option value="sede"${agruparPersonas === 'sede' ? ' selected' : ''}>Sede</option></select></div>
+    </div><div class="personas-grupos">${gruposPersonas(actual, abiertas)}</div>`;
+  };
   // Al escribir en el buscador se esconden las personas que no coinciden y se abren los grupos que sí.
   function filtrarPersonas(campo) {
-    const q = sinTildes(campo.value).trim(), cont = campo.closest('.field').parentElement;
+    const q = sinTildes(campo.value).trim(), cont = campo.closest('#entradaLista, #personaLista') || campo.closest('.personas-barra').parentElement;
     cont.querySelectorAll('details.grupo-personas').forEach(d => {
       let n = 0;
       d.querySelectorAll('.persona-card').forEach(c => { const ok = !q || sinTildes(c.textContent).includes(q); c.hidden = !ok; if (ok) n++; });
@@ -212,7 +224,7 @@
     // Otra persona, cierre de sesión, acceso pausado o cambio de permisos: se cierran las hojas y se borran los datos restringidos en memoria.
     const quien = p ? String(p.correo || '').toLowerCase() : '';
     const bloqueada = !p || !!(p.sinPerfil || p.sinAcceso || p.sinConfirmar);
-    const claveAcceso = bloqueada ? '' : JSON.stringify([quien, p.rol, p.permisos || null, p.extras || null, p.funciones || null]);
+    const claveAcceso = bloqueada ? '' : JSON.stringify([quien, p.rol, window.DEMO.sedeDe(p), p.permisos || null, p.extras || null, p.funciones || null]);
     if (quien !== S.quien || claveAcceso !== S.claveAcceso) {
       cerrarTodasLasHojas();
       Object.keys(S.datos).forEach(k => { S.datos[k] = []; });
@@ -280,12 +292,20 @@
     // y, en una cuenta propia, también por su id de cuenta (lo que se pidió antes de que los pedidos llevaran el correo).
     const soloLoMio = permiso('inventario') === 'pide';
     // Quien solo reporta en Vehículos (el Conductor) lee SOLO lo de su carro (las reglas lo exigen, también para las personas de prueba): lo que lleva su correo.
-    // Las reservas son las que pidió él y las de su carro: dos listas que aquí se juntan en una.
-    const soloMiCarro = soloSuyoVeh, miCorreo = nube.correo();
-    const donde = col => (soloMiCarro && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col) ? ['conductorCorreo', miCorreo] : null);
+    // Quien ve solo su sede (Transporte o Encargado de equipos sin el extra «todasSedes») lee filtrado por ['sede', miSede].
+    const soloMiCarro = soloSuyoVeh, miCorreo = nube.correo(), miSede = window.DEMO.sedeDe(p);
+    const soloSedeVeh = !soloMiCarro && window.DEMO.veSede(p, 'vehiculos') === 'propia';
+    const soloSedeEq = window.DEMO.veSede(p, 'equipos') === 'propia';
+    const donde = col => {
+      if (soloMiCarro && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col)) return ['conductorCorreo', miCorreo];
+      if (soloSedeVeh && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col)) return ['sede', miSede];
+      if (soloSedeEq && ['equipos', 'hojas', 'tareasEq'].includes(col)) return ['sede', miSede];
+      return null;
+    };
     const entradas = [];
     cols.forEach(col => {
       if (soloMiCarro && col === 'reservas') entradas.push({ col, parte: 'pide', donde: ['pideCorreo', miCorreo] }, { col, parte: 'cond', donde: ['conductorCorreo', miCorreo] });
+      else if (soloSedeVeh && col === 'reservas') entradas.push({ col, parte: 'sede', donde: ['sede', miSede] }, { col, parte: 'pide', donde: ['pideCorreo', miCorreo] });
       else if (soloLoMio && ['compras', 'solicitudes'].includes(col)) { entradas.push({ col, parte: 'correo', donde: ['pideCorreo', miCorreo] }); if (p.real) entradas.push({ col, parte: 'uid', donde: ['pideUid', nube.uid()] }); }
       else entradas.push({ col, parte: '', donde: donde(col) });
     });
@@ -319,23 +339,26 @@
   /* ---------- encabezado y persona ---------- */
   function pintarPersona() {
     const p = S.persona; if (!p) return;
+    const sede = window.DEMO.sedeDe(p);
     const av = $('avatarTop'); av.className = 'avatar av-' + p.rol; av.textContent = iniciales(p.nombre);
-    $('nombreTop').textContent = p.corto; $('rolTop').textContent = p.rolTxt;
-    $('btnPersona').setAttribute('aria-label', `${p.nombre}, ${p.rolTxt}. Cambiar de persona`);
+    $('nombreTop').textContent = p.corto; $('rolTop').textContent = `${p.rolTxt} · ${sede}`;
+    $('btnPersona').setAttribute('aria-label', `${p.nombre}, ${p.rolTxt}, ${sede}. Cambiar de persona`);
     // Las pestañas de los módulos sin permiso no se muestran.
     document.querySelectorAll('.tab[data-vista]').forEach(t => { const k = t.dataset.vista; t.hidden = k !== 'inicio' && !puedeVer(k); });
     MODULOS.forEach(m => { const el = $('perm' + m.k[0].toUpperCase() + m.k.slice(1)); if (el) el.textContent = window.DEMO.PERMISO_TXT[permiso(m.k)]; });
   }
   function abrirPersona() {
     const p = S.persona; if (!p) return;
+    const sede = window.DEMO.sedeDe(p);
     $('personaLista').innerHTML = porUnidad(p.prueba ? p.correo : '', false);
     $('cuentaPropia').hidden = !p.real;
-    if (p.real) $('cuentaPropiaTxt').textContent = `${p.nombre} · ${p.correo} · ${p.rolTxt}. Si tocas una persona de prueba, sales de tu cuenta.`;
+    if (p.real) $('cuentaPropiaTxt').textContent = `${p.nombre} · ${p.correo} · ${p.rolTxt} · ${sede}. Si tocas una persona de prueba, sales de tu cuenta.`;
     // El panel solo sale con cuentas propias: las personas de prueba tienen la clave pública.
     $('ajustesGente').hidden = !(p.real && p.rol === 'jefe');
     if (!hayPrueba()) $('personaLista').innerHTML = '';
     $('permNombre').textContent = p.nombre;
-    $('permTabla').innerHTML = MODULOS.map(m => `<div><span>${esH(m.n)}</span>${pill(window.DEMO.PERMISO_TXT[permiso(m.k)], permiso(m.k) === 'no' ? 'none' : 's-disco')}</div>`).join('') +
+    $('permTabla').innerHTML = `<div><span>Sede</span>${pill(sede, 's-disco')}</div>` +
+      MODULOS.map(m => `<div><span>${esH(m.n)}</span>${pill(window.DEMO.PERMISO_TXT[permiso(m.k)], permiso(m.k) === 'no' ? 'none' : 's-disco')}</div>`).join('') +
       window.DEMO.EXTRAS.filter(e => tieneExtra(e.id)).map(e => `<div><span>Permiso extra</span>${pill(e.txt, 's-disco', 'check')}</div>`).join('');
     // Reiniciar los datos es para presentar: solo con la Jefe de prueba (no con cuentas propias).
     $('ajustesJefe').hidden = !(p.rol === 'jefe' && p.prueba);
@@ -345,26 +368,33 @@
 
   /* ---------- ayuda de cada sección: qué hace, quién la ve y por qué (según la persona que tiene la sesión) ---------- */
   function textoAyuda(mod) {
-    const p = S.persona, nv = permiso(mod), fn = id => window.DEMO.funcionDe(p, id), T = window.DEMO.PERMISO_TXT[nv] || nv;
-    const por = `Lo ves así porque tu nivel en este módulo es «${T}»${p.rolTxt ? ` (${p.rolTxt})` : ''}.`;
+    const p = S.persona, nv = permiso(mod), fn = id => window.DEMO.funcionDe(p, id), T = window.DEMO.PERMISO_TXT[nv] || nv, sede = window.DEMO.sedeDe(p);
+    const por = `Lo ves así porque tu nivel en este módulo es «${T}»${p.rolTxt ? ` (${p.rolTxt} · ${sede})` : ''}.`;
     if (mod === 'vehiculos') {
-      const solo = !fn('veTodosCarros');
+      const solo = !fn('veTodosCarros'), todas = window.DEMO.veSede(p, 'vehiculos') === 'todas';
       return [nv === 'reporta' ? 'Aquí manejas tu carro: reportas novedades con foto, registras tanqueos y la salida y la llegada, y miras tu resumen (sin costos en pesos).'
           : nv === 'autoriza' ? `Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro y asignas el conductor (cada conductor tiene un solo carro). ${fn('registraSalidas') ? 'La Jefe te dio la función de registrar salidas y llegadas de cualquier carro.' : 'La salida y la llegada las registra el Conductor de ese carro (Transporte aprueba y no las registra).'}`
           : nv === 'jefe' ? 'Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro, asignas el conductor y puedes registrar la salida y la llegada de cualquier carro.'
           : 'Aquí ves el estado de los carros, sus novedades, tanqueos y reportes, sin botones de trabajo.',
         solo ? 'Solo ves lo del carro que tienes asignado (sus novedades, tanqueos y salidas) y, si no tienes carro, la lista queda vacía hasta que Transporte te lo asigne. Lo hace cumplir Firebase, no solo la pantalla.'
-          : 'Ves todos los carros y puedes agrupar la lista por carro (placa) o por conductor.',
+          : todas ? 'Sedes: ves las 3 sedes (Bogotá, Riohacha y Guamal), puedes filtrar por sede y agrupar por carro o por conductor. Transporte sin el extra «Ve las 3 sedes» ve solo su sede; el Conductor ve solo su carro.'
+          : `Sedes: ves solo los carros, novedades, tanqueos, salidas y reservas de tu sede (${sede}). Quien tiene el extra «Ve las 3 sedes», la Jefe, Gerente y Consulta ven las 3 sedes. Lo hace cumplir Firebase, no solo la pantalla.`,
         solo ? `Solo ves tu carro porque ${nv === 'reporta' ? 'eres conductor' : 'la Jefe te quitó la función «Ve todos los carros»'}.` : por];
     }
     if (mod === 'inventario') {
       const hay = !fn('veCantidades'), compras = fn('pideCompra');
       return [nv === 'pide' ? 'Aquí pides material a la bodega y sigues tus pedidos.' : ['bodega', 'jefe'].includes(nv) ? 'Aquí manejas la bodega: entradas, salidas, traslados, conteos, entrega de pedidos y recibo de compras.' : 'Aquí ves la bodega, los pedidos y las compras según tu nivel.',
         hay ? `De cada artículo ves solo «Hay» o «No hay». No ves cantidades porque tu nivel es «${T}»: las ven quienes manejan el inventario (o a quien la Jefe le dé la función «Ve las cantidades de la bodega»).`
-          : 'Ves las cantidades, los mínimos y los máximos de cada artículo.',
+          : `Ves las 3 bodegas (Riohacha, Guamal y Bogotá) con sus cantidades, mínimos y máximos.${nv === 'bodega' ? ` La app abre filtrada en tu sede (${sede}) y puedes cambiar a «Todas las bodegas».` : ''}`,
         compras ? 'Puedes pedir compras; las autoriza la Coordinadora de compras (y el Gerente general si pasan del monto).' : 'Pides MATERIAL a la bodega. Las compras las piden la Jefe, los Gerentes, Bodega, Compras y la Coordinadora (o quien tenga la función «Puede pedir compras»).'];
     }
-    if (mod === 'equipos') return ['Aquí se llevan los equipos (computadores, celulares): entregas y devoluciones con acta firmada, mantenimiento, backup, bajas y verificación.', por, ['encargado', 'jefe'].includes(nv) ? 'Puedes entregar, recibir y registrar mantenimientos.' : ['soporte'].includes(nv) ? 'Recibes los registros y sigues las entregas.' : 'Solo miras: no hay botones de trabajo.'];
+    if (mod === 'equipos') {
+      const todas = window.DEMO.veSede(p, 'equipos') === 'todas';
+      return ['Aquí se llevan los equipos (computadores, celulares): entregas y devoluciones con acta firmada, mantenimiento, backup, bajas y verificación.',
+        todas ? 'Sedes: ves los equipos, actas y tareas de las 3 sedes (Bogotá, Riohacha y Guamal) y puedes filtrar por sede. El Encargado sin el extra «Ve las 3 sedes» ve solo su sede.'
+          : `Sedes: ves y manejas solo los equipos, actas y tareas de tu sede (${sede}). Soporte, la Jefe, Gerente y quien tenga el extra «Ve las 3 sedes» ven las 3 sedes. Lo hace cumplir Firebase.`,
+        `${por} ${['encargado', 'jefe'].includes(nv) ? 'Puedes entregar, recibir y registrar mantenimientos.' : ['soporte'].includes(nv) ? 'Recibes los registros y sigues las entregas.' : 'Solo miras: no hay botones de trabajo.'}`];
+    }
     return ['Aquí se ven las reuniones que llegan por correo y lo que cada rol tiene que hacer: comida, carros, logística, asistencia y acta.', por, nv === 'jefe' ? 'Como Jefe revisas, repartes y autorizas.' : 'Solo ves y haces lo que le toca a tu rol; lo demás es de otras personas.'];
   }
   function abrirAyuda(mod) {
@@ -449,7 +479,7 @@
   function pintarInicio() {
     const p = S.persona; if (!p) return;
     $('tInicio').textContent = `Hola, ${p.nombre.split(' ')[0]}`;
-    $('inicioSub').textContent = p.cargo && p.cargo !== p.rolTxt ? `${p.cargo} · ${p.rolTxt}` : p.rolTxt;
+    $('inicioSub').textContent = (p.cargo && p.cargo !== p.rolTxt ? `${p.cargo} · ${p.rolTxt}` : p.rolTxt) + ` · ${window.DEMO.sedeDe(p)}`;
     const n = pendientes();
     const todas = [
       { mod: 'inventario', k: 'i-bod', n: n.inv.faltan, lbl: 'Artículos agotados o bajos', icono: 'caja', tono: 'peligro', roles: () => ['gerente', 'jefe', 'bodega', 'coordina', 'ver'].includes(permiso('inventario')) },
@@ -611,6 +641,15 @@
   function conectarEventos() {
     $('entradaLista').addEventListener('click', e => { const b = e.target.closest('[data-correo]'); if (b) entrarComo(b.dataset.correo, b); });
     document.addEventListener('input', e => { const f = e.target.closest && e.target.closest('.filtro-personas'); if (f) filtrarPersonas(f); });
+    document.addEventListener('change', e => {
+      const sel = e.target.closest && e.target.closest('.agrupar-personas'); if (!sel) return;
+      agruparPersonas = sel.value === 'sede' ? 'sede' : 'unidad';
+      const cont = sel.closest('#entradaLista, #personaLista'); if (!cont) return;
+      const box = cont.querySelector('.personas-grupos');
+      if (box) box.innerHTML = gruposPersonas(sel.dataset.actual || '', sel.dataset.abiertas === '1');
+      const inp = cont.querySelector('.filtro-personas');
+      if (inp && inp.value.trim()) filtrarPersonas(inp);
+    });
     $('personaLista').addEventListener('click', e => {
       const b = e.target.closest('[data-correo]'); if (!b) return;
       if (S.persona && S.persona.prueba && b.dataset.correo === S.persona.correo) { cerrarHoja('shPersona'); return; }
@@ -626,7 +665,7 @@
     };
     $('btnSalir').onclick = salirConLimpieza;
     // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
-    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=15').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
+    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=16').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
     $('entradaModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modoEntrada = b.dataset.modo; $('entradaErr').hidden = true; pintarModoEntrada(); });
     $('ctCambiar').onclick = () => { modoCuenta = modoCuenta === 'crear' ? 'entrar' : 'crear'; $('ctErr').hidden = true; pintarModoEntrada(); };
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });

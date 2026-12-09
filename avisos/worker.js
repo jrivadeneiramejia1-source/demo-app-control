@@ -144,7 +144,8 @@ async function revisarToken(token, proyecto) {
 const EXTRAS_PRUEBA = {
   'soporte.angel.ortiz@example.com': ['actas'],
   'administrativo.solanyi.surquira@example.com': ['encargada'],
-  'gerente.oscar.munoz@example.com': ['general']
+  'gerente.oscar.munoz@example.com': ['general'],
+  'carros.wilson.munoz@example.com': ['todasSedes']
 };
 const MODS = ['equipos', 'inventario', 'vehiculos', 'reuniones'];
 

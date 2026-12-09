@@ -341,11 +341,20 @@
   }
 
   /* ---------- pintar ---------- */
+  window.addEventListener('app:persona-cambio', () => { rolPintado = ''; });
   function pintar() {
     const App = A(), S = App.S;
     if (!S.persona) return;
     // Al cambiar de persona se vuelve a la primera parte (cada rol ve partes distintas).
-    if (rolPintado !== S.persona.rol + '/' + perm()) { rolPintado = S.persona.rol + '/' + perm(); seccion = secciones()[0][0]; }
+    // Si tiene nivel «bodega» y no escogió «mi bodega» en el teléfono, la app abre filtrada en su sede (y puede cambiar a «Todas las bodegas»).
+    const claveP = S.persona.rol + '/' + perm() + '/' + S.persona.correo;
+    if (rolPintado !== claveP) {
+      rolPintado = claveP;
+      seccion = secciones()[0][0];
+      const bodIni = perm() === 'bodega' ? (leerMiBodega(true) || window.DEMO.sedeDe(S.persona)) : 'todas';
+      sub.bodega = bodIni;
+      sub.bodHacer = bodIni;
+    }
     const f = S.filtro.inventario;
     // Al tocar una cifra, al Gerente se le abre su lista ya filtrada; al soltar la cifra, el filtro vuelve a como estaba (antes se quedaba pegado).
     const activaG = esGerente() && f === 'entregar' ? 'solicitudes' : esGerente() && f === 'compras' ? 'compras' : '';
@@ -1688,8 +1697,23 @@
   }
   /* «Pedir material»: primero se escoge para qué bodega y luego el artículo. La última bodega se recuerda en el teléfono (solo una comodidad: si no se puede guardar, se pregunta de nuevo). */
   const LS_BODEGA = 'inv.miBodega';
-  const leerMiBodega = () => { try { const b = localStorage.getItem(LS_BODEGA); return BODEGAS.includes(b) ? b : ''; } catch (e) { return ''; } };
-  const guardarMiBodega = b => { try { localStorage.setItem(LS_BODEGA, b); } catch (e) { /* sin guardar: no pasa nada */ } };
+  const leerMiBodega = propio => {
+    try {
+      if (propio) {
+        const q = localStorage.getItem(LS_BODEGA + '.quien'), me = (persona() && persona().correo) || '';
+        if (!q || !me || q !== me) return '';
+      }
+      const b = localStorage.getItem(LS_BODEGA);
+      return BODEGAS.includes(b) ? b : '';
+    } catch (e) { return ''; }
+  };
+  const guardarMiBodega = b => {
+    try {
+      localStorage.setItem(LS_BODEGA, b);
+      const me = (persona() && persona().correo) || '';
+      if (me) localStorage.setItem(LS_BODEGA + '.quien', me);
+    } catch (e) { /* sin guardar: no pasa nada */ }
+  };
   /** Los artículos para un pedido «para la bodega X»: los de X y, aparte, los que X no tiene y alguna otra bodega sí (uno por artículo: el de la bodega que más tiene). */
   const opcionesPedido = bod => {
     const porNombre = (x, y) => String(x.nombre).localeCompare(String(y.nombre));
@@ -1708,7 +1732,7 @@
   };
   function pedirMaterial(artId) {
     if (!articulos().length) { A().toast('Todavía no hay artículos en bodega.'); return; }
-    const a0 = artId ? artPorId(artId) : null, bod0 = a0 ? bodegaDe(a0) : (leerMiBodega() || BODEGAS[0]);
+    const a0 = artId ? artPorId(artId) : null, bod0 = a0 ? bodegaDe(a0) : (leerMiBodega() || (perm() === 'bodega' ? window.DEMO.sedeDe(persona()) : BODEGAS[0]));
     const primero = x => { const o = opcionesPedido(x); return (o.propios[0] || o.otros[0] || {}).id || ''; };
     const ayudaArt = () => { const x = artPorId(valor('acArt')); return x && bodegaDe(x) !== valor('acBod') ? `Ese artículo no está en la bodega de ${valor('acBod')}: quien entrega lo sacará de ${bodegaDe(x)} y dejará escrito por qué.` : ''; };
     abrirAccion({

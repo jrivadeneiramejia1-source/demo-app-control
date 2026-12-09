@@ -75,7 +75,7 @@ try {
   log('y todavía no se creó el perfil ni se gastó el código (antes daba el falso «Ese código no sirve»)', await (async () => { const d = await fb(); return !Object.values(d.usuarios || {}).some(u => u.correo === 'jefa.codigo@ejemplo.test') && !!(d.codigosDireccion || {})['JEF-PRUE-BA23']; })());
   log('crear el perfil con el correo sin confirmar lo rechaza el Firebase falso (como las reglas)', await page.evaluate(async () => { try { await window.nube.usarCodigo('Jefa Con Código', 'JEF-PRUE-BA23'); return false; } catch (e) { return e.code === 'codigo-malo'; } }));
   await page.evaluate(() => window.__fbConfirmar('jefa.codigo@ejemplo.test')); await page.click('#cuYa');
-  log('al confirmar el correo, el código se aplica solo y entra como Jefe, sin volver a escribir nada', await hasta(page, () => !document.getElementById('vInicio').hidden && document.getElementById('rolTop').textContent === 'Jefe'));
+  log('al confirmar el correo, el código se aplica solo y entra como Jefe, sin volver a escribir nada', await hasta(page, () => !document.getElementById('vInicio').hidden && /^Jefe · /.test(document.getElementById('rolTop').textContent)));
   log('el perfil quedó con el rol del código y el código de Jefe se gastó', await (async () => { const d = await fb(); const u = Object.values(d.usuarios || {}).find(x => x.correo === 'jefa.codigo@ejemplo.test'); return !!u && u.rol === 'jefe' && u.nombre === 'Jefa Con Código' && !(d.codigosDireccion || {})['JEF-PRUE-BA23']; })());
 
   // --- 2. Al cambiar de persona se limpian los datos y lo que quedó a medias ---
@@ -113,7 +113,7 @@ try {
   await page.click('#invSecciones [data-sec="movimientos"]');
   await page.click('#invContenido [data-accion="entrada"]'); await page.waitForSelector('#shAccion:not([hidden])');
   await page.click('#acCampos [data-accion="entdev"]'); await page.waitForSelector('#acPersona');
-  await page.selectOption('#acArt', a4); await page.fill('#acCant', '2'); await page.fill('#acPersona', 'Paola Ríos');
+  await page.selectOption('#acBod', 'Riohacha'); await page.selectOption('#acArt', a4); await page.fill('#acCant', '2'); await page.fill('#acPersona', 'Paola Ríos');
   // Otra persona cambia la cantidad en Firebase y a este teléfono todavía no le llega el cambio:
   await page.evaluate(([id, n]) => { const d = JSON.parse(localStorage.getItem('__fb_datos')); d.articulos[id].cantidad = n; localStorage.setItem('__fb_datos', JSON.stringify(d)); }, [a4, c4 + 10]);
   const movs0 = Object.keys((await fb()).movimientos).length;
@@ -130,7 +130,7 @@ try {
   await esp(300);
   await page.click('#invContenido [data-accion="entrada"]'); await page.waitForSelector('#shAccion:not([hidden])');
   await page.click('#acCampos [data-accion="entdev"]'); await page.waitForSelector('#acPersona');
-  await page.selectOption('#acArt', a4); await page.fill('#acCant', '2'); await page.fill('#acPersona', 'Paola Ríos');
+  await page.selectOption('#acBod', 'Riohacha'); await page.selectOption('#acArt', a4); await page.fill('#acCant', '2'); await page.fill('#acPersona', 'Paola Ríos');
   await page.click('#acPrimario');
   log('con la pantalla al día, la entrada sí se guarda y el saldo del movimiento es el correcto', await hasta(page, ([id, n]) => { const d = JSON.parse(localStorage.getItem('__fb_datos')); const m = Object.values(d.movimientos).find(x => x.articuloId === id && x.tipo === 'entrada' && x.cantidad === 2 && x.saldo === n + 2); return d.articulos[id].cantidad === n + 2 && !!m; }, [a4, c4 + 10]));
 
@@ -203,7 +203,7 @@ try {
   await page.click('#vehSecciones [data-sec="carros"]').catch(() => {});
   await page.setInputFiles('#vehContenido input[data-xbd-archivo="vehiculos"]', rutaX);
   log('subir «ABC123» (el carro «ABC 123» ya existe) y «ZZZ-111» con «ZZZ 111» (repetidos) da error y no agrega nada', await hasta(page, () => { const x = document.getElementById('vehContenido').textContent; return /3 con problema/.test(x) && (x.match(/ya hay uno con/g) || []).length >= 3; }), (await texto(page, '#vehContenido')).slice(0, 400));
-  log('no se agregó ni se pisó ningún carro', await (async () => { const d = await fb(); return Object.keys(d.vehiculos).length === 4 && !d.vehiculos['ve-zzz111']; })());
+  log('no se agregó ni se pisó ningún carro', await (async () => { const d = await fb(); return Object.keys(d.vehiculos).length === 7 && !d.vehiculos['ve-zzz111']; })());
 
   /* ================= FASE 2 ================= */
   console.log('Fase 2: escáner (lector continuo, pitido, cámara, códigos)');
@@ -336,6 +336,7 @@ try {
   await page.keyboard.press('Escape'); await hasta(page, () => !document.getElementById('shConfirmar').hidden || document.getElementById('shAccion').hidden);
   if (!(await page.evaluate(() => document.getElementById('shConfirmar').hidden))) await page.click('#cfSi');
   await hasta(page, () => document.getElementById('shAccion').hidden);
+  await page.click('#invContenido .chips.sub [data-val="todas"]').catch(() => {});
   await page.fill('#qInventario', 'bot-040');
   log('buscar «bot-040» encuentra el código BOT040', await hasta(page, () => [...document.querySelectorAll('#invContenido .card.art, #invContenido tbody tr')].some(x => /BOT040/.test(x.textContent))));
   await page.fill('#qInventario', '');
@@ -399,6 +400,7 @@ try {
   log('«  te   DE   prueba » se rechaza como repetido de «Té de prueba» (sin importar tildes, mayúsculas ni espacios)', await acErr() && /Ya hay un artículo con ese nombre en la bodega de Guamal/.test(await texto(page, '#acErr')));
   await cerrarHoja();
   const idTe = await page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('__fb_datos')).articulos).find(([, a]) => a.nombre === 'Té de prueba')[0]);
+  await page.click('#invContenido .chips.sub [data-val="todas"]').catch(() => {});
   await page.fill('#qInventario', 'Té de prueba');
   await page.click(`#invContenido [data-accion="verart"][data-id="${idTe}"]`); await page.waitForSelector('#shAccion:not([hidden])');
   log('la ficha de un artículo sin existencias no ofrece «Salida» ni «Trasladar» (sí «Entrada», «Editar» y «Crear en otra bodega»)', await page.evaluate(() => !document.querySelector('#acCampos [data-accion="salida"]') && !document.querySelector('#acCampos [data-accion="trasladar"]') && !!document.querySelector('#acCampos [data-accion="entrada"]') && !!document.querySelector('#acCampos [data-accion="editart"]') && !!document.querySelector('#acCampos [data-accion="copiaart"]')));
@@ -666,7 +668,7 @@ try {
   // --- Equipos: acta con más de 20 equipos, corregir acta ---
   log('cambia a Daniel (Encargado de equipos)', await cambiar('equipos'));
   await page.click('.tab[data-vista="equipos"]');
-  await inyectar(Array.from({ length: 22 }, (_, i) => ['set', 'equipos', 'eq-v20-' + i, { serial: 'VEI' + String(i).padStart(4, '0'), tipo: 'Portátil', marca: 'X', modelo: 'Y', estado: 'bodega', asignadoA: '', asignadoCedula: '', proyecto: '', pendientes: { mtto: false, backup: false }, historial: [] }]));
+  await inyectar(Array.from({ length: 22 }, (_, i) => ['set', 'equipos', 'eq-v20-' + i, { serial: 'VEI' + String(i).padStart(4, '0'), tipo: 'Portátil', marca: 'X', modelo: 'Y', estado: 'bodega', sede: 'Bogotá', asignadoA: '', asignadoCedula: '', proyecto: '', pendientes: { mtto: false, backup: false }, historial: [] }]));
   await esp(500);
   await page.click('#btnEntregar'); await page.waitForSelector('#shEq:not([hidden])');
   await page.fill('#ehPersona', 'Persona Muchos Equipos'); await page.fill('#ehCedula', '1099887766');
@@ -771,8 +773,8 @@ try {
   // Reservas: próximas en la hoja de vida, el mismo conductor no tiene dos viajes el mismo día, y las vencidas sin respuesta se cierran
   const F = Fok || masD(hoyIso, 6);
   await inyectar([
-    ['set', 'reservas', 'rs-prueba-a', { fecha: F, hora: '08:00', destino: 'Fonseca (prueba A)', motivo: 'Prueba de conductor repetido', estado: 'aprobada', por: 'Luis', porRol: 'compras', pideCorreo: 'luis@ejemplo.test', en: hoyIso, vehiculoId: 've-abc123', placa: 'ABC 123', conductor: 'Oscar Farfán', decidePor: 'X', decideEn: hoyIso }],
-    ['set', 'reservas', 'rs-prueba-b', { fecha: F, hora: '14:00', destino: 'Maicao (prueba B)', motivo: 'Segundo viaje del mismo día', estado: 'pedida', por: 'Ana', porRol: 'colaborador', pideCorreo: 'ana@ejemplo.test', en: hoyIso }],
+    ['set', 'reservas', 'rs-prueba-a', { fecha: F, hora: '08:00', destino: 'Fonseca (prueba A)', motivo: 'Prueba de conductor repetido', estado: 'aprobada', sede: 'Bogotá', por: 'Luis', porRol: 'compras', pideCorreo: 'luis@ejemplo.test', en: hoyIso, vehiculoId: 've-abc123', placa: 'ABC 123', conductor: 'Oscar Farfán', decidePor: 'X', decideEn: hoyIso }],
+    ['set', 'reservas', 'rs-prueba-b', { fecha: F, hora: '14:00', destino: 'Maicao (prueba B)', motivo: 'Segundo viaje del mismo día', estado: 'pedida', sede: 'Riohacha', por: 'Ana', porRol: 'colaborador', pideCorreo: 'ana@ejemplo.test', en: hoyIso }],
     // El viaje de una reunión de Rafael Ospino (conductor del JKL 012) ese mismo día, pero en otro carro (DEF 456).
     ['set', 'necesidades', 'ne-prueba-rafael', { reunionId: 're-004', comunidad: 'Prueba', fechaReunion: F, tipo: 'viaje', detalle: 'Viaje de prueba', cantidad: 1, responsableRol: 'conductor', estado: 'pendiente', por: '', en: '', motivo: '', conductor: 'Rafael Ospino', items: [], acta: null, informes: [], vehiculos: [], vehiculoId: 've-def456', placa: 'DEF 456' }],
     ['set', 'reservas', 'rs-prueba-zombi', { fecha: masD(hoyIso, -3), hora: '08:00', destino: 'Viaje que ya pasó (zombi)', motivo: 'Nadie respondió', estado: 'pedida', por: 'Ana', porRol: 'colaborador', pideCorreo: 'ana@ejemplo.test', en: masD(hoyIso, -5) }]]);

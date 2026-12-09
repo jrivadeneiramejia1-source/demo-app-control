@@ -41,6 +41,13 @@
   - **Aviso:** los datos de ejemplo suben a la **versión 25**: la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación). Para ver gastos, usar Reportes en «Últimos 3 meses» o «Todo». No cambian reglas ni Workers.
   - Sin probar con servicios reales: la carga de los 405 documentos en el Firebase real (en el emulador sí pasa) y cómo se ve con el teléfono de cada persona.
 
+- **Sedes y perfiles nuevos — Fase 1 (plan `.planes/plan-sedes-perfiles-camara.md`):**
+  - Vehículos y Equipos quedan separados por **sede (Bogotá, Riohacha y Guamal)** en la app y en `firestore.rules`: cada Transporte y Encargado de equipos ve y maneja solo su sede, salvo con el extra `todasSedes` (Wilson Muñoz ve las 3 sedes; Jefe, Gerente, Consulta y Soporte ven las 3, con filtro y resumen «Cómo está cada sede»). El Conductor sigue viendo solo su carro y Bodega sigue viendo las 3 bodegas (abriendo filtrada en su sede).
+  - Se agregaron **11 personas de ejemplo** en «Sedes regionales (personas de ejemplo)», la entrada ahora trae **«Agrupar por: Unidad / Sede»** con línea de «qué ve» en cada tarjeta, la Jefe puede cambiar la sede de un equipo («Cambiar de sede») y la sede/`todasSedes` de cuentas propias en el panel, y la guía trae la sección 20 «Sedes: quién ve qué».
+  - **Reglas y app se publican JUNTAS: pegar `firestore.rules` en Firebase antes de pasar a `main`** (y volver a pegar `avisos/worker.js` en Cloudflare por el extra `todasSedes` de Wilson).
+  - **Aviso:** **los datos de ejemplo suben a la versión 27** (7 carros, 57 personas y `sede` en todos los documentos de Vehículos y Equipos): la primera vez que entre la Jefe de prueba se borran y recargan (avisar antes de la presentación).
+  - Sin probar con servicios reales: las reglas en Firebase real, el Worker `avisos/worker.js` desplegado en Cloudflare, y el cambio de sede con cuentas propias y teléfonos reales.
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.

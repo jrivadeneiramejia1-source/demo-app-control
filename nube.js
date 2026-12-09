@@ -94,8 +94,8 @@
       }
       const p = !d ? { sinPerfil: true, correo: u.email, sinInvitacion: true }
         : d.activo !== true ? { sinAcceso: true, correo: u.email, nombre: d.nombre }
-        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, extras: d.extras, permisos: d.permisos, funciones: d.funciones }) || { sinPerfil: true, correo: u.email });
-      const firma = JSON.stringify([p.rol, p.nombre, !!p.sinPerfil, !!p.sinAcceso, p.extras || [], p.ajustes || {}, p.funciones || {}]);
+        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, sede: d.sede, extras: d.extras, permisos: d.permisos, funciones: d.funciones }) || { sinPerfil: true, correo: u.email });
+      const firma = JSON.stringify([p.rol, p.nombre, p.sede || '', !!p.sinPerfil, !!p.sinAcceso, p.extras || [], p.ajustes || {}, p.funciones || {}]);
       if (firma !== ultimo) { ultimo = firma; alCambiarSesion(p); }
     }, e => alCambiarSesion({ sinPerfil: true, correo: u.email, error: e && e.code === 'permission-denied' ? '' : explicar(e) }));
   }
@@ -107,8 +107,8 @@
       const s = await FS.getDoc(ref);
       if (!s.exists()) return false;
       const d = s.data(), b = FS.writeBatch(db);
-      b.set(FS.doc(db, 'usuarios', u.uid), { nombre: d.nombre, correo: u.email, rol: d.rol, codigo: 'invitacion', activo: true, en: new Date().toISOString(),
-        permisos: d.permisos && typeof d.permisos === 'object' ? d.permisos : {}, extras: Array.isArray(d.extras) ? d.extras : [] });
+      b.set(FS.doc(db, 'usuarios', u.uid), Object.assign({ nombre: d.nombre, correo: u.email, rol: d.rol, codigo: 'invitacion', activo: true, en: new Date().toISOString(),
+        permisos: d.permisos && typeof d.permisos === 'object' ? d.permisos : {}, extras: Array.isArray(d.extras) ? d.extras : [] }, d.sede ? { sede: window.DEMO.sedeDe(d) } : {}));
       b.delete(ref);
       await b.commit();
       return true;
@@ -213,7 +213,7 @@
     const ahora = new Date().toISOString();
     for (let i = 0; i < lista.length; i += 450) {
       const b = FS.writeBatch(db);
-      lista.slice(i, i + 450).forEach(x => b.set(FS.doc(db, 'invitaciones', x.correo), { nombre: x.nombre, rol: x.rol, permisos: x.permisos || {}, extras: x.extras || [], por: String(por || ''), en: ahora }));
+      lista.slice(i, i + 450).forEach(x => b.set(FS.doc(db, 'invitaciones', x.correo), Object.assign({ nombre: x.nombre, rol: x.rol, permisos: x.permisos || {}, extras: x.extras || [], por: String(por || ''), en: ahora }, x.sede ? { sede: window.DEMO.sedeDe(x) } : {})));
       await b.commit();
     }
   }

@@ -33,6 +33,7 @@
 .persona-card .pc-t { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .persona-card .pc-t b { font-family: var(--f-display); font-size: 1.04rem; font-weight: 700; }
 .persona-card .pc-t span { font-size: .84rem; color: var(--muted); }
+.persona-card .pc-t .pc-ve { font-size: .8rem; font-weight: 650; color: var(--accent-txt, var(--accent)); }
 .persona-card .pc-ir { color: var(--muted); flex: none; }
 .persona-card .pc-ir .ph { width: 20px; height: 20px; }
 .persona-card[aria-current="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
@@ -317,7 +318,13 @@ button.card .card-title { text-align: left; }
 .linea-extra { border: 1px dashed var(--line, rgba(0,0,0,.2)); border-radius: 12px; padding: 8px 12px 10px; margin: 8px 0; }
 .cot-mini { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 6px; }
 .cot-mini img { width: 84px; height: 84px; object-fit: cover; border-radius: 10px; border: 1px solid var(--line, rgba(0,0,0,.15)); }
-/* Lista de personas agrupada por unidad del organigrama */
+/* Lista de personas agrupada por unidad del organigrama o por sede */
+.personas-barra { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin-bottom: 6px; }
+.personas-barra > .field:first-child { flex: 1 1 180px; min-width: 0; margin: 0; }
+.personas-barra .agrupar-box { flex: 0 0 auto; margin: 0; }
+.personas-barra .agrupar-box label { font-size: .78rem; }
+.personas-barra .agrupar-box select { min-height: 44px; min-width: 120px; }
+.solo-sede { display: inline-flex; align-items: center; gap: 6px; margin: 2px 0 4px; }
 .grupo-personas { margin: 6px 0; }
 .grupo-personas > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; gap: 8px; font-weight: 760; padding: 0 4px; }
 .grupo-personas > summary .n { background: var(--bg-sunk, rgba(0,0,0,.08)); border-radius: 999px; padding: 0 9px; font-size: .8rem; font-weight: 700; }
