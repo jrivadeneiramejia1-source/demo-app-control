@@ -3182,8 +3182,6 @@
   }
   const botonEscanear = modo => `<div class="acc-rap">${boton('escanearform', 'Escanear código del artículo', 'codigo', ` data-modo="${modo}" data-id=""`)}</div>`;
   function alTocar(e) {
-    const pr = e.target.closest('[data-res-per]');
-    if (pr) { sub.perRes = pr.dataset.resPer; pintar(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
       abrirConsultarCon({ per: sub.perRes, dia: sub.diaRes, desde: sub.desdeRes, hasta: sub.hastaRes, valores: { bodega: sub.bodRes === 'todas' ? '' : sub.bodRes } });
@@ -3225,6 +3223,13 @@
   // Las tarjetas que hacen de botón (role="button") también se activan con Enter o Espacio.
   $('invContenido').addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.matches && t.matches('[role="button"][data-accion]')) { e.preventDefault(); t.click(); } });
   $('invContenido').addEventListener('change', async e => {
+    const ps = e.target.closest('select[data-res-persel]');
+    if (ps) {
+      // El período del Resumen es una lista desplegable: escoger una opción hace lo mismo que el botón de antes.
+      sub.perRes = ps.value; pintar();
+      const n = $('invContenido').querySelector('select[data-res-persel]'); if (n) n.focus();
+      return;
+    }
     const rf = e.target.closest('[data-res-fecha]');
     if (rf) {
       const c = rf.dataset.resFecha;
@@ -3336,14 +3341,15 @@
 
     // Top 5 artículos más pedidos en el período (por solicitudes llegadas; si no hay y se incluye bodega, por salidas de entrega)
     const mapaPed = new Map();
-    const sumarPed = (artId, nombre, cant) => {
+    const sumarPed = (artId, nombre, cant, reg) => {
       const k = artId || nombre;
-      const e = mapaPed.get(k) || { artId, nombre, unidades: 0, pedidos: 0 };
+      const e = mapaPed.get(k) || { artId, nombre, unidades: 0, pedidos: 0, items: [] };
       e.unidades += Math.abs(num(cant)); e.pedidos++;
+      if (reg) e.items.push(reg);
       mapaPed.set(k, e);
     };
-    solsLlegPer.forEach(s => sumarPed(s.articuloId, s.articulo, s.cantidad));
-    if (!mapaPed.size && incBod) salPer.filter(m => m.motivo === 'entrega').forEach(m => sumarPed(m.articuloId, m.articulo, m.cantidad));
+    solsLlegPer.forEach(s => sumarPed(s.articuloId, s.articulo, s.cantidad, s));
+    if (!mapaPed.size && incBod) salPer.filter(m => m.motivo === 'entrega').forEach(m => sumarPed(m.articuloId, m.articulo, m.cantidad, m));
     const topPedidos = Array.from(mapaPed.values()).sort((a, b) => b.unidades - a.unidades || b.pedidos - a.pedidos || String(a.nombre).localeCompare(String(b.nombre), 'es')).slice(0, 5);
 
     // Compras (misma regla que htmlResumen: estados comprado/recibido/sin-autorizar, fechaCompra y bodegasRealesCompra para lo ejecutado)
@@ -3462,11 +3468,21 @@
     }
 
     // 3. Gráficas SVG con frase de lectura debajo
+    // «Ver detalle» de cada barra: qué artículos, movimientos, compras o pedidos hay detrás (los mismos con que se calculó la barra).
+    const unid = (n, a) => `${Math.abs(num(n)).toLocaleString('es-CO')} ${(a && a.unidad) || 'u.'}`;
+    const filaArt = a => ({ titulo: a.nombre, sub: [`Bodega ${bodegaDe(a)}`, `Hay ${unid(a.cantidad, a)}`, `mín. ${num(a.minimo)}`].join(' · '), valor: cop(num(a.cantidad) * num(a.costo)), n: num(a.cantidad) * num(a.costo) });
+    const filaArtCuenta = a => Object.assign(filaArt(a), { n: 1 });
+    const filaMov = m => { const a = artPorId(m.articuloId); return { titulo: m.articulo || (a && a.nombre) || 'Artículo', sub: [unid(m.cantidad, a), m.proyecto || '', m.persona ? 'Recibió ' + m.persona : '', A().fechaHora(m.fecha), bodegaMov(m) || ''].filter(Boolean).join(' · '), valor: cop(costoDe(m)), n: costoDe(m) }; };
+    const filaComp = c => ({ titulo: c.que || 'Compra', sub: [`${num(c.cantidad)} ${c.unidad || ''}`.trim(), c.pide ? 'Pidió ' + c.pide : '', c.fechaCompra || c.fechaPedido ? A().fechaCorta(c.fechaCompra || c.fechaPedido) : '', (EST_CO[c.estado] || [c.estado])[0]].filter(Boolean).join(' · '), valor: cop(valC(c) || num(c.valorReal || c.valorAprox)), n: valC(c) });
+    const filaCompCuenta = c => Object.assign(filaComp(c), { valor: cop(num(c.valorReal || c.valorAprox)), n: 1 });
+    const filaSol = s => ({ titulo: s.articulo || 'Pedido', sub: [`${Math.abs(num(s.cantidad))} u.`, s.pide ? 'Pidió ' + s.pide : '', s.proyecto || '', A().fechaCorta(s.fecha)].filter(Boolean).join(' · '), valor: '', n: 1 });
+    const bodCons = bod === 'Todas' ? '' : bod;
+    const consInv = valoresFn => d => () => abrirConsultarCon({ per: 'fechas', desde: per.desde, hasta: per.hasta, valores: Object.assign({ bodega: bodCons }, valoresFn(d)) });
     const graficas = [];
     if (incBod) {
       const datosVal = bod === 'Todas'
-        ? valorPorBod.map(x => ({ t: x.b, n: x.val, tono: 'azul' }))
-        : agrupar(arts, a => a.categoria || 'Otro', a => num(a.cantidad) * num(a.costo)).slice(0, 8).map(([t, n]) => ({ t, n, tono: 'azul' }));
+        ? valorPorBod.map(x => ({ t: x.b, n: x.val, tono: 'azul', items: articulos().filter(a => bodegaDe(a) === x.b) }))
+        : agrupar(arts, a => a.categoria || 'Otro', a => num(a.cantidad) * num(a.costo)).slice(0, 8).map(([t, n]) => ({ t, n, tono: 'azul', items: arts.filter(a => (a.categoria || 'Otro') === t) }));
       const topVal = datosVal.slice().sort((a, b) => b.n - a.n)[0];
       const lectVal = valorTotal > 0 && topVal
         ? (bod === 'Todas'
@@ -3475,16 +3491,17 @@
         : 'El inventario no tiene valor registrado en esta vista.';
       graficas.push({
         titulo: bod === 'Todas' ? 'Valor del inventario por bodega (hoy)' : `Valor del inventario en ${bod} por categoría (hoy)`,
-        tipo: 'barras', formato: 'dinero', lectura: lectVal, datos: datosVal
+        tipo: 'barras', formato: 'dinero', lectura: lectVal, datos: datosVal, unidad: ['artículo', 'artículos'], fila: filaArt
       });
       const pctBien = arts.length ? Math.round((bien.length / arts.length) * 100) : 0;
       graficas.push({
         titulo: 'Estado actual de los artículos (hoy)', tipo: 'barras', formato: 'entero',
         lectura: arts.length ? `${bien.length} de ${pl(arts.length, 'artículo está', 'artículos están')} bien (${pctBien} %); ${bajos.length} bajo del mínimo y ${agotados.length} agotado${agotados.length === 1 ? '' : 's'}.` : 'Sin artículos registrados en esta bodega.',
+        unidad: ['artículo', 'artículos'], fila: filaArtCuenta,
         datos: [
-          { t: 'Bien', n: bien.length, tono: 'verde' },
-          { t: 'Bajo del mínimo', n: bajos.length, tono: 'naranja' },
-          { t: 'Agotado', n: agotados.length, tono: 'rojo' }
+          { t: 'Bien', n: bien.length, tono: 'verde', items: bien },
+          { t: 'Bajo del mínimo', n: bajos.length, tono: 'naranja', items: bajos },
+          { t: 'Agotado', n: agotados.length, tono: 'rojo', items: agotados }
         ]
       });
       if (salPorProy.length && salVal > 0) {
@@ -3492,7 +3509,9 @@
         graficas.push({
           titulo: 'Consumo de bodega por proyecto', tipo: 'barras', formato: 'dinero',
           lectura: `La mayor parte del consumo fue de ${topP[0]}: ${cop(topP[1])} (${Math.round((topP[1] / salVal) * 100)} % del total de salidas).`,
-          datos: salPorProy.slice(0, 6).map(([t, n]) => ({ t, n, tono: 'azul' }))
+          datos: salPorProy.slice(0, 6).map(([t, n]) => ({ t, n, tono: 'azul', items: salPer.filter(m => (m.proyecto || 'Sin proyecto') === t) })),
+          unidad: ['salida', 'salidas'], fila: filaMov,
+          consultar: consInv(d => ({ tipo: 'salidas', proyecto: d.t === 'Sin proyecto' ? '' : d.t }))
         });
       }
     }
@@ -3502,21 +3521,23 @@
         graficas.push({
           titulo: 'Compras del período por categoría', tipo: 'barras', formato: 'dinero',
           lectura: `La categoría con más gasto en compras fue ${topCat[0]}: ${cop(topCat[1])} (${Math.round((topCat[1] / totalCompPer) * 100)} % del total).`,
-          datos: compPorCat.slice(0, 8).map(([t, n]) => ({ t, n }))
+          datos: compPorCat.slice(0, 8).map(([t, n]) => ({ t, n, items: compHechasPer.filter(c => (c.categoria || 'Otro') === t) })),
+          unidad: ['compra', 'compras'], fila: filaComp,
+          consultar: consInv(d => ({ tipo: 'compras', categoria: d.t === 'Otro' ? '' : d.t }))
         });
       }
       if (!incBod) {
         const datosEstC = [
-          { t: 'Por autorizar', n: compPorAut.length, tono: 'naranja' },
-          { t: 'Falta comprar', n: compFaltaComprar.length, tono: 'azul' },
-          { t: 'Falta recibir', n: compFaltaRecibir.length, tono: 'azul' },
-          { t: 'Sin autorizar', n: compSinAutPend.length, tono: 'rojo' }
+          { t: 'Por autorizar', n: compPorAut.length, tono: 'naranja', items: compPorAut },
+          { t: 'Falta comprar', n: compFaltaComprar.length, tono: 'azul', items: compFaltaComprar },
+          { t: 'Falta recibir', n: compFaltaRecibir.length, tono: 'azul', items: compFaltaRecibir },
+          { t: 'Sin autorizar', n: compSinAutPend.length, tono: 'rojo', items: compSinAutPend }
         ];
         const totEstC = datosEstC.reduce((s, x) => s + x.n, 0);
         graficas.push({
           titulo: 'Compras en curso por etapa (hoy)', tipo: 'barras', formato: 'entero',
           lectura: totEstC ? `Hoy hay ${pl(totEstC, 'compra', 'compras')} abiertas o por revisar entre las distintas etapas.` : 'No hay compras pendientes ni abiertas hoy.',
-          datos: datosEstC
+          datos: datosEstC, unidad: ['compra', 'compras'], fila: filaCompCuenta
         });
       }
     }
@@ -3525,16 +3546,19 @@
       graficas.push({
         titulo: '5 artículos más pedidos en el período', tipo: 'barras', formato: 'entero',
         lectura: `El artículo más solicitado fue ${topPedidos[0].nombre} con ${topPedidos[0].unidades} unidades (${totTop ? Math.round((topPedidos[0].unidades / totTop) * 100) : 0} % de los 5 más pedidos).`,
-        datos: topPedidos.map(x => ({ t: x.nombre, n: x.unidades, tono: 'verde' }))
+        datos: topPedidos.map(x => ({ t: x.nombre, n: x.unidades, tono: 'verde', items: x.items || [] })),
+        unidad: ['pedido', 'pedidos'], fila: it => (it.tipo ? Object.assign(filaMov(it), { n: Math.abs(num(it.cantidad)) }) : Object.assign(filaSol(it), { n: Math.abs(num(it.cantidad)) })),
+        resumen: items => `${pl(items.length, 'registro', 'registros')} · ${items.reduce((t, it) => t + Math.abs(num(it.cantidad)), 0)} unidades`
       });
     } else if (incPed && !incBod && !incCom) {
       graficas.push({
         titulo: 'Pedidos de material en el período', tipo: 'barras', formato: 'entero',
         lectura: solsLlegPer.length ? `De ${pl(solsLlegPer.length, 'pedido llegado', 'pedidos llegados')}, ${solsEntPer.length} se entregaron y ${solsRechPer.length} no se entregaron.` : 'No llegaron pedidos de material en este período.',
+        unidad: ['pedido', 'pedidos'], fila: filaSol,
         datos: [
-          { t: 'Entregados', n: solsEntPer.length, tono: 'verde' },
-          { t: 'En espera (hoy)', n: solsPend.length, tono: 'naranja' },
-          { t: 'No se entregó', n: solsRechPer.length, tono: 'rojo' }
+          { t: 'Entregados', n: solsEntPer.length, tono: 'verde', items: solsEntPer },
+          { t: 'En espera (hoy)', n: solsPend.length, tono: 'naranja', items: solsPend },
+          { t: 'No se entregó', n: solsRechPer.length, tono: 'rojo', items: solsRechPer }
         ]
       });
     }

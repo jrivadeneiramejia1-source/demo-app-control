@@ -316,6 +316,82 @@
     const top = ord[0], pct = Math.round((Math.max(0, Number(top.n) || 0) / total) * 100);
     return `El valor más alto corresponde a ${top.t}: ${fmt(top.n)} (${pct} % del total).`;
   }
+  /* ---------- «Ver detalle» de cada barra: los registros que hay detrás (misma lista con la que se calculó la barra) ---------- */
+  // g.fila(item) => { titulo, sub, valor, n }  (n = lo que ese registro aporta a la barra; si no se dice, 1)
+  // g.datos[i].items = registros de esa barra · g.unidad = ['salida', 'salidas'] · g.resumen(items) = línea de total propia
+  // g.consultar(dato) => función que abre Consultar (o null si ese grupo no tiene filtro ni se puede abrir)
+  const MAX_FILAS_DETALLE = 10;
+  const grafReg = new Map();   // uid -> { g, sel, todos }
+  let seqGraf = 0;
+  let modoImpresion = false;   // true solo mientras imprimir() arma el documento: ahí no va «Ver detalle» sino el anexo
+  const tieneDetalle = g => !!g && typeof g.fila === 'function' && Array.isArray(g.datos) && g.datos.some(d => d && Array.isArray(d.items));
+  function filaDetalle(g, it) {
+    let r;
+    try { r = g.fila(it); } catch (e) { r = null; }
+    r = r || {};
+    const n = Number(r.n);
+    return { titulo: String(r.titulo == null ? '' : r.titulo), sub: String(r.sub == null ? '' : r.sub), valor: String(r.valor == null ? '' : r.valor), n: Number.isFinite(n) ? n : 1 };
+  }
+  function totalDetalle(g, d, fmt) {
+    const items = Array.isArray(d.items) ? d.items : [];
+    if (typeof g.resumen === 'function') { try { return String(g.resumen(items, d) || ''); } catch (e) { /* se arma la línea simple */ } }
+    const u = Array.isArray(g.unidad) && g.unidad.length > 1 ? g.unidad : ['registro', 'registros'];
+    let t = `${items.length} ${items.length === 1 ? u[0] : u[1]}`;
+    if ((g.formato || 'entero') !== 'entero') t += ` · ${fmt(items.reduce((s, it) => s + filaDetalle(g, it).n, 0))}`;
+    return t;
+  }
+  const primeraConDatos = datos => { const i = datos.findIndex(d => d && Array.isArray(d.items) && d.items.length); return i >= 0 ? i : 0; };
+  function htmlListaDetalle(uid) {
+    const r = grafReg.get(uid);
+    if (!r) return '';
+    const g = r.g, datos = g.datos, d = datos[r.sel] || datos[0];
+    const fmt = n => formatoValor(n, g.formato || 'entero');
+    const items = Array.isArray(d.items) ? d.items : [];
+    const ver = r.todos ? items : items.slice(0, MAX_FILAS_DETALLE);
+    let irCons = null;
+    if (typeof g.consultar === 'function') { try { irCons = g.consultar(d); } catch (e) { irCons = null; } }
+    r.irCons = typeof irCons === 'function' ? irCons : null;
+    const filas = ver.map(it => {
+      const f = filaDetalle(g, it);
+      return `<li class="inf-det-fila" data-n="${esH(f.n)}"><span class="inf-det-txt"><b>${esH(f.titulo)}</b>${f.sub ? `<span class="meta">${esH(f.sub)}</span>` : ''}</span>${f.valor ? `<span class="inf-det-val">${esH(f.valor)}</span>` : ''}</li>`;
+    }).join('');
+    const mas = items.length > MAX_FILAS_DETALLE
+      ? `<button type="button" class="btn small ghost inf-det-mas" data-gdet-mas="${esH(uid)}" aria-expanded="${r.todos ? 'true' : 'false'}">${r.todos ? 'Ver menos' : `Ver todos (${items.length})`}</button>`
+      : '';
+    const cons = r.irCons ? `<button type="button" class="btn small ghost inf-det-cons" data-gdet-cons="${esH(uid)}">Ver en Consultar</button>` : '';
+    return `<p class="meta inf-det-total">${esH(totalDetalle(g, d, fmt))}</p>
+      ${items.length ? `<ul class="inf-det-lista">${filas}</ul>` : '<p class="meta">Esta barra no tiene registros en el período.</p>'}
+      ${mas || cons ? `<div class="inf-det-acc">${mas}${cons}</div>` : ''}`;
+  }
+  function htmlDetalleGrafica(g, fmt) {
+    const uid = 'gd' + (++seqGraf);
+    grafReg.set(uid, { g, sel: primeraConDatos(g.datos), todos: false, irCons: null });
+    const r = grafReg.get(uid);
+    const ops = g.datos.map((d, i) => ({ k: String(i), t: `${d.t} (${fmt(d.n)})` }));
+    const sel = window.UI && window.UI.selectDesp
+      ? window.UI.selectDesp({ etiqueta: 'Ver', id: `${uid}-sel`, ops, actual: String(r.sel), attrs: `data-gdet-sel="${uid}"` })
+      : '';
+    return `<details class="inf-graf-alt inf-graf-det" data-gdet="${uid}"><summary>Ver detalle</summary>
+      <div class="inf-det-cuerpo">${sel}<div class="inf-det-resultado" data-gdet-res="${uid}" aria-live="polite">${htmlListaDetalle(uid)}</div></div></details>`;
+  }
+  /** Anexo compacto para el PDF: por cada gráfica con detalle, sus grupos y hasta 10 registros por grupo («y 5 más»). */
+  function htmlAnexoGraficas(grafs) {
+    const lista = (Array.isArray(grafs) ? grafs : []).filter(tieneDetalle);
+    if (!lista.length) return '';
+    return `<div class="inf-sec inf-det-anexo"><h4>Detalle de las gráficas</h4>${lista.map(g => {
+      const fmt = n => formatoValor(n, g.formato || 'entero');
+      const grupos = g.datos.filter(d => d && Array.isArray(d.items) && d.items.length);
+      if (!grupos.length) return `<div class="inf-anx-graf"><h5>${esH(g.titulo)}</h5><p class="meta">Sin registros en el período.</p></div>`;
+      return `<div class="inf-anx-graf"><h5>${esH(g.titulo)}</h5>${grupos.map(d => {
+        const filas = d.items.slice(0, MAX_FILAS_DETALLE).map(it => {
+          const f = filaDetalle(g, it);
+          return `<li>${esH(f.titulo)}${f.sub ? ` · ${esH(f.sub)}` : ''}${f.valor ? ` · ${esH(f.valor)}` : ''}</li>`;
+        }).join('');
+        const resto = d.items.length - MAX_FILAS_DETALLE;
+        return `<div class="inf-anx-grupo"><p><b>${esH(d.t)} (${esH(fmt(d.n))})</b> <span class="meta">${esH(totalDetalle(g, d, fmt))}</span></p><ul>${filas}${resto > 0 ? `<li class="meta">y ${resto} más</li>` : ''}</ul></div>`;
+      }).join('')}</div>`;
+    }).join('')}</div>`;
+  }
   function svgBarras(g) {
     const datos = Array.isArray(g.datos) ? g.datos : [];
     const fmt = n => formatoValor(n, g.formato || 'entero');
@@ -338,7 +414,10 @@
         <text class="inf-svg-val" x="${lblW + barW + 8}" y="${y + 18}">${esH(fmt(v))}</text>
       </g>`;
     }).join('');
-    const tablaAlt = `<details class="inf-graf-alt"><summary>Ver datos en tabla</summary><table class="inf-tabla inf-tabla-mini"><thead><tr><th>Concepto</th><th class="num">Valor</th></tr></thead><tbody>${datos.map(d => `<tr><td>${esH(d.t)}</td><td class="num">${esH(fmt(d.n))}</td></tr>`).join('')}</tbody></table></details>`;
+    // Con registros detrás de cada barra: «Ver detalle». Si la gráfica no los tiene, queda la tablita de siempre. Al imprimir no va ninguna de las dos.
+    const tablaAlt = modoImpresion ? '' : tieneDetalle(g)
+      ? htmlDetalleGrafica(g, fmt)
+      : `<details class="inf-graf-alt"><summary>Ver datos en tabla</summary><table class="inf-tabla inf-tabla-mini"><thead><tr><th>Concepto</th><th class="num">Valor</th></tr></thead><tbody>${datos.map(d => `<tr><td>${esH(d.t)}</td><td class="num">${esH(fmt(d.n))}</td></tr>`).join('')}</tbody></table></details>`;
     return `<figure class="inf-graf">
       <figcaption class="inf-graf-t">${esH(g.titulo)}</figcaption>
       <svg class="inf-svg" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esH(aria)}" focusable="false">
@@ -482,6 +561,7 @@
         ${tiene('alertas') ? `<div class="inf-sec"><h4>Recomendaciones</h4>${htmlRecsLista(aRec)}</div>` : ''}
         ${htmlCoordinadoresArea(aInf, tiene)}
         ${tiene('detalle') && aHec.length && !Array.isArray(aInf.coordinadores) ? `<div class="inf-sec"><h4>Lo que se hizo</h4><ul class="inf-lista">${aHec.map(x => `<li>${esH(x)}</li>`).join('')}</ul></div>` : ''}
+        ${tiene('detalle') ? htmlAnexoGraficas(aGraf) : ''}
       </section>`;
     }).join('');
 
@@ -497,6 +577,7 @@
   }
 
   function html(informe, meta) {
+    if (!modoImpresion) grafReg.clear();
     const inf = informe || {};
     const m = meta || {};
     const idP = 'inf-' + (++seqHtml) + '-';
@@ -593,7 +674,10 @@
     // 11. Pie
     const s10 = `<footer class="inf-pie">Generado con Control · datos de ejemplo · ${esH(genEn)}</footer>`;
 
-    return `<article class="inf-doc${m.saltoPagina ? ' inf-area-salto' : ''}">${s1}${s2}${s3}${s4}${s5}${s6}${s7}${s8}${s9}${sGlos}${s10}</article>`;
+    // Anexo compacto del detalle de cada gráfica (solo se ve al imprimir o guardar en PDF)
+    const s9b = tiene('detalle') ? htmlAnexoGraficas(grafs) : '';
+
+    return `<article class="inf-doc${m.saltoPagina ? ' inf-area-salto' : ''}">${s1}${s2}${s3}${s4}${s5}${s6}${s7}${s8}${s9}${s9b}${sGlos}${s10}</article>`;
   }
 
   /* ---------- impresión A4 (PDF) ---------- */
@@ -602,7 +686,8 @@
     const cont = document.createElement('div');
     cont.id = 'impresion';
     cont.className = 'inf-impresion';
-    cont.innerHTML = html(informe, meta);
+    modoImpresion = true;
+    try { cont.innerHTML = html(informe, meta); } finally { modoImpresion = false; }
     if (window.llenarIconos) window.llenarIconos(cont);
     document.body.appendChild(cont);
     document.body.classList.add('imprimiendo', 'imprimiendo-informe');
@@ -811,7 +896,14 @@
   }
 
   /* ---------- ventana «Informe» (#shInforme) ---------- */
-  let estado = null;   // { cfg, clave, desde, hasta, sede, areas, incluir, partes, avisoSel, vista: 'config'|'ver', informe, meta }
+  let estado = null;   // { cfg, clave, desde, hasta, sede, areas, incluir, partes, avisoSel, abiertos, vista: 'config'|'ver', informe, meta }
+
+  /** Cambia solo la lista de registros de una gráfica (el resto del informe no se mueve). */
+  function repintarDetalle(uid) {
+    const caja = document.querySelector(`[data-gdet-res="${uid}"]`);
+    if (!caja) return;
+    caja.innerHTML = htmlListaDetalle(uid);
+  }
 
   function sedesValidas(cfg) {
     if (cfg.sinSede) return [];
@@ -870,29 +962,36 @@
     if (sh) sh.classList.toggle('sheet-informe', estado.vista === 'ver');
 
     if (estado.vista === 'config') {
-      const chipsPer = `<div class="chips sub" role="group" aria-label="Período del informe">${PERIODOS.map(([k, t]) =>
-        `<button type="button" class="chip" data-inf-per="${k}" aria-pressed="${estado.clave === k}">${esH(t)}</button>`).join('')}</div>`;
+      // Período: 6 opciones -> lista desplegable (select). Con el mismo efecto que los botones de antes.
+      const chipsPer = window.UI.selectDesp({ etiqueta: 'Período', id: 'infPerSel', ops: PERIODOS.map(([k, t]) => ({ k, t })), actual: estado.clave, attrs: 'data-inf-persel' });
       const fechas = estado.clave === 'fechas'
         ? `<div class="inf-fechas"><div class="field"><label for="infDesde">Desde</label><input id="infDesde" type="date" value="${esH(estado.desde)}"></div><div class="field"><label for="infHasta">Hasta</label><input id="infHasta" type="date" value="${esH(estado.hasta)}"></div></div>`
         : '';
       const bloqueSede = estado.cfg.sinSede
         ? ''
         : variasSedes
-          ? `<div class="section-label">${esH(lblSede)}</div><div class="chips sub" role="group" aria-label="${esH(lblSede)} del informe">${sedes.map(s =>
-              `<button type="button" class="chip" data-inf-sede="${esH(s)}" aria-pressed="${estado.sede === s}">${esH(s === 'Todas' ? plTodas : s)}</button>`).join('')}</div>`
+          ? `<div class="section-label">${esH(lblSede)}</div>` + (sedes.length >= 5
+            ? window.UI.selectDesp({ etiqueta: lblSede, id: 'infSedeSel', ops: sedes.map(s => ({ k: s, t: s === 'Todas' ? plTodas : s })), actual: estado.sede, attrs: 'data-inf-sedesel' })
+            : `<div class="chips sub" role="group" aria-label="${esH(lblSede)} del informe">${sedes.map(s =>
+              `<button type="button" class="chip" data-inf-sede="${esH(s)}" aria-pressed="${estado.sede === s}">${esH(s === 'Todas' ? plTodas : s)}</button>`).join('')}</div>`)
           : `<div class="solo-sede">${A().pill(`Solo tu ${lblSede.toLowerCase()}: ` + estado.sede, 's-disco')}</div>`;
+      // Varias marcas a la vez: con 5 opciones o más van en un desplegable que se queda abierto mientras se marca.
+      const grupoMulti = (titulo, aria, ops, marcadas, attr, claveAb) => {
+        const chip = ([k, t]) => `<button type="button" class="chip" ${attr}="${esH(k)}" aria-pressed="${marcadas.includes(k)}">${esH(t)}</button>`;
+        if (ops.length < 5) return `<div class="section-label">${esH(titulo)}</div><div class="chips sub inf-multi" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div>`;
+        const txt = marcadas.length === ops.length ? `todas (${ops.length})` : `${marcadas.length} de ${ops.length}`;
+        return `<details class="filtro-desp multi" data-inf-ab="${claveAb}"${estado.abiertos && estado.abiertos[claveAb] ? ' open' : ''}><summary>${esH(titulo)}: <b>${esH(txt)}</b></summary><div class="filtro-desp-lista inf-multi" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div></details>`;
+      };
       const bloqueAreas = areasOp.length
-        ? `<div class="section-label">Áreas</div><div class="chips sub inf-multi" role="group" aria-label="Áreas del informe">${areasOp.map(([k, t]) =>
-            `<button type="button" class="chip" data-inf-area="${esH(k)}" aria-pressed="${estado.areas.includes(k)}">${esH(t)}</button>`).join('')}</div>`
+        ? grupoMulti('Áreas', 'Áreas del informe', areasOp, estado.areas, 'data-inf-area', 'areas')
         : '';
       const bloqueIncluir = incOp.length
-        ? `<div class="section-label">Qué incluir</div><div class="chips sub inf-multi" role="group" aria-label="Qué incluir en el informe">${incOp.map(([k, t]) =>
-            `<button type="button" class="chip" data-inf-inc="${esH(k)}" aria-pressed="${estado.incluir.includes(k)}">${esH(t)}</button>`).join('')}</div>`
+        ? grupoMulti('Qué incluir', 'Qué incluir en el informe', incOp, estado.incluir, 'data-inf-inc', 'incluir')
         : '';
       const bloquePartes = `<div class="section-label">Partes</div><div class="chips sub inf-multi" role="group" aria-label="Partes del informe">${PARTES.map(([k, t]) =>
         `<button type="button" class="chip" data-inf-parte="${esH(k)}" aria-pressed="${estado.partes.includes(k)}">${esH(t)}</button>`).join('')}</div>`;
       const avisoSel = `<p class="meta inf-aviso-sel" id="infAvisoSel" role="status"${estado.avisoSel ? '' : ' hidden'}>${esH(estado.avisoSel || '')}</p>`;
-      cont.innerHTML = `<div class="section-label">Período</div>${chipsPer}${fechas}
+      cont.innerHTML = `${chipsPer}${fechas}
         <p class="meta inf-rango-prev" role="status">${esH(per.etiqueta)}</p>
         ${bloqueSede}${bloqueAreas}${bloqueIncluir}${bloquePartes}${avisoSel}
         <div class="inf-acciones">
@@ -967,14 +1066,21 @@
     cont._infConectado = true;
     cont.addEventListener('click', async e => {
       if (!estado) return;
-      const bp = e.target.closest('[data-inf-per]');
-      if (bp) {
-        estado.clave = bp.dataset.infPer;
-        estado.avisoSel = '';
-        if (estado.clave === 'fechas' && (!estado.desde || !estado.hasta)) {
-          const def = periodo('semana'); estado.desde = def.desde; estado.hasta = def.hasta;
+      const gMas = e.target.closest('[data-gdet-mas]');
+      if (gMas) {
+        const r = grafReg.get(gMas.dataset.gdetMas);
+        if (r) { r.todos = !r.todos; repintarDetalle(gMas.dataset.gdetMas); }
+        return;
+      }
+      const gCons = e.target.closest('[data-gdet-cons]');
+      if (gCons) {
+        const r = grafReg.get(gCons.dataset.gdetCons);
+        if (r && typeof r.irCons === 'function') {
+          const ir = r.irCons;
+          if (A()) A().cerrarHoja('shInforme');
+          ir();
         }
-        pintarVentana(); return;
+        return;
       }
       const bs = e.target.closest('[data-inf-sede]');
       if (bs) { estado.sede = bs.dataset.infSede; estado.avisoSel = ''; pintarVentana(); return; }
@@ -1017,9 +1123,38 @@
     });
     cont.addEventListener('change', e => {
       if (!estado) return;
+      const t = e.target;
+      if (t.matches && t.matches('select[data-inf-persel]')) {
+        // Lo mismo que hacía el botón de ese período.
+        estado.clave = t.value;
+        estado.avisoSel = '';
+        if (estado.clave === 'fechas' && (!estado.desde || !estado.hasta)) {
+          const def = periodo('semana'); estado.desde = def.desde; estado.hasta = def.hasta;
+        }
+        pintarVentana();
+        const n = $('infPerSel'); if (n) n.focus();
+        return;
+      }
+      if (t.matches && t.matches('select[data-inf-sedesel]')) {
+        estado.sede = t.value; estado.avisoSel = ''; pintarVentana();
+        const n = $('infSedeSel'); if (n) n.focus();
+        return;
+      }
+      if (t.matches && t.matches('select[data-gdet-sel]')) {
+        const r = grafReg.get(t.dataset.gdetSel);
+        if (r) { r.sel = Number(t.value) || 0; r.todos = false; repintarDetalle(t.dataset.gdetSel); }
+        return;
+      }
       if (e.target.id === 'infDesde') { estado.desde = e.target.value; pintarVentana(); }
       if (e.target.id === 'infHasta') { estado.hasta = e.target.value; pintarVentana(); }
     });
+    // Los desplegables de varias marcas (Áreas, Qué incluir) recuerdan si estaban abiertos al volver a pintar.
+    cont.addEventListener('toggle', e => {
+      const d = e.target;
+      if (!estado || !d.matches || !d.matches('details[data-inf-ab]')) return;
+      estado.abiertos = estado.abiertos || {};
+      estado.abiertos[d.dataset.infAb] = d.open;
+    }, true);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', conectar); else conectar();
   window.addEventListener('app:persona-cambio', () => { estado = null; limpiarSel(); });

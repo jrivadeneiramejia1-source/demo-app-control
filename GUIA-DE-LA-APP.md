@@ -1067,13 +1067,15 @@ Cuando todas las partes están marcadas, cada informe de área trae:
 1. **Encabezado:** logo de la empresa, título con frecuencia y sede, rango de fechas, «Preparado por» (nombre y cargo), fecha/hora en que se sacó y la etiqueta «Datos de ejemplo».
 2. **Lo más importante de la semana (o del período):** de 3 a 5 frases en español sencillo con números concretos: qué se movió, qué no se movió, qué falta y por qué importa.
 3. **Cifras clave:** tarjetas con el valor, la comparación (`▲`/`▼` solo en cifras del período; «Foto de hoy» en las de hoy), el semáforo de color, el desglose y la línea **«qué significa»**.
-4. **Gráficas del período:** barras horizontales limpias (sin librerías externas) con una **frase de lectura** debajo que resume el hallazgo principal, más tabla alternativa desplegable.
+4. **Gráficas del período:** barras horizontales limpias (sin librerías externas) con una **frase de lectura** debajo que resume el hallazgo principal. Debajo de cada gráfica, **«Ver detalle»**: en la lista desplegable **«Ver»** se escoge una barra (por ejemplo «Jueves (3)» o «Disponible (6)») y aparecen los registros que la forman (qué salidas, con placa, conductor, hora y km; qué carros; qué artículos o compras; qué equipos), máximo 10 con «Ver todos (n)», la línea de total y **«Ver en Consultar»** para seguir filtrando. En Vehículos, Inventario y Equipos. Al imprimir no sale; si se marca la parte «Detalle», el PDF trae al final un anexo compacto con los registros de cada barra.
 5. **Lo que se hizo:** lista corta de los movimientos y avances del período.
 6. **Pendiente y alertas:** lo vencido, lo agotado y lo sin resolver (marcado en rojo o naranja).
 7. **Recomendaciones:** de 3 a 6 acciones sugeridas por reglas automáticas, cada una indicando **Quién** (cargo sugerido) y **Por qué**.
 8. **Para la reunión:** temas para decidir y un cuadro **«Acuerdos de la reunión»** con 5 renglones en blanco para llenar a mano al imprimir o en PDF.
 9. **Anexo:** tabla de detalle del período (hasta 40 filas en pantalla/PDF; el Excel trae el detalle completo).
 10. **Glosario corto y pie:** explica solo los términos que aparecen en ese informe (como *uso de flota*, *Recibidos*, *sin autorizar* o *bajo del mínimo*), seguido del pie «Generado con Control · datos de ejemplo».
+
+**Listas desplegables:** cuando un grupo tiene 5 opciones o más (el **Período** del informe y de los Resúmenes, el **«Ver por»** de «Movimiento de bodega › Salidas» o de «Equipos por»), se escoge en una lista desplegable para que la pantalla no se alargue. Con 4 opciones o menos (Sede, Bodega, Tipo) siguen siendo botones. Los filtros de **Consultar** no cambian.
 
 ### 21.5 Cómo guardar el PDF en el teléfono (o computador)
 
