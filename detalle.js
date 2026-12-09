@@ -21,27 +21,63 @@
     ['mes', 'Este mes'],
     ['mesAnt', 'Mes anterior'],
     ['semana', 'Semana de la reunión'],
-    ['tres', 'Últimos 3 meses']
+    ['tres', 'Últimos 3 meses'],
+    ['dia', 'Un día'],
+    ['fechas', 'Escoger fechas']
   ];
   const SUFIJOS = {
     mes: { sufijo: 'este mes', deSufijo: 'de este mes' },
     mesAnt: { sufijo: 'el mes anterior', deSufijo: 'del mes anterior' },
     semana: { sufijo: 'en la semana de la reunión', deSufijo: 'de la semana' },
-    tres: { sufijo: 'en los últimos 3 meses', deSufijo: 'de los últimos 3 meses' }
+    tres: { sufijo: 'en los últimos 3 meses', deSufijo: 'de los últimos 3 meses' },
+    dia: { sufijo: 'del día escogido', deSufijo: 'del día escogido' },
+    fechas: { sufijo: 'del período', deSufijo: 'del período' }
   };
+  const ES_ISO = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
+  const hoyCol = () => (window.Informes ? window.Informes.hoyCol() : (A() ? A().hoyISO() : new Date().toISOString().slice(0, 10)));
 
-  function rango(clave) {
+  function rango(clave, opts) {
     const k = PERIODOS_RES.some(([c]) => c === clave) ? clave : 'mes';
-    const per = window.Informes ? window.Informes.periodo(k) : { clave: k, desde: '', hasta: '', etiqueta: '' };
+    const o = opts || {};
+    const hoy = hoyCol();
+    let per;
+    if (k === 'dia') {
+      const d = ES_ISO(o.dia) ? o.dia : hoy;
+      per = window.Informes ? Object.assign({}, window.Informes.periodo('fechas', null, d, d), { clave: 'dia' }) : { clave: 'dia', desde: d, hasta: d, etiqueta: d };
+    } else if (k === 'fechas') {
+      let d = ES_ISO(o.desde) ? o.desde : (hoy.slice(0, 7) + '-01');
+      let h = ES_ISO(o.hasta) ? o.hasta : hoy;
+      if (d > h) { const tmp = d; d = h; h = tmp; }
+      per = window.Informes ? window.Informes.periodo('fechas', null, d, h) : { clave: 'fechas', desde: d, hasta: h, etiqueta: `${d} a ${h}` };
+    } else {
+      per = window.Informes ? window.Informes.periodo(k) : { clave: k, desde: '', hasta: '', etiqueta: '' };
+    }
     const s = SUFIJOS[k] || SUFIJOS.mes;
     return Object.assign({}, per, s);
   }
 
-  function periodosHtml(actual, attr) {
+  function periodosHtml(actual, attr, opts) {
     const k = PERIODOS_RES.some(([c]) => c === actual) ? actual : 'mes';
     const a = attr || 'data-res-per';
-    return `<div class="chips sub" role="group" aria-label="Período del resumen">${PERIODOS_RES.map(([c, t]) =>
+    const o = opts || {};
+    const fAttr = o.fechaAttr || 'data-res-fecha';
+    const hoy = hoyCol();
+    const chips = `<div class="chips sub" role="group" aria-label="Período del resumen">${PERIODOS_RES.map(([c, t]) =>
       `<button type="button" class="chip" ${a}="${c}" aria-pressed="${k === c}">${esH(t)}</button>`).join('')}</div>`;
+    const btnFil = o.filtrarAttr ? `<button type="button" class="btn small ghost res-btn-filtrar" ${o.filtrarAttr} aria-label="Abrir Consultar con estos filtros">${ico('filtro')}Filtrar</button>` : '';
+    let fechasHtml = '';
+    if (k === 'dia') {
+      const d = ES_ISO(o.dia) ? o.dia : hoy;
+      fechasHtml = `<div class="res-fechas una" role="group" aria-label="Escoger un día"><div class="res-fecha-campo"><label>Día<input type="date" ${fAttr}="dia" value="${esH(d)}"></label></div></div>`;
+    } else if (k === 'fechas') {
+      const d = ES_ISO(o.desde) ? o.desde : (hoy.slice(0, 7) + '-01');
+      const h = ES_ISO(o.hasta) ? o.hasta : hoy;
+      fechasHtml = `<div class="res-fechas" role="group" aria-label="Escoger rango de fechas">
+        <div class="res-fecha-campo"><label>Desde<input type="date" ${fAttr}="desde" value="${esH(d)}"></label></div>
+        <div class="res-fecha-campo"><label>Hasta<input type="date" ${fAttr}="hasta" value="${esH(h)}"></label></div>
+      </div>`;
+    }
+    return `<div class="res-per-fila">${chips}${btnFil}</div>${fechasHtml}`;
   }
 
   function registro() {
@@ -305,6 +341,8 @@
       btnEx.hidden = !actual.filas.length;
       btnEx.disabled = false;
     }
+    const btnCon = $('detConsultar');
+    if (btnCon) btnCon.hidden = !actual.consultar;
 
     if (!actual.filas.length) {
       cont.innerHTML = window.UI ? window.UI.vacio('vacio', 'Sin registros en este detalle', 'Prueba cambiando el período o el filtro de bodega/sede.') : '<p class="meta">Sin registros.</p>';
@@ -382,6 +420,7 @@
       mostradas: Math.min(POR_PAGINA, filas.length),
       total: o.total || null,
       abrir: typeof o.abrir === 'function' ? o.abrir : null,
+      consultar: typeof o.consultar === 'function' ? o.consultar : null,
       excel: o.excel || null
     };
     pintarHoja();
@@ -420,6 +459,15 @@
     });
     const btnEx = $('detExcel');
     if (btnEx) btnEx.addEventListener('click', () => descargarExcelActual(btnEx));
+    const btnCon = $('detConsultar');
+    if (btnCon) {
+      btnCon.addEventListener('click', () => {
+        if (!actual || typeof actual.consultar !== 'function') return;
+        const fn = actual.consultar;
+        if (A()) A().cerrarHoja('shDetalle');
+        fn();
+      });
+    }
     if (!document._detGrafConectado) {
       document._detGrafConectado = true;
       document.addEventListener('click', manejarClickGraf);

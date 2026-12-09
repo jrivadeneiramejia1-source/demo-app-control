@@ -47,7 +47,7 @@
   const OTROS = ['Base portátil', 'Base monitor', 'Mouse', 'Teclado', 'Pad mouse', 'Pad teclado', 'Descansapiés', 'Morral', 'Diadema', 'Cargador'];
   const PROYECTOS = [['Proyecto Costa Norte', 'PCN-01'], ['Proyecto Ruta Alta', 'PRA-02']];
   const MAX_FIRMA = 79000;
-  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], buscar = '', tipoEq = '', filtroSede = 'todas', perRes = 'mes', detReg = null, buscarActa = '', buscarPers = '', hechasAbiertas = false, bajasAbiertas = false, verif = null;
+  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], buscar = '', tipoEq = '', filtroSede = 'todas', perRes = 'mes', diaRes = '', desdeRes = '', hastaRes = '', detReg = null, buscarActa = '', buscarPers = '', hechasAbiertas = false, bajasAbiertas = false, verif = null;
   const pasaSede = x => !veTodasSedes() || filtroSede === 'todas' || sedeDe(x) === filtroSede;
 
   /* ---------- datos derivados ---------- */
@@ -105,9 +105,10 @@
 
   /* ---------- pintar ---------- */
   function secciones() {
-    if (esGerente()) return [['resumen', 'Resumen'], ['equipos', 'Equipos'], ['actas', 'Actas'], ['personas', 'Personas']];
+    if (esGerente()) return [['resumen', 'Resumen'], ['consultar', 'Consultar'], ['equipos', 'Equipos'], ['actas', 'Actas'], ['personas', 'Personas']];
     const s = [['hacer', 'Lo que me toca'], ['equipos', 'Equipos'], ['actas', 'Actas'], ['agenda', 'Agenda'], ['personas', 'Personas']];
-    if (esJefe()) s.push(['resumen', 'Resumen']);
+    if (esJefe()) s.push(['resumen', 'Resumen'], ['consultar', 'Consultar']);
+    else if (esSoporte() || esEncargado()) s.push(['consultar', 'Consultar']);
     return s;
   }
   /** Excel de Equipos: la lista de equipos y las actas de entrega (sin cédulas ni firmas: esos datos se quedan en la app). */
@@ -130,7 +131,7 @@
     finally { b.disabled = false; }
   }
   $('btnExcelEq').addEventListener('click', e => descargarExcel(e.currentTarget));
-  window.addEventListener('app:persona-cambio', () => { buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; detReg = null; rolPintado = ''; });
+  window.addEventListener('app:persona-cambio', () => { buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; rolPintado = ''; });
   /** Filtro de sede (para quien ve las 3 sedes) o etiqueta «Solo tu sede» (para el Encargado de una sola sede). */
   function htmlFiltroSede() {
     if (!veTodasSedes()) return `<div class="solo-sede">${A().pill('Solo tu sede: ' + sedeDe(persona()), 's-disco')}</div>`;
@@ -155,7 +156,7 @@
     const App = A(), S = App.S;
     if (!S.persona) return;
     const claveP = S.persona.rol + '/' + S.persona.correo;
-    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; detReg = null; }
+    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; }
     const f = S.filtro.equipos;
     if (['asignado', 'bodega', 'recibido'].includes(f)) seccion = 'equipos';
     if (f === 'actas') seccion = 'actas';
@@ -172,7 +173,9 @@
     $('btnNuevoEq').hidden = !esEncargado();
     const c = $('eqContenido');
     if (['equipos', 'hojas', 'tareasEq'].some(App.cargando)) { UI.poner(c, UI.esqueleto(3)); return; }
-    if (UI.poner(c, htmlFiltroSede() + ({ hacer: htmlHacer, equipos: () => htmlEquipos(f), actas: () => htmlActas(f), agenda: htmlAgenda, personas: htmlPersonas, resumen: htmlResumen })[seccion]())) window.llenarIconos(c);
+    $('vEquipos').classList.toggle('ancha', seccion === 'consultar');
+    const controlSede = seccion === 'consultar' ? '' : htmlFiltroSede();
+    if (UI.poner(c, controlSede + ({ hacer: htmlHacer, equipos: () => htmlEquipos(f), actas: () => htmlActas(f), agenda: htmlAgenda, personas: htmlPersonas, resumen: htmlResumen, consultar: htmlConsultar })[seccion]())) window.llenarIconos(c);
   }
   const boton = (acc, txt, icono, id, clase, extra) => `<button class="btn ${clase || 'small'}" type="button" data-accion="${acc}" data-id="${esH(id)}"${extra || ''}>${icono ? `<span data-ico="${icono}"></span>` : ''}${esH(txt)}</button>`;
   const firma = s => (typeof s === 'string' && /^data:image\/png;base64,[A-Za-z0-9+/]+={0,2}$/.test(s) ? s : '');
@@ -400,13 +403,26 @@
       }),
       total: { etiqueta: 'Total equipos', valor: `${ord.length} ${ord.length === 1 ? 'equipo' : 'equipos'}` },
       abrir: e => ver(e),
+      consultar: o.consultar || null,
       excel: { archivo }
     });
+  }
+  function abrirConsultarCon(preset) {
+    if (!window.Consultar || !secciones().some(x => x[0] === 'consultar')) return;
+    window.Consultar.fijar('equipos', Object.assign({ limpiar: true }, preset || {}));
+    seccion = 'consultar';
+    A().S.filtro.equipos = '';
+    A().pintarTodo();
   }
   function htmlResumen() {
     const App = A(), Det = window.Detalle;
     detReg = Det.registro();
-    const per = Det.rango(perRes);
+    const per = Det.rango(perRes, { dia: diaRes, desde: desdeRes, hasta: hastaRes });
+    const sedeCons = veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona());
+    const irCons = extra => () => abrirConsultarCon({
+      per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
+      valores: Object.assign({ sede: sedeCons }, extra || {})
+    });
     const sedeTxt = !veTodasSedes() ? 'Sede ' + sedeDe(persona()) : filtroSede === 'todas' ? 'Todas las sedes' : 'Sede ' + filtroSede;
     const act = activos().filter(pasaSede), baj = deBaja().filter(pasaSede), hs = D().hojas.filter(pasaSede);
     const asigList = act.filter(e => e.estado === 'asignado'), bodList = act.filter(e => e.estado === 'bodega'), recList = act.filter(e => e.estado === 'recibido');
@@ -448,6 +464,7 @@
       }),
       total: { etiqueta: 'Total del período', valor: `${actasPerLista.length} (${entPer.length} entregas · ${devPer.length} devoluciones)` },
       abrir: h => verActa(h),
+      consultar: irCons({ tipo: 'entregas' }),
       excel: { archivo: `Actas ${per.clave}` }
     }));
     const idActasRev = detReg.poner(() => Det.abrir({
@@ -499,6 +516,7 @@
       }),
       total: { etiqueta: 'Tareas pendientes', valor: `${ts.length}${atr ? ` (${atr} atrasadas)` : ''}` },
       abrir: e => { if (e) ver(e); },
+      consultar: irCons({ tipo: 'tareas' }),
       excel: { archivo: 'Agenda equipos' }
     }));
 
@@ -506,16 +524,24 @@
       const op = o || {};
       return {
         k, t, lecturaEn: op.lecturaEn || 'de los equipos',
-        filas: grupos.map(g => ({
-          etiqueta: g.etiqueta, valor: g.items.length, cantidad: g.items.length, tono: g.tono || op.tono,
-          detId: detReg.poner(() => abrirDetEquipos(`${titBase} · ${g.etiqueta}`, g.items, op.subExtra || 'Foto de hoy', sedeTxt, `${archBase} ${g.etiqueta}`, op))
-        })),
+        filas: grupos.map(g => {
+          const extra = {};
+          if (k === 'tipo' && g.etiqueta) extra.tipoEq = g.etiqueta;
+          else if (k === 'sede' && SEDES.includes(g.etiqueta)) extra.sede = g.etiqueta;
+          else if (k === 'persona' && g.etiqueta && g.etiqueta !== 'Sin nombre') extra.persona = g.etiqueta;
+          else if (k === 'proyecto' && g.etiqueta && g.etiqueta !== 'Sin proyecto') extra.proyecto = g.etiqueta;
+          else if (k === 'estado' && /baja/i.test(g.etiqueta)) extra.tipo = 'bajas';
+          return {
+            etiqueta: g.etiqueta, valor: g.items.length, cantidad: g.items.length, tono: g.tono || op.tono,
+            detId: detReg.poner(() => abrirDetEquipos(`${titBase} · ${g.etiqueta}`, g.items, op.subExtra || 'Foto de hoy', sedeTxt, `${archBase} ${g.etiqueta}`, Object.assign({}, op, { consultar: irCons(extra) })))
+          };
+        }),
         barraOpts: { fmt: v => `${v} ${v === 1 ? 'equipo' : 'equipos'}`, sinCantidad: true, unidad: ['equipo', 'equipos'], vacio: op.vacio || 'Sin equipos en esta categoría.' }
       };
     };
 
     let h = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
-    h += `<div class="section-label">Período (para actas)</div>` + Det.periodosHtml(perRes, 'data-res-per')
+    h += `<div class="section-label">Período (para actas)</div>` + Det.periodosHtml(perRes, 'data-res-per', { dia: diaRes, desde: desdeRes, hasta: hastaRes, filtrarAttr: secciones().some(x => x[0] === 'consultar') ? 'data-res-filtrar="1"' : '' })
       + `<p class="meta res-rango">${esH(per.etiqueta)}</p>`;
     h += `<div class="resumen-grid">
       ${Det.tarjetaHtml({ detId: idEqCard, titulo: 'Equipos (hoy)', valor: String(act.length), valorMono: false, metas: [`${asigList.length} asignados · ${bodList.length} en bodega · ${recList.length} en Recibidos${baj.length ? ` · ${baj.length} de baja (fuera de la cifra)` : ''}`] })}
@@ -586,6 +612,327 @@
     const filaEq = (e, pill) => `<button type="button" class="card" data-accion="ver" data-id="${esH(e.id)}"><span class="card-head"><span class="card-title"><small>${esH(e.serial)}</small>${esH(e.tipo)} ${esH(e.marca)}</span>${pill}</span><span class="meta">${esH(quienTiene(e))}</span></button>`;
     h += `<div class="section-label">Garantías que vencen en 30 días (${gp.length})</div>` + (gp.length ? `<div class="list">${gp.map(e => filaEq(e, App.pill('Garantía ' + textoGarantia(e), 's-warn', 'aviso'))).join('')}</div>` : '<p class="meta">Ninguna garantía vence en los próximos 30 días.</p>');
     return h;
+  }
+
+  /* --- Consultar (filtros, fechas, totales calculados e historia de un equipo) --- */
+  function htmlConsultar() {
+    if (!window.Consultar) return '';
+    const App = A(), cop = App.cop;
+    const todasSedes = veTodasSedes(), miSede = sedeDe(persona());
+    const eqsAll = equipos().filter(e => todasSedes || sedeDe(e) === miSede);
+    const hsAll = D().hojas.filter(h => todasSedes || sedeDe(h) === miSede);
+    const tsAll = D().tareasEq.filter(t => todasSedes || sedeDe(t) === miSede);
+    const idsAll = new Set(eqsAll.map(e => e.id));
+    const normE = v => String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+    const costoDeIds = ids => ids.reduce((s, id) => { const e = eqPorId(id); return s + (e ? Math.round(Number(e.costo) || 0) : 0); }, 0);
+    const tiposDeIds = ids => Array.from(new Set(ids.map(id => (eqPorId(id) || {}).tipo).filter(Boolean)));
+    const listaOrd = arr => Array.from(new Set(arr.filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), 'es'));
+
+    const construirRegistros = () => {
+      const out = [];
+      // 1. Entregas (actas)
+      hsAll.forEach(h => {
+        const items = lista(h.equipos);
+        const ids = items.map(x => x.id).filter(Boolean);
+        const tipos = Array.from(new Set(items.map(x => x.tipo).concat(tiposDeIds(ids)).filter(Boolean)));
+        const rv = REV[h.revision] || ['Por revisar', 's-org'];
+        out.push({
+          _tipo: 'entregas', fecha: h.fecha || fColEq(h.en), sede: sedeDe(h),
+          equiposIds: ids, seriales: items.map(x => x.serial).filter(Boolean).join(', '),
+          tiposEq: tipos, persona: h.persona || '', proyecto: h.proyecto || '',
+          costo: costoDeIds(ids),
+          titulo: `Entrega · ${numActa(h)} · ${h.persona || 'Sin nombre'}`,
+          sub: [items.map(x => `${x.serial} (${x.tipo})`).join(', '), h.proyecto].filter(Boolean).join(' · '),
+          quien: h.encargado || h.por ? `Entregó ${h.encargado || h.por}` : '',
+          estado: rv[0], estadoClase: rv[1], tono: 'disco',
+          hoja: h, eq: ids.length === 1 ? eqPorId(ids[0]) : null
+        });
+        // 2. Devoluciones dentro del acta
+        lista(h.devoluciones).forEach(d => {
+          const dIds = Array.isArray(d.equipos) && d.equipos.length ? d.equipos : ids;
+          const dSers = dIds.map(id => (eqPorId(id) || items.find(x => x.id === id) || {}).serial || id).filter(Boolean);
+          const dTipos = Array.from(new Set(dIds.map(id => (eqPorId(id) || items.find(x => x.id === id) || {}).tipo).filter(Boolean)));
+          out.push({
+            _tipo: 'devoluciones', fecha: d.fecha || fColEq(d.en), sede: sedeDe(h),
+            equiposIds: dIds, seriales: dSers.join(', '),
+            tiposEq: dTipos, persona: h.persona || '', proyecto: h.proyecto || '',
+            costo: costoDeIds(dIds),
+            titulo: `Devolución · ${numActa(h)} · ${h.persona || 'Sin nombre'}`,
+            sub: [dSers.join(', '), d.obs].filter(Boolean).join(' · '),
+            quien: d.recibio ? `Recibió ${d.recibio}` : '',
+            estado: 'Devuelto', estadoClase: 's-listo', tono: 'listo',
+            hoja: h, eq: dIds.length === 1 ? eqPorId(dIds[0]) : null
+          });
+        });
+      });
+      // 3 y 4. Mantenimientos y Backups (del historial de cada equipo, con respaldo de ultimoMtto / ultimoBackup)
+      eqsAll.forEach(e => {
+        const hs = historial(e);
+        const fechasMtto = new Set();
+        const fechasBak = new Set();
+        hs.forEach(p => {
+          if (p.tipo === 'mantenimiento') {
+            fechasMtto.add(fColEq(p.fecha));
+            out.push({
+              _tipo: 'mantenimientos', fecha: p.fecha, sede: sedeDe(e),
+              equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
+              persona: p.persona || e.asignadoA || p.por || '', proyecto: e.proyecto || '',
+              costo: Math.round(Number(e.costo) || 0),
+              titulo: `Mantenimiento · ${e.serial} (${e.tipo} ${e.marca})`,
+              sub: p.nota || 'Mantenimiento registrado',
+              quien: p.por ? `Hizo ${p.por}` : '',
+              estado: 'Mantenimiento', estadoClase: 's-disco', tono: 'disco',
+              eq: e
+            });
+          } else if (p.tipo === 'backup') {
+            fechasBak.add(fColEq(p.fecha));
+            out.push({
+              _tipo: 'backups', fecha: p.fecha, sede: sedeDe(e),
+              equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
+              persona: p.persona || e.asignadoA || p.por || '', proyecto: e.proyecto || '',
+              costo: Math.round(Number(e.costo) || 0),
+              titulo: `Backup · ${e.serial} (${e.tipo} ${e.marca})`,
+              sub: p.nota || 'Backup registrado',
+              quien: p.por ? `Hizo ${p.por}` : '',
+              estado: 'Backup', estadoClase: 's-listo', tono: 'listo',
+              eq: e
+            });
+          }
+        });
+        if (e.ultimoMtto && !fechasMtto.has(fColEq(e.ultimoMtto))) {
+          out.push({
+            _tipo: 'mantenimientos', fecha: e.ultimoMtto, sede: sedeDe(e),
+            equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
+            persona: e.asignadoA || '', proyecto: e.proyecto || '',
+            costo: Math.round(Number(e.costo) || 0),
+            titulo: `Mantenimiento · ${e.serial} (${e.tipo} ${e.marca})`,
+            sub: 'Último mantenimiento registrado',
+            quien: '', estado: 'Mantenimiento', estadoClase: 's-disco', tono: 'disco', eq: e
+          });
+        }
+        if (e.ultimoBackup && !fechasBak.has(fColEq(e.ultimoBackup))) {
+          out.push({
+            _tipo: 'backups', fecha: e.ultimoBackup, sede: sedeDe(e),
+            equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
+            persona: e.asignadoA || '', proyecto: e.proyecto || '',
+            costo: Math.round(Number(e.costo) || 0),
+            titulo: `Backup · ${e.serial} (${e.tipo} ${e.marca})`,
+            sub: 'Último backup registrado',
+            quien: '', estado: 'Backup', estadoClase: 's-listo', tono: 'listo', eq: e
+          });
+        }
+        // 6. Bajas (aprobadas o pedidas)
+        const b = bajaDe(e);
+        if (e.estado === 'baja' || b) {
+          const fBaja = e.bajaEn || (b && b.en) || '';
+          const mot = b ? (MOTIVO_BAJA[b.motivo] || b.motivo) : 'Baja';
+          out.push({
+            _tipo: 'bajas', fecha: fBaja, sede: sedeDe(e),
+            equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
+            persona: (b && b.por) || e.bajaPor || '', proyecto: e.proyecto || '',
+            costo: Math.round(Number(e.costo) || 0),
+            titulo: `${e.estado === 'baja' ? 'Baja' : 'Baja pedida'} · ${e.serial} (${e.tipo} ${e.marca})`,
+            sub: [mot, b && b.nota].filter(Boolean).join(': '),
+            quien: e.bajaPor ? `Aprobó ${e.bajaPor}` : (b && b.por ? `Pidió ${b.por}` : ''),
+            estado: e.estado === 'baja' ? 'De baja' : 'Baja pedida',
+            estadoClase: e.estado === 'baja' ? 'none' : 's-org',
+            tono: e.estado === 'baja' ? 'peligro' : 'org',
+            eq: e
+          });
+        }
+      });
+      // 5. Tareas de agenda
+      tsAll.forEach(t => {
+        const e = eqPorId(t.equipoId);
+        const hecha = t.estado === 'hecha';
+        const atr = !hecha && String(t.fecha) < hoy();
+        out.push({
+          _tipo: 'tareas', fecha: t.fecha || fColEq(t.hechaEn), sede: sedeDe(e || t),
+          equiposIds: t.equipoId ? [t.equipoId] : [], seriales: (e && e.serial) || t.serial || '',
+          tiposEq: e && e.tipo ? [e.tipo] : [], persona: (e && e.asignadoA) || t.pidio || t.hechaPor || '',
+          proyecto: (e && e.proyecto) || '', costo: e ? Math.round(Number(e.costo) || 0) : 0,
+          hecha, atrasada: atr,
+          titulo: `Tarea: ${TIPO_TAREA[t.tipo] || t.tipo} · ${(e && e.serial) || t.serial || ''}`,
+          sub: [t.nota, hecha && t.resultado ? t.resultado : ''].filter(Boolean).join(' · '),
+          quien: hecha && t.hechaPor ? `Hizo ${t.hechaPor}` : (t.pidio ? `Pidió ${t.pidio}` : ''),
+          estado: hecha ? 'Hecha' : atr ? 'Atrasada' : 'Pendiente',
+          estadoClase: hecha ? 's-disco' : atr ? 's-peligro' : 's-org',
+          tono: hecha ? 'disco' : atr ? 'peligro' : 'org',
+          eq: e
+        });
+      });
+      return out;
+    };
+
+    return window.Consultar.render({
+      clave: 'equipos',
+      titulo: 'Consultar equipos',
+      registros: construirRegistros,
+      fecha: r => r.fecha,
+      filtros: [
+        {
+          k: 'tipo', t: 'Tipo', tipo: 'chips', defecto: 'todo',
+          opciones: [
+            { k: 'todo', t: 'Todo' },
+            { k: 'entregas', t: 'Entregas' },
+            { k: 'devoluciones', t: 'Devoluciones' },
+            { k: 'mantenimientos', t: 'Mantenimientos' },
+            { k: 'backups', t: 'Backups' },
+            { k: 'tareas', t: 'Tareas' },
+            { k: 'bajas', t: 'Bajas' }
+          ],
+          coincide: (r, val) => r._tipo === val
+        },
+        {
+          k: 'sede', t: 'Sede', tipo: 'lista', todoTxt: 'Todas las sedes',
+          fijo: !todasSedes, defecto: todasSedes ? '' : miSede,
+          opciones: () => (todasSedes ? SEDES : [miSede]).map(s => ({ k: s, t: s })),
+          coincide: (r, val) => r.sede === val
+        },
+        {
+          k: 'equipo', t: 'Equipo', tipo: 'buscar', placeholder: 'Serial, tipo o marca',
+          opciones: st => eqsAll
+            .filter(e => !st.valores.sede || sedeDe(e) === st.valores.sede)
+            .map(e => ({ k: e.id, t: e.serial, sub: `${e.tipo} ${e.marca} · ${sedeDe(e)}`, texto: `${e.serial} ${e.tipo} ${e.marca} ${e.modelo || ''} ${e.asignadoA || ''}` })),
+          coincide: (r, val, st) => {
+            const selId = st.selId && st.selId.equipo;
+            if (selId) return r.equiposIds.includes(selId);
+            const ns = normSerial(val), q = normE(val);
+            if (ns && normSerial(r.seriales).includes(ns)) return true;
+            return r.equiposIds.some(id => {
+              const e = eqPorId(id);
+              return e && ((ns && normSerial(e.serial).includes(ns)) || normE(`${e.serial} ${e.tipo} ${e.marca} ${e.modelo || ''}`).includes(q));
+            }) || normE(r.titulo).includes(q);
+          }
+        },
+        {
+          k: 'persona', t: 'Persona', tipo: 'lista', todoTxt: 'Todas las personas',
+          opciones: () => listaOrd(hsAll.map(h => h.persona).concat(eqsAll.map(e => e.asignadoA), tsAll.map(t => t.pidio))),
+          coincide: (r, val) => normE(r.persona) === normE(val)
+        },
+        {
+          k: 'proyecto', t: 'Proyecto', tipo: 'lista', todoTxt: 'Todos los proyectos',
+          opciones: () => listaOrd(PROYECTOS.map(p => p[0]).concat(hsAll.map(h => h.proyecto), eqsAll.map(e => e.proyecto))),
+          coincide: (r, val) => String(r.proyecto || '') === val
+        },
+        {
+          k: 'tipoEq', t: 'Tipo de equipo', tipo: 'lista', todoTxt: 'Todos los tipos',
+          opciones: () => listaOrd(TIPOS_EQ.concat(eqsAll.map(e => e.tipo))),
+          coincide: (r, val) => r.tiposEq.includes(val)
+        }
+      ],
+      totales: lista => {
+        const ent = lista.filter(r => r._tipo === 'entregas');
+        const dev = lista.filter(r => r._tipo === 'devoluciones');
+        const mtt = lista.filter(r => r._tipo === 'mantenimientos');
+        const bak = lista.filter(r => r._tipo === 'backups');
+        const tar = lista.filter(r => r._tipo === 'tareas');
+        const baj = lista.filter(r => r._tipo === 'bajas');
+        const sumCosto = arr => arr.reduce((s, r) => s + Math.round(Number(r.costo) || 0), 0);
+        const cEnt = sumCosto(ent), cDev = sumCosto(dev), cBaj = sumCosto(baj);
+        const tarH = tar.filter(r => r.hecha).length, tarA = tar.filter(r => r.atrasada).length, tarP = tar.length - tarH;
+        return [
+          { t: 'Entregas', cantidad: ent.length, unidad: ['entrega', 'entregas'], valor: String(ent.length), valorMono: false, nota: cEnt > 0 ? `Equipos por ${cop(cEnt)}` : '', registros: ent },
+          { t: 'Devoluciones', cantidad: dev.length, unidad: ['devolución', 'devoluciones'], valor: String(dev.length), valorMono: false, nota: cDev > 0 ? `Equipos por ${cop(cDev)}` : '', registros: dev },
+          { t: 'Mantenimientos', cantidad: mtt.length, unidad: ['mantenimiento', 'mantenimientos'], valor: String(mtt.length), valorMono: false, registros: mtt },
+          { t: 'Backups', cantidad: bak.length, unidad: ['backup', 'backups'], valor: String(bak.length), valorMono: false, registros: bak },
+          { t: 'Tareas', cantidad: tar.length, unidad: ['tarea', 'tareas'], valor: String(tar.length), valorMono: false, nota: `${tarH} hechas · ${tarP} pendientes${tarA ? ` (${tarA} atrasadas)` : ''}`, registros: tar },
+          { t: 'Bajas', cantidad: baj.length, unidad: ['baja', 'bajas'], valor: String(baj.length), valorMono: false, nota: cBaj > 0 ? `Valor compra: ${cop(cBaj)}` : '', registros: baj }
+        ];
+      },
+      fila: r => {
+        const TIPO_ET = { entregas: 'Entrega', devoluciones: 'Devolución', mantenimientos: 'Mantenimiento', backups: 'Backup', tareas: 'Tarea', bajas: 'Baja' };
+        return {
+          titulo: r.titulo,
+          sub: r.sub,
+          quien: r.quien || r.persona || '',
+          fecha: r.fecha ? App.fechaCorta(r.fecha) : '',
+          valor: r.costo > 0 && ['entregas', 'devoluciones', 'bajas'].includes(r._tipo) ? cop(r.costo) : '',
+          estado: r.estado, estadoClase: r.estadoClase, tono: r.tono,
+          sede: 'Sede ' + r.sede,
+          sinAbrir: !r.hoja && !r.eq,
+          abrir: x => { if (x.hoja) verActa(x.hoja); else if (x.eq) ver(x.eq); },
+          datos: {
+            fecha: fColEq(r.fecha), tipo: TIPO_ET[r._tipo] || r._tipo, sede: r.sede,
+            serial: r.seriales, tipoEq: r.tiposEq.join(', '), persona: r.persona || '',
+            proyecto: r.proyecto || '', valor: Math.round(Number(r.costo) || 0),
+            estado: r.estado, detalle: r.sub || ''
+          }
+        };
+      },
+      elementoUnico: st => {
+        if (st.selId && st.selId.equipo) {
+          const e = eqPorId(st.selId.equipo);
+          return e && idsAll.has(e.id) ? { id: e.id, nombre: e.serial } : null;
+        }
+        const q = String(st.valores.equipo || '').trim();
+        if (!q) return null;
+        const ns = normSerial(q), nq = normE(q);
+        const base = eqsAll.filter(e => !st.valores.sede || sedeDe(e) === st.valores.sede);
+        const exactos = base.filter(e => ns && normSerial(e.serial) === ns);
+        if (exactos.length === 1) return { id: exactos[0].id, nombre: exactos[0].serial };
+        const parciales = base.filter(e => (ns && normSerial(e.serial).includes(ns)) || normE(`${e.serial} ${e.tipo} ${e.marca} ${e.modelo || ''}`).includes(nq));
+        return parciales.length === 1 ? { id: parciales[0].id, nombre: parciales[0].serial } : null;
+      },
+      historiaDe: (id, { rango, sinLimite }) => {
+        const e = eqPorId(id); if (!e || !idsAll.has(e.id)) return null;
+        const pasos = [];
+        const hist = historial(e);
+        if (e.fechaCompra && !hist.some(p => p.tipo === 'compra' && fColEq(p.fecha) === fColEq(e.fechaCompra))) {
+          pasos.push({
+            fecha: e.fechaCompra, ord: 0,
+            titulo: 'Compra del equipo',
+            quien: e.proveedor || '',
+            detalle: [Number(e.costo) > 0 ? cop(e.costo) : '', e.garantiaHasta ? `Garantía hasta ${App.fechaCorta(e.garantiaHasta)}` : ''].filter(Boolean).join(' · ')
+          });
+        }
+        hist.forEach((p, idx) => {
+          pasos.push({
+            fecha: p.fecha, ord: idx + 1,
+            titulo: `${TIPO_PASO[p.tipo] || p.tipo}${p.persona ? ': ' + p.persona : ''}`,
+            quien: p.por ? `Registró ${p.por}` : '',
+            detalle: p.nota || ''
+          });
+        });
+        // Asegurar actas de entrega y devolución en orden si alguna no estuviera en historial
+        hojasDe(e.id).forEach(h => {
+          const fEnt = fColEq(h.fecha || h.en);
+          if (fEnt && !hist.some(p => p.tipo === 'entrega' && fColEq(p.fecha) === fEnt)) {
+            pasos.push({ fecha: h.fecha || h.en, ord: 100, titulo: `Entrega: ${h.persona || ''}`, quien: h.encargado || h.por || '', detalle: [numActa(h), h.proyecto].filter(Boolean).join(' · ') });
+          }
+          lista(h.devoluciones).forEach(d => {
+            const incl = !Array.isArray(d.equipos) || !d.equipos.length || d.equipos.includes(e.id);
+            const fDev = fColEq(d.fecha || d.en);
+            if (incl && fDev && !hist.some(p => p.tipo === 'devolucion' && fColEq(p.fecha) === fDev)) {
+              pasos.push({ fecha: d.fecha || d.en, ord: 101, titulo: `Devolución: ${h.persona || ''}`, quien: d.recibio ? `Recibió ${d.recibio}` : '', detalle: [numActa(h), d.obs].filter(Boolean).join(' · ') });
+            }
+          });
+        });
+        pasos.sort((a, b) => String(fColEq(a.fecha)).localeCompare(String(fColEq(b.fecha))) || a.ord - b.ord);
+        const vis = sinLimite ? pasos : pasos.filter(p => enPerEq(p.fecha, rango));
+        return {
+          titulo: `Historia del ${e.serial}`,
+          sub: `${e.tipo} ${e.marca}${e.modelo ? ' ' + e.modelo : ''} · Sede ${sedeDe(e)}`,
+          saldoLbl: 'Estado actual',
+          saldoTxt: `${(EST[e.estado] || [e.estado])[0]} · ${quienTiene(e)}${Number(e.costo) > 0 ? ' · ' + cop(e.costo) : ''}`,
+          pasos: vis.map(p => ({
+            titulo: p.titulo,
+            fecha: p.fecha ? App.fechaCorta(p.fecha) : '',
+            quien: p.quien || '',
+            detalle: p.detalle || ''
+          }))
+        };
+      },
+      excel: {
+        archivo: 'Consultar Equipos',
+        columnas: [
+          { t: 'Fecha', k: 'fecha', tipo: 'fecha' }, { t: 'Tipo', k: 'tipo' }, { t: 'Sede', k: 'sede' },
+          { t: 'Serial', k: 'serial' }, { t: 'Tipo de equipo', k: 'tipoEq' }, { t: 'Persona', k: 'persona' },
+          { t: 'Proyecto', k: 'proyecto' }, { t: 'Valor compra', k: 'valor', tipo: 'dinero' },
+          { t: 'Estado', k: 'estado' }, { t: 'Detalle', k: 'detalle', ancho: 32 }
+        ]
+      }
+    });
   }
 
   /* ---------- hoja de acción ---------- */
@@ -1189,6 +1536,14 @@
   function alTocar(e) {
     const pr = e.target.closest('[data-res-per]');
     if (pr) { perRes = pr.dataset.resPer; A().pintarTodo(); return; }
+    const fl = e.target.closest('[data-res-filtrar]');
+    if (fl) {
+      abrirConsultarCon({
+        per: perRes, dia: diaRes, desde: desdeRes, hasta: hastaRes,
+        valores: { sede: veTodasSedes() ? (filtroSede === 'todas' ? '' : filtroSede) : sedeDe(persona()) }
+      });
+      return;
+    }
     const dt = e.target.closest('[data-det]');
     if (dt && detReg && detReg.abrir(dt.dataset.det)) return;
     const sd = e.target.closest('[data-sede]');
@@ -1253,6 +1608,15 @@
     const id = e.target.id;
     if (id === 'qEq') buscar = e.target.value; else if (id === 'qAc') buscarActa = e.target.value; else if (id === 'qPe') buscarPers = e.target.value; else return;
     cajaBuscando = id; buscarLuego();
+  });
+  $('eqContenido').addEventListener('change', e => {
+    const rf = e.target.closest('[data-res-fecha]');
+    if (!rf) return;
+    const c = rf.dataset.resFecha;
+    if (c === 'dia') diaRes = rf.value;
+    else if (c === 'desde') desdeRes = rf.value;
+    else if (c === 'hasta') hastaRes = rf.value;
+    A().pintarTodo();
   });
   $('eqCampos').addEventListener('click', e => { if (e.target.closest('[data-accion]')) alTocar(e); });
   // En «Verificar equipos», Enter agrega el serial escrito (no guarda la hoja); y cambiar lo que se revisa recalcula «Sin encontrar».

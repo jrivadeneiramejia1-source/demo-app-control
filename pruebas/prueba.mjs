@@ -714,7 +714,7 @@ try {
   log('el Gerente ve 7 cifras: agotados o bajos, por autorizar (1), en curso, sin autorizar, actas de equipos, documentos de carros y próximas reuniones', (await t.page.locator('#sumInicio .sum').count()) === 7 && /SOAT o técnico-mecánica/.test(await texto(t.page, '#sumInicio')) && (await cifra(t.page, 'sumInicio', 1)) === 1 && /Compras en curso/.test(await texto(t.page, '#sumInicio')) && /Próximas reuniones/.test(await texto(t.page, '#sumInicio')), await texto(t.page, '#sumInicio'));
   log('el Gerente ve todos los módulos (ninguno con candado)', (await t.page.locator('#modulosLista .modulo.bloqueado').count()) === 0);
   await t.page.click('.tab[data-vista="inventario"]');
-  log('Inventario del Gerente: Resumen, Compras, Proveedores, Existencias y Pedidos (sin tareas, movimientos ni conteo)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,compras,proveedores,existencias,solicitudes'));
+  log('Inventario del Gerente: Resumen, Consultar, Compras, Proveedores, Existencias y Pedidos (sin tareas, movimientos ni conteo)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,compras,proveedores,existencias,solicitudes'));
   log('el Gerente también pide material (botón «Pedir material» a la vista), igual que lo permiten las reglas', await t.page.locator('#btnPedirMaterial').isVisible());
   await t.page.click('#invSecciones [data-sec="proveedores"]');
   log('el Gerente ve los proveedores y lo que se les ha comprado, sin botón para agregar', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.tarea').length >= 5 && !document.querySelector('#invContenido [data-accion="nuevoprov"]') && /Aquí ves a quién se le compra/.test(document.getElementById('invContenido').textContent)));
@@ -736,7 +736,7 @@ try {
   log('el Gerente ve los pedidos de material de todos', await hasta(t.page, () => /Jorge Ibarra/.test(document.getElementById('invContenido').textContent) && !document.querySelector('#invContenido [data-accion="entregar"]')));
 
   await t.page.click('.tab[data-vista="vehiculos"]');
-  log('Vehículos del Gerente: Resumen, Reportes, Carros, Novedades y Tanqueos, con el costo del mes', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,reportes,carros,novedades,tanqueos' && /Costo de novedades este mes/.test(document.getElementById('vehContenido').textContent) && /Costo total de los carros este mes/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
+  log('Vehículos del Gerente: Resumen, Consultar, Reportes, Carros, Novedades y Tanqueos, con el costo del mes', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,reportes,carros,novedades,tanqueos' && /Costo de novedades este mes/.test(document.getElementById('vehContenido').textContent) && /Costo total de los carros este mes/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
   await t.page.click('#vehSecciones [data-sec="reportes"]');
   await t.page.click('#vehContenido [data-periodo="todo"]');
   await t.page.click('#vehContenido [data-agrupar="todo"]');   // «Todo junto»: se ven «Por carro» y «Por conductor»
@@ -1133,7 +1133,7 @@ try {
   log('el Colaborador ve «Lo mío», Existencias y Pedidos (no la parte «Compras»), y solo puede pedir MATERIAL (no compras)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'hacer,existencias,solicitudes' && /Lo mío/.test(document.getElementById('invSecciones').textContent) && !document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
   log('el Colaborador no ve botones de autorizar, comprar ni recibir', !(await visible(t.page, '#invContenido [data-accion="autorizar"], #invContenido [data-accion="comprar"], #invContenido [data-accion="recibir"]')));
   await cambiarA('financiero.adriana.patino@example.com'); await t.page.click('.tab[data-vista="inventario"]');
-  log('Adriana (Financiero): ve Existencias, Movimientos, Pedidos, Compras, Proveedores y Resumen, y pide material pero no compras', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen' && !document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
+  log('Adriana (Financiero): ve Existencias, Movimientos, Pedidos, Compras, Proveedores, Resumen y Consultar, y pide material pero no compras', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen,consultar' && !document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
   log('el Financiero ve todos los módulos que le tocan y no Equipos ni Vehículos', (await tabs()) === 'inicio,inventario', await tabs());
   await t.page.click('#invSecciones [data-sec="proveedores"]');
   log('el Financiero ve los proveedores pero no puede agregar ni cambiar ninguno', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.tarea').length >= 6 && !document.querySelector('#invContenido [data-accion="nuevoprov"]')) && await (async () => { await t.page.click('#invContenido .card.tarea'); await t.page.waitForSelector('#shAccion:not([hidden])'); const r = await t.page.evaluate(() => !document.querySelector('#acCampos [data-accion="editprov"]') && !document.querySelector('#acCampos [data-accion="borrarprov"]') && /Último precio por artículo/.test(document.getElementById('acCampos').textContent)); await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden); return r; })());
@@ -1143,9 +1143,9 @@ try {
   await cambiarA('consulta.revisor.fiscal@example.com'); await esp(300);
   log('el Revisor Fiscal (Consulta): ve Inventario y Vehículos, y no Equipos ni Reuniones', (await tabs()) === 'inicio,inventario,vehiculos', await tabs());
   await t.page.click('.tab[data-vista="inventario"]');
-  log('y en Inventario solo mira: sin botones de pedir', await hasta(t.page, () => document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden && [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen'));
+  log('y en Inventario solo mira: sin botones de pedir', await hasta(t.page, () => document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden && [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen,consultar'));
   await cambiarA('gerente.alejandro.giraldo@example.com'); await t.page.click('.tab[data-vista="inventario"]');
-  log('Alejandro Giraldo (Gerente de Proyectos) tiene el mismo Inventario de Gerente: Resumen, Compras, Proveedores, Existencias y Pedidos', (await texto(t.page, '#nombreTop')) === 'Alejandro G.' && (await texto(t.page, '#rolTop')) === 'Gerente · Bogotá' && (await secs()) === 'resumen,compras,proveedores,existencias,solicitudes', await secs());
+  log('Alejandro Giraldo (Gerente de Proyectos) tiene el mismo Inventario de Gerente: Resumen, Consultar, Compras, Proveedores, Existencias y Pedidos', (await texto(t.page, '#nombreTop')) === 'Alejandro G.' && (await texto(t.page, '#rolTop')) === 'Gerente · Bogotá' && (await secs()) === 'resumen,consultar,compras,proveedores,existencias,solicitudes', await secs());
   await t.page.screenshot({ path: path.join(CAPTURAS, '09d-gerente-alejandro.png'), fullPage: true });
   console.log('4e. Vehículos por rol: Conductor, Bodega y Jefe');
   const dat = () => t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos')));
@@ -1511,7 +1511,7 @@ try {
   await t.page.keyboard.press('Escape');
   log('cambia a Ricardo (Gerente)', await cambiar(t.page, 'gerente'));
   await t.page.click('.tab[data-vista="equipos"]');
-  log('el Gerente ve Resumen, Equipos, Actas y Personas, sin botones', await hasta(t.page, () => [...document.querySelectorAll('#eqSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,equipos,actas,personas' && document.getElementById('eqBotones').hidden && document.getElementById('btnNuevoEq').hidden && /Actas este mes/.test(document.getElementById('eqContenido').textContent)));
+  log('el Gerente ve Resumen, Consultar, Equipos, Actas y Personas, sin botones', await hasta(t.page, () => [...document.querySelectorAll('#eqSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,equipos,actas,personas' && document.getElementById('eqBotones').hidden && document.getElementById('btnNuevoEq').hidden && /Actas este mes/.test(document.getElementById('eqContenido').textContent)));
   await t.page.click('.tab[data-vista="inicio"]');
 
   log('cambia de nuevo a Fredy Torres', await cambiar(t.page, 'compras'));
@@ -2137,7 +2137,7 @@ try {
   // Nora con «Inventario: solo ver»: lee todo y no puede pedir ni mover nada.
   await aCuenta(false); await t.page.evaluate(() => { window.__fbGoogle = { correo: 'nora.admin@ejemplo.test' }; }); await t.page.click('#ctGoogle'); await enApp('Administrativo');
   await t.page.click('.tab[data-vista="inventario"]');
-  log('con «Inventario: solo ver» Nora ve Existencias, Movimientos, Pedidos, Compras y Resumen', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen'));
+  log('con «Inventario: solo ver» Nora ve Existencias, Movimientos, Pedidos, Compras, Resumen y Consultar', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen,consultar'));
   log('y no tiene botones para pedir material ni compras', await t.page.locator('#btnPedirMaterial').isHidden() && await t.page.locator('#btnPedirCompra').isHidden());
   await t.page.click('#invSecciones [data-sec="compras"]');
   log('en Compras de Nora no hay botones para autorizar, comprar ni recibir', await hasta(t.page, () => document.querySelectorAll('#invContenido .card').length > 0) && !(await visible(t.page, '#invContenido [data-accion="autorizar"], #invContenido [data-accion="comprar"], #invContenido [data-accion="recibir"], #invContenido [data-accion="sinaut"]')));
@@ -2248,7 +2248,7 @@ try {
   log('con las funciones en «no», Bruno (Bodega) ya no pide compras y en Existencias solo ve «Hay» o «No hay», sin cantidades', await hasta(t.page, () => { const tj = [...document.querySelectorAll('#invContenido .card.art')]; return document.getElementById('btnPedirCompra').hidden && tj.length > 0 && tj.every(c => /Hay|No hay/.test(c.querySelector('.pill').textContent) && !c.querySelector('.nivel')); }));
   log('con «Vehículos: solo ver» y «Puede pedir un carro: sí» Bruno ve Vehículos, con «Lo que me toca» y el botón «Pedir un carro», sin botones de salida, llegada ni aprobar', await (async () => {
     await t.page.click('.tab[data-vista="vehiculos"]');
-    return hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join() === 'hacer,resumen,reportes,carros,novedades,tanqueos' && !!document.querySelector('#vehContenido [data-accion="pedircarro"]') && !document.querySelector('#vehContenido [data-accion="salida"], #vehContenido [data-accion="llegada"], #vehContenido [data-accion="aprobares"], #vehContenido [data-accion="novedad"]'));
+    return hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join() === 'hacer,resumen,consultar,reportes,carros,novedades,tanqueos' && !!document.querySelector('#vehContenido [data-accion="pedircarro"]') && !document.querySelector('#vehContenido [data-accion="salida"], #vehContenido [data-accion="llegada"], #vehContenido [data-accion="aprobares"], #vehContenido [data-accion="novedad"]'));
   })());
   await t.page.click('.tab[data-vista="inicio"]'); await salir();
   await entrarCuenta('jefa.real@ejemplo.test', 'clave-jefa-12345'); await enApp('Jefe'); await abrirPanel();
@@ -4992,6 +4992,379 @@ try {
     log('16. Resúmenes compactos (Fase E1): sin errores de consola ni salidas a internet',
       e1.errores.length === 0, e1.errores.join(' | '));
     await e1.ctx.close();
+  }
+
+  console.log('17. Consultar (Fase F1)');
+  {
+    const f1 = await telefono({ ancho: 1120 });
+    const irVistaF1 = async (vista, secCont, sec) => {
+      await f1.page.click(`.tab[data-vista="${vista}"]`);
+      await hasta(f1.page, v => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden, vista);
+      if (secCont && sec) {
+        await f1.page.click(`${secCont} [data-sec="${sec}"]`);
+        await hasta(f1.page, ([c, s]) => document.querySelector(`${c} [data-sec="${s}"]`)?.getAttribute('aria-pressed') === 'true', [secCont, sec]);
+      }
+      await esp(200);
+    };
+    const cambiarF1 = async correo => {
+      await f1.page.click('#btnPersona');
+      await f1.page.waitForSelector('#shPersona:not([hidden])');
+      await f1.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await f1.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(f1.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await esp(250);
+    };
+    const leerTarjetaCons = (page, cont, tituloRe) => page.evaluate(([c, pat]) => {
+      const re = new RegExp(pat, 'i');
+      const card = [...document.querySelectorAll(`${c} [data-cons-total]`)].find(x => re.test(x.querySelector('.cifra-cab')?.textContent || ''));
+      if (!card) return null;
+      const valTxt = card.querySelector('.rm-n')?.textContent.trim() || '';
+      const metas = [...card.querySelectorAll(':scope > .meta')].map(m => m.textContent.trim());
+      return { valTxt, num: parseInt(valTxt.replace(/\D/g, ''), 10) || 0, metas };
+    }, [cont, tituloRe.source]);
+
+    await f1.page.goto(URL);
+    await entrar(f1.page, 'jefe');
+    await datosListos(f1.page);
+    await cambiar(f1.page, 'gerente');
+    await datosListos(f1.page);
+
+    // 17.1 Inventario (Gerente): Consultar existe; en «Este mes» Entró y Salió cuadran con Resumen; Salidas + Proyecto Ruta Alta = barra del Resumen
+    await irVistaF1('inventario', '#invSecciones', 'resumen');
+    await hasta(f1.page, () => !!document.querySelector('#invSecciones [data-sec="consultar"]'));
+    const resInvMes = await f1.page.evaluate(() => {
+      const leerCard = re => {
+        const c = [...document.querySelectorAll('#invContenido .resumen-grid button.card[data-det]')].find(x => re.test(x.textContent));
+        return c ? (parseInt((c.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0) : -1;
+      };
+      return { entro: leerCard(/Entró a bodega este mes/i), salio: leerCard(/Salió de bodega este mes/i) };
+    });
+    // Leer barra «Proyecto Ruta Alta» en Salidas del Resumen
+    await f1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-grupo="salidas"]');
+    await f1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-op="proyecto"]');
+    await esp(120);
+    const barraRutaAlta = await f1.page.evaluate(() => {
+      const box = document.querySelector('#invContenido [data-graf="inv-mov"]');
+      const b = [...(box ? box.querySelectorAll('button.bf-btn') : [])].find(x => /Proyecto Ruta Alta/i.test(x.querySelector('.bf-n')?.textContent || ''));
+      return b ? (parseInt((b.querySelector('.bf-v')?.textContent.split('·')[0] || '').replace(/\D/g, ''), 10) || 0) : -1;
+    });
+
+    await irVistaF1('inventario', '#invSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    await f1.page.screenshot({ path: path.join(CAPTURAS, '103-consultar-escritorio.png'), fullPage: true });
+    // Verificar panel al lado en escritorio (>= 900 px)
+    const layoutEscr = await f1.page.evaluate(() => {
+      const p = document.querySelector('#invContenido [data-cons-panel]')?.getBoundingClientRect();
+      const r = document.querySelector('#invContenido [data-cons-resultados]')?.getBoundingClientRect();
+      return p && r ? { pW: Math.round(p.width), pRight: Math.round(p.right), rLeft: Math.round(r.left), alLado: p.width >= 240 && r.left >= p.right - 2 } : null;
+    });
+    log('17. Escritorio (>= 900 px): el panel de filtros queda al lado izquierdo de los resultados',
+      !!(layoutEscr && layoutEscr.alLado), JSON.stringify(layoutEscr));
+
+    const consEnt = await leerTarjetaCons(f1.page, '#invContenido', /^Entró$/);
+    const consSal = await leerTarjetaCons(f1.page, '#invContenido', /^Salió$/);
+    log('17. Inventario Consultar (Gerente, Este mes): totales Entró y Salió coinciden exactamente con el Resumen',
+      !!consEnt && !!consSal && consEnt.num === resInvMes.entro && consSal.num === resInvMes.salio,
+      JSON.stringify({ resInvMes, consEnt, consSal }));
+
+    // Tipo Salidas + Proyecto «Proyecto Ruta Alta» = barra del Resumen
+    await f1.page.click('#invContenido [data-cons-chip="tipo"][data-val="salidas"]');
+    await f1.page.selectOption('#invContenido [data-cons-sel="proyecto"]', 'Proyecto Ruta Alta');
+    await esp(120);
+    const consRutaAlta = await leerTarjetaCons(f1.page, '#invContenido', /^Salió$/);
+    log('17. Inventario Consultar: Tipo Salidas + Proyecto Ruta Alta = barra del Resumen',
+      barraRutaAlta >= 0 && !!consRutaAlta && consRutaAlta.num === barraRutaAlta,
+      JSON.stringify({ barraRutaAlta, consRutaAlta }));
+
+    // Limpiar filtros
+    await f1.page.click('#invContenido [data-cons-panel] [data-cons-limpiar]');
+    await esp(120);
+
+    // 17.2 «Desde/Hasta» y «Un día» con un día de un movimiento conocido muestran solo ese día
+    const diaConocido = await f1.page.evaluate(() => {
+      const m = (window.App.S.datos.movimientos || []).find(x => (x.tipo === 'entrada' || x.tipo === 'salida') && window.Informes.fechaCol(x.fecha));
+      if (!m) return null;
+      const d = window.Informes.fechaCol(m.fecha);
+      const n = window.App.S.datos.movimientos.filter(x => (x.tipo === 'entrada' || x.tipo === 'salida') && window.Informes.fechaCol(x.fecha) === d).length;
+      return { d, n };
+    });
+    let fechasOk = false, fechasInfo = null;
+    if (diaConocido) {
+      await f1.page.click('#invContenido [data-cons-per="fechas"]');
+      await f1.page.fill('#invContenido [data-cons-fecha="desde"]', diaConocido.d);
+      await f1.page.fill('#invContenido [data-cons-fecha="hasta"]', diaConocido.d);
+      await esp(150);
+      const nDesdeHasta = await f1.page.evaluate(() => {
+        const txt = document.querySelector('#invContenido .cons-cuenta')?.textContent || '';
+        return parseInt(txt.replace(/\D/g, ''), 10) || 0;
+      });
+      await f1.page.click('#invContenido [data-cons-per="dia"]');
+      await f1.page.fill('#invContenido [data-cons-fecha="dia"]', diaConocido.d);
+      await esp(150);
+      const nUnDia = await f1.page.evaluate(() => {
+        const txt = document.querySelector('#invContenido .cons-cuenta')?.textContent || '';
+        const rango = document.querySelector('#invContenido [data-cons-rango]')?.textContent.trim() || '';
+        return { n: parseInt(txt.replace(/\D/g, ''), 10) || 0, rango };
+      });
+      fechasInfo = { diaConocido, nDesdeHasta, nUnDia };
+      fechasOk = nDesdeHasta === diaConocido.n && nUnDia.n === diaConocido.n && nUnDia.rango.length > 8;
+    }
+    log('17. «Desde/Hasta» (mismo día) y «Un día» muestran solo los movimientos de ese día y el rango en palabras',
+      fechasOk, JSON.stringify(fechasInfo));
+
+    // 17.3 Filtrar un solo artículo muestra su historia con saldo final = cantidad actual del artículo
+    await f1.page.click('#invContenido [data-cons-per="todo"]');
+    const artPrueba = await f1.page.evaluate(() => {
+      const movs = window.App.S.datos.movimientos || [];
+      const a = (window.App.S.datos.articulos || []).find(x => movs.filter(m => m.articuloId === x.id).length >= 2);
+      return a ? { id: a.id, nombre: a.nombre, bodega: a.bodega || 'Riohacha', cantidad: Number(a.cantidad) || 0, unidad: a.unidad } : null;
+    });
+    let histArtOk = false, histArtInfo = null;
+    if (artPrueba) {
+      await f1.page.selectOption('#invContenido [data-cons-sel="bodega"]', artPrueba.bodega);
+      await f1.page.fill('#invContenido [data-cons-buscar="articulo"]', artPrueba.nombre);
+      await esp(250);
+      histArtInfo = await f1.page.evaluate(() => {
+        const sec = document.querySelector('#invContenido .cons-historia');
+        if (!sec) return null;
+        const pasos = [...sec.querySelectorAll('.cons-linea li')].map(li => li.textContent.trim());
+        const saldoBox = sec.querySelector('.cons-hist-saldo')?.textContent.trim() || '';
+        return { titulo: sec.querySelector('.cons-hist-tit b')?.textContent.trim() || '', nPasos: pasos.length, ultimoPaso: pasos[pasos.length - 1] || '', saldoBox };
+      });
+      const saldoRe = new RegExp(`Saldo:\\s*${artPrueba.cantidad}\\b`);
+      histArtOk = !!(histArtInfo && histArtInfo.nPasos >= 2 && saldoRe.test(histArtInfo.ultimoPaso) && new RegExp(`\\b${artPrueba.cantidad}\\b`).test(histArtInfo.saldoBox));
+    }
+    await f1.page.screenshot({ path: path.join(CAPTURAS, '105-consultar-historia.png'), fullPage: true });
+    log('17. Inventario: filtrar un solo artículo muestra su historia con saldo final = cantidad actual del artículo',
+      histArtOk, JSON.stringify({ artPrueba, histArtInfo }));
+
+    // 17.4 Totales con filtro de bodega cuentan traslados que llegan (+) y salen (−) y «Todo» = suma de los tres
+    await f1.page.click('#invContenido [data-cons-panel] [data-cons-limpiar]');
+    await f1.page.click('#invContenido [data-cons-per="todo"]');
+    const bodTras = await f1.page.evaluate(() => {
+      const m = (window.App.S.datos.movimientos || []).find(x => x.motivo === 'traslado' && x.bodega);
+      return m ? m.bodega : 'Riohacha';
+    });
+    await f1.page.selectOption('#invContenido [data-cons-sel="bodega"]', bodTras);
+    await esp(150);
+    const trasBodInfo = await f1.page.evaluate(() => {
+      const leer = re => {
+        const c = [...document.querySelectorAll('#invContenido [data-cons-total]')].find(x => re.test(x.querySelector('.cifra-cab')?.textContent || ''));
+        if (!c) return null;
+        const txt = c.querySelector('.rm-n')?.textContent.trim() || '';
+        const neg = /[-−]/.test(txt);
+        const val = (neg ? -1 : 1) * (parseInt(txt.replace(/\D/g, ''), 10) || 0);
+        const metas = [...c.querySelectorAll(':scope > .meta')].map(m => m.textContent.trim()).join(' | ');
+        return { txt, val, metas };
+      };
+      return { entro: leer(/^Entró$/), salio: leer(/^Salió$/), tras: leer(/^Trasladado$/), todo: leer(/^Todo$/), neto: leer(/^Neto$/) };
+    });
+    const sumaTresOk = !!(trasBodInfo.entro && trasBodInfo.salio && trasBodInfo.tras && trasBodInfo.todo && trasBodInfo.neto
+      && trasBodInfo.todo.val === trasBodInfo.entro.val + trasBodInfo.salio.val + trasBodInfo.tras.val
+      && /traslados que llegan \(\+/.test(trasBodInfo.neto.metas)
+      && /salen \(−/.test(trasBodInfo.neto.metas));
+    log('17. Inventario con filtro de bodega: Neto cuenta traslados (+/−) con nota explicativa y «Todo» = Entró + Salió + Trasladado',
+      sumaTresOk, JSON.stringify({ bodTras, trasBodInfo }));
+
+    // 17.5 Descargar Excel de Consultar: baja las filas filtradas + fila final de totales
+    const [dlCons] = await Promise.all([
+      f1.page.waitForEvent('download', { timeout: 15000 }).catch(() => null),
+      f1.page.click('#invContenido [data-cons-excel]')
+    ]);
+    let exConsOk = false, exConsInfo = null;
+    if (dlCons) {
+      const rutaEx = path.join(CAPTURAS, 'f1-consultar-inventario.xlsx');
+      await dlCons.saveAs(rutaEx);
+      const nPantalla = await f1.page.evaluate(() => parseInt((document.querySelector('#invContenido .cons-cuenta')?.textContent || '').replace(/\D/g, ''), 10) || 0);
+      exConsInfo = await f1.page.evaluate(async ([b64, nP]) => {
+        const E = await window.Excel.cargar(), wb = new E.Workbook();
+        await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
+        const ws = wb.worksheets[0];
+        const filas = [];
+        for (let i = 5; i <= ws.rowCount; i++) {
+          const c1 = ws.getRow(i).getCell(1).value;
+          if (c1 != null && String(c1).trim() !== '') filas.push([String(c1), ws.getRow(i).getCell(10).value]);
+        }
+        return { nPantalla: nP, nFilas: filas.length, ultima: filas[filas.length - 1] };
+      }, [fs.readFileSync(rutaEx).toString('base64'), nPantalla]);
+      exConsOk = exConsInfo.nFilas === exConsInfo.nPantalla + 1 && /^TOTAL\b/.test(exConsInfo.ultima[0]);
+    }
+    log('17. «Descargar Excel» en Consultar baja todas las filas filtradas + fila final de totales',
+      exConsOk, JSON.stringify(exConsInfo));
+
+    // 17.6 Botón «Filtrar» en Resumen (Inventario) abre Consultar con el mismo período y bodega; y «Ver en Consultar» en Detalle funciona
+    await irVistaF1('inventario', '#invSecciones', 'resumen');
+    await f1.page.click('#invContenido [data-res-per="tres"]');
+    await f1.page.click('#invContenido [data-sub="bodRes"][data-val="Riohacha"]');
+    await esp(120);
+    await f1.page.click('#invContenido [data-res-filtrar]');
+    await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    const saltoResInv = await f1.page.evaluate(() => ({
+      per: document.querySelector('#invContenido [data-cons-per="tres"]')?.getAttribute('aria-pressed'),
+      bod: document.querySelector('#invContenido [data-cons-sel="bodega"]')?.value
+    }));
+    log('17. Botón «Filtrar» en Resumen de Inventario abre Consultar con el mismo período y bodega',
+      saltoResInv.per === 'true' && saltoResInv.bod === 'Riohacha', JSON.stringify(saltoResInv));
+
+    // Probar «Ver en Consultar» desde Detalle (Compras › Categoría)
+    await irVistaF1('inventario', '#invSecciones', 'resumen');
+    await f1.page.click('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]');
+    await esp(100);
+    const barComCat = await f1.page.evaluate(() => {
+      const b = document.querySelector('#invContenido [data-graf="inv-com"] button.bf-btn[data-det]');
+      return b ? { det: b.dataset.det, cat: b.querySelector('.bf-n')?.textContent.trim() || '' } : null;
+    });
+    let detSaltoOk = false;
+    if (barComCat) {
+      await f1.page.click(`#invContenido button.bf-btn[data-det="${barComCat.det}"]`);
+      await hasta(f1.page, () => !document.getElementById('shDetalle').hidden && !document.getElementById('detConsultar').hidden);
+      await f1.page.click('#detConsultar');
+      await hasta(f1.page, () => document.getElementById('shDetalle').hidden && !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+      const stCom = await f1.page.evaluate(() => ({
+        tipo: document.querySelector('#invContenido [data-cons-chip="tipo"][data-val="compras"]')?.getAttribute('aria-pressed'),
+        cat: document.querySelector('#invContenido [data-cons-sel="categoria"]')?.value
+      }));
+      detSaltoOk = stCom.tipo === 'true' && stCom.cat === barComCat.cat;
+    }
+    log('17. «Ver en Consultar» dentro del Detalle abre Consultar ya filtrado por ese grupo',
+      detSaltoOk, JSON.stringify(barComCat));
+
+    // 17.7 Vehículos: costo total del mes = Resumen; filtrar un carro muestra su historia; tanqueos en rango = suma correcta
+    await irVistaF1('vehiculos', '#vehSecciones', 'resumen');
+    const vehResCosto = await f1.page.evaluate(() => {
+      const c = [...document.querySelectorAll('#vehContenido .resumen-grid button.card[data-det]')].find(x => /Costo total de los carros este mes/i.test(x.textContent));
+      return c ? (parseInt((c.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0) : -1;
+    });
+    await irVistaF1('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#vehContenido [data-cons-root="vehiculos"]'));
+    const vehConsCosto = await leerTarjetaCons(f1.page, '#vehContenido', /^Costo total$/);
+    log('17. Vehículos Consultar (Este mes): Costo total coincide exactamente con el Resumen',
+      vehResCosto >= 0 && !!vehConsCosto && vehConsCosto.num === vehResCosto,
+      JSON.stringify({ vehResCosto, vehConsCosto }));
+
+    // Filtrar un carro con tanqueos en «Todo» -> historia visible + suma exacta de tanqueos
+    await f1.page.click('#vehContenido [data-cons-per="todo"]');
+    const carroPrueba = await f1.page.evaluate(() => {
+      const ts = window.App.S.datos.tanqueos || [];
+      const v = (window.App.S.datos.vehiculos || []).find(x => ts.filter(t => t.vehiculoId === x.id).length >= 2);
+      if (!v) return null;
+      const misT = ts.filter(t => t.vehiculoId === v.id);
+      return { id: v.id, placa: v.placa, nTan: misT.length, sumVal: misT.reduce((s, t) => s + Math.round(Number(t.valor) || 0), 0) };
+    });
+    let vehHistTanOk = false, vehHTInfo = null;
+    if (carroPrueba) {
+      await f1.page.fill('#vehContenido [data-cons-buscar="carro"]', carroPrueba.placa);
+      await esp(250);
+      const tanCard = await leerTarjetaCons(f1.page, '#vehContenido', /^Tanqueos$/);
+      const histVeh = await f1.page.evaluate(() => {
+        const s = document.querySelector('#vehContenido .cons-historia');
+        return s ? { tit: s.querySelector('.cons-hist-tit b')?.textContent.trim() || '', nPasos: s.querySelectorAll('.cons-linea li').length, txt: s.textContent } : null;
+      });
+      vehHTInfo = { carroPrueba, tanCard, histVeh: histVeh ? { tit: histVeh.tit, nPasos: histVeh.nPasos, conKm: /\bkm\b/i.test(histVeh.txt) } : null };
+      vehHistTanOk = !!(tanCard && tanCard.num === carroPrueba.sumVal && histVeh && histVeh.nPasos >= 2 && /\bkm\b/i.test(histVeh.txt));
+    }
+    log('17. Vehículos: filtrar un carro muestra su historia con km y los tanqueos suman exactamente lo esperado',
+      vehHistTanOk, JSON.stringify(vehHTInfo));
+
+    // 17.8 Equipos: filtrar un equipo muestra su historia (entregas/devoluciones en orden); conteos por tipo correctos
+    await irVistaF1('equipos', '#eqSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#eqContenido [data-cons-root="equipos"]'));
+    await f1.page.click('#eqContenido [data-cons-per="todo"]');
+    await esp(150);
+    const eqConteos = await f1.page.evaluate(() => {
+      const leer = re => {
+        const c = [...document.querySelectorAll('#eqContenido [data-cons-total]')].find(x => re.test(x.querySelector('.cifra-cab')?.textContent || ''));
+        return c ? (parseInt((c.querySelector('.rm-n')?.textContent || '').replace(/\D/g, ''), 10) || 0) : -1;
+      };
+      const hs = window.App.S.datos.hojas || [];
+      const espEnt = hs.length;
+      const espDev = hs.reduce((s, h) => s + (Array.isArray(h.devoluciones) ? h.devoluciones.length : 0), 0);
+      const espTar = (window.App.S.datos.tareasEq || []).length;
+      return { ent: leer(/^Entregas$/), dev: leer(/^Devoluciones$/), tar: leer(/^Tareas$/), espEnt, espDev, espTar };
+    });
+    log('17. Equipos Consultar: conteos de Entregas, Devoluciones y Tareas coinciden con los datos',
+      eqConteos.ent === eqConteos.espEnt && eqConteos.dev === eqConteos.espDev && eqConteos.tar === eqConteos.espTar,
+      JSON.stringify(eqConteos));
+
+    const eqPrueba = await f1.page.evaluate(() => {
+      const e = (window.App.S.datos.equipos || []).find(x => {
+        const hs = Array.isArray(x.historial) ? x.historial : [];
+        return hs.some(p => p.tipo === 'entrega') && hs.some(p => p.tipo === 'devolucion');
+      }) || (window.App.S.datos.equipos || [])[0];
+      return e ? { id: e.id, serial: e.serial } : null;
+    });
+    let eqHistOk = false, eqHistInfo = null;
+    if (eqPrueba) {
+      await f1.page.fill('#eqContenido [data-cons-buscar="equipo"]', eqPrueba.serial);
+      await esp(250);
+      eqHistInfo = await f1.page.evaluate(() => {
+        const s = document.querySelector('#eqContenido .cons-historia');
+        if (!s) return null;
+        const pasos = [...s.querySelectorAll('.cons-linea li b')].map(b => b.textContent.trim());
+        return { tit: s.querySelector('.cons-hist-tit b')?.textContent.trim() || '', pasos };
+      });
+      const iEnt = eqHistInfo ? eqHistInfo.pasos.findIndex(t => /^Entrega/i.test(t)) : -1;
+      const iDev = eqHistInfo ? eqHistInfo.pasos.findIndex(t => /^Devolución/i.test(t)) : -1;
+      eqHistOk = !!(eqHistInfo && eqHistInfo.pasos.length >= 2 && iEnt >= 0 && (iDev < 0 || iDev > iEnt));
+    }
+    log('17. Equipos: filtrar un equipo muestra su historia con entregas y devoluciones en orden',
+      eqHistOk, JSON.stringify({ eqPrueba, eqHistInfo }));
+
+    // 17.9 Permisos: Bodega (Andrés Beltrán) abre en su bodega; Transporte de sede (Ana Fuentes) ve solo su sede (Riohacha)
+    await cambiarF1('asistente.andres.beltran@example.com');
+    await irVistaF1('inventario', '#invSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    const bodAndres = await f1.page.evaluate(() => ({
+      bod: document.querySelector('#invContenido [data-cons-sel="bodega"]')?.value,
+      ops: [...document.querySelectorAll('#invContenido [data-cons-sel="bodega"] option')].map(o => o.value)
+    }));
+    log('17. Bodega (Andrés Beltrán) abre Consultar en su bodega (Bogotá) con sus bodegas visibles',
+      bodAndres.bod === 'Bogotá' && bodAndres.ops.includes('Bogotá'), JSON.stringify(bodAndres));
+
+    await cambiarF1('carros.riohacha.ana.fuentes@example.com');
+    await irVistaF1('vehiculos', '#vehSecciones', 'consultar');
+    await hasta(f1.page, () => !!document.querySelector('#vehContenido [data-cons-root="vehiculos"]'));
+    await f1.page.click('#vehContenido [data-cons-per="todo"]');
+    await esp(150);
+    const sedeAna = await f1.page.evaluate(() => {
+      const fijo = document.querySelector('#vehContenido .cons-fijo')?.textContent.trim() || '';
+      const selSede = document.querySelector('#vehContenido [data-cons-sel="sede"]');
+      const filasTxt = [...document.querySelectorAll('#vehContenido .cons-lista .det-meta')].map(x => x.textContent);
+      const otrasSedes = filasTxt.filter(t => /Sede Bogotá|Sede Guamal/i.test(t));
+      return { fijo, sinSelect: !selSede, nFilas: filasTxt.length, otrasSedes: otrasSedes.length };
+    });
+    log('17. Transporte de sede (Ana Fuentes, Riohacha) ve solo su sede en Vehículos › Consultar',
+      /Riohacha/.test(sedeAna.fijo) && sedeAna.sinSelect && sedeAna.nFilas >= 1 && sedeAna.otrasSedes === 0,
+      JSON.stringify(sedeAna));
+
+    // 17.10 Teléfono (390 px): panel se abre y se cierra con «Filtros»; 360 px y oscuro sin desbordes
+    await cambiar(f1.page, 'gerente');
+    await datosListos(f1.page);
+    await irVistaF1('inventario', '#invSecciones', 'consultar');
+    await f1.page.setViewportSize({ width: 390, height: 844 });
+    await esp(200);
+    const movilAntes = await f1.page.evaluate(() => !document.querySelector('#invContenido [data-cons-panel]')?.classList.contains('abierto'));
+    await f1.page.click('#invContenido [data-cons-abrir-panel]');
+    await esp(150);
+    const movilAbierto = await f1.page.evaluate(() => !!document.querySelector('#invContenido [data-cons-panel]')?.classList.contains('abierto'));
+    await f1.page.screenshot({ path: path.join(CAPTURAS, '104-consultar-movil-filtros.png') });
+    await f1.page.click('#invContenido [data-cons-panel] .cons-panel-pie [data-cons-cerrar-panel]');
+    await esp(150);
+    const movilCerrado = await f1.page.evaluate(() => !document.querySelector('#invContenido [data-cons-panel]')?.classList.contains('abierto'));
+    log('17. Teléfono (390 px): el panel de filtros se abre y se cierra correctamente con «Filtros»',
+      movilAntes && movilAbierto && movilCerrado, JSON.stringify({ movilAntes, movilAbierto, movilCerrado }));
+
+    await f1.page.setViewportSize({ width: 360, height: 800 });
+    await f1.page.emulateMedia({ colorScheme: 'dark' });
+    await f1.page.evaluate(() => document.documentElement.setAttribute('data-theme', 'dark'));
+    await esp(250);
+    const cabe360 = await f1.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await f1.page.screenshot({ path: path.join(CAPTURAS, '106-consultar-360px-oscuro.png'), fullPage: true });
+    log('17. Consultar cabe bien a 360 px y en tema oscuro sin desborde horizontal', cabe360);
+
+    log('17. Consultar (Fase F1): sin errores de consola ni salidas a internet',
+      f1.errores.length === 0, f1.errores.join(' | '));
+    await f1.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);
