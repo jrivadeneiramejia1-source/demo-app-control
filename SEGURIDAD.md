@@ -9,7 +9,7 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**351 pruebas**, última corrida) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**359 pruebas**, todas bien en dos corridas seguidas el 7 de diciembre de 2026) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
 | La app con navegador | Playwright (`pruebas/prueba.mjs`; 867 bien y 0 mal en la última pasada) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló
@@ -147,12 +147,23 @@ Los de vehículos **subieron** porque `esDemo()` se evalúa una sola vez al prin
 - Los gastos por mes cortan por la fecha en hora universal (`AAAA-MM-DD` del texto ISO): un registro de las 7 p. m. del último día del mes en Colombia puede caer en el mes siguiente.
 - Las reglas no pueden contar documentos: «un carro por conductor» y «que el carro no esté ya reservado» los cuida solo la app.
 
+## Séptima revisión: fotos con sello (cámara de la app)
+Las fotos de novedades, tanqueos, salidas y llegadas, la factura de una compra y la lista firmada de un acta llevan un sello dibujado (fecha, hora y GPS) y dos datos nuevos, opcionales, que las reglas de Firebase revisan:
+- **`fotoInfo`:** cuándo se tomó, latitud, longitud, precisión en metros, por qué no hay GPS y si se tomó en la app. Las reglas exigen los tipos y rangos correctos (por ejemplo, la latitud entre -90 y 90) y rechazan campos de más.
+- **`servidorEn`:** la hora del servidor de Firebase al guardar. Nadie la puede inventar desde el teléfono; sirve para ver si una foto se guardó mucho después de tomada.
+- **Reservas de carro:** `decideEn` y `canceladaEn` aceptan el día solo (las viejas) o el día con hora universal.
+- **Privacidad:** la app no busca el nombre del lugar ni manda nada a internet: solo guarda las coordenadas. El mapa (OpenStreetMap) se abre en otra pestaña **solo cuando alguien lo toca**.
+- **Límite que queda:** el sello y las coordenadas los pone la app del teléfono; una persona con conocimientos podría falsear el GPS o la hora del teléfono. Por eso existe `servidorEn` (la hora del servidor no se falsea). En la demo todas las coordenadas de ejemplo son inventadas.
+- **Pruebas:** `pruebas/camara.mjs` (con cámara y GPS falsos del navegador) y las pruebas de ataque de `pruebas/reglas.mjs`.
+- **Publicar reglas y app JUNTAS** (las reglas nuevas con la app vieja no dañan nada porque los campos son opcionales; la app nueva con reglas viejas falla al guardar fotos con `fotoInfo`).
+
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).
 
 ## Qué NO está hecho o no se probó (dicho claro)
 - **App Check** (que solo la app pueda hablar con Firebase): no está en el código. Se activa en la consola (reCAPTCHA v3, gratis) y luego hay que sumar su librería a `nube.js`. Sin eso, quien tenga la configuración pública puede intentar hablar con Firebase directo; lo detienen las reglas, no App Check.
 - **OWASP ZAP** (ataque a la app en marcha) y **Gitleaks** no se corrieron (no se pudieron bajar desde el entorno).
+- **La cámara con sello** no se probó en teléfonos reales (Android y iPhone), ni el GPS en la calle, ni dentro de WhatsApp o sin señal.
 - **Las reglas con el Firebase real:** se probaron en el emulador, no en el proyecto publicado. Hay que pegarlas y entrar una vez con cada nivel.
 - **Entrar con Google y los correos de confirmar clave** se probaron con un Firebase falso. Con el real hay que activar Google, autorizar el dominio de la app y probar una vez con un correo de verdad.
 - **Total de una compra (arreglado):** las reglas ahora suman el valor de cada línea (hasta 5) y exigen que el total (`valorAprox`) no sea menor, que sea un número y que no sea negativo. Una compra «sin autorizar» nace sin revisar.
