@@ -26,6 +26,8 @@
   const puedoHacerTarea = n => !soloVer() && (esJefe() || (miRol() === n.responsableRol && !esDeOtro(n)));
   // Administrativa con el permiso extra «encargada»: ve todas las tareas y la bandeja de correos (sin autorizar).
   const esEncargada = () => miRol() === 'administrativo' && A().tieneExtra('encargada');
+  const puedeInforme = () => esJefe() || esEncargada() || (miRol() === 'gerente' && perm() !== 'no');
+  const btnInforme = () => (puedeInforme() ? '<button class="btn small" type="button" data-accion="informe"><span data-ico="hojas"></span>Informe</button>' : '');
   const ahora = () => new Date().toISOString();
   const num = v => Number(v) || 0;
   const ITEMS_LOG = () => window.DatosDemo.ITEMS_LOG;
@@ -208,11 +210,14 @@
   }
 
   /* --- Lista de reuniones --- */
-  function htmlLista(proximas) {
+  function htmlLista(proximas, conInforme = true) {
     const App = A();
     const todas = D().reuniones.filter(r => proximas ? ACTIVA.includes(r.estado) : !ACTIVA.includes(r.estado));
     todas.sort(proximas ? ordenFecha : (a, b) => ordenFecha(b, a));
-    const bd = proximas ? window.ExcelBD.html(cfgReuniones()) : '';
+    const xbd = proximas ? window.ExcelBD.html(cfgReuniones()) : '';
+    const bd = proximas && conInforme && puedeInforme()
+      ? (xbd ? xbd.replace('</div>', `${btnInforme()}</div>`) : `<div class="row acciones-inv">${btnInforme()}</div>`)
+      : xbd;
     if (!todas.length) return bd + UI.vacio('calendario', proximas ? 'No hay reuniones próximas' : 'Todavía no hay reuniones realizadas ni canceladas', proximas && esJefe() ? 'Cuando llegue un correo de reunión, revísalo en «Correos».' : '');
     return bd + `<div class="list">${todas.map(r => {
       const st = EST_RE[r.estado] || ['Sin estado', 'none', 'pend'], p = progreso(r), acta = necDe(r.id).find(n => n.tipo === 'acta');
@@ -298,13 +303,14 @@
     const max = Math.max(1, ...porPersona.map(x => x.n));
     const delMes = rs.filter(r => r.estado === 'realizada' && String(r.fecha).slice(0, 7) === hoy().slice(0, 7));
     const asistentes = delMes.reduce((s, r) => { const a = necDe(r.id).find(x => x.tipo === 'acta'); return s + num(a && a.acta && a.acta.asistentes); }, 0);
-    let h = `<div class="resumen-grid">
+    let h = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
+    h += `<div class="resumen-grid">
       <div class="card"><span class="meta">Reuniones próximas</span><span class="rm-n">${n.proximas}</span><span class="meta">${n.conPend} con algo pendiente</span></div>
       <div class="card"><span class="meta">Realizadas este mes</span><span class="rm-n">${delMes.length}</span><span class="meta">${asistentes} asistentes en las actas</span></div>
       <div class="card"><span class="meta">Actas por registrar</span><span class="rm-n">${n.actas}</span>${n.actas ? App.pill('Le toca a ' + nombreRol('administrativo'), 's-peligro', 'aviso') : App.pill('Al día', 's-disco', 'check')}</div>
     </div>`;
     h += `<div class="section-label">Tareas pendientes por persona (cada una espera que esa persona responda o informe)</div><div class="card">${porPersona.length ? `<div class="barras">${porPersona.map(({ texto: t, n: v }) => `<div class="bf"><span class="bf-n">${esH(t)}</span><span class="bf-v">${v} ${v === 1 ? 'tarea' : 'tareas'}</span><span class="bf-b" role="img" aria-label="${esH(t)}: ${v} ${v === 1 ? 'tarea' : 'tareas'} de un máximo de ${max}"><i style="width:${Math.max(4, Math.round(v / max * 100))}%"></i></span></div>`).join('')}</div>` : '<p class="meta">Nadie tiene tareas pendientes.</p>'}</div>`;
-    h += `<div class="section-label">Próximas reuniones</div>` + htmlLista(true);
+    h += `<div class="section-label">Próximas reuniones</div>` + htmlLista(true, false);
     return h;
   }
 
@@ -853,7 +859,8 @@
       buzon: () => { const b = bandeja().find(x => x.id === id); return b && esJefe() && !yaLlego('gm-' + b.id) ? (procesarCorreo(deBandeja(b)), true) : null; },
       borrarbuzon: () => { const b = bandeja().find(x => x.id === id); if (!b || !esJefe()) return null; borrarDeBandeja(b); return true; },
       informar: () => conRol(informar, true), autorizar: () => conRol(autorizar), rechazar: () => conRol(rechazar), carros: () => conRol(carros), viajeok: () => conRol(viajeOk), nopuedo: () => conRol(noPuedo),
-      voy: () => conRol(voy), logistica: () => conRol(logistica), acta: () => conRol(acta)
+      voy: () => conRol(voy), logistica: () => conRol(logistica), acta: () => conRol(acta),
+      informe: () => (puedeInforme() ? (abrirInforme(), true) : null)
     };
     const fn = mapa[b.dataset.accion];
     if (!fn) return;
@@ -869,11 +876,17 @@
   /* ---------- base de datos en Excel (excel-bd.js): la Jefe agrega muchas reuniones a la vez (cada una con su reparto) ---------- */
   const cfgReuniones = () => ({
     clave: 'reuniones', hoja: 'Reuniones', titulo: 'Base de datos: reuniones', sub: 'Una fila por reunión', archivo: 'Base de datos Reuniones',
-    acciones: ['Agregar'], puedeSubir: esJefe,
+    acciones: ['Agregar'], puedeSubir: esJefe, puedeBajar: puedeInforme,
     columnas: [
-      { t: 'Comunidad', k: 'comunidad', clave: true, obligatoria: true, max: 80, ancho: 34 }, { t: 'Fecha', k: 'fecha', tipo: 'fecha', obligatoria: true }, { t: 'Hora', k: 'hora', tipo: 'hora', obligatoria: true },
+      { t: 'Comunidad', k: 'comunidad', clave: true, obligatoria: true, max: 80, ancho: 34, ayuda: 'Nombre de la comunidad. Obligatorio en una fila nueva.' },
+      { t: 'Fecha', k: 'fecha', tipo: 'fecha', obligatoria: true, ayuda: 'Fecha de la reunión: día/mes/año (de hoy en adelante). Obligatorio en una fila nueva.' },
+      { t: 'Hora', k: 'hora', tipo: 'hora', obligatoria: true, ayuda: 'Hora en formato 24 horas (ej. 09:00 o 14:30). Obligatorio en una fila nueva.' },
       { t: 'Lugar', k: 'lugar', max: 120, ancho: 34 }, { t: 'Personas esperadas', k: 'asis', tipo: 'entero', min: 0, max: 5000 }, { t: 'Camionetas', k: 'carros', tipo: 'entero', min: 0, max: 20 },
       { t: 'Refrigerio', k: 'ref', tipo: 'sino' }, { t: 'Almuerzo', k: 'alm', tipo: 'sino' }, { t: 'Estado', k: 'estado', gris: true, ancho: 14 }],
+    resumen: [
+      { t: 'Por estado', col: 'estado', valores: Object.values(EST_RE).map(x => x[0]) },
+      { t: 'Por comunidad', col: 'comunidad', valores: Array.from(new Set(D().reuniones.map(r => r.comunidad).filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), 'es')) }
+    ],
     filas: () => D().reuniones.slice().sort((a, b) => String(a.fecha).localeCompare(String(b.fecha))).map(r => { const ns = necDe(r.id), cs = ns.find(n => n.tipo === 'carros');
       return { id: r.id, v: { comunidad: r.comunidad, fecha: r.fecha, hora: r.hora || '', lugar: r.lugar || '', asis: num(r.asistentes), carros: cs ? num(cs.cantidad) : 0, ref: ns.some(n => n.tipo === 'refrigerios') ? 'Sí' : 'No', alm: ns.some(n => n.tipo === 'almuerzo') ? 'Sí' : 'No', estado: (EST_RE[r.estado] || [r.estado])[0] } }; }),
     ejemplo: { comunidad: 'Comunidad Ejemplo Sur', fecha: '2030-01-15', hora: '09:00', lugar: 'Casa comunal', asis: 30, carros: 1, ref: 'Sí', alm: 'No' },
@@ -898,5 +911,217 @@
   });
   window.ExcelBD.conectar($('reuContenido'), { reuniones: cfgReuniones }, () => pintar());
 
-  window.Reuniones = Object.freeze({ pintar, resumen, tareas, limpiar });
+  /* ---------- informe para la reunión (informes.js): Jefe, Gerente y Encargada ---------- */
+  function construirInforme({ periodo: per }) {
+    const App = A(), Inf = window.Informes;
+    const fCol = f => Inf.fechaCol(f);
+    const enR = (f, r) => { const d = fCol(f); return !!d && d >= r.desde && d <= r.hasta; };
+    const ant = per.anterior;
+    const hoyC = Inf.hoyCol();
+    const diasDe = f => {
+      const d = fCol(f); if (!d) return null;
+      return d >= hoyC ? Inf.diasEn(hoyC, d) - 1 : -(Inf.diasEn(d, hoyC) - 1);
+    };
+    const rsTodas = D().reuniones.slice().sort(ordenFecha);
+    const hechasPer = rsTodas.filter(r => r.estado === 'realizada' && enR(r.fecha, per));
+    const hechasAnt = rsTodas.filter(r => r.estado === 'realizada' && enR(r.fecha, ant));
+    const cancelPer = rsTodas.filter(r => r.estado === 'cancelada' && enR(r.fecha, per));
+    const activas = rsTodas.filter(r => ACTIVA.includes(r.estado));
+    const progPer = activas.filter(r => enR(r.fecha, per));
+    const progFut = activas.filter(r => fCol(r.fecha) > hoyC);
+    const reprogAct = activas.filter(r => r.estado === 'reprogramada');
+    const proxSem = activas.filter(r => { const dd = diasDe(r.fecha); return dd != null && dd >= 0 && dd <= 7; });
+
+    const actaDe = r => necDe(r.id).find(n => n.tipo === 'acta') || null;
+    const tieneFotoActa = a => !!(a && a.acta && typeof a.acta.foto === 'string' && a.acta.foto.length > 20);
+    const asistentesPer = hechasPer.reduce((s, r) => { const a = actaDe(r); return s + num(a && a.acta && a.acta.asistentes); }, 0);
+    const comsPer = Array.from(new Set(hechasPer.concat(progPer).map(r => r.comunidad).filter(Boolean)));
+    const comsAnt = Array.from(new Set(rsTodas.filter(r => r.estado !== 'cancelada' && enR(r.fecha, ant)).map(r => r.comunidad).filter(Boolean)));
+
+    // Actas subidas y faltantes
+    const actasSubidasPer = hechasPer.filter(r => { const a = actaDe(r); return a && a.estado === 'listo'; });
+    const actasSubidasAnt = hechasAnt.filter(r => { const a = actaDe(r); return a && a.estado === 'listo'; });
+    const actasConFotoPer = actasSubidasPer.filter(r => tieneFotoActa(actaDe(r)));
+    const hechasSinFotoPer = actasSubidasPer.filter(r => !tieneFotoActa(actaDe(r)));
+    const faltanActas = activas.filter(r => { const f = fCol(r.fecha); const a = actaDe(r); return !!f && f <= hoyC && (!a || a.estado !== 'listo'); });
+
+    // Necesidades cumplidas y pendientes, por tipo
+    const idsPer = new Set(rsTodas.filter(r => enR(r.fecha, per)).map(r => r.id));
+    const idsAnt = new Set(rsTodas.filter(r => enR(r.fecha, ant)).map(r => r.id));
+    const necPer = D().necesidades.filter(n => idsPer.has(n.reunionId) && n.estado !== 'cancelado');
+    const necAnt = D().necesidades.filter(n => idsAnt.has(n.reunionId) && n.estado !== 'cancelado');
+    const necCumpPer = necPer.filter(n => HECHO.includes(n.estado));
+    const necCumpAnt = necAnt.filter(n => HECHO.includes(n.estado));
+    const necPendTodas = D().necesidades.filter(esTarea);
+    const necUrg3d = necPendTodas.filter(n => {
+      const r = reunionPorId(n.reunionId); if (!r) return false;
+      const dd = diasDe(r.fecha);
+      return dd != null && dd >= 0 && dd <= 3;
+    });
+    const necRechAct = D().necesidades.filter(n => {
+      const r = reunionPorId(n.reunionId);
+      return r && ACTIVA.includes(r.estado) && ['rechazado', 'no-va'].includes(n.estado);
+    });
+    const faltanDatos = activas.filter(r => Array.isArray(r.faltan) && r.faltan.length > 0);
+
+    const porTipo = Object.keys(TIPO).map(k => {
+      const enP = necPer.filter(n => n.tipo === k);
+      const pendAct = necPendTodas.filter(n => n.tipo === k);
+      return {
+        k, nombre: TIPO[k][0],
+        cumplidasPer: enP.filter(n => HECHO.includes(n.estado)).length,
+        pendientesPer: enP.filter(n => n.estado === 'pendiente').length,
+        pendientesActivas: pendAct.length
+      };
+    });
+
+    // 1. Resumen ejecutivo (3 a 5 frases)
+    const resumen = [];
+    const difH = hechasPer.length - hechasAnt.length;
+    const cmpH = difH === 0 ? 'igual que el período anterior' : `${Math.abs(difH)} ${difH > 0 ? 'más' : 'menos'} que el período anterior`;
+    resumen.push(`En el período se realizaron ${plural(hechasPer.length, 'reunión', 'reuniones')} (${cmpH}) con ${plural(comsPer.length, 'comunidad', 'comunidades')} y ${plural(asistentesPer, 'asistente registrado', 'asistentes registrados')} en actas.`);
+    resumen.push(`Hay ${plural(progFut.length, 'reunión programada', 'reuniones programadas')} hacia adelante (${proxSem.length} en los próximos 7 días${reprogAct.length ? ` y ${reprogAct.length} reprogramada${reprogAct.length === 1 ? '' : 's'}` : ''}).`);
+    resumen.push(`Actas: ${actasSubidasPer.length} registradas en el período (${actasConFotoPer.length} con foto de lista firmada) y ${plural(faltanActas.length, 'reunión pasada sin acta', 'reuniones pasadas sin acta')}.`);
+    resumen.push(`Necesidades: ${necCumpPer.length} de ${necPer.length} cumplidas en el período; quedan ${plural(necPendTodas.length, 'necesidad pendiente', 'necesidades pendientes')} en reuniones activas${necUrg3d.length ? ` (${necUrg3d.length} para reuniones en menos de 3 días)` : ''}.`);
+
+    // 2. Cifras clave (6 tarjetas)
+    const pctCump = necPer.length ? Math.round((necCumpPer.length / necPer.length) * 100) : 100;
+    const cifras = [
+      { k: 'realizadas', t: 'Reuniones realizadas', valor: hechasPer.length, antes: hechasAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: hechasPer.length > 0 ? 'verde' : 'naranja',
+        detalle: `${plural(asistentesPer, 'asistente', 'asistentes')}${cancelPer.length ? ` · ${cancelPer.length} canceladas` : ''}` },
+      { k: 'comunidades', t: 'Comunidades atendidas', valor: comsPer.length, antes: comsAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: comsPer.length > 0 ? 'verde' : 'naranja',
+        detalle: comsPer.length ? comsPer.slice(0, 2).join(', ') + (comsPer.length > 2 ? '…' : '') : 'Sin reuniones en el período' },
+      { k: 'programadas', t: 'Próximas reuniones', valor: progFut.length, antes: null, formato: 'entero', subirEsMalo: false,
+        semaforo: 'verde',
+        detalle: `${proxSem.length} en la próxima semana · ${reprogAct.length} reprogramadas` },
+      { k: 'actasSubidas', t: 'Actas registradas', valor: actasSubidasPer.length, antes: actasSubidasAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: hechasSinFotoPer.length > 0 ? 'naranja' : 'verde',
+        detalle: `${actasConFotoPer.length} con foto de lista · ${hechasSinFotoPer.length} sin foto` },
+      { k: 'actasFaltan', t: 'Actas faltantes', valor: faltanActas.length, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: faltanActas.length > 0 ? 'rojo' : 'verde',
+        detalle: faltanActas.length ? `Pendiente: ${faltanActas.slice(0, 2).map(r => r.comunidad).join(', ')}` : 'Todas las reuniones pasadas con acta' },
+      { k: 'necesidades', t: 'Necesidades cumplidas', valor: necCumpPer.length, antes: necCumpAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: necUrg3d.length > 0 ? 'rojo' : necPendTodas.length > 0 ? 'naranja' : 'verde',
+        detalle: `${pctCump} % en período · ${necPendTodas.length} pendientes activas (${necUrg3d.length} en ≤ 3 d)` }
+    ];
+
+    // 3. Gráficas SVG
+    const graficas = [
+      { titulo: 'Necesidades cumplidas en el período por tipo', tipo: 'barras', formato: 'entero',
+        datos: porTipo.map(x => ({ t: x.nombre, n: x.cumplidasPer, tono: 'verde' })) },
+      { titulo: 'Necesidades pendientes activas por tipo', tipo: 'barras', formato: 'entero',
+        datos: porTipo.map(x => ({ t: x.nombre, n: x.pendientesActivas, tono: x.pendientesActivas > 0 ? 'naranja' : 'verde' })) }
+    ];
+
+    // 4. Lo que se hizo + próximas de la semana siguiente
+    const hecho = [];
+    if (hechasPer.length) hecho.push(`Reuniones realizadas: ${hechasPer.map(r => `${r.comunidad} (${App.fechaCorta(r.fecha)}, ${num(actaDe(r) && actaDe(r).acta && actaDe(r).acta.asistentes)} asist.)`).join(' · ')}.`);
+    if (actasSubidasPer.length) hecho.push(`Actas registradas: ${actasSubidasPer.length} (${actasConFotoPer.length} con foto de lista firmada).`);
+    if (necCumpPer.length) hecho.push(`Necesidades cumplidas en el período: ${necCumpPer.length} de ${necPer.length} (${porTipo.filter(x => x.cumplidasPer > 0).map(x => `${x.nombre}: ${x.cumplidasPer}`).join(', ')}).`);
+    if (proxSem.length) hecho.push(`Próxima semana (7 días): ${proxSem.map(r => { const pr = progreso(r); return `${r.comunidad} (${App.fechaCorta(r.fecha)} ${hora12(r.hora)}, ${pr.hechas}/${pr.total} listas)`; }).join(' · ')}.`);
+
+    // 5. Pendiente y alertas
+    const alertas = [];
+    faltanActas.forEach(r => alertas.push({ nivel: 'rojo', txt: `${r.comunidad} (${App.fechaCorta(r.fecha)}): la reunión ya pasó y falta registrar el acta.` }));
+    if (necUrg3d.length) {
+      const porReu = new Map();
+      necUrg3d.forEach(n => { const r = reunionPorId(n.reunionId); const k = r ? r.id : n.reunionId; const e = porReu.get(k) || { r, ns: [] }; e.ns.push(n); porReu.set(k, e); });
+      porReu.forEach(({ r, ns }) => {
+        const dd = diasDe(r.fecha);
+        alertas.push({ nivel: 'rojo', txt: `${r.comunidad} (en ${dd === 0 ? 'hoy' : plural(dd, 'día', 'días')}): ${plural(ns.length, 'necesidad pendiente', 'necesidades pendientes')} (${ns.map(n => (TIPO[n.tipo] || [n.tipo])[0]).join(', ')}).` });
+      });
+    }
+    hechasSinFotoPer.forEach(r => alertas.push({ nivel: 'naranja', txt: `${r.comunidad} (${App.fechaCorta(r.fecha)}): acta registrada sin foto de lista firmada.` }));
+    faltanDatos.forEach(r => alertas.push({ nivel: 'naranja', txt: `${r.comunidad} (${App.fechaCorta(r.fecha)}): faltan datos por confirmar (${r.faltan.join(', ')}).` }));
+    necRechAct.forEach(n => alertas.push({ nivel: 'naranja', txt: `${n.comunidad}: ${(TIPO[n.tipo] || [n.tipo])[0]} marcado «${(EST_NE[n.estado] || [n.estado])[0]}»${n.motivo ? ' (' + n.motivo + ')' : ''}.` }));
+
+    // 6. Recomendaciones automáticas (3 a 6, con por qué)
+    const recomendaciones = [];
+    const agregarRec = (txt, porque) => { if (recomendaciones.length < 6) recomendaciones.push({ txt, porque }); };
+    // Regla 1: reunión hecha sin acta subida
+    if (faltanActas.length) {
+      agregarRec(`Subir de inmediato el acta de ${faltanActas.map(r => r.comunidad).join(', ')}`,
+        `${faltanActas.length === 1 ? 'La reunión ya pasó' : 'Estas reuniones ya pasaron'} (${faltanActas.map(r => App.fechaCorta(r.fecha)).join(', ')}) y el acta sigue pendiente para Administrativo.`);
+    }
+    // Regla 2: necesidades pendientes de reuniones en menos de 3 días
+    if (necUrg3d.length) {
+      const comsU = Array.from(new Set(necUrg3d.map(n => n.comunidad)));
+      agregarRec(`Cerrar hoy las ${plural(necUrg3d.length, 'necesidad pendiente', 'necesidades pendientes')} de ${comsU.join(', ')}`,
+        `La reunión es en menos de 3 días y faltan por confirmar: ${Array.from(new Set(necUrg3d.map(n => (TIPO[n.tipo] || [n.tipo])[0]))).join(', ')}.`);
+    }
+    // Regla 3: actas realizadas sin foto de lista firmada
+    if (hechasSinFotoPer.length) {
+      agregarRec(`Adjuntar la foto de la lista firmada de ${hechasSinFotoPer.slice(0, 2).map(r => r.comunidad).join(', ')}`,
+        'Las actas quedaron registradas sin la imagen de soporte de asistencia.');
+    }
+    // Regla 4: reuniones próximas con datos faltantes
+    if (faltanDatos.length) {
+      agregarRec(`Confirmar datos faltantes de ${faltanDatos.map(r => r.comunidad).join(', ')}`,
+        `Aún faltan por definir: ${faltanDatos.map(r => `${r.comunidad} (${r.faltan.join(', ')})`).join('; ')}.`);
+    }
+    // Regla 5: personas que no pueden o tareas rechazadas
+    if (necRechAct.length) {
+      agregarRec(`Reasignar o resolver ${plural(necRechAct.length, 'necesidad rechazada o sin confirmación', 'necesidades rechazadas o sin confirmación')}`,
+        `${necRechAct.slice(0, 2).map(n => `${n.comunidad}: ${(TIPO[n.tipo] || [n.tipo])[0]}`).join('; ')}.`);
+    }
+    // Regla 6: seguimiento a las reuniones de la próxima semana
+    const proxConPend = proxSem.filter(r => { const pr = progreso(r); return pr.hechas < pr.total; });
+    if (proxConPend.length) {
+      agregarRec(`Revisar el alistamiento de ${plural(proxConPend.length, 'reunión', 'reuniones')} de la semana siguiente`,
+        `${proxConPend.slice(0, 3).map(r => { const pr = progreso(r); return `${r.comunidad} (${App.fechaCorta(r.fecha)}: ${pr.hechas}/${pr.total})`; }).join('; ')}.`);
+    }
+
+    // 7. Temas para decidir en la reunión
+    const temas = alertas.slice(0, 5).map(a => a.txt);
+
+    // 8. Anexo (reuniones del período y próximas de la semana siguiente)
+    const paraAnexo = Array.from(new Map(rsTodas.filter(r => enR(r.fecha, per) || ACTIVA.includes(r.estado)).map(r => [r.id, r])).values()).sort(ordenFecha);
+    const anexo = {
+      titulo: 'Reuniones del período y próximas',
+      columnas: ['Comunidad', 'Fecha', 'Hora', 'Estado', 'Lugar', 'Asistentes', 'Avance', 'Acta'],
+      filas: paraAnexo.map(r => {
+        const pr = progreso(r), a = actaDe(r);
+        const asis = a && a.acta ? num(a.acta.asistentes) : num(r.asistentes);
+        const actaTxt = a && a.estado === 'listo' ? (tieneFotoActa(a) ? 'Con lista' : 'Sin foto') : (fCol(r.fecha) <= hoyC && ACTIVA.includes(r.estado) ? 'Falta acta' : 'Pendiente');
+        return [r.comunidad, App.fechaCorta(r.fecha), hora12(r.hora), (EST_RE[r.estado] || [r.estado])[0], r.lugar || 'Falta', asis, `${pr.hechas}/${pr.total}`, actaTxt];
+      })
+    };
+
+    // 9. Hojas de detalle para el Excel
+    const subDet = `${per.etiqueta}. Datos de ejemplo.`;
+    const hojasExcel = [
+      window.Excel.deObjetos('Reuniones', 'Reuniones del período y próximas', subDet, paraAnexo.map(r => {
+        const pr = progreso(r), a = actaDe(r);
+        return {
+          Comunidad: r.comunidad, Fecha: r.fecha, Hora: r.hora || '', Estado: (EST_RE[r.estado] || [r.estado])[0],
+          Lugar: r.lugar || 'Falta el lugar', Proyecto: r.proyecto || '',
+          'Personas esperadas': num(r.asistentes), 'Asistentes acta': a && a.acta ? num(a.acta.asistentes) : '',
+          'Tareas listas': `${pr.hechas}/${pr.total}`,
+          Acta: a && a.estado === 'listo' ? (tieneFotoActa(a) ? 'Subida con foto' : 'Registrada sin foto') : 'Pendiente'
+        };
+      })),
+      window.Excel.deObjetos('Necesidades por tipo', 'Necesidades cumplidas y pendientes por tipo', subDet, porTipo.map(x => ({
+        Tipo: x.nombre, 'Cumplidas (período)': x.cumplidasPer, 'Pendientes (período)': x.pendientesPer, 'Pendientes activas': x.pendientesActivas
+      }))),
+      window.Excel.deObjetos('Próxima semana', 'Reuniones programadas en los próximos 7 días', subDet, proxSem.map(r => {
+        const pr = progreso(r);
+        return { Comunidad: r.comunidad, Fecha: r.fecha, Hora: r.hora || '', Lugar: r.lugar || 'Falta', Personas: num(r.asistentes), 'Tareas listas': `${pr.hechas}/${pr.total}`, Falta: (r.faltan || []).join(', ') };
+      })),
+      window.Excel.deObjetos('Detalle necesidades', 'Necesidades de las reuniones del período y activas', subDet, D().necesidades.filter(n => idsPer.has(n.reunionId) || (reunionPorId(n.reunionId) && ACTIVA.includes(reunionPorId(n.reunionId).estado))).map(n => ({
+        Comunidad: n.comunidad, Fecha: n.fechaReunion, Tipo: (TIPO[n.tipo] || [n.tipo])[0], Detalle: n.detalle,
+        Responsable: n.responsableNombre || nombreRol(n.responsableRol), Estado: (EST_NE[n.estado] || [n.estado])[0],
+        'Lo hizo': n.por || '', Nota: n.motivo || ''
+      })))
+    ];
+
+    return { resumen, cifras, graficas, hecho, alertas, recomendaciones, temas, anexo, hojasExcel };
+  }
+  function abrirInforme() {
+    if (!puedeInforme() || !window.Informes) return;
+    window.Informes.abrir({ modulo: 'reuniones', titulo: 'Reuniones', sinSede: true, construir: construirInforme });
+  }
+
+  window.Reuniones = Object.freeze({ pintar, resumen, tareas, limpiar, informe: construirInforme });
 })();

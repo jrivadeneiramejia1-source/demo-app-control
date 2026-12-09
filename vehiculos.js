@@ -24,6 +24,8 @@
   const esJefe = () => perm() === 'jefe';
   const soloVer = () => perm() === 'ver';                            // Gerente y Consulta (revisoría): ven todo, sin botones de trabajo y sin «Lo que me toca»
   const esAdmin = () => esJefe() || perm() === 'autoriza';          // Jefe y Transporte
+  const puedeInforme = () => esAdmin() || (miRol() === 'gerente' && perm() !== 'no');
+  const btnInforme = () => (puedeInforme() ? `<button class="btn small" type="button" data-accion="informe"><span data-ico="hojas"></span>Informe</button>` : '');
   const esConductor = () => perm() === 'reporta';
   const puedeReportar = () => esAdmin() || esConductor();
   // Pedir un carro: Jefe, Transporte y Conductor, más quien tenga la función «Puede pedir un carro» (la da la Jefe; sirve si la persona ve Vehículos).
@@ -522,8 +524,12 @@
     const FILTROS = { disponible: v => v.estado === 'disponible', uso: v => v.estado === 'en-uso', taller: v => v.estado === 'en-taller', docs: v => docsMal(v).length > 0 || conMtto(v) };
     const vs = FILTROS[f] ? base.filter(FILTROS[f]) : base;
     const chip = (k, txt, n) => `<button type="button" class="chip" data-accion="filtroveh" data-id="${k}" aria-pressed="${(f || '') === k}">${esH(txt)} <span class="n">${n}</span></button>`;
+    const xbd = window.ExcelBD.html(cfgVehiculos());
+    const barraBD = xbd
+      ? (puedeInforme() ? xbd.replace('</div>', `${btnInforme()}</div>`) : xbd)
+      : (puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '');
     const bd = `<input class="search" id="qVeh" type="search" placeholder="Buscar placa, marca, modelo o conductor" autocomplete="off" aria-label="Buscar carro" value="${esH(buscar)}">`
-      + window.ExcelBD.html(cfgVehiculos())
+      + barraBD
       + `<div class="chips" role="group" aria-label="Filtrar carros">${chip('', 'Todos', base.length)}${chip('disponible', 'Disponible', base.filter(FILTROS.disponible).length)}${chip('uso', 'En uso', base.filter(FILTROS.uso).length)}${chip('taller', 'En taller', base.filter(FILTROS.taller).length)}${chip('docs', 'Documentos y mantenimientos', base.filter(FILTROS.docs).length)}</div>`;
     if (!vs.length) return bd + UI.vacio('carro', 'No hay carros con ese filtro', '') + (f || q || filtroSede !== 'todas' ? `<div class="barra-botones">${boton('filtroveh', 'Quitar filtro', 'x', '', 'primary', ' data-modo="todo"')}</div>` : '');
     // «Por conductor» junta los carros de cada conductor; «Por carro» y «Todo junto» muestran un carro por tarjeta.
@@ -676,7 +682,7 @@
       <div class="card"><span class="meta">Novedades</span><span class="rm-n">${r.ns.length}</span><span class="meta">${esH(App.cop(costo))} en costos de carros · ${r.ns.filter(n => !n.revisada).length} sin revisar${r.sinCarro.length ? ` · ${r.sinCarro.length} sin carro (${esH(App.cop(r.sinCarro.reduce((t, n) => t + num(n.costo), 0)))}), aparte` : ''}</span></div>
       <div class="card"><span class="meta">Costo total de los carros</span><span class="rm-n">${esH(App.cop(r.porCarro.reduce((t, x) => t + x.total, 0)))}</span><span class="meta">Novedades ${esH(App.cop(costo))} · mantenimientos ${esH(App.cop(r.porCarro.reduce((t, x) => t + x.mtt, 0)))} · combustible ${esH(App.cop(r.porCarro.reduce((t, x) => t + x.comb, 0)))}</span></div>
     </div>`;
-    h += `<div class="barra-botones">${boton('excelveh', 'Descargar Excel', 'excel', '', 'small')}</div>`;
+    h += `<div class="barra-botones">${boton('excelveh', 'Descargar Excel', 'excel', '', 'small')}${btnInforme()}</div>`;
     if (agrupar !== 'conductor') h += `<div class="section-label">Por carro</div><div class="list">${r.porCarro.map(x => `<button type="button" class="card" data-accion="ver" data-id="${esH(x.v.id)}">
       <span class="card-head"><span class="card-title"><span class="placa">${esH(x.v.placa)}</span> ${esH(x.v.marca)} ${esH(x.v.modelo)}</span>${App.pill((EST[x.v.estado] || ['Sin estado'])[0], (EST[x.v.estado] || ['', 'none'])[1])}</span>
       <span class="facts"><span>${x.salidas} ${x.salidas === 1 ? 'salida' : 'salidas'}</span><span>${esH(km(x.km))} recorridos</span><span>${x.novedades} ${x.novedades === 1 ? 'novedad' : 'novedades'}${x.costo ? ' · ' + esH(App.cop(x.costo)) : ''}</span></span>
@@ -1378,6 +1384,7 @@
     if (g) { if (AGRUPAR.some(([k]) => k === g.dataset.agrupar)) { agrupar = g.dataset.agrupar; guardarAgrupar(agrupar); } A().pintarTodo(); return; }
     const b = e.target.closest('[data-accion]'); if (!b) return;
     if (b.dataset.accion === 'excelveh') { excelVehiculos(b); return; }
+    if (b.dataset.accion === 'informe') { abrirInforme(); return; }
     if (['lineafiltro', 'lineaorden', 'excelhist'].includes(b.dataset.accion)) { historialAccion(b); return; }
     const id = b.dataset.id, v = vehPorId(id), n = D().novedades.find(x => x.id === id), rs = resPorId(id);
     const desde = $('veCampos').contains(b) && accion ? accion.volverA : '';
@@ -1469,15 +1476,20 @@
   /* ---------- base de datos en Excel (excel-bd.js): solo la Jefe agrega, cambia y elimina carros ---------- */
   const cfgVehiculos = () => ({
     clave: 'vehiculos', hoja: 'Carros', titulo: 'Base de datos: carros', sub: 'Una fila por carro', archivo: 'Base de datos Carros',
-    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esJefe, puedeEliminar: esJefe,
+    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esJefe, puedeBajar: puedeInforme, puedeEliminar: esJefe,
     columnas: [
-      { t: 'Placa', k: 'placa', clave: true, obligatoria: true, fija: true, unico: true, normaliza: v => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''), mayus: true, max: 10, ancho: 12 },
-      { t: 'Sede', k: 'sede', lista: SEDES, ancho: 14 },
+      { t: 'Placa', k: 'placa', clave: true, obligatoria: true, fija: true, unico: true, normaliza: v => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''), mayus: true, max: 10, ancho: 12, ayuda: 'Placa del vehículo (ej. ABC 123). Obligatorio en una fila nueva; no cambia en carros ya registrados.' },
+      { t: 'Sede', k: 'sede', lista: SEDES, ancho: 14, ayuda: 'Escoge de la lista (Bogotá, Riohacha o Guamal).' },
       { t: 'Marca', k: 'marca', obligatoria: true, max: 30, ancho: 16 }, { t: 'Modelo', k: 'modelo', obligatoria: true, max: 40, ancho: 18 },
-      { t: 'Año', k: 'anio', tipo: 'entero', min: 1990, max: 2100, obligatoria: true }, { t: 'Color', k: 'color', max: 20, ancho: 14 },
-      { t: 'Kilometraje', k: 'km', tipo: 'entero', min: 0, obligatoria: true },
-      { t: 'SOAT vence', k: 'soat', tipo: 'fecha', obligatoria: true }, { t: 'Técnico-mecánica vence', k: 'tecno', tipo: 'fecha', obligatoria: true },
+      { t: 'Año', k: 'anio', tipo: 'entero', min: 1990, max: 2100, obligatoria: true, ayuda: 'Solo números enteros entre 1990 y 2100, sin puntos ni signos. Obligatorio en una fila nueva.' }, { t: 'Color', k: 'color', max: 20, ancho: 14 },
+      { t: 'Kilometraje', k: 'km', tipo: 'entero', min: 0, obligatoria: true, ayuda: 'Solo números enteros, sin puntos ni signos (nunca menor al actual). Obligatorio en una fila nueva.' },
+      { t: 'SOAT vence', k: 'soat', tipo: 'fecha', obligatoria: true, vence: true, ayuda: 'Fecha de vencimiento del SOAT: día/mes/año. Obligatorio en una fila nueva.' },
+      { t: 'Técnico-mecánica vence', k: 'tecno', tipo: 'fecha', obligatoria: true, vence: true, ayuda: 'Fecha de vencimiento de la técnico-mecánica: día/mes/año. Obligatorio en una fila nueva.' },
       { t: 'Conductor', k: 'conductor', gris: true, ancho: 22 }, { t: 'Estado', k: 'estado', gris: true, ancho: 14 }],
+    resumen: [
+      { t: 'Por estado', col: 'estado', valores: Object.values(EST).map(x => x[0]) },
+      { t: 'Por sede', col: 'sede', valores: SEDES }
+    ],
     filas: () => D().vehiculos.slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa))).map(v => ({ id: v.id, v: { placa: v.placa, sede: sedeDe(v), marca: v.marca, modelo: v.modelo, anio: v.anio, color: v.color || '', km: num(v.km), soat: v.soat || '', tecno: v.tecno || '', conductor: v.conductor || '', estado: (EST[v.estado] || [v.estado])[0] } })),
     ejemplo: { placa: 'XYZ 789', sede: 'Bogotá', marca: 'Toyota', modelo: 'Hilux', anio: 2024, color: 'Blanco', km: 0, soat: '2027-06-30', tecno: '2027-06-30' },
     ayuda: [['Carro nuevo', 'Queda «Disponible». Obligatorios: Placa, Marca, Modelo, Año, Kilometraje y las fechas en que vencen el SOAT y la técnico-mecánica.'],
@@ -1504,5 +1516,326 @@
   });
   window.ExcelBD.conectar($('vehContenido'), { vehiculos: cfgVehiculos }, () => pintar());
 
-  window.Vehiculos = Object.freeze({ pintar, resumen, libresPara, tramosDe });
+  /* ---------- informe para la reunión (informes.js): solo Transporte (autoriza), Jefe y Gerente ---------- */
+  function construirInforme({ periodo: per, sede }) {
+    const App = A(), Inf = window.Informes;
+    const sedeReal = veTodasSedes() ? (SEDES.includes(sede) ? sede : 'Todas') : sedeDe(persona());
+    const enSede = x => sedeReal === 'Todas' || sedeDe(x) === sedeReal;
+    const vehs = D().vehiculos.filter(enSede).slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa)));
+    const idsVeh = new Set(vehs.map(v => v.id));
+    const fCol = f => Inf.fechaCol(f);
+    const enR = (f, r) => { const d = fCol(f); return !!d && d >= r.desde && d <= r.hasta; };
+    const ant = per.anterior;
+    const hoyC = Inf.hoyCol();
+
+    const viajesTodos = viajesHechos().filter(x => idsVeh.has(x.v.id));
+    const salPer = viajesTodos.filter(x => enR(x.salida.fecha, per));
+    const salAnt = viajesTodos.filter(x => enR(x.salida.fecha, ant));
+    const llegPer = D().entregas.filter(e => idsVeh.has(e.vehiculoId) && e.tipo === 'llegada' && enR(e.fecha, per));
+    const sinLlegPer = salPer.filter(x => !x.llegada).length;
+    const kmPer = salPer.reduce((s, x) => s + x.km, 0);
+    const kmAnt = salAnt.reduce((s, x) => s + x.km, 0);
+
+    const usoFlota = (lista, r) => {
+      const ds = Inf.diasEn(r.desde, r.hasta);
+      if (!vehs.length || !ds) return { pct: 0, carroDias: 0, posibles: 0 };
+      const pares = new Set();
+      lista.forEach(x => { const d = fCol(x.salida.fecha); if (d) pares.add(x.v.id + '|' + d); });
+      const posibles = vehs.length * ds;
+      return { pct: Math.round((pares.size / posibles) * 100), carroDias: pares.size, posibles };
+    };
+    const usoPer = usoFlota(salPer, per), usoAnt = usoFlota(salAnt, ant);
+
+    const nDisp = vehs.filter(v => v.estado === 'disponible').length;
+    const nUso = vehs.filter(v => v.estado === 'en-uso').length;
+    const nTaller = vehs.filter(v => v.estado === 'en-taller').length;
+
+    const tansTodos = D().tanqueos.filter(t => idsVeh.has(t.vehiculoId));
+    const tanPer = tansTodos.filter(t => enR(t.fecha, per)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const tanAnt = tansTodos.filter(t => enR(t.fecha, ant));
+    const galPer = tanPer.reduce((s, t) => s + num(t.galones), 0);
+    const combPer = tanPer.reduce((s, t) => s + num(t.valor), 0);
+    const combAnt = tanAnt.reduce((s, t) => s + num(t.valor), 0);
+    const tramosMapa = new Map(), tramosPer = [];
+    vehs.forEach(v => tramosVeh(v.id).forEach(x => { tramosMapa.set(x.t.id, x); if (enR(x.t.fecha, per)) tramosPer.push({ v, x }); }));
+    const tramosRarosPer = tramosPer.filter(y => y.x.raro);
+
+    const novsTodas = D().novedades.filter(n => idsVeh.has(n.vehiculoId) || (!vehPorId(n.vehiculoId) && enSede(n)));
+    const novNuevas = novsTodas.filter(n => enR(n.fecha, per)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const novNuevasAnt = novsTodas.filter(n => enR(n.fecha, ant));
+    const novResueltas = novsTodas.filter(n => n.revisada && enR(n.revisadaEn || n.fecha, per));
+    const novAbiertas = novsTodas.filter(n => !n.revisada).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const tiemposRes = novResueltas.map(n => {
+      const a = msFecha(n.fecha), b = msFecha(n.revisadaEn);
+      return a && b && b >= a ? (b - a) / 86400000 : null;
+    }).filter(x => x != null);
+    const promResDias = tiemposRes.length ? Math.round((tiemposRes.reduce((s, x) => s + x, 0) / tiemposRes.length) * 10) / 10 : null;
+
+    const resTodas = reservas().filter(enSede);
+    const resPer = resTodas.filter(r => enR(r.en || r.fecha, per)).sort((a, b) => porFecha(b, a));
+    const resAnt = resTodas.filter(r => enR(r.en || r.fecha, ant));
+    const resAprob = resPer.filter(r => r.estado === 'aprobada').length;
+    const resRech = resPer.filter(r => r.estado === 'rechazada').length;
+    const resPend = resPer.filter(r => r.estado === 'pedida').length;
+
+    const revCritNovs = novsTodas.filter(n => String(n.descripcion || '').startsWith(PREFIJO_REV) && (enR(n.fecha, per) || !n.revisada));
+    const revCritEnts = D().entregas.filter(e => idsVeh.has(e.vehiculoId) && enR(e.fecha, per) && REV_CRITICOS.some(([k]) => e.revision && e.revision[k] === false));
+    const revCritTotal = revCritNovs.length + revCritEnts.length;
+    const revCritAnt = novsTodas.filter(n => String(n.descripcion || '').startsWith(PREFIJO_REV) && enR(n.fecha, ant)).length
+      + D().entregas.filter(e => idsVeh.has(e.vehiculoId) && enR(e.fecha, ant) && REV_CRITICOS.some(([k]) => e.revision && e.revision[k] === false)).length;
+
+    // Documentos vencidos o que vencen en los próximos 30 días.
+    const docsAlerta = [];
+    vehs.forEach(v => [['soat', 'SOAT'], ['tecno', 'técnico-mecánica']].forEach(([k, nombre]) => {
+      const e = estDoc(v[k]), d = dias(v[k]);
+      if (e !== 'ok') docsAlerta.push({ v, k, nombre, e, d, fecha: v[k] || '' });
+    }));
+    docsAlerta.sort((a, b) => (a.d == null ? -9999 : a.d) - (b.d == null ? -9999 : b.d));
+
+    // Mantenimientos del plan vencidos o próximos.
+    const mttosAlerta = vehs.flatMap(v => mttosDe(v).map(m => ({ v, m, e: estMtto(m, v) }))).filter(x => x.e.est !== 'ok')
+      .sort((a, b) => (a.e.est === b.e.est ? String(a.v.placa).localeCompare(String(b.v.placa)) : a.e.est === 'vencido' ? -1 : 1));
+
+    // Km y salidas por conductor en el período.
+    const mapaN = mapaNombres(), nomK = nombrePorClave(), condMap = new Map();
+    salPer.forEach(x => {
+      const k = claveConductor(x.salida.conductorCorreo, x.salida.conductor, mapaN) || 'sin';
+      const nombre = k === 'sin' ? 'Sin conductor anotado' : (nomK.get(k) || String(x.salida.conductor || '').trim() || k);
+      const e = condMap.get(k) || { nombre, sede: sedeDe(x.v), salidas: 0, km: 0, problemas: 0 };
+      e.salidas++; e.km += x.km; if (x.problemas) e.problemas++;
+      condMap.set(k, e);
+    });
+    const porConductor = Array.from(condMap.values()).sort((a, b) => b.km - a.km || b.salidas - a.salidas || a.nombre.localeCompare(b.nombre, 'es'));
+
+    // Resumen por carro en el período.
+    const porCarro = vehs.map(v => {
+      const mv = salPer.filter(x => x.v.id === v.id);
+      const mt = tanPer.filter(t => t.vehiculoId === v.id);
+      const mn = novNuevas.filter(n => n.vehiculoId === v.id);
+      const c = costosDe(v, per.desde, per.hasta);
+      const rd = rendimiento(tramosVeh(v.id).filter(x => enR(x.t.fecha, per)));
+      return { v, salidas: mv.length, km: mv.reduce((s, x) => s + x.km, 0), tanqueos: mt.length, galones: mt.reduce((s, t) => s + num(t.galones), 0),
+        comb: c.comb, nov: c.nov, mtt: c.mtt, total: c.total, novedades: mn.length, abiertas: novAbiertas.filter(n => n.vehiculoId === v.id).length,
+        kmGal: rd.kmGal, costoKm: rd.costoKm };
+    });
+
+    // 1. Resumen ejecutivo (3 a 5 frases en español sencillo)
+    const resumen = [];
+    const difSal = salPer.length - salAnt.length;
+    const cmpSal = difSal === 0 ? 'igual que el período anterior' : `${Math.abs(difSal)} ${difSal > 0 ? 'más' : 'menos'} que el período anterior`;
+    resumen.push(`En el período hubo ${salPer.length} ${salPer.length === 1 ? 'salida' : 'salidas'} (${cmpSal}) y se recorrieron ${km(kmPer)} con un uso de flota del ${usoPer.pct} %.`);
+    resumen.push(`La flota tiene ${vehs.length} ${vehs.length === 1 ? 'carro' : 'carros'}: ${nDisp} ${nDisp === 1 ? 'disponible' : 'disponibles'}, ${nUso} en uso y ${nTaller} en taller.`);
+    if (tanPer.length) resumen.push(`Se registraron ${tanPer.length} ${tanPer.length === 1 ? 'tanqueo' : 'tanqueos'} (${nGal(galPer)} galones por ${App.cop(combPer)})${tramosRarosPer.length ? `, con ${tramosRarosPer.length} de consumo raro` : ''}.`);
+    else resumen.push('No se registraron tanqueos de combustible en este período.');
+    if (novAbiertas.length || novNuevas.length) {
+      resumen.push(`Llegaron ${novNuevas.length} ${novNuevas.length === 1 ? 'novedad nueva' : 'novedades nuevas'}, se resolvieron ${novResueltas.length} y siguen abiertas ${novAbiertas.length}${promResDias != null ? ` (tiempo promedio de cierre: ${promResDias.toLocaleString('es-CO')} días)` : ''}.`);
+    }
+    if (docsAlerta.length) {
+      const p0 = docsAlerta[0];
+      const dTxt = p0.d == null ? 'no tiene fecha' : p0.d < 0 ? `venció hace ${-p0.d} días` : p0.d === 0 ? 'vence hoy' : `vence en ${p0.d} días`;
+      resumen.push(`Hay ${docsAlerta.length} ${docsAlerta.length === 1 ? 'documento' : 'documentos'} por revisar: el más urgente es ${p0.nombre} del ${p0.v.placa} (${dTxt}).`);
+    }
+
+    // 2. Cifras clave (8 tarjetas)
+    const pl = (n, u, p) => `${n} ${n === 1 ? u : p}`;
+    const nDocVenc = docsAlerta.filter(x => x.e === 'vencido').length;
+    const nDocPronto = docsAlerta.filter(x => x.e === 'pronto').length;
+    const cifras = [
+      { k: 'salidas', t: 'Salidas', valor: salPer.length, antes: salAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: salPer.length > 0 ? 'verde' : 'naranja', detalle: `${pl(llegPer.length, 'llegada', 'llegadas')}${sinLlegPer ? ` · ${sinLlegPer} sin llegada` : ''}` },
+      { k: 'km', t: 'Kilómetros recorridos', valor: kmPer, antes: kmAnt, formato: 'km', subirEsMalo: false,
+        semaforo: kmPer > 0 ? 'verde' : 'naranja', detalle: porConductor.length ? `Líder: ${porConductor[0].nombre} (${km(porConductor[0].km)})` : 'Sin recorridos cerrados' },
+      { k: 'uso', t: 'Uso de los carros', valor: usoPer.pct, antes: usoAnt.pct, formato: 'porcentaje', subirEsMalo: false,
+        semaforo: usoPer.pct >= 15 ? 'verde' : usoPer.pct > 0 ? 'naranja' : 'rojo', detalle: `${usoPer.carroDias} de ${usoPer.posibles} carro-días · ${nTaller} en taller` },
+      { k: 'combustible', t: 'Combustible', valor: combPer, antes: combAnt, formato: 'dinero', subirEsMalo: true,
+        semaforo: tramosRarosPer.length ? 'rojo' : (combAnt > 0 && combPer > combAnt * 1.25) ? 'naranja' : 'verde',
+        detalle: `${pl(tanPer.length, 'tanqueo', 'tanqueos')} · ${nGal(galPer)} galones` },
+      { k: 'novedades', t: 'Novedades nuevas', valor: novNuevas.length, antes: novNuevasAnt.length, formato: 'entero', subirEsMalo: true,
+        semaforo: novAbiertas.length >= 3 ? 'rojo' : novAbiertas.length > 0 ? 'naranja' : 'verde',
+        detalle: `${pl(novResueltas.length, 'resuelta', 'resueltas')} · ${pl(novAbiertas.length, 'abierta', 'abiertas')}${promResDias != null ? ` · prom. ${promResDias.toLocaleString('es-CO')} d` : ''}` },
+      { k: 'documentos', t: 'Documentos (≤ 30 días)', valor: docsAlerta.length, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: docsAlerta.some(x => x.e === 'vencido' || x.e === 'sin') ? 'rojo' : docsAlerta.length ? 'naranja' : 'verde',
+        detalle: `${pl(nDocVenc, 'vencido', 'vencidos')} · ${nDocPronto} por vencer` },
+      { k: 'reservas', t: 'Reservas del período', valor: resPer.length, antes: resAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: resPend > 0 ? 'naranja' : 'verde', detalle: `${pl(resAprob, 'aprobada', 'aprobadas')} · ${pl(resRech, 'rechazada', 'rechazadas')} · ${resPend} por aprobar` },
+      { k: 'criticas', t: 'Fallas críticas de revisión', valor: revCritTotal, antes: revCritAnt, formato: 'entero', subirEsMalo: true,
+        semaforo: revCritTotal > 0 ? 'rojo' : 'verde', detalle: revCritTotal ? 'Carros marcados «no debía salir»' : 'Sin fallas críticas registradas' }
+    ];
+
+    // 3. Gráficas SVG (barras: por día de semana, por estado y por sede o conductor)
+    const ORDEN_DIAS = [[3, 'Miércoles'], [4, 'Jueves'], [5, 'Viernes'], [6, 'Sábado'], [0, 'Domingo'], [1, 'Lunes'], [2, 'Martes']];
+    const cuentaDia = new Map(ORDEN_DIAS.map(([d]) => [d, 0]));
+    salPer.forEach(x => {
+      const f = fCol(x.salida.fecha);
+      if (!f) return;
+      const [yy, mm, dd] = f.split('-').map(Number);
+      const dw = new Date(Date.UTC(yy, mm - 1, dd)).getUTCDay();
+      cuentaDia.set(dw, (cuentaDia.get(dw) || 0) + 1);
+    });
+    const graficas = [
+      { titulo: 'Salidas por día de la semana', tipo: 'barras', formato: 'entero',
+        datos: ORDEN_DIAS.map(([d, t]) => ({ t, n: cuentaDia.get(d) || 0 })) },
+      { titulo: 'Carros por estado actual', tipo: 'barras', formato: 'entero',
+        datos: [
+          { t: 'Disponible', n: nDisp, tono: 'verde' },
+          { t: 'En uso', n: nUso, tono: 'azul' },
+          { t: 'En taller', n: nTaller, tono: 'naranja' }
+        ] }
+    ];
+    if (sedeReal === 'Todas') {
+      const salSede = SEDES.map(s => ({ t: s, n: salPer.filter(x => sedeDe(x.v) === s).length }));
+      const haySalSede = salSede.some(x => x.n > 0);
+      graficas.push({
+        titulo: haySalSede ? 'Salidas por sede' : 'Carros por sede',
+        tipo: 'barras', formato: 'entero',
+        datos: haySalSede ? salSede : SEDES.map(s => ({ t: s, n: vehs.filter(v => sedeDe(v) === s).length }))
+      });
+    } else if (porConductor.length) {
+      graficas.push({
+        titulo: 'Kilómetros por conductor', tipo: 'barras', formato: 'km',
+        datos: porConductor.slice(0, 8).map(c => ({ t: c.nombre, n: c.km }))
+      });
+    }
+
+    // 4. Lo que se hizo
+    const hecho = [];
+    if (salPer.length) hecho.push(`Salidas y llegadas: ${salPer.length} salidas y ${llegPer.length} llegadas (${km(kmPer)} recorridos).`);
+    if (porConductor.length) hecho.push(`Km por conductor: ${porConductor.slice(0, 6).map(c => `${c.nombre} (${km(c.km)}, ${c.salidas} ${c.salidas === 1 ? 'salida' : 'salidas'})`).join(' · ')}.`);
+    if (tanPer.length) hecho.push(`Tanqueos: ${tanPer.length} registros, ${nGal(galPer)} galones por ${App.cop(combPer)}.`);
+    if (novResueltas.length) hecho.push(`Novedades resueltas: ${novResueltas.length}${promResDias != null ? ` (en promedio ${promResDias.toLocaleString('es-CO')} días)` : ''}.`);
+    if (resPer.length) hecho.push(`Reservas: ${pl(resPer.length, 'pedida', 'pedidas')} (${pl(resAprob, 'aprobada', 'aprobadas')}, ${pl(resRech, 'rechazada', 'rechazadas')}, ${resPend} por aprobar).`);
+    if (sedeReal === 'Todas') {
+      hecho.push(`Actividad por sede: ${SEDES.map(s => `${s} (${vehs.filter(v => sedeDe(v) === s).length} carros, ${salPer.filter(x => sedeDe(x.v) === s).length} salidas)`).join(' · ')}.`);
+    }
+
+    // 5. Pendiente y alertas (rojo = urgente, naranja = atención)
+    const alertas = [];
+    docsAlerta.forEach(x => {
+      const rojo = x.e === 'vencido' || x.e === 'sin' || x.d <= 10;
+      const dTxt = x.d == null ? 'sin fecha registrada' : x.d < 0 ? `venció hace ${-x.d} días (${App.fechaCorta(x.fecha)})` : x.d === 0 ? 'vence hoy' : `vence en ${x.d} días (${App.fechaCorta(x.fecha)})`;
+      alertas.push({ nivel: rojo ? 'rojo' : 'naranja', txt: `${x.v.placa} (${sedeDe(x.v)}): ${x.nombre} ${dTxt}.` });
+    });
+    revCritNovs.forEach(n => alertas.push({ nivel: 'rojo', txt: `${n.placa} (${sedeDe(n)}): falla crítica en revisión («no debía salir»): ${String(n.descripcion).slice(PREFIJO_REV.length).trim() || n.descripcion}.` }));
+    revCritEnts.forEach(e => alertas.push({ nivel: 'rojo', txt: `${e.placa} (${sedeDe(e)}): salida o llegada del ${App.fechaCorta(e.fecha)} con falla crítica (${textoRevision(e.revision).criticos}).` }));
+    novAbiertas.forEach(n => {
+      const fN = fCol(n.fecha);
+      const edad = fN ? Inf.diasEn(fN, hoyC) - 1 : 0;
+      alertas.push({ nivel: edad > 7 ? 'rojo' : 'naranja', txt: `${n.placa} (${sedeDe(n)}): novedad abierta hace ${edad} ${edad === 1 ? 'día' : 'días'}: ${n.descripcion}.` });
+    });
+    tramosRarosPer.forEach(({ v, x }) => alertas.push({ nivel: 'rojo', txt: `${v.placa} (${sedeDe(v)}): consumo raro en tanqueo del ${App.fechaCorta(x.t.fecha)} (${nKmGal(x.kmGal)} km/gal frente a ${nKmGal(x.prom)} normal).` }));
+    mttosAlerta.forEach(({ v, m, e }) => alertas.push({ nivel: e.est === 'vencido' ? 'rojo' : 'naranja', txt: `${v.placa} (${sedeDe(v)}): mantenimiento «${m.tarea}» (${e.texto}).` }));
+    if (resPend) alertas.push({ nivel: 'naranja', txt: `Hay ${resPend} ${resPend === 1 ? 'reserva de carro' : 'reservas de carro'} por aprobar.` });
+
+    // 6. Recomendaciones automáticas por reglas claras (3 a 6)
+    const recomendaciones = [];
+    const agregarRec = (txt, porque) => { if (recomendaciones.length < 6) recomendaciones.push({ txt, porque }); };
+    // Regla 1: documentos vencidos o que vencen en <= 30 días
+    docsAlerta.slice(0, 2).forEach(x => {
+      const dTxt = x.d == null ? 'no tiene fecha anotada' : x.d < 0 ? `venció hace ${-x.d} días (${App.fechaCorta(x.fecha)})` : `vence en ${x.d} días (${App.fechaCorta(x.fecha)})`;
+      agregarRec(x.e === 'vencido' ? `Renovar de inmediato ${x.nombre} del ${x.v.placa} y mantenerlo sin salidas` : `Gestionar la renovación de ${x.nombre} del ${x.v.placa}`,
+        `${x.nombre} de este carro (${sedeDe(x.v)}) ${dTxt}.`);
+    });
+    // Regla 2: revisión con falla crítica («no debía salir»)
+    if (revCritNovs.length || revCritEnts.length) {
+      const pCrit = revCritNovs[0] ? revCritNovs[0].placa : revCritEnts[0].placa;
+      agregarRec(`Verificar la reparación del ${pCrit} antes de autorizar nuevas salidas`,
+        'Presentó falla en puntos críticos de la revisión preoperacional («no debía salir»).');
+    }
+    // Regla 3: novedad abierta hace más de 7 días
+    novAbiertas.forEach(n => {
+      const fN = fCol(n.fecha);
+      const edad = fN ? Inf.diasEn(fN, hoyC) - 1 : 0;
+      if (edad > 7) agregarRec(`Revisar y cerrar la novedad abierta del ${n.placa}`, `Lleva ${edad} días sin revisar («${n.descripcion}»).`);
+    });
+    // Regla 4: consumo por km por encima del promedio o tramo raro
+    if (tramosRarosPer.length) {
+      const { v, x } = tramosRarosPer[0];
+      agregarRec(`Revisar consumo de combustible y recibo del ${v.placa}`,
+        `Rindió ${nKmGal(x.kmGal)} km/gal frente al promedio normal de ${nKmGal(x.prom)} km/gal (${App.cop(Math.round(x.costoKm))} por km).`);
+    } else {
+      const conCostoKm = porCarro.filter(x => x.costoKm > 0);
+      if (conCostoKm.length >= 2) {
+        const promCostoKm = conCostoKm.reduce((s, x) => s + x.costoKm, 0) / conCostoKm.length;
+        const alto = conCostoKm.slice().sort((a, b) => b.costoKm - a.costoKm)[0];
+        if (alto.costoKm > promCostoKm * 1.2) {
+          agregarRec(`Auditar el consumo por km del ${alto.v.placa}`,
+            `Su costo de combustible (${App.cop(Math.round(alto.costoKm))}/km) supera el promedio de la flota (${App.cop(Math.round(promCostoKm))}/km).`);
+        }
+      }
+    }
+    // Regla 5: mantenimiento del plan vencido o próximo
+    mttosAlerta.slice(0, 2).forEach(({ v, m, e }) => {
+      agregarRec(`Programar ${m.tarea.toLowerCase()} del ${v.placa}`, `Según el plan de mantenimiento: ${e.texto}.`);
+    });
+    // Regla 6: carros sin salir en todo el período
+    const sinSalirDisp = porCarro.filter(x => x.salidas === 0 && x.v.estado !== 'en-taller');
+    const enTallerLista = porCarro.filter(x => x.v.estado === 'en-taller');
+    if (sinSalirDisp.length) {
+      agregarRec(`Revisar uso o asignación de ${sinSalirDisp.map(x => x.v.placa).join(', ')}`,
+        `${sinSalirDisp.length === 1 ? 'No registró salidas' : 'No registraron salidas'} en todo el período (${per.etiqueta}).`);
+    }
+    if (enTallerLista.length) {
+      agregarRec(`Hacer seguimiento en taller a ${enTallerLista.map(x => x.v.placa).join(', ')}`,
+        `${enTallerLista.length === 1 ? 'Sigue en taller' : 'Siguen en taller'} y fuera de servicio.`);
+    }
+
+    // 7. Temas para decidir en la reunión (sacados de las alertas principales)
+    const temas = alertas.slice(0, 5).map(a => a.txt);
+
+    // 8. Anexo (resumen por carro con columna Sede; máximo 40 filas en PDF)
+    const anexo = {
+      titulo: 'Detalle de carros en el período',
+      columnas: ['Placa', 'Sede', 'Estado', 'Conductor', 'Salidas', 'Km', 'Tanqueos', 'Combustible', 'Novedades', 'SOAT', 'Téc.-mec.'],
+      filas: porCarro.map(x => [
+        x.v.placa, sedeDe(x.v), (EST[x.v.estado] || [x.v.estado])[0], x.v.conductor || 'Sin asignar',
+        x.salidas, x.km.toLocaleString('es-CO'), x.tanqueos, App.cop(x.comb), x.novedades,
+        App.fechaCorta(x.v.soat) || 'Sin fecha', App.fechaCorta(x.v.tecno) || 'Sin fecha'
+      ])
+    };
+
+    // 9. Hojas de detalle para el Excel (todo el período sin recorte)
+    const subDet = `${per.etiqueta} · ${sedeReal === 'Todas' ? 'Todas las sedes' : 'Sede ' + sedeReal}. Datos de ejemplo.`;
+    const hojasExcel = [
+      window.Excel.deObjetos('Carros', 'Carros en el período', subDet, porCarro.map(x => ({
+        Placa: x.v.placa, Sede: sedeDe(x.v), Carro: `${x.v.marca} ${x.v.modelo} ${x.v.anio}`, Estado: (EST[x.v.estado] || [x.v.estado])[0],
+        Conductor: x.v.conductor || 'Sin asignar', Kilometraje: num(x.v.km), Salidas: x.salidas, 'Km recorridos': x.km,
+        Tanqueos: x.tanqueos, Galones: Math.round(x.galones * 100) / 100, 'Costo combustible': x.comb,
+        Novedades: x.novedades, 'Novedades abiertas': x.abiertas, 'Costo novedades': x.nov, 'Costo mantenimientos': x.mtt, 'Costo total': x.total,
+        'Km por galón': x.kmGal ? Math.round(x.kmGal * 10) / 10 : '', 'SOAT vence': x.v.soat || '', 'Técnico-mecánica vence': x.v.tecno || ''
+      }))),
+      window.Excel.deObjetos('Salidas y llegadas', 'Salidas y llegadas del período', subDet, salPer.map(x => ({
+        Placa: x.v.placa, Sede: sedeDe(x.v), Conductor: x.salida.conductor, Salió: fechaExcel(x.salida.fecha), 'Km salida': num(x.salida.km),
+        Llegó: x.llegada ? fechaExcel(x.llegada.fecha) : 'Todavía no', 'Km llegada': x.llegada ? num(x.llegada.km) : '',
+        'Km recorridos': x.km, Horas: x.horas, Revisión: x.problemas ? 'Con problemas' : 'Bien',
+        'Críticos (salida)': textoRevision(x.salida.revision).criticos, Observaciones: [x.salida.observaciones, x.llegada && x.llegada.observaciones].filter(Boolean).join(' · ')
+      }))),
+      window.Excel.deObjetos('Tanqueos', 'Tanqueos del período', subDet, tanPer.map(t => {
+        const x = tramosMapa.get(t.id);
+        return { Fecha: fechaExcel(t.fecha), Placa: t.placa, Sede: sedeDe(t), Km: num(t.km), Galones: num(t.galones), Valor: num(t.valor),
+          'Tanque lleno': t.lleno === false ? 'No' : 'Sí', 'Km por galón': x ? Math.round(x.kmGal * 10) / 10 : '',
+          'Costo por km': x ? Math.round(x.costoKm) : '', 'Consumo raro': x ? (x.raro ? 'Sí' : 'No') : '', Registró: t.por };
+      })),
+      window.Excel.deObjetos('Novedades', 'Novedades del período', subDet, novNuevas.map(n => ({
+        Fecha: fechaExcel(n.fecha), Placa: n.placa, Sede: sedeDe(n), Tipo: TIPO_NOV[n.tipo] || n.tipo, Descripción: n.descripcion,
+        Km: num(n.km), Reportó: n.reporta, Costo: num(n.costo), Revisada: n.revisada ? 'Sí' : 'No', 'Revisó': n.revisadaPor || '', Nota: n.nota || ''
+      }))),
+      window.Excel.deObjetos('Reservas', 'Reservas del período', subDet, resPer.map(r => ({
+        Fecha: r.fecha, Hora: r.hora, Sede: sedeDe(r), Destino: r.destino, Motivo: r.motivo, Pidió: r.por,
+        Estado: ({ pedida: 'Por aprobar', aprobada: 'Aprobada', rechazada: 'Rechazada', cancelada: 'Cancelada' })[r.estado] || r.estado,
+        Placa: r.placa || '', Conductor: r.conductor || '', 'Decidió': r.decidePor || ''
+      }))),
+      window.Excel.deObjetos('Por conductor', 'Km por conductor en el período', subDet, porConductor.map(c => ({
+        Conductor: c.nombre, Sede: c.sede, Salidas: c.salidas, 'Km recorridos': c.km, 'Con problemas': c.problemas
+      })))
+    ];
+
+    return { resumen, cifras, graficas, hecho, alertas, recomendaciones, temas, anexo, hojasExcel };
+  }
+  function abrirInforme() {
+    if (!puedeInforme() || !window.Informes) return;
+    const sedes = veTodasSedes() ? ['Todas'].concat(SEDES) : [sedeDe(persona())];
+    window.Informes.abrir({ modulo: 'vehiculos', titulo: 'Vehículos', sedes, construir: construirInforme });
+  }
+
+  window.Vehiculos = Object.freeze({ pintar, resumen, libresPara, tramosDe, informe: construirInforme });
 })();

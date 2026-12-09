@@ -62,6 +62,11 @@
   - **Reglas y app se publican JUNTAS** (`firestore.rules` trae `fotoInfo`, `servidorEn` y la hora en las reservas). Los datos de ejemplo suben a la **versión 26**: se recargan la primera vez que entre la Jefe de prueba (avisar antes de la presentación). Los Workers no cambian.
   - Sin probar con servicios reales: la cámara y el GPS en teléfonos reales (Android y iPhone), dentro de WhatsApp y sin señal, y las reglas nuevas en el Firebase real.
 
+- **Informes para la reunión del miércoles y base de datos en Excel (Fases A, B y C — plan `.planes/plan-informes-reunion.md`):**
+  - Informes listos en los 4 módulos (Vehículos, Inventario, Equipos y Reuniones) más el **Informe general** en Inicio para Jefe y Gerentes, con semana de miércoles a martes (hora de Colombia), PDF en A4 y Excel, documentados en `GUIA-DE-LA-APP.md` (sección 21).
+  - «Descargar base de datos» ahora incluye hoja «Instrucciones» (3 pasos y colores), «Resumen» con fórmulas `COUNTIF`/`COUNTIFS`, ayuda en cada celda, validación de fechas `dd/mm/yyyy`, columna «¿Lista?» con formato condicional, y descarga también para quien tiene permiso de informe sin permiso de subida.
+  - **Aviso:** los datos de ejemplo suben a la **versión 29**: se recargan la primera vez que entra la Jefe de prueba (avisar antes de la presentación). **No hay cambios en `firestore.rules` ni en los Workers de Cloudflare.**
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.

@@ -150,6 +150,8 @@
   const esMia = t => !(t.tipo === 'autorizar' && t.compra && esMiaLaCompra(t.compra)) && !(t.tipo === 'recibir' && t.compra && !puedoRecibir(t.compra)) && (miFuncion() === t.rol || (t.rol === 'compras' && hagoCompras()));
   const veTodo = () => perm() !== 'pide';                                       // quien solo pide ve solo lo suyo
   const veMovs = () => veTodo() && !esGerente();                                // el Gerente ve el resumen, no cada movimiento
+  const puedeInforme = () => ['bodega', 'coordina', 'compra', 'finanzas', 'jefe', 'gerente'].includes(perm());
+  const btnInforme = () => (puedeInforme() ? boton('informe', 'Informe', 'hojas') : '');
   const puedoPedirMaterial = () => ['pide', 'finanzas', 'coordina', 'compra', 'bodega', 'gerente', 'jefe'].includes(perm());   // el Gerente también pide material (las reglas ya lo dejan)
   // Piden COMPRAS: la Jefe, los Gerentes, Bodega, Compras y la Coordinadora. Los demás solo piden MATERIAL.
   const puedoPedirCompra = () => window.DEMO.funcionDe(persona(), 'pideCompra');
@@ -571,8 +573,13 @@
     const vis = baseBod.filter(a => (sub.categoria === 'todas' || a.categoria === sub.categoria) && (!q || texto(a.nombre, a.categoria, bodegaDe(a), a.ubicacion, a.proveedor, a.codigo).includes(q) || (nq.length >= 3 && a.codigo && normCod(a.codigo).includes(nq))));
     const tabla = vistaTabla();
     let h = `<div class="row acciones-inv barra-vista">${boton('escanear', 'Escanear código', 'codigo', ' data-id=""')}${soloHay() ? '' : vistaToggle(tabla)}</div>`;
-    h += barraBotones(esBodega() ? [boton('nuevoart', 'Agregar artículo', 'mas'), boton('entrada', 'Registrar entrada', 'importar'), boton('salida', 'Registrar salida', 'entrega'),
-      boton('bdexcel', 'Descargar base de datos', 'excel')].concat(esJefe() ? [boton('recalcdisp', 'Recalcular «Hay» y «No hay»', 'historial', '', 'ghost small')] : [], [`<label class="btn small foto-btn"><span data-ico="importar"></span>Subir Excel<input id="invArchivo" class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv"></label>`]) : []);
+    const btsEx = esBodega()
+      ? [boton('nuevoart', 'Agregar artículo', 'mas'), boton('entrada', 'Registrar entrada', 'importar'), boton('salida', 'Registrar salida', 'entrega'),
+          boton('bdexcel', 'Descargar base de datos', 'excel')].concat(esJefe() ? [boton('recalcdisp', 'Recalcular «Hay» y «No hay»', 'historial', '', 'ghost small')] : [],
+          [`<label class="btn small foto-btn"><span data-ico="importar"></span>Subir Excel<input id="invArchivo" class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv"></label>`])
+      : (puedeInforme() ? [boton('bdexcel', 'Descargar base de datos', 'excel')] : []);
+    if (puedeInforme()) btsEx.push(btnInforme());
+    h += barraBotones(btsEx);
     if (esBodega() && errorEx) h += `<div class="err" role="alert">${esH(errorEx)}</div>`;
     if (esBodega() && previaEx) h += htmlPreviaEx();
     h += subChips('bodega', [['todas', 'Todas las bodegas', todos.length]].concat(BODEGAS.map(b => [b, b, todos.filter(a => bodegaDe(a) === b).length])));
@@ -808,7 +815,7 @@
     } else if (esGerente()) {
       h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autoriza el Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves los resúmenes y el detalle de cada cosa.</span></div>`;
     }
-    h += barraBotones(perm() !== 'pide' ? [boton('excel', 'Descargar Excel', 'excel', '', 'primary')] : []);
+    h += barraBotones((perm() !== 'pide' ? [boton('excel', 'Descargar Excel', 'excel', '', 'primary')] : []).concat(puedeInforme() ? [btnInforme()] : []));
     // Cómo van las compras: cada paso con quién lo tiene.
     const etapa = (estado, lbl, quien) => { const n = d.compras.filter(c => c.estado === estado).length; return `<div class="etapa${n ? ' con' : ''}"><span class="rm-n">${n}</span><b>${esH(lbl)}</b><span class="meta">${esH(quien)}</span></div>`; };
     h += `<div class="section-label">Cómo van las compras</div><div class="card etapas">
@@ -859,7 +866,7 @@
     const costoDe = m => (m.valor == null ? num(m.cantidad) * num((artPorId(m.articuloId) || {}).costo) : num(m.valor));
     const comprasMes = d.compras.filter(c => ['comprado', 'recibido', 'sin-autorizar'].includes(c.estado) && delMes(c.fechaCompra));
     let h = `<div class="section-label">Lo urgente</div>` + (u.length ? `<div class="list">${u.join('')}</div>` : UI.vacio('checkCirculo', 'Todo en orden', 'No hay nada urgente en el inventario.'));
-    h += barraBotones([boton('excel', 'Descargar Excel', 'excel', '', 'primary')]);
+    h += barraBotones([boton('excel', 'Descargar Excel', 'excel', '', 'primary')].concat(puedeInforme() ? [btnInforme()] : []));
     h += `<div class="resumen-grid">
       <div class="card"><span class="meta">Valor de lo que hay en bodega</span><span class="rm-n valor">${esH(cop(valorBodega))}</span><span class="meta">${articulos().length} artículos</span></div>
       <div class="card"><span class="meta">Gastado este mes</span><span class="rm-n valor">${esH(cop(g1))}</span><span class="meta">${delta == null ? 'El mes pasado no hubo compras' : `${delta > 0 ? '+' : ''}${delta} % frente al mes pasado (${esH(cop(g0))})`}</span></div>
@@ -2289,8 +2296,9 @@
       const h = m.slice(0, 20).findIndex(fila => { const c = fila.map(colEx); return c.includes('nombre') && c.includes('categoria') && c.filter(Boolean).length >= 4; });
       if (h < 0) continue;
       const titulos = m[h].map(c => String(c)), filas = [];
+      const idxUtil = titulos.map((t, j) => { const k = colEx(t); return k && k !== 'hoy' ? j : -1; }).filter(j => j >= 0);
       m.slice(h + 1).forEach((fila, k) => {
-        if (!fila.some(c => String(c == null ? '' : c).trim() !== '')) return;   // fila vacía: se salta
+        if (!idxUtil.some(j => String(fila[j] == null ? '' : fila[j]).trim() !== '')) return;   // fila vacía: se salta
         const o = { __fila: h + k + 2 };
         titulos.forEach((t, j) => { if (t.trim() !== '') o[t] = fila[j] == null ? '' : fila[j]; });
         filas.push(o);
@@ -2308,34 +2316,71 @@
       const hoy = A().hoyISO(), rango = (col, n) => ({ hoja: 'Listas', rango: `$${col}$5:$${col}$${4 + Math.max(1, n)}` });
       const ACCIONES = ['Agregar', 'Cambiar', 'Eliminar'];
       const arts = articulos().slice().sort((x, y) => BODEGAS.indexOf(bodegaDe(x)) - BODEGAS.indexOf(bodegaDe(y)) || String(x.categoria).localeCompare(String(y.categoria)) || String(x.nombre).localeCompare(String(y.nombre)));
-      const filas = arts.map(a => [a.id, '', bodegaDe(a), a.nombre, a.codigo || '', a.categoria, a.unidad, num(a.cantidad), '', num(a.minimo), num(a.maximo), a.ubicacion, num(a.costo), a.proveedor, EST_ART[estadoArt(a)][0], num(a.cantidad) * num(a.costo)]);
-      filas.push({ estilo: 'ejemplo', celdas: ['', 'Ejemplo (se ignora)', 'Riohacha', 'Artículo de ejemplo', 'EJE001', 'EPP', 'unidades', '', 5, 2, 10, 'Estante A1', 12000, 'Proveedor de ejemplo', '', ''] });
-      const base = { nombre: 'Bodega', titulo: 'Base de datos: bodega (Riohacha, Guamal y Bogotá)', vacias: 20,
-        subtitulo: `Una fila por artículo (${hoy}). Cambia lo que quieras en las filas de siempre y escribe los artículos nuevos en las filas de abajo, sin código (ID). Luego sube este mismo archivo en la app (Inventario › Bodega › Subir Excel): la app te muestra qué cambia y tú confirmas. Las columnas grises solo se miran. Lo que dejes vacío en un artículo que ya existe se queda como está. La fila amarilla es de ejemplo y se ignora.`,
-        columnas: [{ t: 'ID', ancho: 12, gris: true }, { t: 'Acción', ancho: 14, lista: rango('C', ACCIONES.length) }, { t: 'Bodega', ancho: 13, lista: rango('D', BODEGAS.length) }, { t: 'Artículo', ancho: 34 }, { t: 'Código', ancho: 14 }, { t: 'Categoría', ancho: 16, lista: rango('A', CATEGORIAS.length) },
-          { t: 'Unidad', ancho: 12, lista: rango('B', UNIDADES.length) }, { t: 'Cantidad hoy', ancho: 12, tipo: 'numero', gris: true }, { t: 'Cantidad real (conteo)', ancho: 15, tipo: 'numero', validar: { min: 0 } },
-          { t: 'Mínimo', ancho: 10, tipo: 'numero', validar: { min: 0 } }, { t: 'Máximo', ancho: 10, tipo: 'numero', validar: { min: 1 } }, { t: 'Ubicación', ancho: 32 }, { t: 'Precio aprox.', ancho: 14, tipo: 'dinero', validar: { min: 0 } },
-          { t: 'Proveedor', ancho: 26 },
+      const filas = arts.map(a => [a.id, '', bodegaDe(a), a.nombre, a.codigo || '', a.categoria, a.unidad, num(a.cantidad), '', num(a.minimo), num(a.maximo), a.ubicacion, num(a.costo), a.proveedor, EST_ART[estadoArt(a)][0], num(a.cantidad) * num(a.costo), 'Lista']);
+      filas.push({ estilo: 'ejemplo', celdas: ['', 'Ejemplo (se ignora)', 'Riohacha', 'Artículo de ejemplo', 'EJE001', 'EPP', 'unidades', '', 5, 2, 10, 'Estante A1', 12000, 'Proveedor de ejemplo', '', '', ''] });
+      const vacias = 20, rIni = 5, rFin = 4 + filas.length + vacias;
+      const formulaLista = r => {
+        const vacia = `AND(C${r}="",D${r}="",E${r}="",F${r}="",G${r}="",I${r}="",J${r}="",K${r}="",L${r}="",M${r}="",N${r}="")`;
+        const ok = `AND(C${r}<>"",D${r}<>"",F${r}<>"",G${r}<>"",J${r}<>"",K${r}<>"",M${r}<>"")`;
+        const faltan = `IF(C${r}="",", Bodega","")&IF(D${r}="",", Artículo","")&IF(F${r}="",", Categoría","")&IF(G${r}="",", Unidad","")&IF(J${r}="",", Mínimo","")&IF(K${r}="",", Máximo","")&IF(M${r}="",", Precio aprox.","")`;
+        return `IF(LEFT(B${r},7)="Ejemplo","",IF(A${r}<>"","Lista",IF(${vacia},"",IF(${ok},"Lista","Falta: "&MID(${faltan},3,255)))))`;
+      };
+      const base = { nombre: 'Bodega', titulo: 'Base de datos: bodega (Riohacha, Guamal y Bogotá)', vacias, ayudaCeldas: true,
+        formatos: [{ ref: `A${rIni}:Q${rFin}`, formula: `LEFT($Q${rIni},6)="Falta:"`, fondo: 'FFFFF2CC', prioridad: 10 }],
+        subtitulo: `Una fila por artículo (${hoy}). Cambia lo que quieras en las filas de siempre y escribe los artículos nuevos en las filas de abajo, sin código (ID). Luego sube este mismo archivo en la app (Inventario › Bodega › Subir Excel): la app te muestra qué cambia y tú confirmas. Las columnas grises (y «¿Lista?») solo se miran. Lo que dejes vacío en un artículo que ya existe se queda como está. La fila amarilla es de ejemplo y se ignora.`,
+        columnas: [
+          { t: 'ID', ancho: 12, gris: true },
+          { t: 'Acción', ancho: 14, lista: rango('C', ACCIONES.length), ayuda: 'Escoge de la lista (o déjala vacía para agregar/cambiar; escribe «Eliminar» solo para eliminar).' },
+          { t: 'Bodega', ancho: 13, lista: rango('D', BODEGAS.length), obligatoria: true },
+          { t: 'Artículo', ancho: 34, obligatoria: true, max: 80, ayuda: 'Nombre del artículo. Obligatorio en una fila nueva.' },
+          { t: 'Código', ancho: 14, max: 30, ayuda: 'Opcional: código de barras (3 a 30 letras o números, sin espacios).' },
+          { t: 'Categoría', ancho: 16, lista: rango('A', CATEGORIAS.length), obligatoria: true },
+          { t: 'Unidad', ancho: 12, lista: rango('B', UNIDADES.length), obligatoria: true },
+          { t: 'Cantidad hoy', ancho: 12, tipo: 'numero', gris: true },
+          { t: 'Cantidad real (conteo)', ancho: 15, tipo: 'numero', validar: { min: 0 }, ayuda: 'Opcional: escribe lo que contaste (solo números enteros, sin puntos ni signos).' },
+          { t: 'Mínimo', ancho: 10, tipo: 'numero', validar: { min: 0 }, obligatoria: true },
+          { t: 'Máximo', ancho: 10, tipo: 'numero', validar: { min: 1 }, obligatoria: true, ayuda: 'Solo números enteros mayores al mínimo, sin puntos ni signos. Obligatorio en una fila nueva.' },
+          { t: 'Ubicación', ancho: 32, max: 80, ayuda: 'Opcional: estante o lugar en la bodega.' },
+          { t: 'Precio aprox.', ancho: 14, tipo: 'dinero', validar: { min: 0 }, obligatoria: true },
+          { t: 'Proveedor', ancho: 26, max: 60, ayuda: 'Opcional: proveedor habitual del artículo.' },
           // Estado y valor se calculan con la cantidad real (si la escribieron) o, si no, con la de hoy.
           { t: 'Estado', ancho: 17, gris: true, formula: r => { const q = `IF(I${r}<>"",I${r},H${r})`; return `IF(OR(D${r}="",${q}=""),"",IF(${q}<=0,"Agotado",IF(${q}<=J${r},"Bajo del mínimo","Bien")))`; },
             resaltar: [{ texto: 'Agotado', fondo: 'FFF8D3CF', letra: 'FF9B1C14' }, { texto: 'Bajo del mínimo', fondo: 'FFFDE7BF', letra: 'FF7A4B00' }] },
-          { t: 'Valor en bodega', ancho: 16, tipo: 'dinero', gris: true, formula: r => { const q = `IF(I${r}<>"",I${r},H${r})`; return `IF(OR(${q}="",M${r}=""),"",${q}*M${r})`; } }],
+          { t: 'Valor en bodega', ancho: 16, tipo: 'dinero', gris: true, formula: r => { const q = `IF(I${r}<>"",I${r},H${r})`; return `IF(OR(${q}="",M${r}=""),"",${q}*M${r})`; } },
+          { t: '¿Lista?', ancho: 26, gris: true, formula: formulaLista,
+            resaltar: [{ texto: 'Falta:', fondo: 'FFFFF2CC', letra: 'FF7A4B00' }, { texto: 'Lista', fondo: 'FFD8EFE1', letra: 'FF136A42' }] }
+        ],
         filas };
-      const ayuda = { nombre: 'Ayuda', titulo: 'Cómo usar esta base de datos', subtitulo: 'Cada fila es un artículo de la bodega. Lo que cambies aquí se aplica en la app cuando subes el archivo y confirmas.', columnas: [{ t: 'Qué', ancho: 30 }, { t: 'Cómo', ancho: 100 }],
-        filas: [['Artículo nuevo', 'Escríbelo en las filas vacías de abajo, sin código (ID). Obligatorios: Bodega (Riohacha, Guamal o Bogotá), Artículo, Categoría, Unidad, Mínimo, Máximo y Precio. La Cantidad real es la que hay ahora (opcional).'],
-          ['Cambiar un artículo', 'Cambia la celda (nombre, categoría, unidad, mínimo, máximo, ubicación, precio o proveedor). La app lo detecta sola; la columna Acción puede quedar vacía.'],
+      const instrucciones = window.ExcelBD.hojaInstrucciones({
+        hoja: 'Bodega', sub: 'Cada fila es un artículo de la bodega (Riohacha, Guamal y Bogotá)', acciones: ACCIONES, conVencimiento: false,
+        ayuda: [['Artículo nuevo', 'Escríbelo en las filas vacías de abajo, sin código (ID). Obligatorios: Bodega (Riohacha, Guamal o Bogotá), Artículo, Categoría, Unidad, Mínimo, Máximo y Precio. La Cantidad real es la que hay ahora (opcional).'],
           ['Cambiar la cantidad', 'Escribe lo que contaste en «Cantidad real (conteo)». La app guarda un ajuste en Movimientos. «Cantidad hoy» no se usa al subir.'],
           ['Cambiar de bodega', 'El Excel no mueve artículos entre bodegas. Para eso usa «Trasladar» en la app: sale de una bodega y entra a la otra, cada una con su movimiento. El mismo artículo puede estar en las 3 bodegas (una fila en cada una).'],
-          ['Eliminar un artículo', 'Escribe «Eliminar» en la columna Acción. Solo la Jefe puede, y solo si no tiene compras ni pedidos en curso. Borrar la fila NO elimina nada.'],
-          ['Código (ID)', 'No lo cambies: así la app sabe qué artículo es. Una fila sin código es un artículo nuevo.'],
-          ['Bodegas', BODEGAS.join(', ') + ' (siempre son estas 3)'], ['Categorías', CATEGORIAS.join(', ')], ['Unidades', UNIDADES.join(', ')],
           ['Estado y Valor en bodega', 'Se calculan solos en Excel (no se suben), con la «Cantidad real (conteo)» si la escribiste y, si no, con la «Cantidad hoy». Estado: Agotado, Bajo del mínimo o Bien.'],
           ['Código', 'El código de barras o el que uses en tu bodega (3 a 30 letras o números; «BOT-040» queda BOT040). No es el ID. No se repite dentro de una bodega. Vacío en un artículo que ya existe: se queda el que tiene.'],
-          ['Atajos de Excel', 'Los títulos tienen filtros (flecha), la primera fila queda fija al bajar, Ctrl+Shift+L activa o quita filtros y Ctrl+F busca un artículo.'],
-          ['Después de subir', 'La app te muestra qué agregaría, cambiaría o eliminaría. Nada se guarda hasta que toques «Guardar». Si subes el mismo archivo otra vez, lo que ya quedó guardado no se repite.']] };
+          ['Atajos de Excel', 'Los títulos tienen filtros (flecha), la primera fila queda fija al bajar, Ctrl+Shift+L activa o quita filtros y Ctrl+F busca un artículo.']],
+        listas: [['Bodegas', BODEGAS.join(', ') + ' (siempre son estas 3)'], ['Categorías', CATEGORIAS.join(', ')], ['Unidades', UNIDADES.join(', ')]]
+      });
+      const noEj = `,'Bodega'!$B$${rIni}:$B$${rFin},"<>Ejemplo*"`;
+      const fRes = [
+        ['Total', 'Total de artículos', { formula: `COUNTIFS('Bodega'!$D$${rIni}:$D$${rFin},"<>"${noEj})`, result: arts.length }]
+      ];
+      Object.values(EST_ART).map(x => x[0]).forEach(est => {
+        fRes.push(['Por estado', est, { formula: `COUNTIFS('Bodega'!$O$${rIni}:$O$${rFin},"${est}"${noEj})`, result: arts.filter(a => EST_ART[estadoArt(a)][0] === est).length }]);
+      });
+      BODEGAS.forEach(bod => {
+        fRes.push(['Por bodega', bod, { formula: `COUNTIFS('Bodega'!$C$${rIni}:$C$${rFin},"${bod}"${noEj})`, result: arts.filter(a => bodegaDe(a) === bod).length }]);
+      });
+      fRes.push(['Revisión', 'Filas incompletas (revisar ¿Lista?)', { formula: `COUNTIF('Bodega'!$Q$${rIni}:$Q$${rFin},"Falta:*")`, result: 0 }]);
+      const resumenHoja = {
+        nombre: 'Resumen', titulo: 'Resumen: Bodega',
+        subtitulo: `Totales automáticos con fórmulas de la hoja «Bodega» (${hoy}). Se actualizan solos al llenar o cambiar filas (la fila de ejemplo no cuenta).`,
+        columnas: [{ t: 'Grupo', ancho: 22 }, { t: 'Concepto', ancho: 32 }, { t: 'Cantidad', ancho: 14, tipo: 'numero' }],
+        filas: fRes
+      };
       const listas = { nombre: 'Listas', titulo: 'Listas de opciones (no tocar)', subtitulo: 'Alimentan los menús desplegables de la hoja Bodega.', oculta: true, columnas: [{ t: 'Categoría', ancho: 20 }, { t: 'Unidad', ancho: 16 }, { t: 'Acción', ancho: 16 }, { t: 'Bodega', ancho: 16 }], filas: [] };
       for (let k = 0; k < Math.max(CATEGORIAS.length, UNIDADES.length, ACCIONES.length); k++) listas.filas.push([CATEGORIAS[k] || '', UNIDADES[k] || '', ACCIONES[k] || '', BODEGAS[k] || '']);
-      await window.Excel.descargar({ archivo: `Base de datos Bodega ${hoy}`, hojas: [base, ayuda, listas] });
+      await window.Excel.descargar({ archivo: `Base de datos Bodega ${hoy}`, hojas: [instrucciones, base, resumenHoja, listas] });
       A().toast('Listo: base de datos descargada');
     } catch (e) { A().toast('No se pudo preparar el Excel. Revisa la conexión y vuelve a intentar.'); }
     finally { b.disabled = false; }
@@ -2419,7 +2464,7 @@
   /* ---------- base de datos en Excel de las compras (excel-bd.js): agregar muchas a la vez; lo que ya está solo se mira ---------- */
   const cfgCompras = () => ({
     clave: 'compras', hoja: 'Compras', titulo: 'Base de datos: compras', sub: 'Una fila por compra', archivo: 'Base de datos Compras',
-    acciones: ['Agregar'], puedeSubir: puedoPedirCompra,
+    acciones: ['Agregar'], puedeSubir: puedoPedirCompra, puedeBajar: puedeInforme,
     columnas: [
       { t: 'Qué', k: 'que', clave: true, obligatoria: true, max: 100, ancho: 34 }, { t: 'Cantidad', k: 'cantidad', tipo: 'entero', min: 1, max: 99999, obligatoria: true },
       { t: 'Unidad', k: 'unidad', lista: UNIDADES, obligatoria: true }, { t: 'Categoría', k: 'categoria', lista: CATEGORIAS, obligatoria: true },
@@ -2427,6 +2472,10 @@
       { t: 'Proyecto', k: 'proyecto', lista: PROYECTOS, defecto: PROYECTOS[0] }, { t: 'Proveedor sugerido', k: 'provSug', max: 80, ancho: 24 },
       { t: 'Estado', k: 'estado', gris: true, ancho: 16 }, { t: 'Pidió', k: 'pide', gris: true, ancho: 22 }, { t: 'Fecha del pedido', k: 'fecha', gris: true }, { t: 'Valor pagado', k: 'pagado', tipo: 'dinero', gris: true },
       { t: 'Bodega', k: 'bodega', gris: true, ancho: 18 }],
+    resumen: [
+      { t: 'Por estado', col: 'estado', valores: Object.values(EST_CO).map(x => x[0]) },
+      { t: 'Por categoría', col: 'categoria', valores: CATEGORIAS }
+    ],
     filas: () => D().compras.filter(c => veTodo() || esMio(c)).sort((a, b) => String(b.fechaPedido || b.fechaCompra).localeCompare(String(a.fechaPedido || a.fechaCompra)))
       .map(c => ({ id: c.id, v: { que: c.que, cantidad: num(c.cantidad), unidad: c.unidad, categoria: c.categoria, valor: num(c.valorAprox), paraQue: c.paraQue, proyecto: c.proyecto || '', provSug: c.proveedorSug || '', estado: (EST_CO[c.estado] || [c.estado])[0], pide: c.pide, fecha: c.fechaPedido || c.fechaCompra || '', pagado: num(c.valorReal), bodega: bodegasCompra(c).join(' y ') } })),
     ejemplo: { que: 'Resmas de papel carta', cantidad: 5, unidad: 'resmas', categoria: 'Papelería', valor: 140000, paraQue: 'Para imprimir listas de asistencia', proyecto: PROYECTOS[0], provSug: 'Papelería Central' },
@@ -2543,7 +2592,7 @@
       entrada: () => entradaSalida('entrada', a ? a.id : ''), entdev: () => entradaSalida('entrada', a ? a.id : '', true), entcompra: () => (entradaCompras(), true), salida: () => entradaSalida('salida', a ? a.id : ''),
       nuevoart: () => editarArticulo(null), editart: () => a && editarArticulo(a), copiaart: () => a && esBodega() && copiarArticulo(a), eliminarart: () => a && esJefe() && eliminarArticulo(a), recalcdisp: () => esJefe() ? (recalcularDisponibilidad(b), true) : null, verart: () => a && verArticulo(a), pedirmat: () => a && pedirMaterial(a.id),
       historden: () => a && (histOrden = b.dataset.val === 'viejo' ? 'viejo' : 'nuevo', repintarHist(a)), histotras: () => a && (histOtras = !histOtras, repintarHist(a)),
-      trasladar: () => a && trasladar(a), conteo: () => conteo(), volverconteo: () => (conteoEst ? conteoContar(conteoEst.bod, conteoEst.cat, conteoEst.solo) : conteo()), contarhoy: () => { const ids = contarHoyDe(b.dataset.bod); if (!ids.length) { A().toast('Ya no queda nada por contar hoy en esa bodega.'); return true; } return conteoContar(b.dataset.bod, '', ids); }, borrarborrador: () => { borrarBorrador(b.dataset.bod); conteo(b.dataset.bod); }, excel: () => descargarExcel(b), bdexcel: () => descargarBase(b), exguardar: () => guardarExcelExistencias(), exdescartar: () => { previaEx = null; errorEx = ''; pintar(); }, monto: () => cambiarMonto(), kardex: () => a && kardex(a), excelkardex: () => a && descargarKardex(b, a),
+      trasladar: () => a && trasladar(a), conteo: () => conteo(), volverconteo: () => (conteoEst ? conteoContar(conteoEst.bod, conteoEst.cat, conteoEst.solo) : conteo()), contarhoy: () => { const ids = contarHoyDe(b.dataset.bod); if (!ids.length) { A().toast('Ya no queda nada por contar hoy en esa bodega.'); return true; } return conteoContar(b.dataset.bod, '', ids); }, borrarborrador: () => { borrarBorrador(b.dataset.bod); conteo(b.dataset.bod); }, excel: () => descargarExcel(b), bdexcel: () => (esBodega() || puedeInforme() ? descargarBase(b) : null), informe: () => (puedeInforme() ? (abrirInforme(), true) : null), exguardar: () => guardarExcelExistencias(), exdescartar: () => { previaEx = null; errorEx = ''; pintar(); }, monto: () => cambiarMonto(), kardex: () => a && kardex(a), excelkardex: () => a && descargarKardex(b, a),
       escanear: () => escanearArt(), escancodigo: () => escanearParaCampo(), escanearform: () => escanearEnForm(b.dataset.modo || ''),
       verprov: () => pv && verProv(pv), nuevoprov: () => gestionaProv() && (formProv(null), true), editprov: () => pv && gestionaProv() && (formProv(pv), true), borrarprov: () => pv && esJefe() && (borrarProv(pv), true),
       quitarq: () => { $('qInventario').value = ''; pintar(); return true; },
@@ -2584,7 +2633,295 @@
     f.querySelector('[data-lx="que"]').value = x.nombre; f.querySelector('[data-lx="cant"]').value = n; f.querySelector('[data-lx="val"]').value = num(x.costo) * n;
   });
 
+  /* ---------- informe para la reunión (informes.js) ---------- */
+  function construirInforme({ periodo: per, sede }) {
+    const App = A(), Inf = window.Informes, cop = App.cop, d = D();
+    const bod = BODEGAS.includes(sede) ? sede : 'Todas';
+    const bodParam = bod === 'Todas' ? 'todas' : bod;
+    const enBod = b => bod === 'Todas' || b === bod;
+    const fCol = f => Inf.fechaCol(f);
+    const enR = (f, r) => { const x = fCol(f); return !!x && x >= r.desde && x <= r.hasta; };
+    const ant = per.anterior;
+    const hoyC = Inf.hoyCol();
+    const costoDe = m => (m.valor == null ? Math.abs(num(m.cantidad)) * num((artPorId(m.articuloId) || {}).costo) : num(m.valor));
+    const valC = c => valorCompraEn(c, bodParam);
+
+    const arts = articulos().filter(a => enBod(bodegaDe(a))).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'));
+    const agotados = arts.filter(a => estadoArt(a) === 'agotado');
+    const bajos = arts.filter(a => estadoArt(a) === 'bajo');
+    const bien = arts.filter(a => estadoArt(a) === 'bien');
+    const valorTotal = arts.reduce((s, a) => s + num(a.cantidad) * num(a.costo), 0);
+    const valorPorBod = BODEGAS.map(b => ({ b, val: articulos().filter(a => bodegaDe(a) === b).reduce((s, a) => s + num(a.cantidad) * num(a.costo), 0) }));
+
+    // Entradas, salidas, traslados y conteos
+    const movsTodos = (d.movimientos || []).filter(m => enBod(bodegaMov(m)));
+    const movsPer = movsTodos.filter(m => enR(m.fecha, per)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const movsAnt = movsTodos.filter(m => enR(m.fecha, ant));
+    const entPer = movsPer.filter(m => m.tipo === 'entrada' && m.motivo !== 'traslado');
+    const entAnt = movsAnt.filter(m => m.tipo === 'entrada' && m.motivo !== 'traslado');
+    const salPer = movsPer.filter(m => m.tipo === 'salida' && m.motivo !== 'traslado');
+    const salAnt = movsAnt.filter(m => m.tipo === 'salida' && m.motivo !== 'traslado');
+    const entCant = entPer.reduce((s, m) => s + Math.abs(num(m.cantidad)), 0);
+    const entVal = entPer.reduce((s, m) => s + costoDe(m), 0);
+    const entValAnt = entAnt.reduce((s, m) => s + costoDe(m), 0);
+    const salCant = salPer.reduce((s, m) => s + Math.abs(num(m.cantidad)), 0);
+    const salVal = salPer.reduce((s, m) => s + costoDe(m), 0);
+    const salValAnt = salAnt.reduce((s, m) => s + costoDe(m), 0);
+
+    const contarTraslados = lista => {
+      const vistos = new Set(); let n = 0;
+      lista.filter(m => m.motivo === 'traslado').forEach(m => {
+        if (m.trasladoId) { if (!vistos.has(m.trasladoId)) { vistos.add(m.trasladoId); n++; } }
+        else if (m.tipo === 'salida' || bod !== 'Todas') n++;
+      });
+      return n;
+    };
+    const trasPer = contarTraslados(movsPer), trasAnt = contarTraslados(movsAnt);
+    const contPer = movsPer.filter(m => m.motivo === 'conteo');
+    const contAnt = movsAnt.filter(m => m.motivo === 'conteo');
+    const difContUnid = contPer.reduce((s, m) => s + num(m.cantidad), 0);
+    const difContAbs = contPer.reduce((s, m) => s + Math.abs(num(m.cantidad)), 0);
+    const difContVal = contPer.reduce((s, m) => s + costoDe(m), 0);
+
+    // Pedidos de material
+    const solsTodas = (d.solicitudes || []).filter(s => bod === 'Todas' || bodegasSol(s).includes(bod));
+    const solsLlegPer = solsTodas.filter(s => enR(s.fecha, per)).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
+    const solsLlegAnt = solsTodas.filter(s => enR(s.fecha, ant));
+    const solsEntPer = solsTodas.filter(s => s.estado === 'entregada' && enR(s.fechaEntrega || s.fecha, per));
+    const solsRechPer = solsTodas.filter(s => s.estado === 'rechazada' && enR(s.fechaEntrega || s.fecha, per));
+    const solsPend = solsTodas.filter(s => s.estado === 'pendiente').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const solsPendViejos = solsPend.filter(s => { const f = fCol(s.fecha); return f && Inf.diasEn(f, hoyC) - 1 > 2; });
+    const tiemposSol = solsTodas.filter(s => s.estado !== 'pendiente' && enR(s.fechaEntrega || s.fecha, per)).map(s => {
+      const a = Date.parse(s.fecha), b = Date.parse(s.fechaEntrega);
+      return Number.isFinite(a) && Number.isFinite(b) && b >= a ? (b - a) / 86400000 : null;
+    }).filter(x => x != null);
+    const promRespDias = tiemposSol.length ? Math.round((tiemposSol.reduce((s, x) => s + x, 0) / tiemposSol.length) * 10) / 10 : null;
+
+    // Top 5 artículos más pedidos en el período (por solicitudes llegadas; si no hay, por salidas de entrega)
+    const mapaPed = new Map();
+    const sumarPed = (artId, nombre, cant) => {
+      const k = artId || nombre;
+      const e = mapaPed.get(k) || { artId, nombre, unidades: 0, pedidos: 0 };
+      e.unidades += Math.abs(num(cant)); e.pedidos++;
+      mapaPed.set(k, e);
+    };
+    solsLlegPer.forEach(s => sumarPed(s.articuloId, s.articulo, s.cantidad));
+    if (!mapaPed.size) salPer.filter(m => m.motivo === 'entrega').forEach(m => sumarPed(m.articuloId, m.articulo, m.cantidad));
+    const topPedidos = Array.from(mapaPed.values()).sort((a, b) => b.unidades - a.unidades || b.pedidos - a.pedidos || String(a.nombre).localeCompare(String(b.nombre), 'es')).slice(0, 5);
+
+    // Compras
+    const compsTodas = (d.compras || []).filter(c => bod === 'Todas' || bodegasCompra(c).includes(bod));
+    const fechaReciboCompra = c => {
+      const h = (Array.isArray(c.historial) ? c.historial : []).slice().reverse().find(x => x && /Recibido en bodega|Entregado a/i.test(x.texto || ''));
+      return (h && h.fecha) || c.fechaCompra || c.fechaPedido;
+    };
+    const compPedPer = compsTodas.filter(c => c.estado !== 'sin-autorizar' && enR(c.fechaPedido || c.fechaCompra, per));
+    const compAutPer = compsTodas.filter(c => ['autorizado', 'comprado', 'recibido'].includes(c.estado) && enR(c.fechaPedido || c.fechaCompra, per));
+    const compRecPer = compsTodas.filter(c => c.estado === 'recibido' && enR(fechaReciboCompra(c), per));
+    const compHechasPer = compsTodas.filter(c => HECHAS.includes(c.estado) && enR(c.fechaCompra || c.fechaPedido, per));
+    const compHechasAnt = compsTodas.filter(c => HECHAS.includes(c.estado) && enR(c.fechaCompra || c.fechaPedido, ant));
+    const compSinAutPer = compsTodas.filter(c => c.estado === 'sin-autorizar' && enR(c.fechaCompra || c.fechaPedido, per));
+    const compSinAutAnt = compsTodas.filter(c => c.estado === 'sin-autorizar' && enR(c.fechaCompra || c.fechaPedido, ant));
+    const compSinAutPend = compsTodas.filter(c => c.estado === 'sin-autorizar' && !c.revisada);
+    const compSobrecosto = compsTodas.filter(c => sobrecosto(c) && enR(c.fechaCompra || c.fechaPedido, per));
+    const compPorAut = compsTodas.filter(c => esPorAutorizar(c));
+    const totalCompPer = compHechasPer.reduce((s, c) => s + valC(c), 0);
+    const totalCompAnt = compHechasAnt.reduce((s, c) => s + valC(c), 0);
+    const sinAutValPer = compSinAutPer.reduce((s, c) => s + valC(c), 0);
+    const compPorCat = agrupar(compHechasPer, c => c.categoria || 'Otro', valC);
+
+    // Artículos clase A sin conteo reciente
+    const sinConteoA = porContarHoy().filter(x => x.clase === 'A' && enBod(bodegaDe(x.a)));
+
+    // 1. Resumen ejecutivo (3 a 5 frases)
+    const resumen = [];
+    resumen.push(`El inventario ${bod === 'Todas' ? 'en las 3 bodegas' : 'en ' + bod} suma ${cop(valorTotal)} en ${pl(arts.length, 'artículo', 'artículos')}: ${pl(agotados.length, 'agotado', 'agotados')} y ${pl(bajos.length, 'bajo del mínimo', 'bajos del mínimo')}.`);
+    const difSal = salVal - salValAnt;
+    const cmpSal = difSal === 0 ? 'igual que el período anterior' : `${cop(Math.abs(difSal))} ${difSal > 0 ? 'más' : 'menos'} que el período anterior`;
+    resumen.push(`En el período entraron ${entCant} unidades (${cop(entVal)}) y salieron ${salCant} unidades (${cop(salVal)}, ${cmpSal}).`);
+    resumen.push(`Llegaron ${pl(solsLlegPer.length, 'pedido de material', 'pedidos de material')} (${solsEntPer.length} entregados, ${solsRechPer.length} rechazados y ${solsPend.length} en espera${promRespDias != null ? `; tiempo promedio de respuesta: ${promRespDias.toLocaleString('es-CO')} días` : ''}).`);
+    resumen.push(`En compras se ejecutaron ${cop(totalCompPer)} (${pl(compHechasPer.length, 'compra', 'compras')}; ${compPedPer.length} pedidas, ${compAutPer.length} autorizadas y ${compRecPer.length} recibidas)${compSinAutPend.length ? `, con ${pl(compSinAutPend.length, 'compra sin autorización sin revisar', 'compras sin autorización sin revisar')}` : ''}.`);
+    if (trasPer || contPer.length) {
+      resumen.push(`Se registraron ${pl(trasPer, 'traslado entre bodegas', 'traslados entre bodegas')} y ${pl(contPer.length, 'ajuste por conteo', 'ajustes por conteo')}${contPer.length ? ` (diferencia neta: ${difContUnid > 0 ? '+' : ''}${difContUnid} unidades)` : ''}.`);
+    }
+
+    // 2. Cifras clave (8 tarjetas)
+    const cifras = [
+      { k: 'agotados', t: 'Agotados y bajos', valor: agotados.length + bajos.length, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: agotados.length > 0 ? 'rojo' : bajos.length > 0 ? 'naranja' : 'verde',
+        detalle: `${pl(agotados.length, 'agotado', 'agotados')} · ${pl(bajos.length, 'bajo del mínimo', 'bajos del mínimo')}` },
+      { k: 'valor', t: 'Valor del inventario', valor: valorTotal, antes: null, formato: 'dinero', subirEsMalo: false,
+        semaforo: 'verde',
+        detalle: bod === 'Todas' ? valorPorBod.map(x => `${x.b}: ${cop(x.val)}`).join(' · ') : `${pl(arts.length, 'artículo', 'artículos')} en ${bod}` },
+      { k: 'entradas', t: 'Entradas del período', valor: entVal, antes: entValAnt, formato: 'dinero', subirEsMalo: false,
+        semaforo: entPer.length > 0 ? 'verde' : 'naranja',
+        detalle: `${pl(entPer.length, 'movimiento', 'movimientos')} · ${entCant} unidades` },
+      { k: 'salidas', t: 'Salidas del período', valor: salVal, antes: salValAnt, formato: 'dinero', subirEsMalo: false,
+        semaforo: 'verde',
+        detalle: `${pl(salPer.length, 'movimiento', 'movimientos')} · ${salCant} unidades` },
+      { k: 'pedidos', t: 'Pedidos de material', valor: solsLlegPer.length, antes: solsLlegAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: solsPendViejos.length > 0 ? 'rojo' : solsPend.length > 0 ? 'naranja' : 'verde',
+        detalle: `${solsEntPer.length} entregados · ${solsRechPer.length} rechazados · ${solsPend.length} pendientes${promRespDias != null ? ` · prom. ${promRespDias.toLocaleString('es-CO')} d` : ''}` },
+      { k: 'compras', t: 'Compras del período', valor: totalCompPer, antes: totalCompAnt, formato: 'dinero', subirEsMalo: true,
+        semaforo: compSinAutPend.length > 0 || compSobrecosto.length > 0 ? 'rojo' : compPorAut.length > 0 ? 'naranja' : 'verde',
+        detalle: `${compPedPer.length} pedidas · ${compAutPer.length} autorizadas · ${compRecPer.length} recibidas` },
+      { k: 'sinAut', t: 'Sin autorización', valor: compSinAutPer.length, antes: compSinAutAnt.length, formato: 'entero', subirEsMalo: true,
+        semaforo: compSinAutPend.length > 0 || compSinAutPer.length > 0 ? 'rojo' : 'verde',
+        detalle: `${cop(sinAutValPer)} en período · ${compSinAutPend.length} sin revisar` },
+      { k: 'conteos', t: 'Traslados y conteos', valor: trasPer + contPer.length, antes: trasAnt + contAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: difContAbs > 0 ? 'naranja' : 'verde',
+        detalle: `${pl(trasPer, 'traslado', 'traslados')} · ${pl(contPer.length, 'conteo', 'conteos')}${contPer.length ? ` (dif. ${difContUnid > 0 ? '+' : ''}${difContUnid}, ${cop(difContVal)})` : ''}` }
+    ];
+
+    // 3. Gráficas SVG
+    const graficas = [
+      { titulo: bod === 'Todas' ? 'Valor del inventario por bodega' : `Valor del inventario en ${bod} por categoría`, tipo: 'barras', formato: 'dinero',
+        datos: bod === 'Todas'
+          ? valorPorBod.map(x => ({ t: x.b, n: x.val, tono: 'azul' }))
+          : agrupar(arts, a => a.categoria || 'Otro', a => num(a.cantidad) * num(a.costo)).slice(0, 8).map(([t, n]) => ({ t, n, tono: 'azul' })) },
+      { titulo: 'Estado actual de los artículos', tipo: 'barras', formato: 'entero',
+        datos: [
+          { t: 'Bien', n: bien.length, tono: 'verde' },
+          { t: 'Bajo del mínimo', n: bajos.length, tono: 'naranja' },
+          { t: 'Agotado', n: agotados.length, tono: 'rojo' }
+        ] }
+    ];
+    if (compPorCat.length) {
+      graficas.push({ titulo: 'Compras del período por categoría', tipo: 'barras', formato: 'dinero',
+        datos: compPorCat.slice(0, 8).map(([t, n]) => ({ t, n })) });
+    }
+    if (topPedidos.length) {
+      graficas.push({ titulo: '5 artículos más pedidos en el período', tipo: 'barras', formato: 'entero',
+        datos: topPedidos.map(x => ({ t: x.nombre, n: x.unidades, tono: 'verde' })) });
+    }
+
+    // 4. Lo que se hizo
+    const hecho = [];
+    if (entPer.length || salPer.length) hecho.push(`Movimientos: ${pl(entPer.length, 'entrada', 'entradas')} (${entCant} u., ${cop(entVal)}) y ${pl(salPer.length, 'salida', 'salidas')} (${salCant} u., ${cop(salVal)}).`);
+    if (solsLlegPer.length || solsEntPer.length) hecho.push(`Pedidos de material: ${solsLlegPer.length} llegados, ${solsEntPer.length} entregados y ${solsRechPer.length} rechazados${promRespDias != null ? ` (respuesta promedio: ${promRespDias.toLocaleString('es-CO')} días)` : ''}.`);
+    if (compHechasPer.length || compPedPer.length) hecho.push(`Compras: ${compPedPer.length} pedidas, ${compAutPer.length} autorizadas, ${compRecPer.length} recibidas · ejecutado ${cop(totalCompPer)}${compPorCat.length ? ' (' + compPorCat.slice(0, 4).map(([k, v]) => `${k}: ${cop(v)}`).join(', ') + ')' : ''}.`);
+    if (trasPer) hecho.push(`Traslados entre bodegas: ${pl(trasPer, 'traslado registrado', 'traslados registrados')}.`);
+    if (contPer.length) hecho.push(`Conteos físicos: ${pl(contPer.length, 'ajuste', 'ajustes')} con diferencia neta de ${difContUnid > 0 ? '+' : ''}${difContUnid} unidades (${cop(difContVal)}).`);
+    if (topPedidos.length) hecho.push(`Más pedidos: ${topPedidos.map(x => `${x.nombre} (${x.unidades})`).join(' · ')}.`);
+
+    // 5. Pendiente y alertas
+    const alertas = [];
+    agotados.forEach(a => alertas.push({ nivel: 'rojo', txt: `${a.nombre} (${bodegaDe(a)}): agotado (mínimo ${num(a.minimo)} ${a.unidad})${compraAbierta(a.id) ? ' · compra en curso' : ' · sin compra abierta'}.` }));
+    compSinAutPend.forEach(c => alertas.push({ nivel: 'rojo', txt: `Compra sin autorización sin revisar: ${c.que} (${cop(valC(c))}, ${c.proveedor || 'sin proveedor'}).` }));
+    compSobrecosto.forEach(c => alertas.push({ nivel: 'rojo', txt: `Sobrecosto en compra «${c.que}»: pagado ${cop(c.valorReal)} frente a ${cop(c.valorAprox)} autorizado (+${sobrecosto(c).pct} %).` }));
+    if (solsPendViejos.length) alertas.push({ nivel: 'naranja', txt: `${pl(solsPendViejos.length, 'pedido de material lleva', 'pedidos de material llevan')} más de 2 días en espera (${solsPendViejos.slice(0, 3).map(s => s.articulo).join(', ')}).` });
+    if (compPorAut.length) alertas.push({ nivel: 'naranja', txt: `${pl(compPorAut.length, 'compra espera', 'compras esperan')} autorización por ${cop(compPorAut.reduce((s, c) => s + valC(c), 0))}.` });
+    if (bajos.length) alertas.push({ nivel: 'naranja', txt: `${pl(bajos.length, 'artículo bajo', 'artículos bajos')} del mínimo: ${bajos.slice(0, 4).map(a => `${a.nombre} (${bodegaDe(a)}: ${num(a.cantidad)}/${num(a.minimo)})`).join(', ')}${bajos.length > 4 ? '…' : ''}.` });
+    if (sinConteoA.length) alertas.push({ nivel: 'naranja', txt: `${pl(sinConteoA.length, 'artículo clase A', 'artículos clase A')} sin conteo en más de 30 días (${sinConteoA.slice(0, 3).map(x => x.a.nombre).join(', ')}).` });
+
+    // 6. Recomendaciones automáticas (3 a 6, con por qué)
+    const recomendaciones = [];
+    const agregarRec = (txt, porque) => { if (recomendaciones.length < 6) recomendaciones.push({ txt, porque }); };
+    // Regla 1: mover sobrante de una bodega a otra donde está agotado
+    agotados.forEach(a => {
+      const sob = sobraEnOtras(a);
+      if (sob.length) {
+        const o = sob[0];
+        agregarRec(`Trasladar ${a.nombre} desde ${o.bod} hacia ${bodegaDe(a)}`,
+          `En ${bodegaDe(a)} está agotado (mínimo ${num(a.minimo)} ${a.unidad}) y en ${o.bod} hay ${cantTxt(o.x.cantidad, o.x.unidad)} (sobran ${o.sobra} por encima de su mínimo).`);
+      }
+    });
+    // Regla 2: comprar lo agotado que se pide seguido (sin compra abierta)
+    const agotSinCompra = agotados.filter(a => !compraAbierta(a.id));
+    if (agotSinCompra.length) {
+      const a0 = agotSinCompra.find(a => solsTodas.some(s => s.articuloId === a.id)) || agotSinCompra[0];
+      const nPed = solsTodas.filter(s => s.articuloId === a0.id).length;
+      agregarRec(`Pedir reposición de ${agotSinCompra.slice(0, 2).map(a => `${a.nombre} (${bodegaDe(a)})`).join(' y ')}`,
+        `${agotSinCompra.length === 1 ? 'Está agotado' : 'Están agotados'} sin compra en curso${nPed ? ` y ${a0.nombre} tiene ${pl(nPed, 'pedido registrado', 'pedidos registrados')}` : ''}.`);
+    }
+    // Regla 3: revisar compras sin autorización
+    if (compSinAutPend.length) {
+      const c0 = compSinAutPend[0];
+      agregarRec(`Revisar y cerrar la compra sin autorización de «${c0.que}»`,
+        `Se pagaron ${cop(valC(c0))} sin aprobación previa y sigue pendiente de revisión por la Coordinadora o Gerencia.`);
+    }
+    // Regla 4: contar artículos clase A sin conteo reciente
+    if (sinConteoA.length) {
+      const s0 = sinConteoA[0];
+      agregarRec(`Programar conteo físico de artículos clase A (${sinConteoA.slice(0, 3).map(x => x.a.nombre).join(', ')})`,
+        `Son artículos de alto valor de consumo y llevan ${s0.hace != null ? `${s0.hace} días` : 'sin registro'} desde el último conteo (meta clase A: cada 30 días).`);
+    }
+    // Regla 5: atender pedidos de material pendientes viejos
+    if (solsPendViejos.length) {
+      agregarRec(`Despachar ${pl(solsPendViejos.length, 'pedido de material atrasado', 'pedidos de material atrasados')}`,
+        `Llevan más de 2 días en espera (${solsPendViejos.slice(0, 2).map(s => `${s.articulo} para ${s.pide}`).join('; ')}).`);
+    }
+    // Regla 6: autorizar compras represadas o reponer artículos bajos
+    if (compPorAut.length) {
+      agregarRec(`Destrabar ${pl(compPorAut.length, 'compra pendiente', 'compras pendientes')} de autorización`,
+        `Suman ${cop(compPorAut.reduce((s, c) => s + valC(c), 0))} y frenan la reposición de bodega.`);
+    } else if (bajos.length) {
+      agregarRec(`Revisar reposición de ${pl(bajos.length, 'artículo bajo', 'artículos bajos')} del mínimo`,
+        `${bajos.slice(0, 3).map(a => `${a.nombre} (${num(a.cantidad)}/${num(a.minimo)})`).join(', ')}.`);
+    }
+
+    // 7. Temas para decidir en la reunión
+    const temas = alertas.slice(0, 5).map(a => a.txt);
+
+    // 8. Anexo (inventario actual; máximo 40 filas en PDF)
+    const anexo = {
+      titulo: 'Detalle de artículos en inventario',
+      columnas: ['Artículo', 'Bodega', 'Categoría', 'Hay', 'Mín.', 'Costo', 'Valor', 'Estado', 'Últ. conteo'],
+      filas: arts.map(a => [
+        a.nombre, bodegaDe(a), a.categoria, `${num(a.cantidad)} ${a.unidad}`, num(a.minimo),
+        cop(a.costo), cop(num(a.cantidad) * num(a.costo)), (EST_ART[estadoArt(a)] || [estadoArt(a)])[0],
+        ultimoConteoDe(a) ? App.fechaCorta(ultimoConteoDe(a)) : 'Nunca'
+      ])
+    };
+
+    // 9. Hojas de detalle para el Excel
+    const subDet = `${per.etiqueta} · ${bod === 'Todas' ? 'Todas las bodegas' : 'Bodega ' + bod}. Datos de ejemplo.`;
+    const hojasExcel = [
+      window.Excel.deObjetos('Artículos', 'Artículos en inventario', subDet, arts.map(a => ({
+        Artículo: a.nombre, Bodega: bodegaDe(a), Categoría: a.categoria, Ubicación: a.ubicacion || '',
+        Cantidad: num(a.cantidad), Unidad: a.unidad, Mínimo: num(a.minimo), Máximo: num(a.maximo),
+        'Costo unitario': num(a.costo), 'Valor en bodega': num(a.cantidad) * num(a.costo),
+        Estado: (EST_ART[estadoArt(a)] || [estadoArt(a)])[0], 'Último conteo': ultimoConteoDe(a) || 'Nunca'
+      }))),
+      window.Excel.deObjetos('Movimientos', 'Movimientos del período', subDet, movsPer.map(m => ({
+        Fecha: fechaLocal(m.fecha, true) || m.fecha, Bodega: bodegaMov(m), Tipo: m.tipo,
+        Motivo: MOTIVO_MOV[m.motivo] || m.motivo, Artículo: m.articulo, Cantidad: num(m.cantidad),
+        'Costo unitario': num(m.costoUnit), Valor: costoDe(m), Saldo: num(m.saldo),
+        Persona: m.persona || '', Proyecto: m.proyecto || '', Registró: m.por || '', Nota: m.nota || ''
+      }))),
+      window.Excel.deObjetos('Pedidos de material', 'Pedidos de material del período', subDet, solsLlegPer.map(s => ({
+        Fecha: fechaLocal(s.fecha, true) || s.fecha, Bodega: bodegaSol(s), Artículo: s.articulo,
+        Cantidad: num(s.cantidad), Pidió: s.pide, Proyecto: s.proyecto || '', 'Para qué': s.paraQue || '',
+        Estado: (EST_SOL[s.estado] || [s.estado])[0], Entregó: s.entregadaPor || '',
+        'Fecha respuesta': s.fechaEntrega ? (fechaLocal(s.fechaEntrega, true) || s.fechaEntrega) : '', Motivo: s.motivo || ''
+      }))),
+      window.Excel.deObjetos('Compras', 'Compras del período', subDet, compsTodas.filter(c => enR(c.fechaPedido || c.fechaCompra, per) || enR(c.fechaCompra, per)).map(c => ({
+        'Fecha pedido': c.fechaPedido || '', 'Fecha compra': c.fechaCompra || '', Qué: c.que,
+        Categoría: c.categoria || '', Bodega: bodegasCompra(c).join(', '), Estado: (EST_CO[c.estado] || [c.estado])[0],
+        Pidió: c.pide || '', Autorizó: c.autoriza || '', Proveedor: c.proveedor || '',
+        'Valor aprox.': num(c.valorAprox), 'Valor pagado': num(c.valorReal)
+      }))),
+      window.Excel.deObjetos('Más pedidos', '5 artículos más pedidos en el período', subDet, topPedidos.map(x => ({
+        Artículo: x.nombre, 'Unidades pedidas': x.unidades, 'Número de pedidos': x.pedidos
+      })))
+    ];
+
+    return { resumen, cifras, graficas, hecho, alertas, recomendaciones, temas, anexo, hojasExcel };
+  }
+  function abrirInforme() {
+    if (!puedeInforme() || !window.Informes) return;
+    const sedeDefecto = perm() === 'bodega' ? window.DEMO.sedeDe(persona()) : 'Todas';
+    window.Informes.abrir({
+      modulo: 'inventario',
+      titulo: 'Inventario',
+      sedeLabel: 'Bodega',
+      sedes: ['Todas'].concat(BODEGAS),
+      sedeDefecto,
+      construir: construirInforme
+    });
+  }
+
   // Al agrandar o achicar la ventana cruzando los 900 px, la tabla aparece o se vuelve tarjetas.
   try { window.matchMedia('(min-width: 900px)').addEventListener('change', () => { if (A().S.persona && A().S.vista === 'inventario' && seccion === 'existencias') pintar(); }); } catch (e) { /* navegador viejo: se repinta al tocar algo */ }
-  window.Inventario = Object.freeze({ pintar, resumen, tareas, leerFoto, cargarXlsx, fechaLocal, funcion: miFuncion, irA: s => { if (secciones().some(x => x[0] === s)) seccion = s; } });
+  window.Inventario = Object.freeze({ pintar, resumen, tareas, leerFoto, cargarXlsx, fechaLocal, funcion: miFuncion, irA: s => { if (secciones().some(x => x[0] === s)) seccion = s; }, informe: construirInforme });
 })();

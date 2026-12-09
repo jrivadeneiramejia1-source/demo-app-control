@@ -27,6 +27,8 @@
   const revisaActas = () => esJefe() || (esSoporte() && A().tieneExtra('actas'));
   const puedeRevisar = h => revisaActas() && h.revision === 'pendiente' && h.porRol !== miRol();   // nadie revisa lo suyo
   const programa = () => esJefe() || esSoporte();                          // programa tareas al Encargado
+  const puedeInforme = () => ['encargado', 'soporte', 'jefe'].includes(perm()) || (esGerente() && perm() !== 'no');
+  const btnInforme = () => (puedeInforme() ? '<button class="btn small" type="button" data-accion="informe"><span data-ico="hojas"></span>Informe</button>' : '');
   const SEDES = window.DEMO.SEDES;
   const sedeDe = x => window.DEMO.sedeDe(x);
   const veTodasSedes = () => window.DEMO.veSede(persona(), 'equipos') === 'todas';
@@ -303,7 +305,10 @@
     const rotuloEstado = { asignado: 'Asignados', bodega: 'En bodega', recibido: 'En Recibidos' }[f];
     const filtros = [veTodasSedes() && filtroSede !== 'todas' ? filtroSede : '', rotuloEstado, tipoEq].filter(Boolean);
     let h = `<div class="con-scan"><input class="search" id="qEq" type="search" placeholder="Buscar serial, persona o modelo" autocomplete="off" aria-label="Buscar equipo" value="${esH(buscar)}"><button type="button" class="btn-scan" data-accion="escanear" data-id="" aria-label="Escanear el serial con la cámara" title="Escanear el serial"><span data-ico="codigo"></span></button></div>`;
-    h += window.ExcelBD.html(cfgEquipos());
+    const xbd = window.ExcelBD.html(cfgEquipos());
+    h += xbd
+      ? (puedeInforme() ? xbd.replace('</div>', `${btnInforme()}</div>`) : xbd)
+      : (puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '');
     if (programa()) h += `<div class="barra-botones">${botonVerificar('small')}</div>`;
     if (tipos.length > 1 || tipoEq) {
       h += window.UI.filtroDesp({ etiqueta: 'Tipo', aria: 'Filtrar por tipo de equipo', actual: tipoEq, attrs: k => `data-accion="tipoeq" data-id="${esH(k)}"`,
@@ -363,7 +368,8 @@
     const entregas = hs.filter(h => String(h.fecha).slice(0, 7) === mes).length;
     const devs = hs.reduce((c, h) => c + lista(h.devoluciones).filter(d => String(d.fecha).slice(0, 7) === mes).length, 0);
     const viejos = act.filter(viejoMtto), sv = act.filter(sinVerificar), gp = act.filter(garantiaPronto).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
-    let h = `<div class="resumen-grid">
+    let h = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
+    h += `<div class="resumen-grid">
       <div class="card"><span class="meta">Equipos</span><span class="rm-n">${act.length}</span><span class="meta">${asig} asignados · ${bod} en bodega · ${rec} en Recibidos${baj.length ? ` · ${baj.length} de baja (fuera de la cifra)` : ''}</span></div>
       <div class="card"><span class="meta">Actas este mes</span><span class="rm-n">${entregas + devs}</span><span class="meta">${entregas} entregas · ${devs} devoluciones</span></div>
       <div class="card"><span class="meta">Actas por revisar</span><span class="rm-n">${rev}</span>${prob ? App.pill(`${prob} con problema`, 's-peligro', 'aviso') : App.pill('Sin problemas', 's-disco', 'check')}</div>
@@ -1015,7 +1021,8 @@
       verquitar: () => { if (!accion || !accion.esVerif || !verif) return null; verif.hechos.delete(id); pintarVerif(); guardarVerif(); return true; },
       verificar: () => (programa() ? verificar() : null), verescanear: () => (accion && accion.esVerif ? escanearVerif() : null),
       veragregar: () => { if (!accion || !accion.esVerif) return null; agregarVerif(valor('evSerial')); if ($('evSerial')) { $('evSerial').value = ''; $('evSerial').focus(); } return true; },
-      programar: () => (programa() ? programar(eq) : null), hecha: () => (t && t.estado === 'pendiente' && esEncargado() ? hecha(t) : null)
+      programar: () => (programa() ? programar(eq) : null), hecha: () => (t && t.estado === 'pendiente' && esEncargado() ? hecha(t) : null),
+      informe: () => (puedeInforme() ? (abrirInforme(), true) : null)
     };
     const fn = mapa[b.dataset.accion]; if (!fn) return;
     const r = fn();
@@ -1062,9 +1069,9 @@
   /* ---------- base de datos en Excel (excel-bd.js): agregar equipos y cambiar fechas y observaciones ---------- */
   const cfgEquipos = () => ({
     clave: 'equipos', hoja: 'Equipos', titulo: 'Base de datos: equipos', sub: 'Una fila por equipo', archivo: 'Base de datos Equipos',
-    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esEncargado, puedeEliminar: esJefe,
+    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esEncargado, puedeBajar: puedeInforme, puedeEliminar: esJefe,
     columnas: [
-      { t: 'Serial', k: 'serial', clave: true, obligatoria: true, fija: true, unico: true, mayus: true, max: 30, ancho: 18,
+      { t: 'Serial', k: 'serial', clave: true, obligatoria: true, fija: true, unico: true, mayus: true, max: 30, ancho: 18, ayuda: 'Letras, números y guiones (4 a 30 caracteres). Obligatorio en una fila nueva; no cambia después.',
         normaliza: normSerial, tambien: () => equipos().filter(e => e.estado === 'baja').map(e => e.serial) },   // «DEMO-0001» y «DEMO0001» son el mismo, y el serial de un equipo de baja no se vuelve a registrar
       { t: 'Sede', k: 'sede', fija: true, lista: SEDES, ancho: 14 },
       { t: 'Tipo', k: 'tipo', obligatoria: true, fija: true, lista: TIPOS_EQ, ancho: 24 },
@@ -1072,8 +1079,12 @@
       { t: 'Modelo', k: 'modelo', fija: true, max: 60, ancho: 22 },
       { t: 'Estado', k: 'estado', gris: true, ancho: 16 }, { t: 'Asignado a', k: 'asignadoA', gris: true, ancho: 24 }, { t: 'Proyecto', k: 'proyecto', gris: true, ancho: 22 },
       { t: 'Último mantenimiento', k: 'ultimoMtto', tipo: 'fecha' }, { t: 'Último backup', k: 'ultimoBackup', tipo: 'fecha' },
-      { t: 'Fecha de compra', k: 'fechaCompra', tipo: 'fecha' }, { t: 'Garantía hasta', k: 'garantiaHasta', tipo: 'fecha' }, { t: 'Proveedor', k: 'proveedor', max: 60, ancho: 26 }, { t: 'Costo', k: 'costo', tipo: 'dinero', min: 0, max: 1000000000 },
+      { t: 'Fecha de compra', k: 'fechaCompra', tipo: 'fecha' }, { t: 'Garantía hasta', k: 'garantiaHasta', tipo: 'fecha', vence: true, ayuda: 'Fecha fin de garantía: día/mes/año (sale en rojo si ya venció).' }, { t: 'Proveedor', k: 'proveedor', max: 60, ancho: 26 }, { t: 'Costo', k: 'costo', tipo: 'dinero', min: 0, max: 1000000000 },
       { t: 'Observaciones', k: 'obs', max: 160, ancho: 40 }],
+    resumen: [
+      { t: 'Por estado', col: 'estado', valores: ['Asignado', 'En bodega', 'En Recibidos'] },
+      { t: 'Por sede', col: 'sede', valores: SEDES }
+    ],
     // Los equipos de baja no van en la base de datos: ya no se cambian.
     filas: () => activos().filter(pasaSede).map(e => ({ id: e.id, v: { serial: e.serial, sede: sedeDe(e), tipo: e.tipo, marca: e.marca, modelo: e.modelo || '', estado: (EST[e.estado] || [e.estado])[0], asignadoA: e.asignadoA || '', proyecto: e.proyecto || '', ultimoMtto: e.ultimoMtto || '', ultimoBackup: e.ultimoBackup || '',
       fechaCompra: e.fechaCompra || '', garantiaHasta: e.garantiaHasta || '', proveedor: e.proveedor || '', costo: Number(e.costo) || 0, obs: e.obs || '' } })),
@@ -1102,5 +1113,245 @@
   });
   window.ExcelBD.conectar($('eqContenido'), { equipos: cfgEquipos }, () => pintar());
 
-  window.Equipos = Object.freeze({ pintar, resumen });
+  /* ---------- informe para la reunión (informes.js): Encargado, Soporte, Jefe y Gerente ---------- */
+  function construirInforme({ periodo: per, sede }) {
+    const App = A(), Inf = window.Informes;
+    const sedeReal = veTodasSedes() ? (SEDES.includes(sede) ? sede : 'Todas') : sedeDe(persona());
+    const enSede = x => sedeReal === 'Todas' || sedeDe(x) === sedeReal;
+    const fCol = f => Inf.fechaCol(f);
+    const enR = (f, r) => { const d = fCol(f); return !!d && d >= r.desde && d <= r.hasta; };
+    const ant = per.anterior;
+    const hoyC = Inf.hoyCol();
+    const pl = (n, u, p) => `${n} ${n === 1 ? u : p}`;
+
+    const todosEq = equipos().filter(enSede);
+    const act = todosEq.filter(e => e.estado !== 'baja');
+    const baj = todosEq.filter(e => e.estado === 'baja');
+    const nAsig = act.filter(e => e.estado === 'asignado').length;
+    const nBod = act.filter(e => e.estado === 'bodega').length;
+    const nRec = act.filter(e => e.estado === 'recibido').length;
+    const enBodLibres = act.filter(e => e.estado === 'bodega' && !bajaDe(e));
+
+    // Por tipo (equipos activos)
+    const mapaTipo = new Map();
+    act.forEach(e => { const t = e.tipo || 'Otro'; mapaTipo.set(t, (mapaTipo.get(t) || 0) + 1); });
+    const porTipo = Array.from(mapaTipo.entries()).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0], 'es'));
+
+    // Actas de entrega y devoluciones
+    const hsTodas = D().hojas.filter(enSede);
+    const entPer = hsTodas.filter(h => enR(h.fecha || h.en, per)).sort((a, b) => String(b.fecha || b.en).localeCompare(String(a.fecha || a.en)));
+    const entAnt = hsTodas.filter(h => enR(h.fecha || h.en, ant));
+    const devsTodas = hsTodas.flatMap(h => lista(h.devoluciones).map(d => ({ h, d })));
+    const devPer = devsTodas.filter(x => enR(x.d.fecha || x.d.en, per));
+    const devAnt = devsTodas.filter(x => enR(x.d.fecha || x.d.en, ant));
+    const actasRev = hsTodas.filter(h => h.revision === 'pendiente');
+    const actasProb = hsTodas.filter(h => h.revision === 'problema');
+
+    // Mantenimientos y backups hechos en el período (del historial de los equipos) y pendientes
+    const pasosTipo = (tipo, r) => todosEq.flatMap(e => historial(e).filter(p => p.tipo === tipo && enR(p.fecha, r)).map(p => ({ e, p })));
+    const mttosPer = pasosTipo('mantenimiento', per), mttosAnt = pasosTipo('mantenimiento', ant);
+    const backsPer = pasosTipo('backup', per), backsAnt = pasosTipo('backup', ant);
+    const recLista = act.filter(e => e.estado === 'recibido');
+    const pendMttoRec = recLista.filter(e => pend(e).mtto);
+    const pendBackRec = recLista.filter(e => pend(e).backup);
+    const diasEnRecibidos = e => {
+      const devs = historial(e).filter(p => p.tipo === 'devolucion' && p.fecha).map(p => fCol(p.fecha)).filter(Boolean).sort();
+      const f = devs.pop();
+      return f ? Math.max(0, Inf.diasEn(f, hoyC) - 1) : 0;
+    };
+    const recViejosMtto = pendMttoRec.map(e => ({ e, d: diasEnRecibidos(e) })).filter(x => x.d > 7).sort((a, b) => b.d - a.d);
+
+    // Tareas de agenda
+    const tsTodas = D().tareasEq.filter(enSede);
+    const tsHechasPer = tsTodas.filter(t => t.estado === 'hecha' && enR(t.hechaEn || t.fecha, per));
+    const tsHechasAnt = tsTodas.filter(t => t.estado === 'hecha' && enR(t.hechaEn || t.fecha, ant));
+    const tsPend = tsTodas.filter(t => t.estado === 'pendiente').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const tsVenc = tsPend.filter(t => String(t.fecha) < hoyC);
+
+    // Garantías y bajas
+    const garPronto = act.filter(garantiaPronto).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
+    const viejosMtto = act.filter(viejoMtto);
+    const bajasPendSede = bajasPend().filter(enSede);
+    const bajasPedPer = todosEq.filter(e => bajaDe(e) && enR(bajaDe(e).en, per));
+    const bajasAprobPer = baj.filter(e => enR(e.bajaEn, per));
+    const bajasPedAnt = todosEq.filter(e => bajaDe(e) && enR(bajaDe(e).en, ant));
+
+    // Resumen por sede
+    const porSede = SEDES.map(s => {
+      const ls = equipos().filter(e => sedeDe(e) === s);
+      const a = ls.filter(e => e.estado !== 'baja');
+      return {
+        sede: s, activos: a.length, asignados: a.filter(e => e.estado === 'asignado').length,
+        bodega: a.filter(e => e.estado === 'bodega').length, recibidos: a.filter(e => e.estado === 'recibido').length,
+        baja: ls.filter(e => e.estado === 'baja').length,
+        tareasVenc: D().tareasEq.filter(t => sedeDe(t) === s && t.estado === 'pendiente' && String(t.fecha) < hoyC).length
+      };
+    });
+
+    // 1. Resumen ejecutivo (3 a 5 frases)
+    const resumen = [];
+    resumen.push(`Hay ${pl(act.length, 'equipo activo', 'equipos activos')}${sedeReal === 'Todas' ? ' en las 3 sedes' : ' en ' + sedeReal}: ${nAsig} asignados, ${nBod} en bodega y ${nRec} en Recibidos (${baj.length} de baja fuera de la cifra).`);
+    const totActasPer = entPer.length + devPer.length, totActasAnt = entAnt.length + devAnt.length;
+    const difAct = totActasPer - totActasAnt;
+    const cmpAct = difAct === 0 ? 'igual que el período anterior' : `${Math.abs(difAct)} ${difAct > 0 ? 'más' : 'menos'} que el período anterior`;
+    resumen.push(`En el período se registraron ${pl(entPer.length, 'entrega', 'entregas')} y ${pl(devPer.length, 'devolución', 'devoluciones')} (${cmpAct}); quedan ${pl(actasRev.length, 'acta por revisar', 'actas por revisar')}${actasProb.length ? ` y ${actasProb.length} con problema` : ''}.`);
+    resumen.push(`Se completaron ${pl(mttosPer.length, 'mantenimiento', 'mantenimientos')}, ${pl(backsPer.length, 'backup', 'backups')} y ${pl(tsHechasPer.length, 'tarea de agenda', 'tareas de agenda')}; hay ${pl(tsVenc.length, 'tarea vencida', 'tareas vencidas')}.`);
+    if (garPronto.length || bajasPendSede.length) {
+      resumen.push(`${pl(garPronto.length, 'garantía vence', 'garantías vencen')} en los próximos 30 días y hay ${pl(bajasPendSede.length, 'baja pendiente', 'bajas pendientes')} por aprobar.`);
+    }
+
+    // 2. Cifras clave (8 tarjetas)
+    const cifras = [
+      { k: 'activos', t: 'Equipos activos', valor: act.length, antes: null, formato: 'entero', subirEsMalo: false,
+        semaforo: nRec > 3 ? 'naranja' : 'verde',
+        detalle: `${nAsig} asignados · ${nBod} en bodega · ${nRec} en Recibidos` },
+      { k: 'actas', t: 'Actas (entregas y dev.)', valor: totActasPer, antes: totActasAnt, formato: 'entero', subirEsMalo: false,
+        semaforo: actasProb.length > 0 ? 'rojo' : actasRev.length > 0 ? 'naranja' : 'verde',
+        detalle: `${entPer.length} entregas · ${devPer.length} devoluciones · ${actasRev.length} por revisar` },
+      { k: 'mttos', t: 'Mantenimientos hechos', valor: mttosPer.length, antes: mttosAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: recViejosMtto.length > 0 ? 'rojo' : pendMttoRec.length > 0 ? 'naranja' : 'verde',
+        detalle: `${pendMttoRec.length} pendientes en Recibidos · ${viejosMtto.length} > 6 meses` },
+      { k: 'backups', t: 'Backups hechos', valor: backsPer.length, antes: backsAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: pendBackRec.length > 0 ? 'naranja' : 'verde',
+        detalle: `${pendBackRec.length} pendientes en Recibidos` },
+      { k: 'tareasHechas', t: 'Tareas de agenda hechas', valor: tsHechasPer.length, antes: tsHechasAnt.length, formato: 'entero', subirEsMalo: false,
+        semaforo: tsHechasPer.length > 0 ? 'verde' : 'naranja',
+        detalle: `${pl(tsPend.length, 'pendiente', 'pendientes')} en agenda` },
+      { k: 'tareasVenc', t: 'Tareas vencidas', valor: tsVenc.length, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: tsVenc.length > 0 ? 'rojo' : 'verde',
+        detalle: tsVenc.length ? `Más antigua: ${App.fechaCorta(tsVenc[0].fecha)}` : 'Agenda al día' },
+      { k: 'garantias', t: 'Garantías (≤ 30 días)', valor: garPronto.length, antes: null, formato: 'entero', subirEsMalo: true,
+        semaforo: garPronto.some(e => dias(e.garantiaHasta) <= 10) ? 'rojo' : garPronto.length > 0 ? 'naranja' : 'verde',
+        detalle: garPronto.length ? `Próxima: ${garPronto[0].serial} (${textoGarantia(garPronto[0])})` : 'Sin vencimientos próximos' },
+      { k: 'bajas', t: 'Bajas pedidas / aprob.', valor: bajasPendSede.length, antes: bajasPedAnt.length, formato: 'entero', subirEsMalo: true,
+        semaforo: bajasPendSede.length > 0 ? 'naranja' : 'verde',
+        detalle: `${bajasPedPer.length} pedidas y ${bajasAprobPer.length} aprobadas en período` }
+    ];
+
+    // 3. Gráficas SVG
+    const graficas = [
+      { titulo: 'Equipos por estado', tipo: 'barras', formato: 'entero',
+        datos: [
+          { t: 'Asignado', n: nAsig, tono: 'verde' },
+          { t: 'En bodega', n: nBod, tono: 'azul' },
+          { t: 'En Recibidos', n: nRec, tono: 'naranja' },
+          { t: 'De baja', n: baj.length, tono: 'rojo' }
+        ] },
+      { titulo: 'Equipos activos por tipo', tipo: 'barras', formato: 'entero',
+        datos: porTipo.slice(0, 8).map(([t, n]) => ({ t, n })) }
+    ];
+    if (sedeReal === 'Todas') {
+      graficas.push({ titulo: 'Equipos activos por sede', tipo: 'barras', formato: 'entero',
+        datos: porSede.map(x => ({ t: x.sede, n: x.activos, tono: 'azul' })) });
+    }
+
+    // 4. Lo que se hizo
+    const hecho = [];
+    if (entPer.length || devPer.length) hecho.push(`Actas: ${pl(entPer.length, 'entrega', 'entregas')} y ${pl(devPer.length, 'devolución', 'devoluciones')} registradas.`);
+    if (mttosPer.length || backsPer.length) hecho.push(`Soporte técnico: ${pl(mttosPer.length, 'mantenimiento', 'mantenimientos')} y ${pl(backsPer.length, 'backup', 'backups')} completados.`);
+    if (tsHechasPer.length) hecho.push(`Agenda: ${pl(tsHechasPer.length, 'tarea cumplida', 'tareas cumplidas')} (${tsHechasPer.slice(0, 4).map(t => `${t.serial} ${TIPO_TAREA[t.tipo] || t.tipo}`).join(', ')}).`);
+    if (bajasPedPer.length || bajasAprobPer.length) hecho.push(`Bajas: ${bajasPedPer.length} pedidas y ${bajasAprobPer.length} aprobadas en el período.`);
+    if (sedeReal === 'Todas') hecho.push(`Por sede: ${porSede.map(x => `${x.sede} (${x.activos} activos: ${x.asignados} asig., ${x.bodega} bod., ${x.recibidos} rec.)`).join(' · ')}.`);
+
+    // 5. Pendiente y alertas
+    const alertas = [];
+    recViejosMtto.forEach(({ e, d }) => alertas.push({ nivel: 'rojo', txt: `${e.serial} (${sedeDe(e)}): lleva ${d} días en «Recibidos» sin mantenimiento.` }));
+    tsVenc.forEach(t => alertas.push({ nivel: 'rojo', txt: `Tarea vencida (${TIPO_TAREA[t.tipo] || t.tipo}) en ${t.serial} (${sedeDe(t)}): era para el ${App.fechaCorta(t.fecha)}.` }));
+    actasProb.forEach(h => alertas.push({ nivel: 'rojo', txt: `Acta ${numActa(h)} (${h.persona}, ${sedeDe(h)}) con problema: ${h.notaRevision || 'revisar'}.` }));
+    garPronto.forEach(e => {
+      const d = dias(e.garantiaHasta);
+      alertas.push({ nivel: d <= 10 ? 'rojo' : 'naranja', txt: `${e.serial} (${e.tipo} ${e.marca}, ${sedeDe(e)}): garantía ${textoGarantia(e)} (${App.fechaCorta(e.garantiaHasta)}).` });
+    });
+    bajasPendSede.forEach(e => alertas.push({ nivel: 'naranja', txt: `${e.serial} (${sedeDe(e)}): baja pedida por ${bajaDe(e).por} (${MOTIVO_BAJA[bajaDe(e).motivo] || bajaDe(e).motivo}), espera aprobación de la Jefe.` }));
+    if (actasRev.length) alertas.push({ nivel: 'naranja', txt: `Hay ${pl(actasRev.length, 'acta pendiente', 'actas pendientes')} por revisar por Soporte.` });
+
+    // 6. Recomendaciones automáticas (3 a 6, con por qué)
+    const recomendaciones = [];
+    const agregarRec = (txt, porque) => { if (recomendaciones.length < 6) recomendaciones.push({ txt, porque }); };
+    // Regla 1: equipos en «Recibidos» hace más de 7 días sin mantenimiento
+    if (recViejosMtto.length) {
+      agregarRec(`Priorizar el mantenimiento de ${recViejosMtto.map(x => x.e.serial).join(', ')} en Recibidos`,
+        `${recViejosMtto.length === 1 ? 'Lleva más de 7 días' : 'Llevan más de 7 días'} en «Recibidos» sin mantenimiento (${recViejosMtto.map(x => `${x.e.serial}: ${x.d} días`).join(', ')}).`);
+    } else if (pendMttoRec.length) {
+      agregarRec(`Completar mantenimiento y backup de ${pendMttoRec.slice(0, 3).map(e => e.serial).join(', ')}`,
+        `Están en «Recibidos» y no pueden volver a bodega hasta terminar su alistamiento.`);
+    }
+    // Regla 2: garantías que vencen en menos de 30 días
+    if (garPronto.length) {
+      agregarRec(`Revisar fallas de ${garPronto.slice(0, 3).map(e => e.serial).join(', ')} antes de que venza la garantía`,
+        `${pl(garPronto.length, 'equipo tiene', 'equipos tienen')} garantía por vencer en menos de 30 días (${garPronto.slice(0, 3).map(e => `${e.serial}: ${textoGarantia(e)}`).join('; ')}).`);
+    }
+    // Regla 3: tareas vencidas
+    if (tsVenc.length) {
+      agregarRec(`Cerrar ${pl(tsVenc.length, 'tarea vencida', 'tareas vencidas')} en la agenda de equipos`,
+        `Siguen pendientes después de su fecha programada (${tsVenc.slice(0, 3).map(t => `${t.serial} ${TIPO_TAREA[t.tipo] || t.tipo} del ${App.fechaCorta(t.fecha)}`).join('; ')}).`);
+    }
+    // Regla 4: equipos en bodega disponibles para asignar
+    if (enBodLibres.length) {
+      agregarRec(`Reutilizar ${pl(enBodLibres.length, 'equipo disponible', 'equipos disponibles')} en bodega antes de comprar nuevos`,
+        `Hay equipos listos para entregar (${enBodLibres.slice(0, 4).map(e => `${e.serial} ${e.tipo}`).join(', ')}${enBodLibres.length > 4 ? '…' : ''}).`);
+    }
+    // Regla 5: actas con problema o pendientes
+    if (actasProb.length || actasRev.length) {
+      agregarRec(`Regularizar ${pl(actasProb.length + actasRev.length, 'acta pendiente o con problema', 'actas pendientes o con problema')}`,
+        `${actasProb.length} con problema para corregir y ${actasRev.length} pendientes de revisión por Soporte.`);
+    }
+    // Regla 6: bajas por aprobar
+    if (bajasPendSede.length) {
+      agregarRec(`Decidir ${pl(bajasPendSede.length, 'solicitud de baja pendiente', 'solicitudes de baja pendientes')} (${bajasPendSede.map(e => e.serial).join(', ')})`,
+        'Esperan aprobación de la Jefe para retirarlas del inventario activo.');
+    }
+
+    // 7. Temas para decidir en la reunión
+    const temas = alertas.slice(0, 5).map(a => a.txt);
+
+    // 8. Anexo (equipos activos; sin cédulas ni firmas)
+    const anexo = {
+      titulo: 'Detalle de equipos activos',
+      columnas: ['Serial', 'Sede', 'Tipo', 'Marca y modelo', 'Estado', 'Quién lo tiene', 'Últ. mtto', 'Garantía'],
+      filas: act.map(e => [
+        e.serial, sedeDe(e), e.tipo, `${e.marca}${e.modelo ? ' ' + e.modelo : ''}`,
+        (EST[e.estado] || [e.estado])[0], quienTiene(e),
+        e.ultimoMtto ? App.fechaCorta(e.ultimoMtto) : 'Sin dato',
+        e.garantiaHasta ? App.fechaCorta(e.garantiaHasta) : 'Sin dato'
+      ])
+    };
+
+    // 9. Hojas de detalle para el Excel (sin cédulas ni firmas)
+    const subDet = `${per.etiqueta} · ${sedeReal === 'Todas' ? 'Todas las sedes' : 'Sede ' + sedeReal}. Datos de ejemplo.`;
+    const hojasExcel = [
+      window.Excel.deObjetos('Equipos', 'Equipos activos y de baja', subDet, todosEq.map(e => ({
+        Serial: e.serial, Sede: sedeDe(e), Tipo: e.tipo, Marca: e.marca, Modelo: e.modelo || '',
+        Estado: (EST[e.estado] || [e.estado])[0], 'Asignado a': e.asignadoA || '', Proyecto: e.proyecto || '',
+        'Último mantenimiento': e.ultimoMtto || '', 'Último backup': e.ultimoBackup || '',
+        'Garantía hasta': e.garantiaHasta || '', Proveedor: e.proveedor || '', Costo: Number(e.costo) || 0
+      }))),
+      window.Excel.deObjetos('Actas del período', 'Actas de entrega y devolución del período', subDet, hsTodas.filter(h => enR(h.fecha || h.en, per) || lista(h.devoluciones).some(d => enR(d.fecha || d.en, per))).map(h => ({
+        'Acta N.°': Number(h.numero) || 0, Sede: sedeDe(h), Fecha: h.fecha || '', Recibió: h.persona, Proyecto: h.proyecto || '',
+        Equipos: seriales(h), Devoluciones: lista(h.devoluciones).length,
+        Revisión: ({ pendiente: 'Por revisar', ok: 'Revisada', problema: 'Con problema' })[h.revision] || h.revision,
+        Entregó: h.encargado || h.por || ''
+      }))),
+      window.Excel.deObjetos('Tareas de agenda', 'Mantenimientos y backups programados', subDet, tsTodas.map(t => ({
+        Fecha: t.fecha || '', Sede: sedeDe(t), Serial: t.serial, Tipo: TIPO_TAREA[t.tipo] || t.tipo,
+        Estado: t.estado === 'hecha' ? 'Hecha' : String(t.fecha) < hoyC ? 'Vencida' : 'Pendiente',
+        Pidió: t.pidio || '', 'Hecha por': t.hechaPor || '', Nota: t.nota || '', Resultado: t.resultado || ''
+      })))
+    ];
+    if (sedeReal === 'Todas') {
+      hojasExcel.push(window.Excel.deObjetos('Equipos por sede', 'Resumen de equipos por sede', subDet, porSede.map(x => ({
+        Sede: x.sede, Activos: x.activos, Asignados: x.asignados, 'En bodega': x.bodega,
+        'En Recibidos': x.recibidos, 'De baja': x.baja, 'Tareas vencidas': x.tareasVenc
+      }))));
+    }
+
+    return { resumen, cifras, graficas, hecho, alertas, recomendaciones, temas, anexo, hojasExcel };
+  }
+  function abrirInforme() {
+    if (!puedeInforme() || !window.Informes) return;
+    const sedes = veTodasSedes() ? ['Todas'].concat(SEDES) : [sedeDe(persona())];
+    window.Informes.abrir({ modulo: 'equipos', titulo: 'Equipos', sedes, construir: construirInforme });
+  }
+
+  window.Equipos = Object.freeze({ pintar, resumen, informe: construirInforme });
 })();
