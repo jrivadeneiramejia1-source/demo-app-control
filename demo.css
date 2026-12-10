@@ -1104,3 +1104,25 @@ button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: va
   .inf-anx-grupo p { font-size: 8pt; }
   .inf-anx-grupo ul { font-size: 7.5pt; }
 }
+
+/* Informe semanal: «Borrar» en cada cuadro y «Borrar todo lo escrito» */
+.sem-lbl-der { display: inline-flex; align-items: center; gap: 6px; }
+.sem-limpiar { min-height: 32px; padding: 0 10px; font-size: .8rem; }
+.sem-limpiar[hidden] { display: none; }
+.sem-limpiar-todo { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; margin-top: 4px; }
+.sem-limpiar-todo .meta { flex: 1 1 220px; font-size: .78rem; }
+@media (pointer: coarse) { .sem-limpiar { min-height: 44px; } }
+
+/* Consultar: cuadro de filtro donde se escribe para buscar y la flecha ▾ abre todas las opciones */
+.cons-combo-caja { position: relative; display: flex; min-width: 0; }
+.cons-combo-caja > input { flex: 1 1 auto; min-width: 0; padding-right: 46px; }
+.cons-combo-flecha { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: var(--muted); }
+.cons-combo-flecha:hover { background: var(--surface-2); }
+.cons-combo-flecha:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.cons-combo-ico { width: 16px; height: 16px; background: var(--flecha) no-repeat center / 16px 16px; transition: transform .15s; }
+.cons-combo-flecha[aria-expanded="true"] .cons-combo-ico { transform: rotate(180deg); }
+.cons-sugerencias.cons-opciones { flex-direction: column; flex-wrap: nowrap; gap: 2px; max-height: 240px; overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-md); }
+.cons-opciones .cons-sug { border-radius: 8px; border-color: transparent; text-align: left; min-height: 36px; padding: 6px 10px; font-size: .84rem; white-space: normal; }
+.cons-opciones .cons-sug:hover, .cons-opciones .cons-sug:focus-visible { background: var(--surface-2); }
+.cons-sin-op { margin: 2px 0 0; font-size: .78rem; }
+@media (prefers-reduced-motion: reduce) { .cons-combo-ico { transition: none; } }

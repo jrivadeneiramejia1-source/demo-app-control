@@ -1104,7 +1104,7 @@
           opciones: st => vsAll
             .filter(v => !st.valores.sede || sedeDe(v) === st.valores.sede)
             .slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa)))
-            .map(v => ({ k: v.id, t: v.placa, sub: `${v.marca} ${v.modelo} · ${sedeDe(v)}`, texto: `${v.placa} ${v.marca} ${v.modelo} ${v.conductor || ''}` })),
+            .map(v => ({ k: v.id, t: v.placa, sub: `${v.marca} ${v.modelo} · ${sedeDe(v)} · ${(EST[v.estado] || [v.estado || ''])[0]}${v.conductor ? ' · ' + v.conductor : ''}`, texto: `${v.placa} ${v.marca} ${v.modelo} ${v.conductor || ''} ${(EST[v.estado] || [''])[0]}` })),
           coincide: (r, val, st) => {
             const selId = st.selId && st.selId.carro;
             if (selId) return r.vehiculoId === selId;

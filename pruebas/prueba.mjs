@@ -31,6 +31,13 @@ const log = (n, t, x) => { t ? ok++ : mal++; console.log((t ? 'OK   ' : 'FALLA')
 const esp = ms => new Promise(r => setTimeout(r, ms));
 
 const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+/** Consultar: escoge una opción en un cuadro de filtro (toca la flecha ▾ y luego la opción). */
+async function escogerCons(page, cont, k, valor) {
+  await page.click(`${cont} [data-cons-flecha="${k}"]`);
+  await page.waitForSelector(`${cont} [data-cons-sugs="${k}"].cons-opciones`);
+  await page.click(`${cont} [data-cons-sugs="${k}"] [data-cons-sug][data-id="${valor}"]`);
+  await page.waitForFunction(([c, kk, v]) => document.querySelector(`${c} [data-cons-combo="${kk}"]`)?.dataset.valor === v, [cont, k, valor]);
+}
 async function telefono({ conConfig = true, ancho = 412, oscuro = false, zona } = {}) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: oscuro ? 'dark' : 'light', locale: 'es-CO', ...(zona ? { timezoneId: zona } : {}) });
   const errores = [];
@@ -5072,7 +5079,7 @@ try {
 
     // Tipo Salidas + Proyecto «Proyecto Ruta Alta» = barra del Resumen
     await f1.page.click('#invContenido [data-cons-chip="tipo"][data-val="salidas"]');
-    await f1.page.selectOption('#invContenido [data-cons-sel="proyecto"]', 'Proyecto Ruta Alta');
+    await escogerCons(f1.page, '#invContenido', 'proyecto', 'Proyecto Ruta Alta');
     await esp(120);
     const consRutaAlta = await leerTarjetaCons(f1.page, '#invContenido', /^Salió$/);
     log('17. Inventario Consultar: Tipo Salidas + Proyecto Ruta Alta = barra del Resumen',
@@ -5124,7 +5131,7 @@ try {
     });
     let histArtOk = false, histArtInfo = null;
     if (artPrueba) {
-      await f1.page.selectOption('#invContenido [data-cons-sel="bodega"]', artPrueba.bodega);
+      await escogerCons(f1.page, '#invContenido', 'bodega', artPrueba.bodega);
       await f1.page.fill('#invContenido [data-cons-buscar="articulo"]', artPrueba.nombre);
       await esp(250);
       histArtInfo = await f1.page.evaluate(() => {
@@ -5148,7 +5155,7 @@ try {
       const m = (window.App.S.datos.movimientos || []).find(x => x.motivo === 'traslado' && x.bodega);
       return m ? m.bodega : 'Riohacha';
     });
-    await f1.page.selectOption('#invContenido [data-cons-sel="bodega"]', bodTras);
+    await escogerCons(f1.page, '#invContenido', 'bodega', bodTras);
     await esp(150);
     const trasBodInfo = await f1.page.evaluate(() => {
       const leer = re => {
@@ -5204,7 +5211,7 @@ try {
     await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
     const saltoResInv = await f1.page.evaluate(() => ({
       per: document.querySelector('#invContenido [data-cons-per="tres"]')?.getAttribute('aria-pressed'),
-      bod: document.querySelector('#invContenido [data-cons-sel="bodega"]')?.value
+      bod: document.querySelector('#invContenido [data-cons-combo="bodega"]')?.dataset.valor
     }));
     log('17. Botón «Filtrar» en Resumen de Inventario abre Consultar con el mismo período y bodega',
       saltoResInv.per === 'true' && saltoResInv.bod === 'Riohacha', JSON.stringify(saltoResInv));
@@ -5225,7 +5232,7 @@ try {
       await hasta(f1.page, () => document.getElementById('shDetalle').hidden && !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
       const stCom = await f1.page.evaluate(() => ({
         tipo: document.querySelector('#invContenido [data-cons-chip="tipo"][data-val="compras"]')?.getAttribute('aria-pressed'),
-        cat: document.querySelector('#invContenido [data-cons-sel="categoria"]')?.value
+        cat: document.querySelector('#invContenido [data-cons-combo="categoria"]')?.dataset.valor
       }));
       detSaltoOk = stCom.tipo === 'true' && stCom.cat === barComCat.cat;
     }
@@ -5318,8 +5325,8 @@ try {
     await irVistaF1('inventario', '#invSecciones', 'consultar');
     await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
     const bodAndres = await f1.page.evaluate(() => ({
-      bod: document.querySelector('#invContenido [data-cons-sel="bodega"]')?.value,
-      ops: [...document.querySelectorAll('#invContenido [data-cons-sel="bodega"] option')].map(o => o.value)
+      bod: document.querySelector('#invContenido [data-cons-combo="bodega"]')?.dataset.valor,
+      ops: (() => { document.querySelector('#invContenido [data-cons-flecha="bodega"]')?.click(); return [...document.querySelectorAll('#invContenido [data-cons-sugs="bodega"] [data-cons-sug]')].map(o => o.dataset.id); })()
     }));
     log('17. Bodega (Andrés Beltrán) abre Consultar en su bodega (Bogotá) con sus bodegas visibles',
       bodAndres.bod === 'Bogotá' && bodAndres.ops.includes('Bogotá'), JSON.stringify(bodAndres));
@@ -5331,7 +5338,7 @@ try {
     await esp(150);
     const sedeAna = await f1.page.evaluate(() => {
       const fijo = document.querySelector('#vehContenido .cons-fijo')?.textContent.trim() || '';
-      const selSede = document.querySelector('#vehContenido [data-cons-sel="sede"]');
+      const selSede = document.querySelector('#vehContenido [data-cons-combo="sede"]');
       const filasTxt = [...document.querySelectorAll('#vehContenido .cons-lista .det-meta')].map(x => x.textContent);
       const otrasSedes = filasTxt.filter(t => /Sede Bogotá|Sede Guamal/i.test(t));
       return { fijo, sinSelect: !selSede, nFilas: filasTxt.length, otrasSedes: otrasSedes.length };
@@ -6200,6 +6207,131 @@ try {
     log('20. Detalle en informes y desplegables (Fase G): sin errores de consola ni salidas a internet',
       g1.errores.length === 0 && g2.errores.length === 0, g1.errores.concat(g2.errores).join(' | '));
     await g2.ctx.close();
+  }
+  console.log('21. Borrar en el informe semanal y filtros donde se escribe (Fase H)');
+  {
+    const h1 = await telefono({ ancho: 960 });
+    const datosH = () => hasta(h1.page, () => window.App && window.App.S.suscritas.size > 0 && [...window.App.S.suscritas].every(c => window.App.S.llegaron.has(c)), null, 8000);
+    const cambiarH = async correo => {
+      await h1.page.click('#btnPersona');
+      await h1.page.waitForSelector('#shPersona:not([hidden])');
+      await h1.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+      await h1.page.click(`#personaLista [data-correo="${correo}"]`);
+      await hasta(h1.page, c => window.App && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('shPersona').hidden, correo);
+      await datosH();
+      await esp(150);
+    };
+    await h1.page.goto(URL);
+    await entrar(h1.page, 'jefe');
+    await datosListos(h1.page);
+    await datosH();
+
+    // 21.1 Wilson llena con la app y borra un cuadro; luego «Borrar todo lo escrito»
+    await cambiarH('carros.wilson.munoz@example.com');
+    await hasta(h1.page, () => !!document.getElementById('btnMiInformeSemanal'));
+    await h1.page.click('#btnMiInformeSemanal');
+    await hasta(h1.page, () => !document.getElementById('shSemanal').hidden && !!document.getElementById('semHecho'));
+    const btnAuto = h1.page.locator('#semCuerpo [data-sem="auto-llenar"]');
+    if (await btnAuto.count()) {
+      await btnAuto.click();
+      const reemp = h1.page.locator('#semCuerpo [data-sem="auto-reemplazar"]');
+      if (await reemp.count()) await reemp.click();
+    }
+    await hasta(h1.page, () => (document.getElementById('semProblemas')?.value || '').length > 0);
+    const antesB = await h1.page.evaluate(() => ({ prob: document.getElementById('semProblemas').value.length, hecho: document.getElementById('semHecho').value.length, btn: !document.querySelector('[data-sem="limpiar-campo"][data-campo="semProblemas"]').hidden }));
+    await h1.page.click('#semCuerpo [data-sem="limpiar-campo"][data-campo="semProblemas"]');
+    const despuesB = await h1.page.evaluate(() => ({ prob: document.getElementById('semProblemas').value, hecho: document.getElementById('semHecho').value.length, btnOculto: document.querySelector('[data-sem="limpiar-campo"][data-campo="semProblemas"]').hidden,
+      cnt: document.querySelector('[data-cnt="semProblemas"]').textContent, foco: document.activeElement && document.activeElement.id }));
+    log('21. «Borrar» de un cuadro lo deja vacío (los demás quedan igual), pone el contador en 0 y deja el cursor ahí',
+      antesB.prob > 0 && antesB.btn && despuesB.prob === '' && despuesB.hecho === antesB.hecho && despuesB.btnOculto && /^0 \//.test(despuesB.cnt) && despuesB.foco === 'semProblemas', JSON.stringify({ antesB, despuesB }));
+    await h1.page.fill('#semProblemas', 'Lo escribo a mi gusto.');
+    const btnVuelve = await h1.page.evaluate(() => !document.querySelector('[data-sem="limpiar-campo"][data-campo="semProblemas"]').hidden);
+    await h1.page.locator('#shSemanal .sheet').screenshot({ path: path.join(CAPTURAS, '119-semanal-borrar-cuadro.png') });
+    await h1.page.click('#semCuerpo [data-sem="limpiar-todo"]');
+    await hasta(h1.page, () => !document.getElementById('shConfirmar').hidden);
+    const confArriba = await h1.page.evaluate(() => { const b = document.getElementById('cfSi'); const r = b.getBoundingClientRect(); const x = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !!x && !!x.closest('#shConfirmar'); });
+    await h1.page.click('#cfSi');
+    await hasta(h1.page, () => document.getElementById('shConfirmar').hidden);
+    const todoVacio = await h1.page.evaluate(() => ['semHecho', 'semPendiente', 'semProblemas', 'semRecomendaciones', 'semTemas'].every(id => document.getElementById(id).value === '') && document.querySelectorAll('#semCifrasLista .sem-cifra-fila').length === 0);
+    log('21. «Borrar todo lo escrito» pregunta (la pregunta queda encima) y vacía los 5 cuadros y las cifras; «Borrar» vuelve a salir al escribir',
+      btnVuelve && confArriba && todoVacio, JSON.stringify({ btnVuelve, confArriba, todoVacio }));
+    await h1.page.keyboard.press('Escape');
+    await hasta(h1.page, () => document.getElementById('shSemanal').hidden || !document.getElementById('shConfirmar').hidden);
+    if (await h1.page.evaluate(() => !document.getElementById('shConfirmar').hidden)) await h1.page.click('#cfSi');
+    await hasta(h1.page, () => document.getElementById('shSemanal').hidden);
+
+    // 21.2 Vehículos › Consultar: la flecha del filtro «Carro» muestra todos los carros (con estado) y se puede escribir
+    await cambiarH('jefe.carolina.castillo@example.com');
+    await h1.page.click('.tab[data-vista="vehiculos"]');
+    await hasta(h1.page, () => !document.getElementById('vVehiculos').hidden && window.App.S.llegaron.has('vehiculos'));
+    await h1.page.click('#vehSecciones [data-sec="consultar"]');
+    await hasta(h1.page, () => !!document.querySelector('#vehContenido [data-cons-root="vehiculos"]'));
+    const antesFlecha = await h1.page.evaluate(() => document.querySelectorAll('#vehContenido [data-cons-sugs="carro"] [data-cons-sug]').length);
+    await h1.page.click('#vehContenido [data-cons-flecha="carro"]');
+    const listaCarros = await h1.page.evaluate(() => ({
+      abierta: document.querySelector('#vehContenido [data-cons-sugs="carro"]').classList.contains('cons-opciones'),
+      placas: [...document.querySelectorAll('#vehContenido [data-cons-sugs="carro"] [data-cons-sug]')].map(b => b.dataset.lbl).sort(),
+      conEstado: [...document.querySelectorAll('#vehContenido [data-cons-sugs="carro"] [data-cons-sug]')].every(b => /Disponible|En uso|En taller/.test(b.textContent)),
+      total: window.App.S.datos.vehiculos.map(v => v.placa).sort()
+    }));
+    log('21. Vehículos › Consultar: la lista no sale hasta tocar la flecha; con la flecha salen todos los carros (placa, modelo y estado)',
+      antesFlecha === 0 && listaCarros.abierta && JSON.stringify(listaCarros.placas) === JSON.stringify(listaCarros.total) && listaCarros.conEstado, JSON.stringify({ antesFlecha, listaCarros }));
+    await h1.page.locator('#vehContenido .cons-panel-cuerpo').screenshot({ path: path.join(CAPTURAS, '120-consultar-flecha-carros.png') });
+    const unaPlaca = listaCarros.total[0];
+    await h1.page.click(`#vehContenido [data-cons-sugs="carro"] [data-cons-sug][data-lbl="${unaPlaca}"]`);
+    await esp(200);
+    const histCarro = await h1.page.evaluate(() => ({ cerrada: !document.querySelector('#vehContenido [data-cons-sugs="carro"]').classList.contains('cons-opciones'), hist: document.querySelector('#vehContenido .cons-historia .cons-hist-tit b')?.textContent || '' }));
+    log('21. Escoger un carro de la lista cierra la lista y muestra su historia', histCarro.cerrada && histCarro.hist.includes(unaPlaca), JSON.stringify(histCarro));
+
+    // 21.3 Filtro de lista (Conductor): escribir muestra solo las que coinciden y Enter escoge; borrar lo escrito vuelve a «Todos»
+    await h1.page.click('#vehContenido [data-cons-limpiar]');
+    await esp(150);
+    const cond = await h1.page.evaluate(() => { const f = document.querySelector('#vehContenido [data-cons-combo="conductor"]'); return f ? { hay: true, tag: f.tagName } : { hay: false }; });
+    await h1.page.fill('#vehContenido [data-cons-combo="conductor"]', 'luis');
+    await esp(120);
+    const sugCond = await h1.page.evaluate(() => [...document.querySelectorAll('#vehContenido [data-cons-sugs="conductor"] [data-cons-sug]')].map(b => b.dataset.lbl));
+    await h1.page.press('#vehContenido [data-cons-combo="conductor"]', 'Enter');
+    await esp(200);
+    const condElegido = await h1.page.evaluate(() => document.querySelector('#vehContenido [data-cons-combo="conductor"]')?.dataset.valor || '');
+    const filasCond = await h1.page.evaluate(() => [...document.querySelectorAll('#vehContenido .cons-lista .det-meta, #vehContenido .cons-lista .meta')].map(x => x.textContent).join(' | '));
+    await h1.page.fill('#vehContenido [data-cons-combo="conductor"]', '');
+    await esp(200);
+    const condVacio = await h1.page.evaluate(() => document.querySelector('#vehContenido [data-cons-combo="conductor"]')?.dataset.valor || '');
+    log('21. Filtro de lista (Conductor): escribir «luis» muestra solo coincidencias, Enter escoge la primera y borrar lo escrito vuelve a «Todos»',
+      cond.hay && cond.tag === 'INPUT' && sugCond.length >= 1 && sugCond.every(t => /luis/i.test(t)) && condElegido !== '' && condVacio === '', JSON.stringify({ cond, sugCond, condElegido, condVacio, filasCond: filasCond.slice(0, 200) }));
+
+    // 21.4 Inventario: Proyecto con flecha muestra «Todos los proyectos» + los proyectos; tocar fuera cierra
+    await h1.page.click('.tab[data-vista="inventario"]');
+    await hasta(h1.page, () => !document.getElementById('vInventario').hidden && window.App.S.llegaron.has('inventario'));
+    await h1.page.click('#invSecciones [data-sec="consultar"]');
+    await hasta(h1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    await h1.page.click('#invContenido [data-cons-flecha="proyecto"]');
+    const opsProy = await h1.page.evaluate(() => [...document.querySelectorAll('#invContenido [data-cons-sugs="proyecto"] [data-cons-sug]')].map(b => b.dataset.lbl));
+    await h1.page.click('#invContenido .cons-resultados', { position: { x: 10, y: 10 } }).catch(() => {});
+    await esp(120);
+    const cerradaFuera = await h1.page.evaluate(() => !document.querySelector('#invContenido [data-cons-sugs="proyecto"]').classList.contains('cons-opciones'));
+    log('21. Inventario › Proyecto: la flecha muestra «Todos los proyectos» y los proyectos; tocar fuera cierra la lista',
+      opsProy[0] === 'Todos los proyectos' && opsProy.length >= 2 && cerradaFuera, JSON.stringify({ opsProy, cerradaFuera }));
+
+    // 21.5 360 px y oscuro: el cuadro con la lista abierta cabe
+    await h1.ctx.close();
+    const h2 = await telefono({ ancho: 360, oscuro: true });
+    await h2.page.goto(URL);
+    await entrar(h2.page, 'jefe');
+    await datosListos(h2.page);
+    await h2.page.click('.tab[data-vista="vehiculos"]');
+    await hasta(h2.page, () => !document.getElementById('vVehiculos').hidden && window.App.S.llegaron.has('vehiculos'));
+    await h2.page.click('#vehSecciones [data-sec="consultar"]');
+    await hasta(h2.page, () => !!document.querySelector('#vehContenido [data-cons-root="vehiculos"]'));
+    await h2.page.click('#vehContenido [data-cons-abrir-panel]');
+    await esp(200);
+    await h2.page.click('#vehContenido [data-cons-flecha="carro"]');
+    await esp(150);
+    const ancho21 = await h2.page.evaluate(() => ({ doc: document.documentElement.scrollWidth, vw: innerWidth }));
+    log('21. Cuadro de filtro con la lista abierta cabe a 360 px y en tema oscuro', ancho21.doc <= ancho21.vw + 1, JSON.stringify(ancho21));
+    await h2.page.screenshot({ path: path.join(CAPTURAS, '121-consultar-flecha-360px-oscuro.png') });
+    log('21. Fase H: sin errores de consola ni salidas a internet', h1.errores.length === 0 && h2.errores.length === 0, h1.errores.concat(h2.errores).join(' | '));
+    await h2.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);
