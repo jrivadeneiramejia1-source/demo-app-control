@@ -1303,7 +1303,7 @@
           opciones: st => articulos()
             .filter(a => !st.valores.bodega || bodegaDe(a) === st.valores.bodega)
             .slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre), 'es'))
-            .map(a => ({ k: a.id, t: a.nombre, sub: [bodegaDe(a), a.codigo].filter(Boolean).join(' · '), texto: [a.nombre, a.codigo, a.categoria].filter(Boolean).join(' ') })),
+            .map(a => ({ k: a.id, t: a.nombre, grupo: bodegaDe(a), sub: [bodegaDe(a), a.codigo].filter(Boolean).join(' · '), texto: [a.nombre, a.codigo, a.categoria].filter(Boolean).join(' ') })),
           coincide: (r, val, st) => {
             const selId = st.selId && st.selId.articulo;
             if (esCompras(st)) {

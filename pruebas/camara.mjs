@@ -29,6 +29,10 @@ const URL_APP = `http://127.0.0.1:${srv.address().port}/`;
 let ok = 0, mal = 0;
 const log = (n, t, x) => { t ? ok++ : mal++; console.log((t ? 'OK   ' : 'FALLA') + ' ' + n + (t || x == null ? '' : '\n      ' + x)); };
 const esp = ms => new Promise(r => setTimeout(r, ms));
+const tocar = async (page, sel) => {
+  await page.waitForSelector(sel, { state: 'attached', timeout: 6000 });
+  await page.evaluate(s => { const e = document.querySelector(s); if (!e) throw new Error('tocar: no existe ' + s); e.click(); }, sel);
+};
 const errores = [];
 
 // Chrome con cámara de mentira (genera un video de prueba) y sin preguntar el permiso.
@@ -285,7 +289,7 @@ try {
   {
     const { ctx, page, cambiar, datos } = await escenarioApp();
     log('cambia a Oscar (Conductor)', await cambiar('conductor'));
-    await page.click('.tab[data-vista="vehiculos"]');
+    await tocar(page, '.tab[data-vista="vehiculos"]');
     const abiertaVeh = () => page.waitForSelector('#shVeh:not([hidden])');
     const guardarVeh = async () => { await page.click('#vePrimario'); return hasta(page, () => document.getElementById('shVeh').hidden, null, 10000); };
     const todo = async () => { const g = await page.$('#vehContenido [data-agrupar="todo"]'); if (g) await g.click(); await esp(250); };
@@ -304,7 +308,7 @@ try {
       && await page.evaluate(() => { const o = window.__opcs[0]; return !!o && o.lado === 1600 && o.maximo === 350000 && o.contexto === 'ABC 123 · Novedad'; }));
     log('la novedad se guarda con origen «telefono», GPS ok y tamaño < 400.000',
       await guardarVeh() && await (async () => { const n = Object.values((await datos()).novedades).find(x => x.descripcion === 'Rayón tomado con teléfono'); return !!n && !!n.fotoInfo && n.fotoInfo.origen === 'telefono' && n.fotoInfo.gps === 'ok' && n.fotoInfo.lat === 11.5 && n.foto.length < 400000 && typeof n.servidorEn === 'string'; })());
-    await page.click('#vehSecciones [data-sec="novedades"]'); await todo();
+    await tocar(page, '#vehSecciones [data-sec="novedades"]'); await todo();
     log('la tarjeta de la novedad muestra «Cámara del teléfono», «GPS ±15 m» y «Ver en el mapa»',
       await hasta(page, () => [...document.querySelectorAll('#vehContenido .card')].some(c => /Rayón tomado con teléfono/.test(c.textContent) && /Cámara del teléfono/.test(c.textContent) && /GPS ±15 m/.test(c.textContent) && !!c.querySelector('a.foto-mapa'))));
 
@@ -322,7 +326,7 @@ try {
       && await hasta(page, () => { const c = [...document.querySelectorAll('#vehContenido .card')].find(x => /Rayón de galería vieja/.test(x.textContent)); return !!c && /Foto de la galería: no se tomó en el momento/.test(c.textContent) && !c.querySelector('a.foto-mapa'); }));
 
     // 3. Tanqueo con la cámara del teléfono
-    await page.click('#vehSecciones [data-sec="tanqueos"]');
+    await tocar(page, '#vehSecciones [data-sec="tanqueos"]');
     await page.click('#vehContenido [data-accion="tanqueo"]'); await abiertaVeh();
     await page.selectOption('#vqVeh', 've-abc123'); await page.fill('#vqKm', '45500'); await page.fill('#vqGal', '12,5'); await page.fill('#vqValor', '160000');
     await page.click('[data-tomar="vqFoto"]'); await botonListo(page, 'archivo');
@@ -333,7 +337,7 @@ try {
       await guardarVeh() && await (async () => { const t = Object.values((await datos()).tanqueos).find(x => x.km === 45500 && x.galones === 12.5); return !!t && !!t.fotoInfo && t.fotoInfo.origen === 'telefono' && t.fotoInfo.gps === 'ok' && t.foto.length < 400000; })());
 
     // 4. Salida con las 5 fotos en serie (cámara del teléfono: lado 1280, cada foto < 170.000)
-    await page.click('#vehSecciones [data-sec="carros"]');
+    await tocar(page, '#vehSecciones [data-sec="carros"]');
     await page.click('#vehContenido [data-accion="salida"]'); await abiertaVeh();
     const kmAct = (await datos()).vehiculos['ve-abc123'].km;
     await page.fill('#vsKm', String(kmAct));
@@ -353,7 +357,7 @@ try {
 
     // 5. Factura de compra (lado 1600, max 350000) y Acta de reunión (lado 1600, max 350000)
     await cambiar('compras');
-    await page.click('.tab[data-vista="inventario"]'); await page.click('#invSecciones [data-sec="compras"]');
+    await tocar(page, '.tab[data-vista="inventario"]'); await tocar(page, '#invSecciones [data-sec="compras"]');
     await page.click('#invContenido [data-accion="sinaut"]'); await page.waitForSelector('#shAccion:not([hidden])');
     await page.fill('#acQue', 'Resmas con teléfono'); await page.fill('#acQuien', 'Persona inventada'); await page.fill('#acProv', 'Papelería de prueba'); await page.fill('#acValor', '45000');
     await page.click('#acTomar'); await botonListo(page, 'archivo');
@@ -366,7 +370,7 @@ try {
       !!c1 && c1.fotoInfo && c1.fotoInfo.origen === 'telefono' && c1.factura.length < 400000 && await page.evaluate(() => { const o = window.__opcs[window.__opcs.length - 1]; return o.lado === 1600 && o.maximo === 350000; }));
 
     await cambiar('administrativo');
-    await page.click('.tab[data-vista="reuniones"]'); await page.click('#reuSecciones [data-sec="hacer"]'); await esp(200);
+    await tocar(page, '.tab[data-vista="reuniones"]'); await tocar(page, '#reuSecciones [data-sec="hacer"]'); await esp(200);
     await page.click('#reuContenido [data-accion="acta"][data-id="ne-024"]'); await page.waitForSelector('#shReu:not([hidden])');
     await page.fill('#rcAsis', '23'); await page.fill('#rcFin', '16:30'); await page.fill('#rcObs', 'Se socializó el proyecto y se acordó otra visita.');
     await page.click('#rcTomar'); await botonListo(page, 'archivo');
@@ -380,7 +384,7 @@ try {
 
     // 6. Avisos de ejemplo de la Jefe
     await cambiar('jefe');
-    await page.click('.tab[data-vista="vehiculos"]'); await page.click('#vehSecciones [data-sec="novedades"]'); await todo();
+    await tocar(page, '.tab[data-vista="vehiculos"]'); await tocar(page, '#vehSecciones [data-sec="novedades"]'); await todo();
     log('los avisos de ejemplo muestran «Foto de la galería: no se tomó en el momento», «Sin GPS» y «Se guardó 3 horas después de tomada»',
       await hasta(page, () => { const t = document.getElementById('vehContenido').textContent; return /Foto de la galería: no se tomó en el momento/.test(t) && /Sin GPS/.test(t) && /Se guardó 3 horas después de tomada/.test(t); }));
     await ctx.close();

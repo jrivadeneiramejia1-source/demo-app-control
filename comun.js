@@ -294,18 +294,30 @@
   };
   /** Filtro de 5 opciones o más: un desplegable «Etiqueta: Opción». Con 4 o menos se quedan los botones (chips). `ops`: [{ k, t, n }]; `attrs(k)`: atributos data-* de cada opción. */
   const filtroDesp = ({ etiqueta, aria, ops, actual, attrs }) => {
-    const chip = o => `<button type="button" class="chip" ${attrs(o.k)} aria-pressed="${actual === o.k}">${esH(o.t)}${o.n != null ? ` <span class="n">${o.n}</span>` : ''}</button>`;
-    if (ops.length < 5) return `<div class="chips" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div>`;
+    const chip = (o, enLista) => {
+      const tit = `${o.t}${o.n != null ? ` (${o.n})` : ''}`;
+      const txt = enLista ? `<span class="chip-txt">${esH(o.t)}</span>` : esH(o.t);
+      return `<button type="button" class="chip" ${attrs(o.k)} aria-pressed="${actual === o.k}"${enLista ? ` title="${esH(tit)}"` : ''}>${txt}${o.n != null ? ` <span class="n">${o.n}</span>` : ''}</button>`;
+    };
+    if (ops.length < 5) return `<div class="chips" role="group" aria-label="${esH(aria)}">${ops.map(o => chip(o, false)).join('')}</div>`;
     const esc = ops.find(o => o.k === actual) || ops[0];
-    return `<details class="filtro-desp"><summary>${esH(etiqueta)}: <b>${esH(esc.t)}</b></summary><div class="filtro-desp-lista" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div></details>`;
+    return `<details class="filtro-desp"><summary title="${esH(`${etiqueta}: ${esc.t}`)}">${esH(etiqueta)}: <b>${esH(esc.t)}</b></summary><div class="filtro-desp-lista" role="group" aria-label="${esH(aria)}">${ops.map(o => chip(o, true)).join('')}</div></details>`;
   };
   /** Lista desplegable de verdad (<select>) con su etiqueta visible. Para grupos de 5 opciones o más donde se escoge UNA sola (período, «Ver por», «Ver»…).
       `ops`: [{ k, t, n }]; `attrs`: atributos del <select> (por ejemplo data-res-persel). El cambio se atiende con el evento «change». */
   let seqDesp = 0;
   const selectDesp = ({ etiqueta, ops, actual, attrs, id, clase }) => {
     const i = id || ('desp-' + (++seqDesp));
-    return `<div class="desp-sel${clase ? ' ' + clase : ''}"><label for="${esH(i)}">${esH(etiqueta)}</label><select id="${esH(i)}" ${attrs || ''}>${ops.map(o => `<option value="${esH(o.k)}"${o.k === actual ? ' selected' : ''}>${esH(o.t)}${o.n != null ? ` (${o.n})` : ''}</option>`).join('')}</select></div>`;
+    const esc = ops.find(o => o.k === actual);
+    const tit = esc ? `${esc.t}${esc.n != null ? ` (${esc.n})` : ''}` : '';
+    return `<div class="desp-sel${clase ? ' ' + clase : ''}"><label for="${esH(i)}">${esH(etiqueta)}</label><select id="${esH(i)}"${tit ? ` title="${esH(tit)}"` : ''} ${attrs || ''}>${ops.map(o => `<option value="${esH(o.k)}"${o.k === actual ? ' selected' : ''}${o.disabled ? ' disabled' : ''} title="${esH(`${o.t}${o.n != null ? ` (${o.n})` : ''}`)}">${esH(o.t)}${o.n != null ? ` (${o.n})` : ''}</option>`).join('')}</select></div>`;
   };
+  document.addEventListener('change', e => {
+    const s = e.target && e.target.closest && e.target.closest('.desp-sel > select');
+    if (!s) return;
+    const op = s.options[s.selectedIndex];
+    s.title = op ? op.textContent : '';
+  });
   // Desplegables de filtros y menús «Más»: se cierran al escoger una opción, al tocar fuera y con Escape. Los de varias marcas (.multi) se quedan abiertos al marcar.
   document.addEventListener('click', e => {
     document.querySelectorAll('details.filtro-desp:not(.multi)[open], details.menu-mas[open]').forEach(d => { if (!d.contains(e.target) || e.target.closest('.chip, .menu-mas-lista button')) d.open = false; });

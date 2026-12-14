@@ -821,7 +821,7 @@
           k: 'equipo', t: 'Equipo', tipo: 'buscar', placeholder: 'Serial, tipo o marca',
           opciones: st => eqsAll
             .filter(e => !st.valores.sede || sedeDe(e) === st.valores.sede)
-            .map(e => ({ k: e.id, t: e.serial, sub: `${e.tipo} ${e.marca} · ${sedeDe(e)}`, texto: `${e.serial} ${e.tipo} ${e.marca} ${e.modelo || ''} ${e.asignadoA || ''}` })),
+            .map(e => ({ k: e.id, t: e.serial, grupo: e.tipo || 'Otro', sub: `${e.tipo} ${e.marca} · ${sedeDe(e)}`, texto: `${e.serial} ${e.tipo} ${e.marca} ${e.modelo || ''} ${e.asignadoA || ''}` })),
           coincide: (r, val, st) => {
             const selId = st.selId && st.selId.equipo;
             if (selId) return r.equiposIds.includes(selId);

@@ -1027,7 +1027,7 @@ button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: va
   }
   .cons-panel-pie {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
-    position: sticky; bottom: 0; background: var(--surface); padding-top: 10px; margin-top: 4px;
+    position: sticky; bottom: 0; z-index: 5; background: var(--surface); padding-top: 10px; margin-top: 4px;
     border-top: 1px solid var(--line);
   }
   .cons-panel-pie .btn.primary { flex: 1 1 auto; justify-content: center; }
@@ -1143,6 +1143,17 @@ button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: va
 @media (pointer: coarse) { .sem-limpiar { min-height: 44px; } }
 
 /* Consultar: cuadro de filtro donde se escribe para buscar y la flecha ▾ abre todas las opciones */
+.cons-otro-per { margin-top: 2px; }
+.cons-otro-per > label { font-size: .8rem; font-weight: 650; color: var(--muted); }
+.cons-grupo .cons-otro-per > select {
+  flex: 1 1 auto; width: 100%; min-width: 0; min-height: 40px; padding: 6px 34px 6px 10px;
+  background-color: var(--surface-2); background-image: var(--flecha);
+  background-repeat: no-repeat; background-position: calc(100% - 10px) 50%; background-size: 16px 16px;
+  appearance: none; font-size: .86rem; font-weight: 650;
+  overflow: hidden; white-space: nowrap; text-overflow: ellipsis;
+}
+.cons-combo.abierto { position: relative; z-index: 30; }
+.cons-combo-env { position: relative; display: flex; flex-direction: column; min-width: 0; }
 .cons-combo-caja { position: relative; display: flex; min-width: 0; }
 .cons-combo-caja > input { flex: 1 1 auto; min-width: 0; padding-right: 46px; }
 .cons-combo-flecha { position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 40px; height: 40px; display: grid; place-items: center; border: 0; border-radius: 8px; background: transparent; cursor: pointer; color: var(--muted); }
@@ -1150,10 +1161,56 @@ button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: va
 .cons-combo-flecha:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .cons-combo-ico { width: 16px; height: 16px; background: var(--flecha) no-repeat center / 16px 16px; transition: transform .15s; }
 .cons-combo-flecha[aria-expanded="true"] .cons-combo-ico { transform: rotate(180deg); }
-.cons-sugerencias.cons-opciones { flex-direction: column; flex-wrap: nowrap; gap: 2px; max-height: 240px; overflow-y: auto; padding: 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); box-shadow: var(--shadow-md); }
-.cons-opciones .cons-sug { border-radius: 8px; border-color: transparent; text-align: left; min-height: 36px; padding: 6px 10px; font-size: .84rem; white-space: normal; }
+.cons-sugerencias.cons-opciones {
+  position: absolute; left: 0; right: 0; top: calc(100% + 4px); z-index: 35; margin-top: 0;
+  display: flex; flex-direction: column; flex-wrap: nowrap; gap: 2px;
+  max-height: 240px; overflow-y: auto; padding: 4px;
+  border: 1px solid var(--line-2); border-radius: 10px;
+  background: var(--surface); box-shadow: var(--shadow-md);
+}
+.cons-sugerencias.cons-opciones.arriba { top: auto; bottom: calc(100% + 4px); }
+.cons-op-grupo {
+  flex: 0 0 auto; padding: 6px 8px 2px; margin-top: 4px;
+  font-size: .72rem; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+  color: var(--muted); user-select: none;
+}
+.cons-op-grupo:first-child { margin-top: 0; }
+.cons-opciones .cons-sug {
+  flex: 0 0 auto; display: block; width: 100%; height: auto; min-height: 36px;
+  padding: 7px 10px; border-radius: 8px; border-color: transparent;
+  background: var(--surface); color: var(--fg); text-align: left;
+  font-size: .84rem; line-height: 1.35; white-space: normal;
+  overflow: visible; text-overflow: clip; overflow-wrap: anywhere;
+}
+.cons-opciones .cons-sug[aria-pressed="true"] {
+  background: var(--accent-soft); border-color: var(--accent); color: var(--accent-txt, var(--accent)); font-weight: 700;
+}
 .cons-opciones .cons-sug:hover, .cons-opciones .cons-sug:focus-visible { background: var(--surface-2); }
 .cons-sin-op { margin: 2px 0 0; font-size: .78rem; }
+
+/* Desplegables normales (filtroDesp y selectDesp): una opción por fila y elipsis limpia */
+.filtro-desp > summary { min-width: 0; }
+.filtro-desp > summary b { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.filtro-desp-lista {
+  display: flex; flex-direction: column; flex-wrap: nowrap; gap: 4px;
+  padding: 6px; margin-top: 6px; border: 1px solid var(--line); border-radius: 12px;
+  background: var(--surface); box-shadow: var(--shadow-sm);
+}
+.filtro-desp:not(.multi) .filtro-desp-lista .chip {
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  width: 100%; min-width: 0; height: auto; min-height: 40px; padding: 8px 12px;
+  border-radius: 9px; text-align: left;
+}
+.filtro-desp-lista .chip-txt {
+  flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.filtro-desp-lista .chip .n { flex: none; margin-left: 0; }
+.desp-sel { max-width: 100%; }
+.desp-sel > select { width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+@media (pointer: coarse) {
+  .cons-grupo .cons-otro-per > select,
+  .filtro-desp:not(.multi) .filtro-desp-lista .chip { min-height: 44px; }
+}
 @media (prefers-reduced-motion: reduce) { .cons-combo-ico { transition: none; } }
 
 /* ---------- Fase H: menú lateral, cajón móvil, buscador global (Ctrl+K), menú «+» y hojas a la derecha ---------- */

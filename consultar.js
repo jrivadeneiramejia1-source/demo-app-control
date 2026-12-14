@@ -15,18 +15,21 @@
   const SS_PREF = 'consultar.v1.';
   const ES_ISO = s => /^\d{4}-\d{2}-\d{2}$/.test(String(s || ''));
 
-  const PERIODOS = [
+  const PERIODOS_CHIPS = [
     ['hoy', 'Hoy'],
-    ['ayer', 'Ayer'],
-    ['semanaCal', 'Esta semana'],
     ['semana', 'Semana de la reunión'],
     ['mes', 'Este mes'],
-    ['mesAnt', 'Mes anterior'],
-    ['tres', 'Últimos 3 meses'],
-    ['todo', 'Todo'],
-    ['dia', 'Un día'],
     ['fechas', 'Desde / Hasta']
   ];
+  const PERIODOS_OTROS = [
+    ['ayer', 'Ayer'],
+    ['semanaCal', 'Esta semana'],
+    ['mesAnt', 'Mes anterior'],
+    ['tres', 'Últimos 3 meses'],
+    ['todo', 'Todo']
+  ];
+  const PERIODOS = PERIODOS_CHIPS.concat(PERIODOS_OTROS);
+  const cmpNat = (a, b) => String(a || '').localeCompare(String(b || ''), 'es', { sensitivity: 'base', numeric: true });
 
   const cfgs = new Map();       // clave -> última cfg pasada al render
   const estados = new Map();    // clave -> estado en memoria
@@ -51,18 +54,25 @@
 
   function rangoDe(st) {
     const hoy = hoyCol();
-    const k = PERIODOS.some(([c]) => c === (st && st.per)) ? st.per : 'mes';
+    const perRaw = st && st.per;
+    const k = perRaw === 'dia' ? 'fechas' : (PERIODOS.some(([c]) => c === perRaw) ? perRaw : 'mes');
     const Inf = window.Informes;
-    const etiq = (d, h) => (Inf ? Inf.periodo('fechas', null, d, h).etiqueta : (d === h ? d : `${d} a ${h}`));
+    const etiq = (d, h, soloDia) => {
+      const base = Inf ? Inf.periodo('fechas', null, d, h).etiqueta : (d === h ? d : `${d} a ${h}`);
+      if (soloDia && d && d === h) {
+        return Inf ? `Solo el ${base.charAt(0).toLowerCase() + base.slice(1)}` : `Solo el ${d}`;
+      }
+      return base;
+    };
     if (k === 'todo') {
       return { clave: 'todo', desde: '', hasta: '', etiqueta: 'Todas las fechas', sinLimite: true };
     }
     if (k === 'hoy') {
-      return { clave: 'hoy', desde: hoy, hasta: hoy, etiqueta: etiq(hoy, hoy), sinLimite: false };
+      return { clave: 'hoy', desde: hoy, hasta: hoy, etiqueta: etiq(hoy, hoy, false), sinLimite: false };
     }
     if (k === 'ayer') {
       const ay = sumarDias(hoy, -1);
-      return { clave: 'ayer', desde: ay, hasta: ay, etiqueta: etiq(ay, ay), sinLimite: false };
+      return { clave: 'ayer', desde: ay, hasta: ay, etiqueta: etiq(ay, ay, false), sinLimite: false };
     }
     if (k === 'semanaCal') {
       const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(hoy);
@@ -70,20 +80,22 @@
       const diffLun = (dt.getUTCDay() + 6) % 7;
       const lun = sumarDias(hoy, -diffLun);
       const dom = sumarDias(lun, 6);
-      return { clave: 'semanaCal', desde: lun, hasta: dom, etiqueta: etiq(lun, dom), sinLimite: false };
-    }
-    if (k === 'dia') {
-      const d = ES_ISO(st && st.dia) ? st.dia : hoy;
-      return { clave: 'dia', desde: d, hasta: d, etiqueta: etiq(d, d), sinLimite: false };
+      return { clave: 'semanaCal', desde: lun, hasta: dom, etiqueta: etiq(lun, dom, false), sinLimite: false };
     }
     if (k === 'fechas') {
-      let d = ES_ISO(st && st.desde) ? st.desde : (hoy.slice(0, 7) + '-01');
-      let h = ES_ISO(st && st.hasta) ? st.hasta : hoy;
-      if (d > h) { const tmp = d; d = h; h = tmp; }
-      return { clave: 'fechas', desde: d, hasta: h, etiqueta: etiq(d, h), sinLimite: false };
+      let d, h;
+      if (perRaw === 'dia') {
+        d = ES_ISO(st && st.dia) ? st.dia : (ES_ISO(st && st.desde) ? st.desde : hoy);
+        h = d;
+      } else {
+        d = ES_ISO(st && st.desde) ? st.desde : (hoy.slice(0, 7) + '-01');
+        h = ES_ISO(st && st.hasta) ? st.hasta : hoy;
+        if (d > h) { const tmp = d; d = h; h = tmp; }
+      }
+      return { clave: 'fechas', desde: d, hasta: h, etiqueta: etiq(d, h, true), sinLimite: false };
     }
     const per = Inf ? Inf.periodo(k) : { clave: k, desde: '', hasta: '', etiqueta: '' };
-    return { clave: k, desde: per.desde, hasta: per.hasta, etiqueta: per.etiqueta || etiq(per.desde, per.hasta), sinLimite: false };
+    return { clave: k, desde: per.desde, hasta: per.hasta, etiqueta: per.etiqueta || etiq(per.desde, per.hasta, false), sinLimite: false };
   }
 
   /* ---------- estado y sessionStorage ---------- */
@@ -112,7 +124,7 @@
   function guardarEstado(clave, st) {
     try {
       sessionStorage.setItem(SS_PREF + clave, JSON.stringify({
-        per: st.per, dia: st.dia, desde: st.desde, hasta: st.hasta,
+        per: st.per, desde: st.desde, hasta: st.hasta,
         valores: st.valores, selId: st.selId, orden: st.orden, historiaToda: !!st.historiaToda
       }));
     } catch (e) {}
@@ -128,10 +140,17 @@
         if (raw) {
           const g = JSON.parse(raw);
           if (g && typeof g === 'object') {
-            if (PERIODOS.some(([c]) => c === g.per)) st.per = g.per;
             if (ES_ISO(g.dia)) st.dia = g.dia;
             if (ES_ISO(g.desde)) st.desde = g.desde;
             if (ES_ISO(g.hasta)) st.hasta = g.hasta;
+            if (g.per === 'dia') {
+              const d = ES_ISO(g.dia) ? g.dia : hoyCol();
+              st.per = 'fechas';
+              st.desde = d;
+              st.hasta = d;
+            } else if (PERIODOS.some(([c]) => c === g.per)) {
+              st.per = g.per;
+            }
             if (g.valores && typeof g.valores === 'object') Object.assign(st.valores, g.valores);
             if (g.selId && typeof g.selId === 'object') Object.assign(st.selId, g.selId);
             if (g.orden === 'viejo' || g.orden === 'nuevo') st.orden = g.orden;
@@ -160,10 +179,17 @@
       const base = estadoBase(cfg);
       Object.assign(st, base);
     }
-    if (p.per && PERIODOS.some(([c]) => c === p.per)) st.per = p.per;
-    if (ES_ISO(p.dia)) st.dia = p.dia;
-    if (ES_ISO(p.desde)) st.desde = p.desde;
-    if (ES_ISO(p.hasta)) st.hasta = p.hasta;
+    if (p.per === 'dia') {
+      const d = ES_ISO(p.dia) ? p.dia : (ES_ISO(st.dia) ? st.dia : hoyCol());
+      st.per = 'fechas';
+      st.desde = d;
+      st.hasta = d;
+    } else {
+      if (p.per && PERIODOS.some(([c]) => c === p.per)) st.per = p.per;
+      if (ES_ISO(p.dia)) st.dia = p.dia;
+      if (ES_ISO(p.desde)) st.desde = p.desde;
+      if (ES_ISO(p.hasta)) st.hasta = p.hasta;
+    }
     if (p.valores && typeof p.valores === 'object') {
       st.valores = Object.assign({}, st.valores, p.valores);
     }
@@ -181,6 +207,10 @@
   function limpiar(clave) {
     const cfg = cfgs.get(clave);
     const st = estadoBase(cfg);
+    if (comboAbierto && comboAbierto.clave === clave) comboAbierto = null;
+    for (const k of [...textoCombo.keys()]) {
+      if (k.startsWith(clave + '|')) textoCombo.delete(k);
+    }
     estados.set(clave, st);
     guardarEstado(clave, st);
   }
@@ -193,9 +223,19 @@
   /* ---------- normalización de opciones y conteo de filtros activos ---------- */
   function opcionesDe(f, st) {
     const raw = typeof f.opciones === 'function' ? f.opciones(st) : (Array.isArray(f.opciones) ? f.opciones : []);
-    return (Array.isArray(raw) ? raw : []).map(o => {
-      if (typeof o === 'string') return { k: o, t: o };
-      return { k: String(o.k ?? ''), t: String(o.t ?? o.k ?? ''), sub: o.sub || '', texto: o.texto || '' };
+    const ops = (Array.isArray(raw) ? raw : []).map(o => {
+      if (typeof o === 'string') return { k: o, t: o, grupo: '' };
+      return { k: String(o.k ?? ''), t: String(o.t ?? o.k ?? ''), sub: o.sub || '', texto: o.texto || '', grupo: o.grupo ? String(o.grupo) : '' };
+    });
+    return ops.sort((a, b) => {
+      const ga = a.grupo || '', gb = b.grupo || '';
+      if (ga !== gb) {
+        if (!ga) return 1;
+        if (!gb) return -1;
+        const cg = cmpNat(ga, gb);
+        if (cg !== 0) return cg;
+      }
+      return cmpNat(a.t, b.t);
     });
   }
 
@@ -277,19 +317,23 @@
     const bloques = [];
 
     // 1. Fechas (primer filtro siempre)
-    const fechasInputs = st.per === 'dia'
-      ? `<div class="cons-fechas-box"><div class="res-fecha-campo"><label>Día<input type="date" data-cons-fecha="dia" value="${esH(st.dia)}"></label></div></div>`
-      : st.per === 'fechas'
-        ? `<div class="cons-fechas-box">
-            <div class="res-fecha-campo"><label>Desde<input type="date" data-cons-fecha="desde" value="${esH(st.desde)}"></label></div>
-            <div class="res-fecha-campo"><label>Hasta<input type="date" data-cons-fecha="hasta" value="${esH(st.hasta)}"></label></div>
-          </div>`
-        : '';
+    const esOtro = PERIODOS_OTROS.some(([k]) => k === st.per);
+    const opsOtro = [{ k: '', t: 'Escoger…', disabled: true }].concat(PERIODOS_OTROS.map(([k, t]) => ({ k, t })));
+    const otroPerHtml = window.UI && window.UI.selectDesp
+      ? window.UI.selectDesp({ etiqueta: 'Otro periodo', id: `cons-${cfg.clave}-otro-per`, ops: opsOtro, actual: esOtro ? st.per : '', attrs: 'data-cons-per-sel', clase: 'cons-otro-per' })
+      : `<div class="desp-sel cons-otro-per"><label for="cons-${esH(cfg.clave)}-otro-per">Otro periodo</label><select id="cons-${esH(cfg.clave)}-otro-per" data-cons-per-sel>${opsOtro.map(o => `<option value="${esH(o.k)}"${o.k === (esOtro ? st.per : '') ? ' selected' : ''}${o.disabled ? ' disabled' : ''}>${esH(o.t)}</option>`).join('')}</select></div>`;
+    const fechasInputs = st.per === 'fechas'
+      ? `<div class="cons-fechas-box">
+          <div class="res-fecha-campo"><label>Desde<input type="date" data-cons-fecha="desde" value="${esH(st.desde)}"></label></div>
+          <div class="res-fecha-campo"><label>Hasta<input type="date" data-cons-fecha="hasta" value="${esH(st.hasta)}"></label></div>
+        </div>`
+      : '';
 
     bloques.push(`<div class="cons-grupo" role="group" aria-label="Fechas">
       <span class="cons-grupo-lbl">Fechas</span>
-      <div class="cons-chips" role="group" aria-label="Período rápido">${PERIODOS.map(([k, t]) =>
+      <div class="cons-chips" role="group" aria-label="Período rápido">${PERIODOS_CHIPS.map(([k, t]) =>
         `<button type="button" class="chip" data-cons-per="${k}" aria-pressed="${st.per === k}">${esH(t)}</button>`).join('')}</div>
+      ${otroPerHtml}
       ${fechasInputs}
       <p class="cons-fecha-rango" data-cons-rango>${esH(rango.etiqueta)}</p>
     </div>`);
@@ -349,26 +393,40 @@
       mostrar = escrito != null ? escrito : (m ? m.t : '');
     }
     const ph = f.tipo === 'lista' ? (f.todoTxt || 'Todos') : (f.placeholder || 'Escribe para buscar');   // corto para que no se corte; la flecha ▾ dice que hay lista
-    return `<div class="cons-grupo cons-combo" role="group" aria-label="${esH(f.t)}">
+    return `<div class="cons-grupo cons-combo${abierto ? ' abierto' : ''}" role="group" aria-label="${esH(f.t)}">
       <label class="cons-grupo-lbl" for="${esH(id)}">${esH(f.t)}</label>
-      <div class="cons-combo-caja">
-        <input id="${esH(id)}" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="${esH(idLista)}" aria-expanded="${abierto}" data-cons-combo="${esH(f.k)}" data-modo="${f.tipo}" data-valor="${esH(val)}"${f.tipo === 'buscar' ? ` data-cons-buscar="${esH(f.k)}"` : ''} value="${esH(mostrar)}" placeholder="${esH(ph)}">
-        <button type="button" class="cons-combo-flecha" data-cons-flecha="${esH(f.k)}" aria-controls="${esH(idLista)}" aria-expanded="${abierto}" aria-label="${esH(`${abierto ? 'Cerrar' : 'Ver todas'} las opciones de ${f.t}`)}"><span class="cons-combo-ico" aria-hidden="true"></span></button>
+      <div class="cons-combo-env">
+        <div class="cons-combo-caja">
+          <input id="${esH(id)}" type="search" autocomplete="off" role="combobox" aria-autocomplete="list" aria-controls="${esH(idLista)}" aria-expanded="${abierto}" data-cons-combo="${esH(f.k)}" data-modo="${f.tipo}" data-valor="${esH(val)}"${f.tipo === 'buscar' ? ` data-cons-buscar="${esH(f.k)}"` : ''} value="${esH(mostrar)}" placeholder="${esH(ph)}">
+          <button type="button" class="cons-combo-flecha" data-cons-flecha="${esH(f.k)}" aria-controls="${esH(idLista)}" aria-expanded="${abierto}" aria-label="${esH(`${abierto ? 'Cerrar' : 'Ver todas'} las opciones de ${f.t}`)}"><span class="cons-combo-ico" aria-hidden="true"></span></button>
+        </div>
+        <div class="cons-sugerencias${abierto ? ' cons-opciones' : ''}" id="${esH(idLista)}" data-cons-sugs="${esH(f.k)}">${htmlSugerencias(f, st, cfg.clave)}</div>
       </div>
-      <div class="cons-sugerencias${abierto ? ' cons-opciones' : ''}" id="${esH(idLista)}" data-cons-sugs="${esH(f.k)}">${htmlSugerencias(f, st, cfg.clave)}</div>
     </div>`;
   }
   function htmlSugerencias(f, st, clave) {
     const ops = opcionesDe(f, st);
     const abierto = comboEstaAbierto(clave, f.k);
-    const boton = (k, t, sub, marcado) => `<button type="button" class="cons-sug" data-cons-sug="${esH(f.k)}" data-id="${esH(k)}" data-lbl="${esH(t)}" aria-pressed="${marcado}">${esH(t)}${sub ? ` · ${esH(sub)}` : ''}</button>`;
+    const boton = (k, t, sub, marcado) => `<button type="button" class="cons-sug" data-cons-sug="${esH(f.k)}" data-id="${esH(k)}" data-lbl="${esH(t)}" aria-pressed="${marcado}" title="${esH(sub ? `${t} · ${sub}` : t)}">${esH(t)}${sub ? ` · ${esH(sub)}` : ''}</button>`;
+    const selActual = f.tipo === 'lista' ? (st.valores[f.k] ?? '') : (st.selId[f.k] || '');
+    const listar = lista => {
+      let ultGrupo = null;
+      return lista.map(o => {
+        let cab = '';
+        if (abierto && o.grupo && o.grupo !== ultGrupo) {
+          ultGrupo = o.grupo;
+          cab = `<div class="cons-op-grupo" role="presentation">${esH(o.grupo)}</div>`;
+        }
+        return cab + boton(o.k, o.t, o.sub, selActual === o.k);
+      }).join('');
+    };
     if (f.tipo === 'lista') {
       const val = st.valores[f.k] ?? '';
-      if (abierto) return boton('', f.todoTxt || 'Todos', '', val === '') + ops.map(o => boton(o.k, o.t, o.sub, val === o.k)).join('');
+      if (abierto) return boton('', f.todoTxt || 'Todos', '', val === '') + listar(ops);
       const q = norm(textoCombo.get(`${clave}|${f.k}`) || '');
       if (!q) return '';
       const vis = ops.filter(o => norm(o.t + ' ' + (o.sub || '') + ' ' + (o.texto || '')).includes(q)).slice(0, 8);
-      return vis.length ? vis.map(o => boton(o.k, o.t, o.sub, val === o.k)).join('') : '<p class="meta cons-sin-op">No hay opciones con ese texto.</p>';
+      return vis.length ? listar(vis) : '<p class="meta cons-sin-op">No hay opciones con ese texto.</p>';
     }
     if (!ops.length) return '';
     const q = norm(st.valores[f.k]);
@@ -383,7 +441,49 @@
     } else {
       return '';
     }
-    return vis.map(o => boton(o.k, o.t, o.sub, sel === o.k)).join('');
+    return listar(vis);
+  }
+  /** Coloca la lista desplegable abierta arriba o abajo según el espacio del panel, para que no la tape el pie fijo ni se corte. */
+  function posicionarCombo(root, k) {
+    const sugs = root.querySelector(`[data-cons-sugs="${k}"]`);
+    if (!sugs) return;
+    sugs.classList.remove('arriba');
+    sugs.style.maxHeight = '';
+    if (!sugs.classList.contains('cons-opciones')) return;
+    const combo = sugs.closest('.cons-combo');
+    const caja = combo && combo.querySelector('.cons-combo-caja');
+    if (!caja || !caja.offsetParent) return;
+    const cuerpo = root.querySelector('.cons-panel-cuerpo');
+    const panel = root.querySelector('.cons-panel');
+    let cont = null;
+    for (const cand of [cuerpo, panel]) {
+      if (!cand || !cand.offsetParent) continue;
+      const oy = getComputedStyle(cand).overflowY;
+      if (oy === 'auto' || oy === 'scroll') { cont = cand; break; }
+    }
+    if (!cont) cont = cuerpo || panel;
+    const contRect = cont ? cont.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+    const pie = root.querySelector('.cons-panel-pie');
+    const pieRect = pie && pie.offsetParent ? pie.getBoundingClientRect() : null;
+    const limAbajo = Math.min(contRect.bottom, pieRect ? pieRect.top : Infinity, window.innerHeight);
+    const limArriba = Math.max(contRect.top, 0);
+    let cajaRect = caja.getBoundingClientRect();
+    let abajoDisp = limAbajo - cajaRect.bottom - 8;
+    const arribaDisp = cajaRect.top - limArriba - 8;
+    if (abajoDisp < 200 && arribaDisp > abajoDisp) {
+      sugs.classList.add('arriba');
+      sugs.style.maxHeight = `${Math.max(120, Math.min(240, Math.floor(arribaDisp)))}px`;
+    } else {
+      if (abajoDisp < 200 && cont && cont.scrollHeight > cont.clientHeight) {
+        const falta = Math.min(220 - abajoDisp, cont.scrollHeight - cont.clientHeight - cont.scrollTop);
+        if (falta > 0) {
+          cont.scrollTop += falta;
+          cajaRect = caja.getBoundingClientRect();
+          abajoDisp = limAbajo - cajaRect.bottom - 8;
+        }
+      }
+      sugs.style.maxHeight = `${Math.max(120, Math.min(240, Math.floor(abajoDisp)))}px`;
+    }
   }
   /** Vuelve a pintar solo las opciones de los cuadros (y su flecha), sin tocar lo que se está escribiendo. */
   function repintarCombos(root, cfg, st) {
@@ -394,6 +494,9 @@
       const abierto = comboEstaAbierto(cfg.clave, f.k);
       sugs.innerHTML = htmlSugerencias(f, st, cfg.clave);
       sugs.classList.toggle('cons-opciones', abierto);
+      const comboEl = sugs.closest('.cons-combo');
+      if (comboEl) comboEl.classList.toggle('abierto', abierto);
+      posicionarCombo(root, f.k);
       root.querySelectorAll(`[data-cons-combo="${f.k}"], [data-cons-flecha="${f.k}"]`).forEach(x => x.setAttribute('aria-expanded', String(abierto)));
       const fl = root.querySelector(`[data-cons-flecha="${f.k}"]`);
       if (fl) fl.setAttribute('aria-label', `${abierto ? 'Cerrar' : 'Ver todas'} las opciones de ${f.t}`);
@@ -705,6 +808,10 @@
     const cfg = cfgs.get(clave); if (!cfg) return;
     const st = obtenerEstado(cfg);
     if (!st.panelAbierto) return;
+    if (comboAbierto && comboAbierto.clave === clave) {
+      comboAbierto = null;
+      repintarCombos(root, cfg, st);
+    }
     st.panelAbierto = false;
     const panel = root.querySelector('[data-cons-panel]');
     const btn = root.querySelector('[data-cons-abrir-panel]');
@@ -798,7 +905,7 @@
         st.mostradas = POR_PAGINA;
         guardarEstado(clave, st);
         const inp = root.querySelector(`[data-cons-buscar="${k}"]`);
-        if (inp) inp.value = st.valores[k];
+        if (inp) { inp.value = st.valores[k]; inp.dataset.valor = st.valores[k]; }
         actualizarDom(root, true);
         return;
       }
@@ -882,8 +989,22 @@
         }
         return;
       }
+      const perSel = e.target.closest('[data-cons-per-sel]');
+      if (perSel) {
+        const val = perSel.value;
+        if (!val || !PERIODOS.some(([c]) => c === val)) return;
+        if (comboAbierto && comboAbierto.clave === clave) comboAbierto = null;
+        st.per = val;
+        st.mostradas = POR_PAGINA;
+        guardarEstado(clave, st);
+        actualizarDom(root, false);
+        const nuevoSel = root.querySelector('[data-cons-per-sel]');
+        if (nuevoSel) nuevoSel.focus();
+        return;
+      }
       const sel = e.target.closest('[data-cons-sel]');
       if (sel) {
+        if (comboAbierto && comboAbierto.clave === clave) comboAbierto = null;
         st.valores[sel.dataset.consSel] = sel.value;
         st.mostradas = POR_PAGINA;
         guardarEstado(clave, st);
@@ -929,8 +1050,42 @@
     });
 
     document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && comboAbierto) {
+        const ab = comboAbierto;
+        comboAbierto = null;
+        const r = document.querySelector(`[data-cons-root="${ab.clave}"]`);
+        const c = cfgs.get(ab.clave);
+        e.preventDefault();
+        e.stopPropagation();
+        if (r && c) {
+          repintarCombos(r, c, obtenerEstado(c));
+          const inp = r.querySelector(`[data-cons-combo="${ab.k}"]`);
+          if (inp) inp.focus();
+        }
+        return;
+      }
+      const sug = e.target && e.target.closest && e.target.closest('[data-cons-sug]');
+      if (sug && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+        const cont = sug.closest('[data-cons-sugs]');
+        const root = sug.closest('[data-cons-root]');
+        if (!cont || !root) return;
+        const ops = [...cont.querySelectorAll('[data-cons-sug]')];
+        const idx = ops.indexOf(sug);
+        if (idx < 0) return;
+        e.preventDefault();
+        if (e.key === 'ArrowDown') {
+          const sig = ops[idx + 1] || ops[0];
+          if (sig) sig.focus();
+        } else if (idx > 0) {
+          ops[idx - 1].focus();
+        } else {
+          const inp = root.querySelector(`[data-cons-combo="${cont.dataset.consSugs}"]`);
+          if (inp) inp.focus();
+        }
+        return;
+      }
       const combo = e.target && e.target.closest && e.target.closest('[data-cons-combo]');
-      if (combo && (e.key === 'Enter' || e.key === 'ArrowDown' || (e.key === 'Escape' && comboAbierto))) {
+      if (combo && (e.key === 'Enter' || e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
         const root = combo.closest('[data-cons-root]'), cfg = root && cfgs.get(root.dataset.consRoot);
         if (!cfg) return;
         const k = combo.dataset.consCombo;
@@ -940,12 +1095,10 @@
           return;
         }
         e.preventDefault();
-        if (e.key === 'ArrowDown') {
-          if (!comboEstaAbierto(cfg.clave, k)) { comboAbierto = { clave: cfg.clave, k }; repintarCombos(root, cfg, obtenerEstado(cfg)); }
-          const op = root.querySelector(`[data-cons-sugs="${k}"] [data-cons-sug]`); if (op) op.focus();
-          return;
-        }
-        comboAbierto = null; repintarCombos(root, cfg, obtenerEstado(cfg));
+        if (!comboEstaAbierto(cfg.clave, k)) { comboAbierto = { clave: cfg.clave, k }; repintarCombos(root, cfg, obtenerEstado(cfg)); }
+        const ops = [...root.querySelectorAll(`[data-cons-sugs="${k}"] [data-cons-sug]`)];
+        const op = e.key === 'ArrowUp' ? ops[ops.length - 1] : ops[0];
+        if (op) op.focus();
         return;
       }
       if (e.key !== 'Escape') return;
@@ -962,6 +1115,8 @@
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', conectar); else conectar();
 
   window.addEventListener('app:persona-cambio', () => {
+    comboAbierto = null;
+    textoCombo.clear();
     estados.clear();
     ultimos.clear();
     cuadres.clear();

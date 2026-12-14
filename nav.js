@@ -1,5 +1,5 @@
-/* nav.js — Navegación unificada (Fase H): menú lateral fijo en PC (>= 1024 px), cajón en teléfono (< 1024 px),
-   buscador global (Ctrl+K y «/»), menú «+» con acciones por rol y sincronización del hash #/modulo/seccion. */
+/* nav.js — Navegación unificada (Fases H e I): menú lateral fijo en PC (>= 1024 px), cajón y barra inferior por módulo
+   en teléfono (< 1024 px), hoja «Más», buscador global (Ctrl+K y «/»), menú «+» y sincronización del hash #/modulo/seccion. */
 (function () {
   'use strict';
   const $ = id => document.getElementById(id);
@@ -21,6 +21,31 @@
     light: { txt: 'Tema: claro', ico: 'temaSol' },
     dark: { txt: 'Tema: oscuro', ico: 'temaLuna' }
   };
+  const ICO_SEC = {
+    hacer: 'tarea',
+    equipos: 'equipos',
+    actas: 'hojas',
+    agenda: 'calendario',
+    personas: 'grupo',
+    panorama: 'ojo',
+    existencias: 'caja',
+    movimientos: 'cambiar',
+    solicitudes: 'entrega',
+    compras: 'carrito',
+    proveedores: 'bolsa',
+    conteo: 'checkCirculo',
+    carros: 'carro',
+    novedades: 'aviso',
+    tanqueos: 'gasolina',
+    reportes: 'archivo',
+    correos: 'correo',
+    proximas: 'calendario',
+    pasadas: 'historial',
+    resumen: 'hojas',
+    consultar: 'filtro'
+  };
+  const ICONOS_F = new Set(['inicio', 'equipos', 'caja', 'carro', 'carrito', 'calendario', 'hojas', 'reunion', 'recibidos', 'base']);
+  const CHIPS_ID = { equipos: 'eqSecciones', inventario: 'invSecciones', vehiculos: 'vehSecciones', reuniones: 'reuSecciones' };
 
   /* ---------- estado de grupos plegables (localStorage cp_nav) ---------- */
   function leerNav() {
@@ -36,6 +61,7 @@
   let cajonAbierto = false;
   let nuevoAbierto = false;
   let claveMenu = '';
+  let claveBarra = '';
   let ultimaRuta = '';
   let opsBuscar = [];
   let idxBuscar = -1;
@@ -111,19 +137,154 @@
     }
   }
 
-  /* ---------- menú lateral / cajón ---------- */
+  /* ---------- menú lateral / cajón y barra inferior del módulo ---------- */
+  const icoSeccion = (sk, modIco) => ICO_SEC[sk] || modIco || 'otro';
+  const htmlIcoTab = nombre => (ICONOS_F.has(nombre)
+    ? `<span class="ico-off">${ico(nombre)}</span><span class="ico-on">${ico(nombre + 'F')}</span>`
+    : ico(nombre));
+  function numeroSeccion(modK, sk, pend) {
+    if (sk === 'hacer') return pend.hacer[modK] || 0;
+    const cont = $(CHIPS_ID[modK]);
+    if (!cont) return '';
+    const chip = cont.querySelector(`[data-sec="${CSS.escape(sk)}"] .n`);
+    return chip ? chip.textContent.trim() : '';
+  }
+
   function repintarInsignias() {
-    const nav = $('navLateral');
-    if (!nav) return;
+    const nav = $('navLateral'), barra = $('barraMod');
+    if (!nav && !barra) return;
     const p = leerPendientes();
     MODS.forEach(m => {
-      const bg = nav.querySelector(`[data-nav-badge="${m.k}"]`);
       const vg = puedeVerMod(m.k) ? (p.grupo[m.k] || 0) : 0;
-      if (bg) { bg.textContent = String(vg); bg.hidden = !vg; }
-      const bh = nav.querySelector(`[data-nav-hacer="${m.k}"]`);
       const vh = puedeVerMod(m.k) ? (p.hacer[m.k] || 0) : 0;
-      if (bh) { bh.textContent = String(vh); bh.hidden = !vh; }
+      if (nav) {
+        const bg = nav.querySelector(`[data-nav-badge="${m.k}"]`);
+        if (bg) { bg.textContent = String(vg); bg.hidden = !vg; }
+        const bh = nav.querySelector(`[data-nav-hacer="${m.k}"]`);
+        if (bh) { bh.textContent = String(vh); bh.hidden = !vh; }
+      }
+      if (barra) {
+        const bb = barra.querySelector(`[data-barra-hacer="${m.k}"]`);
+        if (bb) {
+          bb.textContent = String(vh);
+          bb.hidden = !vh;
+          const btn = bb.closest('button');
+          if (btn && btn.title) {
+            btn.setAttribute('aria-label', vh ? `${btn.title}, ${vh} ${vh === 1 ? 'pendiente' : 'pendientes'}` : btn.title);
+          }
+        }
+      }
     });
+  }
+
+  function repintarBarra(p, vista, grupos, pendInicial) {
+    const barra = $('barraMod'), tabs = $('tabs');
+    const enApp = document.body.classList.contains('en-app');
+    if (!enApp) {
+      if (tabs) tabs.hidden = true;
+      if (barra) barra.hidden = true;
+      claveBarra = '';
+      return;
+    }
+    const enMod = vista !== 'inicio';
+    if (tabs) tabs.hidden = enMod;
+    if (!barra) return;
+    barra.hidden = !enMod;
+    if (!enMod) {
+      claveBarra = '';
+      cerrarMasMod();
+      return;
+    }
+    const g = grupos.find(x => x.mod.k === vista);
+    if (!g) {
+      barra.innerHTML = '';
+      claveBarra = '';
+      return;
+    }
+    const { mod, secs, secAct } = g;
+    const activa = secAct || (secs[0] ? secs[0][0] : '');
+    const clave = JSON.stringify([p.correo || '', p.rol || '', mod.k, activa, secs]);
+    if (clave !== claveBarra) {
+      claveBarra = clave;
+      const pend = pendInicial || leerPendientes();
+      const visibles = secs.slice(0, 3);
+      const restantes = secs.slice(3);
+      const secMasAct = restantes.find(([sk]) => sk === activa);
+      barra.setAttribute('aria-label', `Partes de ${mod.n}`);
+
+      const btnInicio = `<button class="tab" type="button" data-mod="inicio" aria-label="Inicio" title="Inicio"><span class="tab-ico">${ico('inicio')}</span><span class="tab-lbl">Inicio</span></button>`;
+      const btnsSecs = visibles.map(([sk, sn]) => {
+        const act = activa === sk;
+        const ic = icoSeccion(sk, mod.ico);
+        const vh = sk === 'hacer' ? (pend.hacer[mod.k] || 0) : 0;
+        const badge = sk === 'hacer'
+          ? `<span class="badge" data-barra-hacer="${mod.k}"${vh ? '' : ' hidden'}>${vh || 0}</span>`
+          : '';
+        const ariaLbl = sk === 'hacer' && vh ? `${sn}, ${vh} ${vh === 1 ? 'pendiente' : 'pendientes'}` : sn;
+        return `<button class="tab" type="button" data-mod="${mod.k}" data-sec="${esH(sk)}"${act ? ' aria-current="page"' : ''} aria-label="${esH(ariaLbl)}" title="${esH(sn)}"><span class="tab-ico">${htmlIcoTab(ic)}${badge}</span><span class="tab-lbl">${esH(sn)}</span></button>`;
+      }).join('');
+      const btnMas = restantes.length
+        ? `<button class="tab${secMasAct ? ' en-mas' : ''}" type="button" data-mas-mod="${mod.k}" aria-haspopup="dialog" aria-controls="shMasMod" aria-label="${esH(secMasAct ? `Más opciones (actual: ${secMasAct[1]})` : `Más opciones de ${mod.n}`)}" title="Más opciones"><span class="tab-ico">${ico('opciones')}</span><span class="tab-lbl">Más</span></button>`
+        : '';
+
+      barra.innerHTML = `<div class="tabs-in">${btnInicio}${btnsSecs}${btnMas}</div>`;
+    }
+  }
+
+  /* ---------- hoja «Más» del módulo (#shMasMod) ---------- */
+  function abrirMasMod(btnOrigen) {
+    const A = App(), bd = $('shMasMod'), cuerpo = $('masModCuerpo'), tit = $('shMasModT');
+    if (!A || !A.S || !A.S.persona || !bd || !cuerpo) return;
+    const vista = A.S.vista || 'inicio';
+    const mod = MODS.find(m => m.k === vista);
+    if (!mod) return;
+    const secs = modSecciones(mod), restantes = secs.slice(3);
+    if (!restantes.length) return;
+    cerrarCajon(false);
+    cerrarNuevo(false);
+    const secAct = modSeccionActual(mod) || (secs[0] ? secs[0][0] : '');
+    const pend = leerPendientes();
+    if (tit) tit.textContent = `Más en ${mod.n}`;
+
+    const htmlRest = restantes.map(([sk, sn]) => {
+      const act = secAct === sk;
+      const n = numeroSeccion(mod.k, sk, pend);
+      const cnt = n ? `<span class="mas-mod-cnt">${esH(n)}</span>` : '';
+      return `<button type="button" class="mas-mod-it" data-mod="${mod.k}" data-sec="${esH(sk)}"${act ? ' aria-current="page"' : ''}>
+        <span class="mas-mod-ico" aria-hidden="true">${ico(icoSeccion(sk, mod.ico))}</span>
+        <span class="mas-mod-txt">${esH(sn)}</span>
+        ${cnt}
+        <span class="mas-mod-ir" aria-hidden="true">${ico(act ? 'check' : 'flecha')}</span>
+      </button>`;
+    }).join('');
+
+    const otrosMods = MODS.filter(m => m.k !== mod.k && puedeVerMod(m.k));
+    const htmlOtros = `<button type="button" class="mas-mod-it" data-mod="inicio">
+        <span class="mas-mod-ico" aria-hidden="true">${ico('inicio')}</span>
+        <span class="mas-mod-txt">Inicio</span>
+        <span class="mas-mod-ir" aria-hidden="true">${ico('flecha')}</span>
+      </button>` + otrosMods.map(m => {
+        const vg = pend.grupo[m.k] || 0;
+        const cnt = vg ? `<span class="mas-mod-cnt">${vg}</span>` : '';
+        return `<button type="button" class="mas-mod-it" data-mod="${m.k}">
+          <span class="mas-mod-ico" aria-hidden="true">${ico(m.ico)}</span>
+          <span class="mas-mod-txt">${esH(m.n)}</span>
+          ${cnt}
+          <span class="mas-mod-ir" aria-hidden="true">${ico('flecha')}</span>
+        </button>`;
+      }).join('');
+
+    cuerpo.innerHTML = `<div class="mas-mod-grupo">${htmlRest}</div><div class="mas-mod-grupo"><div class="mas-mod-lbl">Ir a otro módulo</div>${htmlOtros}</div>`;
+    if (btnOrigen && document.activeElement !== btnOrigen) {
+      try { btnOrigen.focus({ preventScroll: true }); } catch (e) {}
+    }
+    A.abrirHoja('shMasMod');
+  }
+
+  function cerrarMasMod() {
+    const A = App();
+    if (A && typeof A.cerrarHoja === 'function') A.cerrarHoja('shMasMod');
+    else if ($('shMasMod')) $('shMasMod').hidden = true;
   }
 
   function actualizarTemaNav() {
@@ -168,9 +329,11 @@
       grupos.map(g => [g.mod.k, g.secAct, g.secs])
     ]);
 
+    let pendRepintar = null;
     if (clave !== claveMenu) {
       claveMenu = clave;
-      const pend = leerPendientes();
+      pendRepintar = leerPendientes();
+      const pend = pendRepintar;
       const tInfo = TEMA_INFO[tm] || TEMA_INFO.auto;
 
       const htmlInicio = `<button type="button" class="nav-item nav-inicio" data-mod="inicio"${vista === 'inicio' ? ' aria-current="page"' : ''}>
@@ -230,6 +393,7 @@
       actualizarTemaNav();
     }
 
+    repintarBarra(p, vista, grupos, pendRepintar);
     actualizarBotonNuevo();
     actualizarHash();
     refrescarBuscarAbierto();
@@ -475,7 +639,9 @@
     cerrarCajon(false);
     cerrarNuevo(false);
     cerrarBuscar();
+    cerrarMasMod();
     claveMenu = '';
+    claveBarra = '';
     ultimaRuta = '';
   }
 
@@ -490,6 +656,29 @@
     const btnMenu = $('btnMenu'), fondo = $('navFondo'), nav = $('navLateral');
     const btnBuscar = $('btnBuscar'), qEl = $('qGlobal'), listaBuscar = $('buscarLista'), btnLimpiar = $('btnLimpiarBuscar');
     const btnNuevo = $('btnNuevo'), menuNuevo = $('menuNuevo');
+    const barraMod = $('barraMod'), masCuerpo = $('masModCuerpo');
+
+    if (barraMod) {
+      barraMod.addEventListener('click', e => {
+        const mas = e.target.closest('[data-mas-mod]');
+        if (mas) { abrirMasMod(mas); return; }
+        const btn = e.target.closest('.tab[data-mod]');
+        if (!btn) return;
+        const A = App();
+        if (!A || !A.irA) return;
+        A.irA(btn.dataset.mod, btn.dataset.sec || '');
+      });
+    }
+    if (masCuerpo) {
+      masCuerpo.addEventListener('click', e => {
+        const it = e.target.closest('.mas-mod-it[data-mod]');
+        if (!it) return;
+        const A = App();
+        if (!A || !A.irA) return;
+        cerrarMasMod();
+        A.irA(it.dataset.mod, it.dataset.sec || '');
+      });
+    }
 
     if (btnMenu) btnMenu.addEventListener('click', () => { if (cajonAbierto) cerrarCajon(true); else abrirCajon(); });
     if (fondo) fondo.addEventListener('click', () => cerrarCajon(true));
@@ -617,9 +806,14 @@
       }
     });
 
-    // Al pasar de teléfono a PC se limpia el estado de cajón móvil.
+    // Al pasar de teléfono a PC se limpia el estado de cajón móvil y hoja «Más».
     if (MQ_PC && MQ_PC.addEventListener) {
-      MQ_PC.addEventListener('change', () => { if (esPC() && cajonAbierto) cerrarCajon(false); });
+      MQ_PC.addEventListener('change', () => {
+        if (esPC()) {
+          if (cajonAbierto) cerrarCajon(false);
+          cerrarMasMod();
+        }
+      });
     }
 
     // Si cambia el tema desde el encabezado o desde «Más», se actualiza el texto del ítem.
@@ -630,6 +824,6 @@
   else conectar();
 
   window.Nav = Object.freeze({
-    repintar, repintarInsignias, abrirCajon, cerrarCajon, abrirBuscar, cerrarBuscar, abrirNuevo, cerrarNuevo, cerrarTodo, manejarEscape
+    repintar, repintarInsignias, abrirCajon, cerrarCajon, abrirBuscar, cerrarBuscar, abrirNuevo, cerrarNuevo, abrirMasMod, cerrarMasMod, cerrarTodo, manejarEscape
   });
 })();
