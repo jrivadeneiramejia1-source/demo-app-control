@@ -1,5 +1,5 @@
 # Guía completa de la app «Control»
-*(para Jeiler, escrita el 21 de noviembre de 2026 y puesta al día el 7 de diciembre de 2026. Todo en un solo lugar.)*
+*(para Jeiler, escrita el 21 de noviembre de 2026 y puesta al día el 14 de diciembre de 2026. Todo en un solo lugar.)*
 
 Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace cada rol en cada pestaña y qué tiene permitido o prohibido**. Está escrita en palabras simples. Si algo no se entiende, dímelo y lo explico mejor.
 
@@ -765,7 +765,7 @@ Todos con el mismo formato: **título grande en negrilla** arriba, una línea qu
 ## 14. Seguridad: qué protege la app y qué no
 
 ### Qué protege (y se probó)
-- **Las reglas de Firebase** son las que mandan: aunque alguien truque la pantalla, Firebase dice que no. Hay **359 pruebas** de esas reglas, incluidas pruebas de ataque.
+- **Las reglas de Firebase** son las que mandan: aunque alguien truque la pantalla, Firebase dice que no. Hay **373 pruebas** de esas reglas, incluidas pruebas de ataque.
 - **Cada módulo se lee solo con su nivel.** «Sin acceso» no lee nada.
 - **Correo confirmado obligatorio** para cuentas propias.
 - **El rol lo ponen la invitación o el código**, no la persona.
