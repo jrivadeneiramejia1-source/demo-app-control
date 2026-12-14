@@ -232,6 +232,17 @@
 
     actualizarBotonNuevo();
     actualizarHash();
+    refrescarBuscarAbierto();
+  }
+
+  // Si el buscador está abierto con texto y llegan datos nuevos (por ejemplo, justo después de entrar o con mala señal),
+  // se vuelve a buscar para que no se quede en «Sin resultados». Solo cambia la lista si los resultados cambiaron.
+  function refrescarBuscarAbierto() {
+    const bd = $('shBuscar'), qEl = $('qGlobal'), lista = $('buscarLista');
+    if (!bd || bd.hidden || !qEl || !lista || !qEl.value.trim()) return;
+    const antes = lista.textContent, idx = idxBuscar;
+    pintarBuscar(qEl.value);
+    if (lista.textContent === antes && idx >= 0 && idx < opsBuscar.length) marcarActivoBuscar(idx);
   }
 
   /* ---------- cajón móvil (< 1024 px) ---------- */

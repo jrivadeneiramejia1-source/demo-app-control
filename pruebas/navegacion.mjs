@@ -49,7 +49,13 @@ async function telefono({ ancho = 412, alto = 860, oscuro = false } = {}) {
   page.on('console', m => { if (m.type() === 'error') errores.push('consola: ' + m.text()); });
   return { ctx, page, errores };
 }
+async function abrirEjemplos(page) {
+  await page.waitForSelector('#btnEjemplo');
+  if (await page.evaluate(() => document.getElementById('panelEjemplo').hidden)) await page.click('#btnEjemplo');
+  await page.evaluate(() => { const d = document.getElementById('ejTodas'); if (d) d.open = true; });
+}
 async function entrar(page, rol) {
+  await abrirEjemplos(page);
   await page.click(`#entradaLista [data-rol="${rol}"]`);
   return hasta(page, r => !document.getElementById('vInicio').hidden && document.getElementById('avatarTop').classList.contains('av-' + r), rol);
 }

@@ -17,7 +17,7 @@
 <title>Control · demo</title>
 <script>try { var t = localStorage.getItem('cp_tema'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
 <link rel="stylesheet" href="comun.css?v=4">
-<link rel="stylesheet" href="demo.css?v=48">
+<link rel="stylesheet" href="demo.css?v=49">
 <link rel="stylesheet" href="caribe.css?v=4">
 </head>
 <body>
@@ -65,37 +65,86 @@
 
   <!-- ENTRADA -->
   <section class="view" id="vEntrada" aria-labelledby="tEntrada" hidden>
-    <img class="logo-empresa" src="iconos/logo-empresa.png?v=6" alt="Geocol Consultores S.A." width="220" height="201">
-    <div class="entrada-cab">
-      <h2 class="titulo-vista" id="tEntrada">¿Cómo entras?</h2>
+    <div class="entrada-wrap">
+      <div class="card entrada-card">
+        <div class="entrada-hero">
+          <img class="logo-empresa" src="iconos/logo-empresa.png?v=6" alt="Geocol Consultores S.A." width="96" height="88">
+          <h2 class="titulo-vista entrada-titulo" id="tEntrada">Control</h2>
+          <p class="meta entrada-sub">Equipos, inventario, vehículos y reuniones de la empresa</p>
+        </div>
+        <div class="ct-pestanas" id="ctPestanas" role="tablist" aria-label="Modo de acceso">
+          <button type="button" class="ct-tab" id="ctTabEntrar" role="tab" data-modo="entrar" aria-selected="true" aria-controls="ctPanel" tabindex="0">Iniciar sesión</button>
+          <button type="button" class="ct-tab" id="ctTabCrear" role="tab" data-modo="crear" aria-selected="false" aria-controls="ctPanel" tabindex="-1">Crear cuenta</button>
+        </div>
+        <div id="ctPanel" role="tabpanel" aria-labelledby="ctTabEntrar">
+          <form class="cuenta-form" id="ctForm" novalidate>
+            <div class="field" id="ctNombreF" hidden>
+              <label for="ctNombre">Nombre completo</label>
+              <div class="campo-ico">
+                <span class="ci-ico" data-ico="persona" aria-hidden="true"></span>
+                <input id="ctNombre" type="text" maxlength="60" autocomplete="name" aria-describedby="ctNombreAy">
+              </div>
+              <span class="meta" id="ctNombreAy">Si te invitaron, puedes dejarlo vacío: tu nombre viene en la invitación.</span>
+            </div>
+            <div class="field">
+              <label for="ctCorreo">Correo</label>
+              <div class="campo-ico">
+                <span class="ci-ico" data-ico="correo" aria-hidden="true"></span>
+                <input id="ctCorreo" type="email" maxlength="80" autocomplete="email" inputmode="email">
+              </div>
+            </div>
+            <div class="field">
+              <label for="ctClave">Clave</label>
+              <div class="campo-ico">
+                <span class="ci-ico" data-ico="candado" aria-hidden="true"></span>
+                <input id="ctClave" type="password" maxlength="60" autocomplete="current-password" aria-describedby="ctClaveAy">
+              </div>
+              <span class="meta" id="ctClaveAy" hidden>Mínimo 10 caracteres. Inventa una que solo tú sepas.</span>
+            </div>
+            <div class="field" id="ctCodigoF" hidden>
+              <label for="ctCodigo">Código de tu rol</label>
+              <div class="campo-ico">
+                <span class="ci-ico" data-ico="llave" aria-hidden="true"></span>
+                <input id="ctCodigo" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ejemplo: LOG-7KQ4-M2XP" aria-describedby="ctRolEstado ctCodigoAy">
+              </div>
+              <p class="ct-rol-estado" id="ctRolEstado" aria-live="polite" hidden></p>
+              <span class="meta" id="ctCodigoAy">Te lo da tu jefe. Si te invitaron por correo, déjalo vacío.</span>
+            </div>
+            <div class="err" id="ctErr" role="alert" hidden></div>
+            <button class="btn primary big" type="submit" id="ctBoton">Entrar</button>
+            <button class="btn ghost ct-olvide" type="button" id="ctOlvide">Olvidé mi clave</button>
+          </form>
+          <div class="ct-sep" aria-hidden="true"><span>o</span></div>
+          <button class="btn big ct-google" type="button" id="ctGoogle"><span data-ico="persona" aria-hidden="true"></span>Continuar con Google</button>
+        </div>
+      </div>
+
+      <div class="ejemplo-bloque" id="ejemploBloque">
+        <button class="btn ghost small btn-ejemplo" type="button" id="btnEjemplo" aria-expanded="false" aria-controls="panelEjemplo"><span data-ico="grupo" aria-hidden="true"></span>Probar con personas de ejemplo</button>
+        <div class="card panel-ejemplo" id="panelEjemplo" hidden>
+          <h3 class="ej-titulo">Entrar con datos de ejemplo</h3>
+          <p class="meta ej-nota">Los nombres y cargos son los del organigrama; todo lo demás es inventado. Puedes crear, editar y borrar como esa persona. Para volver a empezar, la Jefe tiene «Reiniciar los datos de prueba».</p>
+          <div class="field">
+            <label for="ejRol">Rol</label>
+            <select id="ejRol"></select>
+          </div>
+          <div class="field">
+            <label for="ejPersona">Persona</label>
+            <select id="ejPersona"></select>
+          </div>
+          <div class="ej-info" id="ejInfo">
+            <span class="ej-ve" id="ejQueVe"></span>
+            <span class="meta" id="ejCargo"></span>
+          </div>
+          <button class="btn primary big" type="button" id="ejEntrar">Entrar</button>
+          <div class="err" id="entradaErr" role="alert" hidden></div>
+          <details class="ej-todas" id="ejTodas">
+            <summary>Ver todas las personas (<span id="ejTotal">57</span>)</summary>
+            <div class="list" id="entradaLista"></div>
+          </details>
+        </div>
+      </div>
     </div>
-    <p class="meta nota-demo" id="notaDemo">Demostración: los nombres y cargos son los del organigrama de la empresa; los casos que se ven (compras, novedades, reuniones, equipos) son inventados.</p>
-    <div class="chips modo" id="entradaModo" role="group" aria-label="Forma de entrar">
-      <button type="button" class="chip" data-modo="prueba" aria-pressed="true">Personas de prueba</button>
-      <button type="button" class="chip" data-modo="cuenta" aria-pressed="false">Mi cuenta</button>
-    </div>
-    <div id="entradaPrueba">
-      <p class="meta">Las personas del organigrama de la empresa, agrupadas por área. Entra con una y cambia de persona cuando quieras desde el botón de arriba.</p>
-      <div class="list" id="entradaLista"></div>
-    </div>
-    <div id="entradaCuenta" hidden>
-      <button class="btn big" type="button" id="ctGoogle"><span data-ico="persona"></span>Continuar con Google</button>
-      <p class="meta ct-o">o con tu correo y tu clave</p>
-      <form class="card cuenta-form" id="ctForm" novalidate>
-        <b id="ctTitulo">Entrar con tu cuenta</b>
-        <div class="field"><label for="ctCorreo">Correo</label><input id="ctCorreo" type="email" maxlength="80" autocomplete="email" inputmode="email"></div>
-        <div class="field"><label for="ctClave">Clave</label><input id="ctClave" type="password" maxlength="60" autocomplete="current-password" aria-describedby="ctClaveAy"><span class="meta" id="ctClaveAy" hidden>Mínimo 10 caracteres. Inventa una que solo tú sepas.</span></div>
-        <details class="ct-codigo" id="ctCodigoD" hidden><summary>Tengo un código de rol (en vez de invitación)</summary>
-        <div class="field" id="ctNombreF"><label for="ctNombre">Tu nombre completo</label><input id="ctNombre" type="text" maxlength="60" autocomplete="name"></div>
-        <div class="field" id="ctCodigoF"><label for="ctCodigo">Código de tu rol</label><input id="ctCodigo" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ejemplo: LOG-7KQ4-M2XP" aria-describedby="ctCodigoAy"><span class="meta" id="ctCodigoAy">Te lo da tu jefe. El código decide qué puedes ver y hacer: entras con el rol del código, no con el que escojas.</span></div>
-        </details>
-        <div class="err" id="ctErr" role="alert" hidden></div>
-        <button class="btn primary big" type="submit" id="ctBoton">Entrar</button>
-        <button class="btn ghost" type="button" id="ctCambiar">Es mi primera vez: crear mi cuenta</button>
-        <button class="btn ghost" type="button" id="ctOlvide">Olvidé mi clave</button>
-      </form>
-    </div>
-    <div class="err" id="entradaErr" role="alert" hidden></div>
   </section>
 
   <!-- CUENTA SIN ROL O CON EL ACCESO PAUSADO -->
@@ -405,7 +454,7 @@
 <script src="reuniones.js?v=25"></script>
 <script src="vehiculos.js?v=33"></script>
 <script src="equipos.js?v=27"></script>
-<script src="nav.js?v=1"></script>
-<script src="app.js?v=42"></script>
+<script src="nav.js?v=2"></script>
+<script src="app.js?v=43"></script>
 </body>
 </html>

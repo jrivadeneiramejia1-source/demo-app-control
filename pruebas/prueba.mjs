@@ -70,7 +70,13 @@ async function elegirFiltro(page, cont, sel) {
   }
   await page.click(`${cont} ${sel}`);
 }
+async function abrirEjemplos(page) {
+  await page.waitForSelector('#btnEjemplo');
+  if (await page.evaluate(() => document.getElementById('panelEjemplo').hidden)) await page.click('#btnEjemplo');
+  await page.evaluate(() => { const d = document.getElementById('ejTodas'); if (d) d.open = true; });
+}
 async function entrar(page, rol) {
+  await abrirEjemplos(page);
   await page.click(`#entradaLista [data-rol="${rol}"]`);
   return hasta(page, r => !document.getElementById('vInicio').hidden && document.getElementById('avatarTop').classList.contains('av-' + r), rol);
 }
@@ -111,7 +117,11 @@ try {
   }, fs.readFileSync(ruta).toString('base64'));
   const bienFormado = h => h.tituloNegrilla && h.tituloTam >= 14 && h.fuente === 'Arial' && h.encNegrilla && h.encFondo && h.encBorde && h.congelada === 4 && h.filtro;
   await t.page.goto(URL);
-  log('muestra las 57 personas agrupadas en 7 unidades, con un buscador y el aviso de qué es real y qué inventado', await hasta(t.page, () => document.querySelectorAll('#entradaLista .persona-card').length === 57 && document.querySelectorAll('#entradaLista details.grupo-personas').length === 7 && !!document.querySelector('#entradaLista .filtro-personas') && /nombres y cargos son los del organigrama/.test(document.getElementById('notaDemo').textContent) && !!document.querySelector('img.logo-empresa')));
+  log('la entrada muestra la tarjeta de acceso y NO muestra personas hasta tocar «Probar con personas de ejemplo»',
+    await hasta(t.page, () => !document.getElementById('vEntrada').hidden && !!document.querySelector('#ctForm') && document.getElementById('panelEjemplo').hidden && !!document.querySelector('img.logo-empresa'))
+    && !(await visible(t.page, '#entradaLista .persona-card')));
+  await abrirEjemplos(t.page);
+  log('muestra las 57 personas agrupadas en 7 unidades, con un buscador y el aviso de qué es real y qué inventado', await hasta(t.page, () => document.querySelectorAll('#entradaLista .persona-card').length === 57 && document.querySelectorAll('#entradaLista details.grupo-personas').length === 7 && !!document.querySelector('#entradaLista .filtro-personas') && /nombres y cargos son los del organigrama/.test(document.querySelector('#panelEjemplo .ej-nota').textContent) && !!document.querySelector('img.logo-empresa')));
   await t.page.screenshot({ path: path.join(CAPTURAS, '01b-entrada-organigrama.png'), fullPage: true });
   await t.page.fill('#entradaLista .filtro-personas', 'contab');
   log('el buscador deja solo a quien coincide («contab»: Asist. Contable, Profesional Contable y Auxiliar Contable) y abre su grupo', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).length === 3 && [...document.querySelectorAll('#entradaLista details.grupo-personas')].filter(d => !d.hidden).length === 1));
@@ -1943,10 +1953,10 @@ try {
   console.log('5b. Cuentas propias: invitaciones por Excel, correo confirmado, Google y permisos por persona');
   const salir = async () => { await t.page.click('#btnPersona'); await t.page.waitForSelector('#shPersona:not([hidden])'); await t.page.click('#btnSalir'); return hasta(t.page, () => !document.getElementById('vEntrada').hidden); };
   const salirCuenta = async () => { await t.page.click('#cuSalir'); return hasta(t.page, () => !document.getElementById('vEntrada').hidden); };
-  const aCuenta = async crear => { await t.page.click('#entradaModo [data-modo="cuenta"]'); const esCrear = /Crear/.test(await texto(t.page, '#ctBoton')); if (esCrear !== crear) await t.page.click('#ctCambiar'); };
+  const aCuenta = async crear => { await t.page.click(`#ctPestanas [data-modo="${crear ? 'crear' : 'entrar'}"]`); };
   const crearCuenta = async (correo, clave, o = {}) => {
     await aCuenta(true); await t.page.fill('#ctCorreo', correo); await t.page.fill('#ctClave', clave);
-    if (o.codigo) { await t.page.evaluate(() => { document.getElementById('ctCodigoD').open = true; }); await t.page.fill('#ctNombre', o.nombre || 'Persona Prueba'); await t.page.fill('#ctCodigo', o.codigo); }
+    if (o.codigo) { await t.page.fill('#ctNombre', o.nombre || 'Persona Prueba'); await t.page.fill('#ctCodigo', o.codigo); }
     await t.page.click('#ctBoton');
   };
   const entrarCuenta = async (correo, clave) => { await aCuenta(false); await t.page.fill('#ctCorreo', correo); await t.page.fill('#ctClave', clave); await t.page.click('#ctBoton'); };
@@ -2266,7 +2276,6 @@ try {
   log('la hoja de plantilla y la de acciones no dejan errores en pantalla', await t.page.evaluate(() => document.getElementById('genteAccErr').hidden));
   await t.page.keyboard.press('Escape'); await salir();
   log('sin errores de consola en las plantillas', t.errores.length === 0, t.errores.join(' | '));
-  await t.page.click('#entradaModo [data-modo="prueba"]');
   log('vuelve a entrar como Carolina Castillo (Jefe de prueba)', await entrar(t.page, 'jefe'));
 
   console.log('5c. Reuniones: correo, agente y tareas de cada rol');
@@ -2779,6 +2788,7 @@ try {
   await t.page.click('#btnPersona'); await t.page.waitForSelector('#shPersona:not([hidden])');
   await t.page.click('#btnSalir');
   log('Salir vuelve a la entrada', await hasta(t.page, () => !document.getElementById('vEntrada').hidden && document.getElementById('tabs').hidden));
+  await abrirEjemplos(t.page);
   await t.page.evaluate(() => { window.__fbFallarAuth = 'auth/network-request-failed'; });
   await t.page.click('#entradaLista [data-rol="carros"]');
   log('sin internet al entrar, lo dice en español', await hasta(t.page, () => !document.getElementById('entradaErr').hidden && /conexión/.test(document.getElementById('entradaErr').textContent)));
@@ -2793,7 +2803,7 @@ try {
   console.log('7. Tema oscuro, pantalla de 360 px y accesibilidad');
   for (const [nombre, op] of [['oscuro', { oscuro: true }], ['360px', { ancho: 360 }]]) {
     const x = await telefono(op);
-    await x.page.goto(URL); await x.page.waitForSelector('#entradaLista .persona-card');
+    await x.page.goto(URL); await x.page.waitForSelector('#ctForm');
     await x.page.screenshot({ path: path.join(CAPTURAS, `02-entrada-${nombre}.png`), fullPage: true });
     await entrar(x.page, 'jefe'); await datosListos(x.page); await esp(900);
     await x.page.screenshot({ path: path.join(CAPTURAS, `03-inicio-${nombre}.png`), fullPage: true });
@@ -2886,6 +2896,7 @@ try {
     const serialesEq = () => s.page.evaluate(() => [...document.querySelectorAll('#eqContenido .card.eq-card .card-title small')].map(x => x.textContent.trim()).sort());
 
     await s.page.goto(URL);
+    await abrirEjemplos(s.page);
     await s.page.waitForSelector('#entradaLista .agrupar-personas');
     await s.page.selectOption('#entradaLista .agrupar-personas', 'sede');
     log('Sedes entrada: «Agrupar por: Sede» muestra 3 grupos (Bogotá, Riohacha, Guamal) con las 57 personas y cada tarjeta dice qué ve',
@@ -4784,7 +4795,7 @@ try {
       localStorage.setItem('__fb_usuarios', JSON.stringify(us));
     });
     const entrarRealD3 = async correo => {
-      await d3.page.click('#entradaModo [data-modo="cuenta"]');
+      await d3.page.click('#ctPestanas [data-modo="entrar"]');
       await d3.page.fill('#ctCorreo', correo);
       await d3.page.fill('#ctClave', 'clave-d3-12345');
       await d3.page.click('#ctBoton');
@@ -6338,6 +6349,159 @@ try {
     await h2.page.screenshot({ path: path.join(CAPTURAS, '121-consultar-flecha-360px-oscuro.png') });
     log('21. Fase H: sin errores de consola ni salidas a internet', h1.errores.length === 0 && h2.errores.length === 0, h1.errores.concat(h2.errores).join(' | '));
     await h2.ctx.close();
+  }
+
+  console.log('22. Fase H2: entrada clara (iniciar sesión primero, personas de ejemplo aparte)');
+  {
+    const correrAxeEntrada = async (page, etiqueta) => {
+      const ya = await page.evaluate(() => !!window.axe);
+      if (!ya) await page.addScriptTag({ content: fs.readFileSync(require.resolve('axe-core/axe.min.js'), 'utf8') });
+      const r = await page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] }));
+      const graves = r.violations.filter(v => ['serious', 'critical'].includes(v.impact));
+      log(`22. accesibilidad sin fallas serias en ${etiqueta}`, graves.length === 0, graves.map(g => `${g.id} (${g.impact}, ${g.nodes.length}): ${g.nodes.slice(0, 2).map(n => n.target.join(' ')).join(', ')}`).join(' | '));
+    };
+
+    // 22.1 PC 1366 px: tarjeta limpia, panel de ejemplo, filtro por rol, recuerdo en cp_ejemplo, Crear cuenta con rol en vivo
+    const ePc = await telefono({ ancho: 1366, alto: 860 });
+    await ePc.page.goto(URL);
+    await ePc.page.waitForSelector('#ctForm');
+    log('22. Entrada 1366 px: muestra la tarjeta de inicio de sesión y NO muestra personas de ejemplo',
+      await visible(ePc.page, '#ctForm') && await visible(ePc.page, '#ctGoogle') && await visible(ePc.page, '#btnEjemplo')
+      && !(await visible(ePc.page, '#panelEjemplo')) && !(await visible(ePc.page, '#entradaLista .persona-card')));
+    await ePc.page.screenshot({ path: path.join(CAPTURAS, '129-entrada-cerrada-1366.png'), fullPage: true });
+    await correrAxeEntrada(ePc.page, 'entrada cerrada 1366 px');
+
+    // Tocar #btnEjemplo abre el panel con los roles y extras esperados
+    await ePc.page.click('#btnEjemplo');
+    log('22. Tocar «Probar con personas de ejemplo» abre el panel con roles, extras que dividen rol y Soporte sin quedar vacío',
+      await hasta(ePc.page, () => {
+        if (document.getElementById('panelEjemplo').hidden) return false;
+        if (document.getElementById('btnEjemplo').getAttribute('aria-expanded') !== 'true') return false;
+        const ops = [...document.querySelectorAll('#ejRol option')].map(o => `${o.value}|${o.textContent}`);
+        return ops.some(x => x === 'gerente:general|Gerente general')
+          && ops.some(x => x === 'administrativo:encargada|Encargada de reuniones')
+          && ops.some(x => x === 'carros:todasSedes|Transporte · Ve las 3 sedes')
+          && ops.some(x => x === 'soporte|Soporte')
+          && !ops.some(x => x.startsWith('soporte:'));
+      }));
+
+    // Escoger Conductor en #ejRol
+    await ePc.page.selectOption('#ejRol', 'conductor');
+    const condInfo = await ePc.page.evaluate(() => {
+      const ops = [...document.querySelectorAll('#ejPersona option')].map(o => ({ v: o.value, t: o.textContent }));
+      return {
+        ops,
+        btn: document.getElementById('ejEntrar').textContent.trim(),
+        ve: document.getElementById('ejQueVe').textContent.trim(),
+        cargo: document.getElementById('ejCargo').textContent.trim()
+      };
+    });
+    log('22. Escoger «Conductor» en #ejRol llena #ejPersona solo con conductores y el botón dice «Entrar como Conductor»',
+      condInfo.ops.length >= 2 && condInfo.ops.every(o => o.v.startsWith('conductor.') && / · /.test(o.t))
+      && condInfo.btn === 'Entrar como Conductor' && condInfo.ve.length > 0 && condInfo.cargo.length > 0,
+      JSON.stringify(condInfo));
+    await ePc.page.evaluate(() => window.scrollTo(0, 0));
+    await esp(220);
+    await ePc.page.screenshot({ path: path.join(CAPTURAS, '130-entrada-ejemplo-1366.png'), fullPage: true });
+    await correrAxeEntrada(ePc.page, 'entrada con panel de ejemplo 1366 px');
+
+    // Entrar como ese conductor y al volver a salir recuerda el rol y vuelve a «Iniciar sesión»
+    const correoCond = condInfo.ops[0].v;
+    await ePc.page.click('#ejEntrar');
+    log('22. «Entrar como Conductor» deja la app abierta como ese conductor',
+      await hasta(ePc.page, c => !document.getElementById('vInicio').hidden && window.App.S.persona && window.App.S.persona.correo === c && document.getElementById('avatarTop').classList.contains('av-conductor'), correoCond));
+    await ePc.page.click('#btnPersona'); await ePc.page.waitForSelector('#shPersona:not([hidden])');
+    await ePc.page.click('#btnSalir');
+    await hasta(ePc.page, () => !document.getElementById('vEntrada').hidden);
+    await ePc.page.click('#btnEjemplo');
+    const recordado = await ePc.page.evaluate(() => ({
+      rol: document.getElementById('ejRol').value,
+      persona: document.getElementById('ejPersona').value,
+      btn: document.getElementById('ejEntrar').textContent.trim(),
+      tabEntrar: document.getElementById('ctTabEntrar').getAttribute('aria-selected')
+    }));
+    log('22. Al volver a salir, vuelve a «Iniciar sesión» y el panel recuerda «Conductor»',
+      recordado.rol === 'conductor' && recordado.persona === correoCond && recordado.btn === 'Entrar como Conductor' && recordado.tabEntrar === 'true',
+      JSON.stringify(recordado));
+
+    // Cambiar a «Crear cuenta» con flecha derecha en las pestañas y probar el código en vivo
+    await ePc.page.click('#btnEjemplo'); // cierra el panel para la captura limpia de Crear cuenta
+    await ePc.page.focus('#ctTabEntrar');
+    await ePc.page.keyboard.press('ArrowRight');
+    log('22. Flecha derecha en #ctPestanas cambia a «Crear cuenta» y mantiene visible «Continuar con Google»',
+      await hasta(ePc.page, () => document.getElementById('ctTabCrear').getAttribute('aria-selected') === 'true' && !document.getElementById('ctCodigoF').hidden && !document.getElementById('ctNombreF').hidden)
+      && await visible(ePc.page, '#ctGoogle'));
+
+    await ePc.page.fill('#ctCodigo', 'GER-123');
+    const incomp = await ePc.page.evaluate(() => document.getElementById('ctRolEstado').hidden && document.getElementById('ctRolEstado').textContent === '');
+    await ePc.page.fill('#ctCodigo', 'ger prue ba23');
+    const valido = await ePc.page.evaluate(() => ({
+      hidden: document.getElementById('ctRolEstado').hidden,
+      txt: document.getElementById('ctRolEstado').textContent.trim(),
+      ok: document.getElementById('ctRolEstado').classList.contains('ok')
+    }));
+    await ePc.page.screenshot({ path: path.join(CAPTURAS, '131-entrada-crear-rol-1366.png'), fullPage: true });
+    await correrAxeEntrada(ePc.page, 'entrada Crear cuenta con rol 1366 px');
+
+    await ePc.page.fill('#ctCodigo', 'ZZZ-1234-5678');
+    const invalido = await ePc.page.evaluate(() => ({
+      hidden: document.getElementById('ctRolEstado').hidden,
+      txt: document.getElementById('ctRolEstado').textContent.trim(),
+      mal: document.getElementById('ctRolEstado').classList.contains('mal')
+    }));
+    log('22. En «Crear cuenta»: incompleto queda vacío, código válido muestra «Rol: Gerente» (acepta minúsculas y espacios) y uno inválido completo muestra el aviso',
+      incomp && !valido.hidden && valido.txt === 'Rol: Gerente' && valido.ok
+      && !invalido.hidden && /no es de ningún rol/.test(invalido.txt) && invalido.mal,
+      JSON.stringify({ incomp, valido, invalido }));
+    log('22. Entrada 1366 px: sin errores de consola', ePc.errores.length === 0, ePc.errores.join(' | '));
+    await ePc.ctx.close();
+
+    // 22.2 Teléfono 412 px (claro): capturas cerrada, panel abierto, crear cuenta con rol
+    const eMov = await telefono({ ancho: 412, alto: 860 });
+    await eMov.page.goto(URL);
+    await eMov.page.waitForSelector('#ctForm');
+    await eMov.page.screenshot({ path: path.join(CAPTURAS, '132-entrada-cerrada-412.png'), fullPage: true });
+    await eMov.page.click('#btnEjemplo');
+    await eMov.page.selectOption('#ejRol', 'conductor');
+    await eMov.page.evaluate(() => window.scrollTo(0, 0));
+    await esp(220);
+    await eMov.page.screenshot({ path: path.join(CAPTURAS, '133-entrada-ejemplo-412.png'), fullPage: true });
+    await eMov.page.click('#btnEjemplo');
+    await eMov.page.click('#ctPestanas [data-modo="crear"]');
+    await eMov.page.fill('#ctCodigo', 'GER-7KQ4-M2XP');
+    await eMov.page.screenshot({ path: path.join(CAPTURAS, '134-entrada-crear-rol-412.png'), fullPage: true });
+    log('22. Entrada 412 px: sin desborde ni errores de consola',
+      await eMov.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1) && eMov.errores.length === 0,
+      eMov.errores.join(' | '));
+    await eMov.ctx.close();
+
+    // 22.3 360 px oscuro: sin desborde y axe sin fallas serias en los 3 estados
+    const eOsc = await telefono({ ancho: 360, alto: 800, oscuro: true });
+    await eOsc.page.goto(URL);
+    await eOsc.page.waitForSelector('#ctForm');
+    const desbCerrada = await eOsc.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await eOsc.page.screenshot({ path: path.join(CAPTURAS, '135-entrada-cerrada-360-oscuro.png'), fullPage: true });
+    await correrAxeEntrada(eOsc.page, 'entrada cerrada 360 px oscuro');
+
+    await eOsc.page.click('#btnEjemplo');
+    await eOsc.page.selectOption('#ejRol', 'conductor');
+    await eOsc.page.evaluate(() => window.scrollTo(0, 0));
+    await esp(220);
+    const desbPanel = await eOsc.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await eOsc.page.screenshot({ path: path.join(CAPTURAS, '136-entrada-ejemplo-360-oscuro.png'), fullPage: true });
+    await correrAxeEntrada(eOsc.page, 'entrada panel ejemplo 360 px oscuro');
+
+    await eOsc.page.click('#btnEjemplo');
+    await eOsc.page.click('#ctPestanas [data-modo="crear"]');
+    await eOsc.page.fill('#ctCodigo', 'GER-7KQ4-M2XP');
+    const desbCrear = await eOsc.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1);
+    await eOsc.page.screenshot({ path: path.join(CAPTURAS, '137-entrada-crear-rol-360-oscuro.png'), fullPage: true });
+    await correrAxeEntrada(eOsc.page, 'entrada Crear cuenta 360 px oscuro');
+
+    log('22. 360 px oscuro: entrada cerrada, panel abierto y Crear cuenta sin desborde ni errores de consola',
+      desbCerrada && desbPanel && desbCrear && eOsc.errores.length === 0,
+      JSON.stringify({ desbCerrada, desbPanel, desbCrear, errores: eOsc.errores }));
+    await eOsc.ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

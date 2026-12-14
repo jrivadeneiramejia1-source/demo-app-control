@@ -142,24 +142,110 @@
     });
   }
   const hayPrueba = () => window.PERSONAS_PRUEBA !== false;
+  const CLAVE_EJEMPLO = 'cp_ejemplo';
+  let ejOps = [];
+  function leerEjemplo() {
+    try { const d = JSON.parse(localStorage.getItem(CLAVE_EJEMPLO) || '{}'); return d && typeof d === 'object' ? d : {}; }
+    catch (e) { return {}; }
+  }
+  function guardarEjemplo(rol, correo) {
+    try { localStorage.setItem(CLAVE_EJEMPLO, JSON.stringify({ rol: rol || '', correo: correo || '' })); }
+    catch (e) {}
+  }
+  // Opciones del desplegable «Rol» en el panel de ejemplo: roles de DEMO.ROLES en orden, más los extras
+  // que dividen a un mismo rol entre personas con y sin ese extra (ej. Gerente general, Transporte · Ve las 3 sedes).
+  function opcionesRolEjemplo() {
+    const ps = window.DEMO.PERSONAS || [], ops = [];
+    window.DEMO.ROLES.forEach(r => {
+      const delRol = ps.filter(p => p.rol === r.rol);
+      if (!delRol.length) return;
+      const extrasSplit = (window.DEMO.EXTRAS || []).filter(e =>
+        e.roles.includes(r.rol) &&
+        delRol.some(p => (p.extras || []).includes(e.id)) &&
+        delRol.some(p => !(p.extras || []).includes(e.id))
+      );
+      const idsSplit = extrasSplit.map(e => e.id);
+      const base = delRol.filter(p => !(p.extras || []).some(x => idsSplit.includes(x)));
+      if (base.length) ops.push({ clave: r.rol, etiqueta: r.rolTxt, personas: base });
+      extrasSplit.forEach(e => {
+        const con = delRol.filter(p => (p.extras || []).includes(e.id));
+        if (!con.length) return;
+        const nombre = /^ve /i.test(e.txt) ? `${r.rolTxt} · ${e.txt}` : e.txt;
+        ops.push({ clave: `${r.rol}:${e.id}`, etiqueta: nombre, personas: con });
+      });
+    });
+    return ops;
+  }
+  function actualizarInfoEjemplo() {
+    const op = ejOps.find(x => x.clave === $('ejRol').value) || ejOps[0];
+    const p = op && (op.personas.find(x => x.correo === $('ejPersona').value) || op.personas[0]);
+    $('ejQueVe').textContent = p ? window.DEMO.queVe(p) : '';
+    $('ejCargo').textContent = p ? p.cargo : '';
+    $('ejEntrar').innerHTML = ico('flecha') + (op ? `Entrar como ${esH(op.etiqueta)}` : 'Entrar');
+    $('ejEntrar').disabled = !p;
+  }
+  function pintarPersonasEjemplo(correoGuardado) {
+    const op = ejOps.find(x => x.clave === $('ejRol').value) || ejOps[0];
+    if (!op) { $('ejPersona').innerHTML = ''; actualizarInfoEjemplo(); return; }
+    $('ejPersona').innerHTML = op.personas.map(p => `<option value="${esH(p.correo)}">${esH(p.nombre)} · ${esH(window.DEMO.sedeDe(p))}</option>`).join('');
+    const elegida = correoGuardado && op.personas.some(p => p.correo === correoGuardado) ? correoGuardado : op.personas[0].correo;
+    $('ejPersona').value = elegida;
+    actualizarInfoEjemplo();
+  }
+  function pintarEjemplo() {
+    ejOps = opcionesRolEjemplo();
+    const guardado = leerEjemplo();
+    $('ejRol').innerHTML = ejOps.map(o => `<option value="${esH(o.clave)}">${esH(o.etiqueta)}</option>`).join('');
+    const rol = guardado.rol && ejOps.some(o => o.clave === guardado.rol) ? guardado.rol : (ejOps[0] ? ejOps[0].clave : '');
+    if (rol) $('ejRol').value = rol;
+    pintarPersonasEjemplo(guardado.correo);
+  }
   function pintarEntrada() {
-    $('entradaLista').innerHTML = hayPrueba() ? porUnidad('', true) : '';
-    if (!hayPrueba()) modoEntrada = 'cuenta';
-    $('entradaModo').hidden = !hayPrueba();
+    const conPrueba = hayPrueba();
+    $('ejemploBloque').hidden = !conPrueba;
+    $('panelEjemplo').hidden = true;
+    $('btnEjemplo').setAttribute('aria-expanded', 'false');
+    if ($('ejTodas')) $('ejTodas').open = false;
+    if ($('ejTotal')) $('ejTotal').textContent = String((window.DEMO.PERSONAS || []).length);
+    $('entradaLista').innerHTML = conPrueba ? porUnidad('', true) : '';
+    if (conPrueba) pintarEjemplo();
     pintarModoEntrada();
   }
   /* --- Entrar con cuenta propia (correo, clave y el código del rol) --- */
-  let modoEntrada = 'prueba', modoCuenta = 'entrar';
+  let modoCuenta = 'entrar';
+  function actualizarRolCodigo() {
+    const el = $('ctRolEstado'); if (!el) return;
+    if (modoCuenta !== 'crear') { el.textContent = ''; el.hidden = true; el.className = 'ct-rol-estado'; return; }
+    const val = $('ctCodigo').value || '';
+    const alnum = val.toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (alnum.length < 11) { el.textContent = ''; el.hidden = true; el.className = 'ct-rol-estado'; return; }
+    const rol = window.DEMO.rolDeCodigo(nube.limpiarCodigo(val));
+    const r = rol && window.DEMO.rolDe(rol);
+    if (r) {
+      el.textContent = `Rol: ${r.rolTxt}`;
+      el.className = 'ct-rol-estado ok';
+      el.hidden = false;
+    } else {
+      el.textContent = 'Ese código no es de ningún rol: revísalo con tu jefe';
+      el.className = 'ct-rol-estado mal';
+      el.hidden = false;
+    }
+  }
   function pintarModoEntrada() {
-    document.querySelectorAll('#entradaModo [data-modo]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.modo === modoEntrada)));
-    $('entradaPrueba').hidden = modoEntrada !== 'prueba';
-    $('entradaCuenta').hidden = modoEntrada !== 'cuenta';
     const crear = modoCuenta === 'crear';
-    $('ctCodigoD').hidden = !crear; $('ctClaveAy').hidden = !crear; $('ctOlvide').hidden = crear;
+    document.querySelectorAll('#ctPestanas [data-modo]').forEach(b => {
+      const act = b.dataset.modo === modoCuenta;
+      b.setAttribute('aria-selected', String(act));
+      b.tabIndex = act ? 0 : -1;
+    });
+    $('ctPanel').setAttribute('aria-labelledby', crear ? 'ctTabCrear' : 'ctTabEntrar');
+    $('ctNombreF').hidden = !crear;
+    $('ctCodigoF').hidden = !crear;
+    $('ctClaveAy').hidden = !crear;
+    $('ctOlvide').hidden = crear;
     $('ctClave').autocomplete = crear ? 'new-password' : 'current-password';
     $('ctBoton').innerHTML = ico(crear ? 'mas' : 'flecha') + (crear ? 'Crear mi cuenta' : 'Entrar');
-    $('ctCambiar').textContent = crear ? 'Ya tengo cuenta: entrar' : 'Es mi primera vez: crear mi cuenta';
-    $('ctTitulo').textContent = crear ? 'Crear tu cuenta (con el correo con el que te invitaron)' : 'Entrar con tu cuenta';
+    actualizarRolCodigo();
   }
   async function enviarCuenta() {
     if (S.entrando) return;
@@ -171,7 +257,7 @@
     if (!clave) return falla('Escribe la clave.', 'ctClave');
     if (crear && clave.length < 10) return falla('La clave debe tener al menos 10 caracteres. Inventa una que solo tú sepas.', 'ctClave');
     // El código es opcional: si no lo escribes, la app busca la invitación que la Jefe hizo a tu correo.
-    const conCodigo = crear && $('ctCodigoD').open && !!$('ctCodigo').value.trim();
+    const conCodigo = crear && !!$('ctCodigo').value.trim();
     if (conCodigo && nombre.length < 3) return falla('Escribe tu nombre completo.', 'ctNombre');
     if (conCodigo && !window.DEMO.rolDeCodigo(codigo)) return falla('Escribe el código de tu rol tal cual te lo dieron (ejemplo: LOG-7KQ4-M2XP).', 'ctCodigo');
     S.entrando = true; $('ctBoton').disabled = true;
@@ -225,6 +311,8 @@
     S.entrando = true;
     const err = $('entradaErr'); err.hidden = true;
     document.querySelectorAll('.persona-card').forEach(b => { b.setAttribute('aria-busy', b === boton ? 'true' : 'false'); });
+    const esBtn = boton && !boton.classList.contains('persona-card');
+    if (esBtn) { boton.disabled = true; boton.setAttribute('aria-busy', 'true'); }
     try {
       const p = await nube.entrar(correo);
       if (S.persona && S.persona.correo === p.correo) cerrarHoja('shPersona');
@@ -234,6 +322,7 @@
     } finally {
       S.entrando = false;
       document.querySelectorAll('.persona-card').forEach(b => b.removeAttribute('aria-busy'));
+      if (esBtn) { boton.disabled = false; boton.removeAttribute('aria-busy'); }
     }
   }
 
@@ -259,7 +348,12 @@
       S.claveAcceso = claveAcceso;
     }
     if (!p || !(p.sinPerfil || p.sinAcceso || p.sinConfirmar)) S.errCuenta = '';
-    if (!p) { $('cuNombre').value = ''; $('cuCodigo').value = ''; $('ctNombre').value = ''; $('ctCodigo').value = ''; $('ctCodigoD').open = false; }
+    if (!p) {
+      $('cuNombre').value = ''; $('cuCodigo').value = ''; $('ctNombre').value = ''; $('ctCodigo').value = '';
+      $('ctErr').textContent = ''; $('ctErr').hidden = true;
+      $('entradaErr').textContent = ''; $('entradaErr').hidden = true;
+      modoCuenta = 'entrar';
+    }
     if (!p) { S.persona = null; S.registrando = null; S.pendienteCodigo = null; error(S.motivoSalida || ''); S.motivoSalida = ''; pintarEntrada(); mostrar('vEntrada'); return; }
     if (p.sinPerfil || p.sinAcceso || p.sinConfirmar) {
       S.persona = null;
@@ -749,8 +843,44 @@
     $('btnSalir').onclick = salirConLimpieza;
     // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
     $('btnGente').onclick = abrirGente;
-    $('entradaModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modoEntrada = b.dataset.modo; $('entradaErr').hidden = true; pintarModoEntrada(); });
-    $('ctCambiar').onclick = () => { modoCuenta = modoCuenta === 'crear' ? 'entrar' : 'crear'; $('ctErr').hidden = true; pintarModoEntrada(); };
+    $('ctPestanas').addEventListener('click', e => {
+      const b = e.target.closest('[data-modo]'); if (!b) return;
+      modoCuenta = b.dataset.modo === 'crear' ? 'crear' : 'entrar';
+      $('ctErr').hidden = true;
+      pintarModoEntrada();
+    });
+    $('ctPestanas').addEventListener('keydown', e => {
+      if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+      const tabs = [...$('ctPestanas').querySelectorAll('[role="tab"]')];
+      const i = tabs.indexOf(document.activeElement);
+      if (i < 0) return;
+      e.preventDefault();
+      const sig = e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : (i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length;
+      modoCuenta = tabs[sig].dataset.modo === 'crear' ? 'crear' : 'entrar';
+      $('ctErr').hidden = true;
+      pintarModoEntrada();
+      tabs[sig].focus();
+    });
+    $('ctCodigo').addEventListener('input', actualizarRolCodigo);
+    $('btnEjemplo').onclick = () => {
+      const abrir = $('panelEjemplo').hidden;
+      $('panelEjemplo').hidden = !abrir;
+      $('btnEjemplo').setAttribute('aria-expanded', String(abrir));
+      if (abrir) { $('entradaErr').hidden = true; $('ejRol').focus(); }
+    };
+    $('ejRol').addEventListener('change', () => {
+      pintarPersonasEjemplo('');
+      guardarEjemplo($('ejRol').value, $('ejPersona').value);
+    });
+    $('ejPersona').addEventListener('change', () => {
+      actualizarInfoEjemplo();
+      guardarEjemplo($('ejRol').value, $('ejPersona').value);
+    });
+    $('ejEntrar').onclick = () => {
+      const correo = $('ejPersona').value; if (!correo) return;
+      guardarEjemplo($('ejRol').value, correo);
+      entrarComo(correo, $('ejEntrar'));
+    };
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });
     $('cuentaForm').addEventListener('submit', e => { e.preventDefault(); guardarCodigo(); });
     $('cuSalir').onclick = salirConLimpieza;
