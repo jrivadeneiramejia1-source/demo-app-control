@@ -9,7 +9,7 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**359 pruebas**, todas bien en dos corridas seguidas el 7 de diciembre de 2026) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**373 pruebas**, todas bien en la corrida del 14 de diciembre de 2026) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
 | La app con navegador | Playwright (`pruebas/prueba.mjs`; 867 bien y 0 mal en la última pasada) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló
@@ -156,6 +156,16 @@ Las fotos de novedades, tanqueos, salidas y llegadas, la factura de una compra y
 - **Límite que queda:** el sello y las coordenadas los pone la app del teléfono; una persona con conocimientos podría falsear el GPS o la hora del teléfono. Por eso existe `servidorEn` (la hora del servidor no se falsea). En la demo todas las coordenadas de ejemplo son inventadas.
 - **Pruebas:** `pruebas/camara.mjs` (con cámara y GPS falsos del navegador) y las pruebas de ataque de `pruebas/reglas.mjs`.
 - **Publicar reglas y app JUNTAS** (las reglas nuevas con la app vieja no dañan nada porque los campos son opcionales; la app nueva con reglas viejas falla al guardar fotos con `fotoInfo`).
+
+## Octava revisión: sedes, informe semanal y cámara del teléfono
+Planes en `.planes/plan-sedes-perfiles-camara.md` y `.planes/plan-informes-reunion.md`. Todo lo siguiente lo **cumplen las reglas de Firebase**, no solo la pantalla (con pruebas en `pruebas/reglas.mjs`):
+- **Sedes (Bogotá, Riohacha y Guamal) en Vehículos y Equipos:** cada documento lleva su `sede` (los viejos sin sede valen como Bogotá). Transporte y el Encargado de equipos leen y manejan **solo su sede**, salvo con el permiso extra **`todasSedes`**, que solo vale en los roles de carros y de equipos. La Jefe, el Gerente, Soporte y Consulta ven las 3. Solo la Jefe pasa un equipo de una sede a otra. La app pide las listas filtradas por sede o por conductor: **una lista sin filtro la niega Firebase**.
+- **Informes semanales (`informesSemanales`):** cada coordinador lee, escribe y envía **solo el suyo** (el `autor` no se puede cambiar); la Jefe y los Gerentes leen todos; solo se borra un borrador propio (o la Jefe). Escribir exige la función «Da informe semanal». Los textos tienen límite de 2000 letras y las cifras un máximo de 10.
+- **Cámara del teléfono:** `fotoInfo.origen` acepta ahora `telefono` (foto de la cámara nativa hecha hace menos de 3 minutos, según su fecha EXIF o la del archivo). Sigue valiendo la hora del servidor (`servidorEn`) como prueba de cuándo se guardó. Una foto de la galería queda marcada «archivo», no «teléfono».
+- **Avisos por sede:** la campana y las notificaciones al teléfono respetan la sede (`avisos.sede`, opcional).
+- **Cuadre, Consultar e informes:** son de **solo lectura** (no escriben nada en la base); calculan sobre lo que cada persona ya puede leer.
+- **Publicar reglas, app y Worker de avisos JUNTOS:** pegar `firestore.rules` en Firebase y volver a pegar `avisos/worker.js` en Cloudflare. Con reglas viejas y la app nueva fallan los informes semanales y las fotos con origen `telefono`.
+- **No se probó con servicios reales:** las reglas en el Firebase real, el Worker de avisos en Cloudflare, el cambio de sede con cuentas propias y la cámara del teléfono en teléfonos reales (Android y iPhone).
 
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).
