@@ -95,14 +95,38 @@
 
   /* ---------- pintar ---------- */
   function secciones() {
+    if (!persona() || perm() === 'no') return [];
     if (soloVer()) return [['resumen', 'Resumen'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']];
     const s = [['hacer', 'Lo que me toca'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']];
     if (esJefe() || esEncargada()) s.splice(1, 0, ['correos', 'Correos']), s.push(['resumen', 'Resumen']);
     return s;
   }
+  window.addEventListener('app:persona-cambio', () => { rolPintado = ''; seccion = ''; });
+  function iniciarRol() {
+    const p = persona(); if (!p) return;
+    const claveP = [p.rol, p.correo, perm(), esEncargada() ? '1' : '0'].join('/');
+    if (rolPintado === claveP) return;
+    rolPintado = claveP;
+    const s = secciones();
+    seccion = (s[0] && s[0][0]) || '';
+  }
+  const seccionActual = () => {
+    const s = secciones();
+    if (!s.length) return '';
+    iniciarRol();
+    return s.some(x => x[0] === seccion) ? seccion : s[0][0];
+  };
+  function irSeccion(k) {
+    if (!persona() || !secciones().some(x => x[0] === k)) return false;
+    iniciarRol();
+    seccion = k;
+    A().S.filtro.reuniones = '';
+    A().pintarTodo();
+    return true;
+  }
   /** Excel de Reuniones: las reuniones y todas sus tareas, con quién le tocaba y quién la hizo. */
   async function descargarExcel(b) {
-    b.disabled = true;
+    if (b) b.disabled = true;
     try {
       const gen = `Generado el ${A().hoyISO()}.`, E = window.Excel;
       const reuniones = D().reuniones.slice().sort(ordenFecha).map(r => ({ Comunidad: r.comunidad, Fecha: r.fecha, Hora: r.hora, Lugar: r.lugar || 'Falta el lugar', Personas: num(r.asistentes), Estado: (EST_RE[r.estado] || [r.estado])[0], Jefe: r.jefe || '',
@@ -114,17 +138,17 @@
         E.deObjetos('Tareas', 'Tareas de las reuniones', `Lo que le toca a cada persona en cada reunión, y quién ya lo hizo. ${gen}`, tareas)] });
       A().toast('Listo: Excel descargado');
     } catch (e) { A().toast('No se pudo preparar el Excel. Revisa la conexión y vuelve a intentar.'); }
-    finally { b.disabled = false; }
+    finally { if (b) b.disabled = false; }
   }
   $('btnExcelReu').addEventListener('click', e => descargarExcel(e.currentTarget));
   function pintar() {
     const App = A(), S = App.S;
     if (!S.persona) return;
-    if (rolPintado !== S.persona.rol) { rolPintado = S.persona.rol; seccion = secciones()[0][0]; }
+    iniciarRol();
     const f = S.filtro.reuniones;
     if (f === 'proximas' || f === 'realizada') seccion = f === 'proximas' ? 'proximas' : 'pasadas';
     if (f === 'pendiente' || f === 'actas') seccion = soloVer() ? 'resumen' : 'hacer';
-    if (!secciones().some(x => x[0] === seccion)) seccion = secciones()[0][0];
+    if (!secciones().some(x => x[0] === seccion)) seccion = (secciones()[0] && secciones()[0][0]) || '';
     const rs = D().reuniones, n = resumen();
     App.tablero('reuniones', [
       { k: 'r-prox', n: n.proximas, lbl: 'Próximas', icono: 'calendario', tono: 'listo', filtro: 'proximas' },
@@ -842,8 +866,7 @@
   /* ---------- eventos ---------- */
   $('reuSecciones').addEventListener('click', e => {
     const b = e.target.closest('[data-sec]'); if (!b) return;
-    seccion = b.dataset.sec; A().S.filtro.reuniones = '';
-    A().pintarTodo();
+    irSeccion(b.dataset.sec);
   });
   async function borrarDeBandeja(b) {
     const ok = await A().confirmar('¿Borrar este correo de la bandeja?', `«${b.asunto || 'Sin asunto'}». Solo se borra de la app; en el Gmail de prueba sigue.`, 'Borrar');
@@ -1137,5 +1160,72 @@
     window.Informes.abrir({ modulo: 'reuniones', titulo: 'Reuniones', sinSede: true, construir: construirInforme });
   }
 
-  window.Reuniones = Object.freeze({ pintar, resumen, tareas, limpiar, informe: construirInforme });
+  function escogerActa(pend) {
+    abrir({
+      titulo: 'Registrar acta',
+      sub: 'Escoge la reunión cuya acta vas a registrar.',
+      campos: `<div class="list">${pend.map(n => {
+        const r = reunionPorId(n.reunionId);
+        return `<button type="button" class="card" data-accion="acta" data-id="${esH(n.id)}"><span class="card-head"><span class="card-title">${esH(r ? r.comunidad : n.comunidad)}</span></span><span class="meta">${esH(r ? fechaTxt(r) : n.fechaReunion)}${r && r.lugar ? ' · ' + esH(r.lugar) : ''}</span></button>`;
+      }).join('')}</div>`
+    });
+  }
+  function acciones() {
+    if (!persona() || perm() === 'no') return [];
+    const out = [];
+    if (esJefe()) {
+      out.push({
+        k: 'correo', n: 'Registrar reunión (desde correo)', ico: 'correo',
+        hacer: () => { if (A().irA) A().irA('reuniones', 'correos'); else irSeccion('correos'); }
+      });
+    }
+    const actasPend = tareas().filter(t => t.tipo === 'acta' && puedeDecidir(t));
+    if (actasPend.length) {
+      out.push({
+        k: 'acta', n: 'Registrar acta', ico: 'hojas',
+        hacer: () => {
+          const ahoraPend = tareas().filter(t => t.tipo === 'acta' && puedeDecidir(t));
+          if (!ahoraPend.length) { A().toast('No hay actas pendientes por registrar.'); return; }
+          if (ahoraPend.length === 1) {
+            const n = ahoraPend[0];
+            if (acta(n) && accion) accion.base = Object.assign({}, n);
+          } else {
+            escogerActa(ahoraPend);
+          }
+        }
+      });
+    }
+    return out;
+  }
+  function buscarGlobal(q) {
+    if (!persona() || perm() === 'no') return [];
+    const qn = normal(q);
+    if (!qn) return [];
+    const palabras = qn.split(' ');
+    return D().reuniones
+      .filter(r => {
+        const txt = normal([r.titulo, r.comunidad, r.lugar, r.proyecto].filter(Boolean).join(' '));
+        return palabras.every(w => txt.includes(w));
+      })
+      .slice()
+      .sort((a, b) => {
+        const aa = ACTIVA.includes(a.estado) ? 0 : 1, bb = ACTIVA.includes(b.estado) ? 0 : 1;
+        return aa !== bb ? aa - bb : (aa === 0 ? ordenFecha(a, b) : ordenFecha(b, a));
+      })
+      .slice(0, 8)
+      .map(r => ({
+        titulo: r.titulo || r.comunidad || 'Reunión',
+        sub: [(EST_RE[r.estado] || [r.estado])[0], fechaTxt(r), r.lugar || 'Falta el lugar'].filter(Boolean).join(' · '),
+        ico: 'reunion',
+        abrir: () => {
+          const act = reunionPorId(r.id);
+          const sec = ACTIVA.includes(r.estado) ? 'proximas' : 'pasadas';
+          if (A().irA) A().irA('reuniones', sec);
+          else irSeccion(sec);
+          if (act) ver(act);
+        }
+      }));
+  }
+
+  window.Reuniones = Object.freeze({ pintar, resumen, tareas, limpiar, informe: construirInforme, secciones, seccion: seccionActual, irSeccion, acciones, buscar: buscarGlobal });
 })();

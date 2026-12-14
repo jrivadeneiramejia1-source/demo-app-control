@@ -49,6 +49,7 @@
   const MAX_FIRMA = 79000;
   let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], buscar = '', tipoEq = '', filtroSede = 'todas', perRes = 'mes', diaRes = '', desdeRes = '', hastaRes = '', detReg = null, buscarActa = '', buscarPers = '', hechasAbiertas = false, bajasAbiertas = false, verif = null;
   const pasaSede = x => !veTodasSedes() || filtroSede === 'todas' || sedeDe(x) === filtroSede;
+  const normE = v => String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
 
   /* ---------- datos derivados ---------- */
   const equipos = () => D().equipos.slice().sort((a, b) => String(a.serial).localeCompare(String(b.serial)));
@@ -113,7 +114,7 @@
   }
   /** Excel de Equipos: la lista de equipos y las actas de entrega (sin cédulas ni firmas: esos datos se quedan en la app). */
   async function descargarExcel(b) {
-    b.disabled = true;
+    if (b) b.disabled = true;
     try {
       const gen = `Generado el ${A().hoyISO()}.`, f = window.UI.fechaLocal, E = window.Excel;
       const equipos = D().equipos.filter(pasaSede).slice().sort((x, y) => String(x.serial).localeCompare(String(y.serial))).map(e => ({ Serial: e.serial, Sede: sedeDe(e), Tipo: e.tipo, Marca: e.marca, Modelo: e.modelo, Estado: (EST[e.estado] || [e.estado])[0],
@@ -128,7 +129,7 @@
         E.deObjetos('Actas de entrega', 'Actas de entrega', `Cada acta con lo que se entregó y cómo salió la revisión. No trae cédulas ni firmas. ${gen}`, actas)] });
       A().toast('Listo: Excel descargado');
     } catch (e) { A().toast('No se pudo preparar el Excel. Revisa la conexión y vuelve a intentar.'); }
-    finally { b.disabled = false; }
+    finally { if (b) b.disabled = false; }
   }
   $('btnExcelEq').addEventListener('click', e => descargarExcel(e.currentTarget));
   window.addEventListener('app:persona-cambio', () => { buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; rolPintado = ''; });
@@ -152,11 +153,16 @@
         <span class="meta">${rec} en Recibidos · ${baj} de baja</span></div>`;
     }).join('')}</div>`;
   }
+  function asegurarRol() {
+    const p = persona();
+    if (!p) return false;
+    const claveP = p.rol + '/' + p.correo;
+    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; }
+    return true;
+  }
   function pintar() {
     const App = A(), S = App.S;
-    if (!S.persona) return;
-    const claveP = S.persona.rol + '/' + S.persona.correo;
-    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = tipoEq = buscarActa = buscarPers = ''; filtroSede = 'todas'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; }
+    if (!asegurarRol()) return;
     const f = S.filtro.equipos;
     if (['asignado', 'bodega', 'recibido'].includes(f)) seccion = 'equipos';
     if (f === 'actas') seccion = 'actas';
@@ -627,7 +633,6 @@
     const hsAll = D().hojas.filter(h => todasSedes || sedeDe(h) === miSede);
     const tsAll = D().tareasEq.filter(t => todasSedes || sedeDe(t) === miSede);
     const idsAll = new Set(eqsAll.map(e => e.id));
-    const normE = v => String(v == null ? '' : v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
     const costoDeIds = ids => ids.reduce((s, id) => { const e = eqPorId(id); return s + (e ? Math.round(Number(e.costo) || 0) : 0); }, 0);
     const tiposDeIds = ids => Array.from(new Set(ids.map(id => (eqPorId(id) || {}).tipo).filter(Boolean)));
     const listaOrd = arr => Array.from(new Set(arr.filter(Boolean))).sort((a, b) => String(a).localeCompare(String(b), 'es'));
@@ -1553,8 +1558,7 @@
   /* ---------- eventos ---------- */
   $('eqSecciones').addEventListener('click', e => {
     const b = e.target.closest('[data-sec]'); if (!b) return;
-    seccion = b.dataset.sec; A().S.filtro.equipos = '';
-    A().pintarTodo();
+    irSeccion(b.dataset.sec);
   });
   function alTocar(e) {
     const fl = e.target.closest('[data-res-filtrar]');
@@ -2004,5 +2008,61 @@
     window.Informes.abrir({ modulo: 'equipos', titulo: 'Equipos', sedes, construir: construirInforme });
   }
 
-  window.Equipos = Object.freeze({ pintar, resumen, informe: construirInforme });
+  function seccionActual() {
+    const ss = secciones(), p = persona();
+    const claveP = p ? p.rol + '/' + p.correo : '';
+    if (claveP && rolPintado === claveP && ss.some(x => x[0] === seccion)) return seccion;
+    return ss[0] ? ss[0][0] : '';
+  }
+  function irSeccion(k) {
+    if (!persona() || perm() === 'no') return false;
+    if (!secciones().some(x => x[0] === k)) return false;
+    asegurarRol();
+    seccion = k;
+    A().S.filtro.equipos = '';
+    A().pintarTodo();
+    return true;
+  }
+  function acciones() {
+    if (!persona() || perm() === 'no') return [];
+    const out = [];
+    if (esEncargado()) {
+      out.push(
+        { k: 'entregar', n: 'Entregar', ico: 'entrega', hacer: () => { if (esEncargado()) entrega(''); } },
+        { k: 'devolver', n: 'Recibir', ico: 'devolucion', hacer: () => { if (esEncargado()) devolucion(''); } },
+        { k: 'nuevo', n: 'Registrar equipo nuevo', ico: 'mas', hacer: () => { if (esEncargado()) nuevo(); } }
+      );
+    }
+    if (programa()) {
+      out.push(
+        { k: 'programar', n: 'Programar mantenimiento o backup', ico: 'programar', hacer: () => { if (programa()) programar(); } },
+        { k: 'verificar', n: 'Verificar equipos', ico: 'codigo', hacer: () => { if (programa()) verificar(); } }
+      );
+    }
+    return out;
+  }
+  function buscarItems(q) {
+    if (!persona() || perm() === 'no') return [];
+    const nq = normE(q);
+    if (!nq) return [];
+    const ns = normSerial(q);
+    const palabras = nq.split(/\s+/).filter(Boolean);
+    const miSede = sedeDe(persona());
+    const vis = equipos().filter(e => veTodasSedes() || sedeDe(e) === miSede);
+    const exactos = [], otros = [];
+    vis.forEach(e => {
+      if (ns && normSerial(e.serial) === ns) { exactos.push(e); return; }
+      const txt = normE([e.serial, e.tipo, e.marca, e.modelo, quienTiene(e), e.asignadoA, e.proyecto, sedeDe(e)].join(' '));
+      const es = normSerial(e.serial);
+      if (palabras.every(w => { const sw = normSerial(w); return txt.includes(w) || (sw && es.includes(sw)); })) otros.push(e);
+    });
+    return exactos.concat(otros).slice(0, 8).map(e => ({
+      titulo: `${e.serial} · ${e.tipo}${e.marca ? ' ' + e.marca : ''}${e.modelo ? ' ' + e.modelo : ''}`,
+      sub: [quienTiene(e), e.proyecto, veTodasSedes() ? 'Sede ' + sedeDe(e) : ''].filter(Boolean).join(' · '),
+      ico: 'equipos',
+      abrir: () => { if (A().S.vista !== 'equipos') A().irA('equipos'); ver(e); }
+    }));
+  }
+
+  window.Equipos = Object.freeze({ pintar, resumen, informe: construirInforme, secciones, seccion: seccionActual, irSeccion, acciones, buscar: buscarItems });
 })();

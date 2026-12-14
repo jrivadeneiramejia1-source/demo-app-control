@@ -227,7 +227,7 @@ try {
   await t.page.screenshot({ path: path.join(CAPTURAS, '28-te-toca-contar.png'), fullPage: true });
   // Tabla de existencias en pantalla ancha (1280 px)
   await t.page.setViewportSize({ width: 1280, height: 860 });
-  await t.page.click('#invSecciones [data-sec="existencias"]');
+  await t.page.click('#navLateral [data-mod="inventario"][data-sec="existencias"]');
   log('a 1280 px sale el botón Tabla/Tarjetas, empieza en Tarjetas y no hay tabla', await hasta(t.page, () => !!document.querySelector('#invContenido .vista-toggle') && document.querySelector('#invContenido [data-accion="vista"][data-id="tarjetas"]').getAttribute('aria-pressed') === 'true' && !document.querySelector('#invContenido .tabla-inv')));
   await t.page.click('#invContenido [data-accion="vista"][data-id="tabla"]');
   log('al escoger «Tabla» sale la tabla con los 20 artículos, con código, bodega, mínimo, máximo, valor, clase ABC y estado', await hasta(t.page, () => { const th = [...document.querySelectorAll('#invContenido .tabla-inv thead th')].map(x => x.textContent.trim().replace(/[▲▼]/g, '').trim()); return document.querySelectorAll('#invContenido .tabla-inv tbody tr').length === 20 && ['Código', 'Artículo', 'Categoría', 'Bodega', 'Ubicación', 'Hay', 'Mín.', 'Máx.', 'Valor en bodega', 'ABC', 'Estado'].every((x, i) => th[i] === x); }));
@@ -5008,11 +5008,14 @@ try {
   {
     const f1 = await telefono({ ancho: 1120 });
     const irVistaF1 = async (vista, secCont, sec) => {
-      await f1.page.click(`.tab[data-vista="${vista}"]`);
-      await hasta(f1.page, v => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden, vista);
-      if (secCont && sec) {
-        await f1.page.click(`${secCont} [data-sec="${sec}"]`);
-        await hasta(f1.page, ([c, s]) => document.querySelector(`${c} [data-sec="${s}"]`)?.getAttribute('aria-pressed') === 'true', [secCont, sec]);
+      const grp = f1.page.locator(`#navLateral details.nav-grupo[data-mod="${vista}"]`);
+      if (await grp.count() && !(await grp.evaluate(d => d.open))) await grp.locator('summary').click();
+      if (sec) {
+        await f1.page.click(`#navLateral [data-mod="${vista}"][data-sec="${sec}"]`);
+        await hasta(f1.page, ([v, s]) => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden && document.querySelector(`#navLateral [data-mod="${v}"][data-sec="${s}"]`)?.getAttribute('aria-current') === 'page', [vista, sec]);
+      } else {
+        await f1.page.click(`#navLateral [data-mod="${vista}"]`);
+        await hasta(f1.page, v => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden, vista);
       }
       await esp(200);
     };
@@ -5381,11 +5384,14 @@ try {
   {
     const f2 = await telefono({ ancho: 1120 });
     const irVistaF2 = async (vista, secCont, sec) => {
-      await f2.page.click(`.tab[data-vista="${vista}"]`);
-      await hasta(f2.page, v => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden, vista);
-      if (secCont && sec) {
-        await f2.page.click(`${secCont} [data-sec="${sec}"]`);
-        await hasta(f2.page, ([c, s]) => document.querySelector(`${c} [data-sec="${s}"]`)?.getAttribute('aria-pressed') === 'true', [secCont, sec]);
+      const grp = f2.page.locator(`#navLateral details.nav-grupo[data-mod="${vista}"]`);
+      if (await grp.count() && !(await grp.evaluate(d => d.open))) await grp.locator('summary').click();
+      if (sec) {
+        await f2.page.click(`#navLateral [data-mod="${vista}"][data-sec="${sec}"]`);
+        await hasta(f2.page, ([v, s]) => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden && document.querySelector(`#navLateral [data-mod="${v}"][data-sec="${s}"]`)?.getAttribute('aria-current') === 'page', [vista, sec]);
+      } else {
+        await f2.page.click(`#navLateral [data-mod="${vista}"]`);
+        await hasta(f2.page, v => !document.getElementById('v' + v[0].toUpperCase() + v.slice(1)).hidden, vista);
       }
       await esp(200);
     };

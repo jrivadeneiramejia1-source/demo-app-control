@@ -69,13 +69,38 @@
   const pill = (txt, clase, icono) => `<span class="pill ${clase}">${icono ? ico(icono) : ''}${esH(txt)}</span>`;
 
   /* ---------- pantallas ---------- */
+  const moduloDe = k => ({ equipos: window.Equipos, inventario: window.Inventario, vehiculos: window.Vehiculos, reuniones: window.Reuniones })[k] || null;
+  /** Lee el hash de la dirección: `#modulo` (desde un aviso) o `#/modulo/seccion` (navegación). */
+  function leerHash(h) {
+    const raw = String(h || '').replace(/^#/, '');
+    if (!raw) return null;
+    if (raw.startsWith('/')) {
+      const partes = raw.slice(1).split('/').filter(Boolean);
+      const vista = partes[0] || '';
+      if (!VISTAS[vista]) return null;
+      let sec = '';
+      if (partes[1]) { try { sec = decodeURIComponent(partes[1]); } catch (e) { sec = partes[1]; } }
+      return { vista, sec, aviso: false };
+    }
+    if (VISTAS[raw]) return { vista: raw, sec: '', aviso: true };
+    return null;
+  }
   function mostrar(cual) {
     ['vCarga', 'vConfig', 'vEntrada', 'vCuenta'].forEach(id => { $(id).hidden = id !== cual; });
     const dentro = cual === 'app';
     Object.values(VISTAS).forEach(id => { $(id).hidden = !dentro || id !== VISTAS[S.vista]; });
+    document.body.classList.toggle('en-app', dentro);
     $('tabs').hidden = !dentro;
     $('btnPersona').hidden = !dentro;
     $('btnAvisos').hidden = !dentro;
+    if ($('btnMenu')) $('btnMenu').hidden = !dentro;
+    if ($('btnBuscar')) $('btnBuscar').hidden = !dentro;
+    if ($('navLateral')) $('navLateral').hidden = !dentro;
+    if (!dentro) {
+      if ($('btnNuevo')) $('btnNuevo').hidden = true;
+      if ($('nuevoWrap')) $('nuevoWrap').hidden = true;
+      if (window.Nav && window.Nav.cerrarTodo) window.Nav.cerrarTodo();
+    }
     document.body.style.paddingBottom = dentro ? '' : '24px';
   }
   function error(msg) { $('avisoErrorTxt').textContent = msg || ''; $('avisoError').hidden = !msg; }
@@ -247,15 +272,29 @@
     }
     S.registrando = null;
     const cambio = S.persona && S.persona.rol !== p.rol;
+    // Al cambiar de persona, la ruta #/modulo/seccion es la de la persona anterior: no se usa (cada rol empieza en su
+    // primera parte, como antes). Los enlaces de los avisos (#modulo) sí se usan siempre.
+    const otraPersona = !!(S.persona && S.persona.correo !== p.correo);
     S.persona = p;
-    // Enlace directo desde una notificación (./#inventario): abre ese módulo si la persona lo puede ver.
-    const pedida = (location.hash || '').slice(1);
-    if (VISTAS[pedida] && puedeVer(pedida)) { S.vista = pedida; try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
-    if (!puedeVer(S.vista) && S.vista !== 'inicio') S.vista = 'inicio';
+    // Enlace directo desde una notificación (./#inventario) o ruta (#/modulo/seccion): abre esa vista si la persona puede verla.
+    const leido = leerHash(location.hash);
+    const destino = leido && (leido.aviso || !otraPersona) ? leido : null;
+    let secInicial = '';
+    if (destino && (destino.vista === 'inicio' || puedeVer(destino.vista))) {
+      S.vista = destino.vista;
+      secInicial = destino.sec;
+    }
+    if (!puedeVer(S.vista) && S.vista !== 'inicio') { S.vista = 'inicio'; secInicial = ''; }
     document.querySelectorAll('.tab[data-vista]').forEach(t => { t.dataset.vista === S.vista ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current'); });
     pintarPersona();
     mostrar('app');
-    pintarTodo();
+    const modInicial = secInicial && S.vista !== 'inicio' ? moduloDe(S.vista) : null;
+    if (modInicial && typeof modInicial.irSeccion === 'function') {
+      if (!modInicial.irSeccion(secInicial)) pintarTodo();
+    } else {
+      pintarTodo();
+    }
+    if (destino && destino.aviso) { try { history.replaceState(null, '', location.pathname + location.search); } catch (e) {} }
     if (cambio) toast(`Ahora eres ${p.nombre} (${p.rolTxt})`);
     S.errorFijo = '';
     // Solo con personas de prueba se cargan o revisan los datos de ejemplo (una cuenta propia en modo real no pide entrar con Carolina Castillo).
@@ -348,6 +387,7 @@
     // Las pestañas de los módulos sin permiso no se muestran.
     document.querySelectorAll('.tab[data-vista]').forEach(t => { const k = t.dataset.vista; t.hidden = k !== 'inicio' && !puedeVer(k); });
     MODULOS.forEach(m => { const el = $('perm' + m.k[0].toUpperCase() + m.k.slice(1)); if (el) el.textContent = window.DEMO.PERMISO_TXT[permiso(m.k)]; });
+    if (window.Nav && window.Nav.repintar) window.Nav.repintar();
   }
   function abrirPersona() {
     const p = S.persona; if (!p) return;
@@ -443,7 +483,7 @@
   }
 
   /* ---------- vistas ---------- */
-  function irA(vista) {
+  function irA(vista, sec) {
     if (!VISTAS[vista]) return;
     if (vista !== 'inicio' && !puedeVer(vista)) { toast(`${S.persona.nombre} no tiene permiso para ${MODULOS.find(m => m.k === vista).n}`); return; }
     S.vista = vista;
@@ -451,17 +491,24 @@
     document.querySelectorAll('.tab[data-vista]').forEach(t => { t.dataset.vista === vista ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current'); });
     UI.entrar($(VISTAS[vista]));
     window.scrollTo(0, 0);
-    pintarTodo();
+    const mod = sec && vista !== 'inicio' ? moduloDe(vista) : null;
+    if (mod && typeof mod.irSeccion === 'function') {
+      if (!mod.irSeccion(sec)) pintarTodo();
+    } else {
+      pintarTodo();
+    }
   }
   const cargando = col => S.suscritas.has(col) && !S.llegaron.has(col);
-  /** Tocar una notificación con la app ya abierta (llega por mensaje del sw.js o porque cambió el # de la dirección): abre ese módulo. */
+  /** Tocar una notificación con la app ya abierta (llega por mensaje del sw.js o porque cambió el # de la dirección): abre ese módulo o sección. */
   function abrirDesdeAviso(url) {
     if (!S.persona) return;
-    let pedida;
-    try { pedida = (new URL(url || location.href, location.href).hash || '').slice(1); } catch (e) { return; }
-    if (!VISTAS[pedida] || !puedeVer(pedida)) return;
-    irA(pedida);
-    try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* sin limpiar la dirección */ }
+    let destino;
+    try { destino = leerHash(new URL(url || location.href, location.href).hash); } catch (e) { return; }
+    if (!destino || (destino.vista !== 'inicio' && !puedeVer(destino.vista))) return;
+    irA(destino.vista, destino.sec);
+    if (destino.aviso) {
+      try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* sin limpiar la dirección */ }
+    }
   }
   window.addEventListener('hashchange', () => abrirDesdeAviso(location.href));
   try { if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', e => { if (e.data && e.data.tipo === 'abrir') abrirDesdeAviso(e.data.url); }); } catch (e) { /* sin service worker */ }
@@ -609,6 +656,7 @@
       reuniones: rol === 'jefe' ? n.reu.conPend : n.reu.mias
     };
     Object.entries(b).forEach(([k, v]) => UI.insignia(document.querySelector(`[data-badge="${k}"]`), puedeVer(k) ? v : 0));
+    if (window.Nav && window.Nav.repintarInsignias) window.Nav.repintarInsignias();
   }
 
   /** Los datos llegan en ráfaga (una colección tras otra): se repinta una sola vez por cada 50 ms.
@@ -631,6 +679,7 @@
     ({ inicio: pintarInicio, equipos: () => window.Equipos.pintar(), inventario: () => window.Inventario.pintar(), vehiculos: () => window.Vehiculos.pintar(), reuniones: () => window.Reuniones.pintar() })[S.vista]();
     if (window.Gente) window.Gente.pintar();
     if (window.Semanal) window.Semanal.refrescar();
+    if (window.Nav && window.Nav.repintar) window.Nav.repintar();
   }
 
   /* ---------- hojas y confirmación ---------- */
@@ -666,6 +715,16 @@
     if (top._cancelar) top._cancelar(); else pedirCerrar(top);
   }
 
+  async function salirConLimpieza() {
+    cerrarHoja('shPersona');
+    if (window.Push && Push.estado() === 'activo') { try { await Push.desactivar(); } catch (e) {} }
+    await nube.salir();
+  }
+  function abrirGente() {
+    cerrarHoja('shPersona');
+    UI.cargarScript('gente.js?v=17').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
+  }
+
   /* ---------- eventos ---------- */
   function conectarEventos() {
     $('entradaLista').addEventListener('click', e => { const b = e.target.closest('[data-correo]'); if (b) entrarComo(b.dataset.correo, b); });
@@ -687,14 +746,9 @@
     document.addEventListener('click', e => { const b = e.target.closest('[data-ayuda]'); if (b) abrirAyuda(b.dataset.ayuda); });
     $('btnPersona').onclick = abrirPersona;
     $('btnAvisos').onclick = abrirAvisos;
-    const salirConLimpieza = async () => {
-      cerrarHoja('shPersona');
-      if (window.Push && Push.estado() === 'activo') { try { await Push.desactivar(); } catch (e) {} }
-      await nube.salir();
-    };
     $('btnSalir').onclick = salirConLimpieza;
     // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
-    $('btnGente').onclick = () => { cerrarHoja('shPersona'); UI.cargarScript('gente.js?v=17').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.')); };
+    $('btnGente').onclick = abrirGente;
     $('entradaModo').addEventListener('click', e => { const b = e.target.closest('[data-modo]'); if (!b) return; modoEntrada = b.dataset.modo; $('entradaErr').hidden = true; pintarModoEntrada(); });
     $('ctCambiar').onclick = () => { modoCuenta = modoCuenta === 'crear' ? 'entrar' : 'crear'; $('ctErr').hidden = true; pintarModoEntrada(); };
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });
@@ -764,7 +818,11 @@
       // Tocar el fondo oscuro cierra la hoja (salvo la confirmación, que se responde con un botón).
       if (e.target.classList && e.target.classList.contains('backdrop') && !e.target.classList.contains('confirm')) pedirCerrar(e.target);
     });
-    document.addEventListener('keydown', e => { if (e.key === 'Escape') cerrarArriba(); });
+    document.addEventListener('keydown', e => {
+      if (e.key !== 'Escape') return;
+      if (window.Nav && window.Nav.manejarEscape && window.Nav.manejarEscape()) return;
+      cerrarArriba();
+    });
     $('btnReintentar').onclick = () => location.reload();
     $('avisosTelBtns').addEventListener('click', e => { const b = e.target.closest('[data-push]'); if (b) accionPush(b.dataset.push, b); });
     $('btnActivarSi').onclick = e => accionPush('activar', e.currentTarget);
@@ -881,8 +939,9 @@
 
   /* ---------- ayudas para inventario.js ---------- */
   window.App = Object.freeze({
-    S, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, tablero, cargando, iniciales, montoGerente,
-    abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, diasHasta, lineaTiempo, informeGeneral: construirInformeGeneral, abrirInformeGeneral
+    S, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, puedeVer, tablero, cargando, iniciales, montoGerente,
+    abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, irA, abrirAyuda, abrirPersona, abrirGente, salir: salirConLimpieza, pendientes,
+    diasHasta, lineaTiempo, informeGeneral: construirInformeGeneral, abrirInformeGeneral
   });
 
   /* ---------- arranque ---------- */

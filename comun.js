@@ -46,7 +46,7 @@
       y el lector de pantalla no los lee. Solo la hoja de arriba se toca. */
   function fondoInerte() {
     const arriba = abiertos.length ? abiertos[abiertos.length - 1].el : null;
-    document.querySelectorAll('a.saltar, header.top, main, nav.tabs').forEach(x => { if (arriba) x.setAttribute('inert', ''); else x.removeAttribute('inert'); });
+    document.querySelectorAll('a.saltar, header.top, main, nav.tabs, #navLateral').forEach(x => { if (arriba) x.setAttribute('inert', ''); else x.removeAttribute('inert'); });
     abiertos.forEach(a => { if (a.el === arriba) a.el.removeAttribute('inert'); else a.el.setAttribute('inert', ''); });
   }
   function alAbrir(el) {
@@ -122,11 +122,16 @@
       b.title = `Tema ${d.k === 'auto' ? 'automático' : d.n}`;
     }
     if (avisar && typeof window.toast === 'function') window.toast(`Tema ${d.n}`);
+    window.dispatchEvent(new CustomEvent('app:tema-cambio', { detail: { tema: t } }));
+  }
+  function cambiarTema() {
+    const i = TEMAS.findIndex(x => x.k === leerTema());
+    ponerTema(TEMAS[(i + 1) % TEMAS.length].k, true);
   }
   function iniciarTema() {
     ponerTema(leerTema(), false);
     const b = document.getElementById('btnTema');
-    if (b) b.onclick = () => { const i = TEMAS.findIndex(x => x.k === leerTema()); ponerTema(TEMAS[(i + 1) % TEMAS.length].k, true); };
+    if (b) b.onclick = cambiarTema;
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', iniciarTema); else iniciarTema();
 
@@ -313,7 +318,7 @@
     const s = d.querySelector('summary'); if (s) s.focus();
   }, true);
   window.UI = Object.freeze({
-    filtroDesp, selectDesp, contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto,
+    filtroDesp, selectDesp, contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto, tema: leerTema, cambiarTema,
     /** Una cifra del tablero. Con filtro, es un botón que filtra la lista al tocarlo. */
     cifra: ({ k, n, lbl, icono, tono, filtro, activo }) => {
       const dentro = `<span class="sum-ico" aria-hidden="true">${ico(icono)}</span><span class="num" data-k="${esH(k)}">${Number(n) || 0}</span><span class="sum-lbl">${esH(lbl)}</span>`;
