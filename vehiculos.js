@@ -332,6 +332,7 @@
 
   /* ---------- pintar ---------- */
   function secciones() {
+    if (!persona() || perm() === 'no') return [];
     if (soloVer()) return (puedePedirCarro() ? [['hacer', 'Lo que me toca']] : []).concat([['resumen', 'Resumen'], ['consultar', 'Consultar'], ['reportes', 'Reportes'], ['carros', 'Carros'], ['novedades', 'Novedades'], ['tanqueos', 'Tanqueos']]);
     // El Conductor: solo su carro (lo que lee de Firebase ya viene filtrado), con un Resumen de su carro sin pesos y sin Reportes.
     if (miCarroSolo()) return [['hacer', 'Lo que me toca'], ['carros', 'Mi carro'], ['novedades', 'Novedades'], ['tanqueos', 'Tanqueos'], ['resumen', 'Resumen']];
@@ -339,7 +340,7 @@
     if (esAdmin()) s.push(['resumen', 'Resumen'], ['consultar', 'Consultar'], ['reportes', 'Reportes']);
     return s;
   }
-  window.addEventListener('app:persona-cambio', () => { buscar = ''; periodo = 'mes'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; filtroSede = 'todas'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; rolPintado = ''; });
+  window.addEventListener('app:persona-cambio', () => { seccion = ''; buscar = ''; periodo = 'mes'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; filtroSede = 'todas'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; rolPintado = ''; });
   /** Filtro de sede (para quien ve las 3 sedes) o etiqueta «Solo tu sede» (para Transporte de una sola sede). */
   function htmlFiltroSede() {
     if (soloSuyo()) return '';
@@ -361,15 +362,37 @@
         <span class="meta">${nov} ${nov === 1 ? 'novedad sin revisar' : 'novedades sin revisar'} · ${doc} ${doc === 1 ? 'documento mal' : 'documentos mal'}</span></div>`;
     }).join('')}</div>`;
   }
+  function iniciarRol() {
+    const p = persona(); if (!p) return;
+    const claveP = p.rol + '/' + p.correo;
+    if (rolPintado === claveP) return;
+    rolPintado = claveP;
+    const s = secciones();
+    seccion = (s[0] && s[0][0]) || '';
+    buscar = ''; periodo = 'mes'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; filtroSede = 'todas'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = '';
+  }
+  const seccionActual = () => {
+    const s = secciones();
+    if (!s.length) return '';
+    iniciarRol();
+    return s.some(x => x[0] === seccion) ? seccion : s[0][0];
+  };
+  function irSeccion(k) {
+    if (!persona() || !secciones().some(x => x[0] === k)) return false;
+    iniciarRol();
+    seccion = k;
+    A().S.filtro.vehiculos = '';
+    A().pintarTodo();
+    return true;
+  }
   function pintar() {
     const App = A(), S = App.S;
     if (!S.persona) return;
-    const claveP = S.persona.rol + '/' + S.persona.correo;
-    if (rolPintado !== claveP) { rolPintado = claveP; seccion = secciones()[0][0]; buscar = ''; periodo = 'mes'; perRes = 'mes'; diaRes = ''; desdeRes = ''; hastaRes = ''; detReg = null; filtroSede = 'todas'; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; lineaVeh = ''; }
+    iniciarRol();
     const f = S.filtro.vehiculos;
     if (['disponible', 'docs', 'uso', 'taller'].includes(f)) seccion = 'carros';
     if (f === 'novedad') seccion = 'novedades';
-    if (!secciones().some(x => x[0] === seccion)) seccion = secciones()[0][0];
+    if (!secciones().some(x => x[0] === seccion)) seccion = (secciones()[0] && secciones()[0][0]) || '';
     const n = resumen();
     App.tablero('vehiculos', [
       { k: 'v-disp', n: n.disponibles, lbl: 'Disponibles', icono: 'carro', tono: 'disco', filtro: 'disponible' },
@@ -1312,7 +1335,7 @@
     return h;
   }
   async function excelVehiculos(b) {
-    b.disabled = true;
+    if (b) b.disabled = true;
     try {
       const f = window.UI.fechaLocal, r = datosReporte(), hojas = [], gen = `Generado el ${A().hoyISO()}.`;
       const TIT = { Carros: ['Carros', 'Estado, kilometraje y salidas de cada carro.'], 'Salidas y llegadas': ['Salidas y llegadas', 'Cada salida con su llegada, kilómetros y revisión.'],
@@ -1331,7 +1354,7 @@
       await window.Excel.descargar({ archivo: `Vehiculos ${A().hoyISO()}`, hojas });
       A().toast('Listo: Excel descargado');
     } catch (e) { A().toast('No se pudo preparar el Excel. Revisa la conexión y vuelve a intentar.'); }
-    finally { b.disabled = false; }
+    finally { if (b) b.disabled = false; }
   }
 
   /* ---------- hoja de acción ---------- */
@@ -1919,7 +1942,7 @@
   }
   /** Excel con todo el historial del carro (sin filtro) y quién lo ha tenido. Solo lee. */
   async function excelHistorial(v, b) {
-    b.disabled = true;
+    if (b) b.disabled = true;
     try {
       const gen = `Generado el ${A().hoyISO()}.`;
       const filas = pasosDe(v).sort((a, c) => msFecha(c.fecha) - msFecha(a.fecha))
@@ -1930,7 +1953,7 @@
         window.Excel.deObjetos('Quién lo ha tenido', `Quién ha tenido el ${v.placa}`, `Cada conductor con sus salidas. ${gen}`, quien)] });
       A().toast('Listo: Excel descargado');
     } catch (e) { A().toast('No se pudo preparar el Excel. Revisa la conexión y vuelve a intentar.'); }
-    finally { b.disabled = false; }
+    finally { if (b) b.disabled = false; }
   }
   /** Filtro, orden y Excel del historial: se repinta la hoja de vida en el mismo lugar. */
   function historialAccion(b) {
@@ -1984,8 +2007,7 @@
   /* ---------- eventos ---------- */
   $('vehSecciones').addEventListener('click', e => {
     const b = e.target.closest('[data-sec]'); if (!b) return;
-    seccion = b.dataset.sec; A().S.filtro.vehiculos = '';
-    A().pintarTodo();
+    irSeccion(b.dataset.sec);
   });
   function alTocar(e) {
     const fl = e.target.closest('[data-res-filtrar]');
@@ -2555,5 +2577,72 @@
     window.Informes.abrir({ modulo: 'vehiculos', titulo: 'Vehículos', sedes, construir: construirInforme });
   }
 
-  window.Vehiculos = Object.freeze({ pintar, resumen, libresPara, tramosDe, informe: construirInforme });
+  const normTxt = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
+  const vehsPermitidos = () => {
+    const vs = D().vehiculos;
+    if (soloSuyo()) return vs.filter(esMiCarro);
+    return veTodasSedes() ? vs : vs.filter(v => sedeDe(v) === sedeDe(persona()));
+  };
+  function escogerCarroEntrega(tipo, lista) {
+    const sal = tipo === 'salida';
+    abrir({
+      titulo: sal ? 'Registrar salida' : 'Registrar llegada',
+      sub: sal ? 'Escoge el carro disponible que va a salir.' : 'Escoge el carro que llegó.',
+      campos: `<div class="list">${lista.map(v => `<button type="button" class="card" data-accion="${sal ? 'salida' : 'llegada'}" data-id="${esH(v.id)}"><span class="card-head"><span class="card-title"><span class="placa">${esH(v.placa)}</span> ${esH(v.marca)} ${esH(v.modelo)}</span>${A().pill((EST[v.estado] || [v.estado])[0], (EST[v.estado] || ['', 'none'])[1])}</span><span class="meta">${esH(v.conductor || 'Sin conductor')} · ${esH(km(v.km))}</span></button>`).join('')}</div>`
+    });
+  }
+  function acciones() {
+    if (!persona() || perm() === 'no') return [];
+    const out = [];
+    if (puedeReportar()) {
+      out.push({ k: 'novedad', n: 'Reportar una novedad', ico: 'aviso', hacer: () => novedad() });
+      out.push({ k: 'tanqueo', n: 'Registrar tanqueo', ico: 'gasolina', hacer: () => tanqueo() });
+    }
+    const sacables = (est) => vehsPermitidos().filter(v => v.estado === est && puedeSacar(v)).sort((a, b) => String(a.placa).localeCompare(String(b.placa)));
+    const disp = sacables('disponible'), enUso = sacables('en-uso');
+    if (disp.length) {
+      out.push({ k: 'salida', n: 'Registrar salida', ico: 'llave', hacer: () => {
+        const ls = sacables('disponible');
+        if (!ls.length) { A().toast('No hay carros disponibles para salir.'); return; }
+        if (ls.length === 1) entrega(ls[0], 'salida'); else escogerCarroEntrega('salida', ls);
+      } });
+    }
+    if (enUso.length) {
+      out.push({ k: 'llegada', n: 'Registrar llegada', ico: 'llave', hacer: () => {
+        const ls = sacables('en-uso');
+        if (!ls.length) { A().toast('No hay carros en uso para registrar llegada.'); return; }
+        if (ls.length === 1) entrega(ls[0], 'llegada'); else escogerCarroEntrega('llegada', ls);
+      } });
+    }
+    if (puedePedirCarro()) out.push({ k: 'pedircarro', n: 'Pedir un carro', ico: 'carro', hacer: () => pedirCarro() });
+    return out;
+  }
+  function buscarGlobal(q) {
+    if (!persona() || perm() === 'no') return [];
+    const qn = normTxt(q);
+    if (!qn) return [];
+    const qp = qn.replace(/[^a-z0-9]/g, ''), palabras = qn.split(' ');
+    return vehsPermitidos()
+      .filter(v => {
+        const txt = normTxt([v.placa, v.conductor, v.marca, v.modelo].filter(Boolean).join(' '));
+        const placaN = normTxt(v.placa).replace(/[^a-z0-9]/g, '');
+        return palabras.every(w => txt.includes(w)) || (qp.length >= 2 && placaN.includes(qp));
+      })
+      .slice()
+      .sort((a, b) => String(a.placa).localeCompare(String(b.placa)))
+      .slice(0, 8)
+      .map(v => ({
+        titulo: `${v.placa} · ${v.marca} ${v.modelo}`.trim(),
+        sub: [v.conductor || 'Sin conductor', (EST[v.estado] || [v.estado])[0], 'Sede ' + sedeDe(v)].filter(Boolean).join(' · '),
+        ico: 'carro',
+        abrir: () => {
+          const act = vehPorId(v.id);
+          if (A().irA) A().irA('vehiculos', 'carros');
+          else irSeccion('carros');
+          if (act) ver(act);
+        }
+      }));
+  }
+
+  window.Vehiculos = Object.freeze({ pintar, resumen, libresPara, tramosDe, informe: construirInforme, secciones, seccion: seccionActual, irSeccion, acciones, buscar: buscarGlobal });
 })();

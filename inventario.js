@@ -126,7 +126,11 @@
   const esGerente = () => perm() === 'gerente';
   const esBodega = () => perm() === 'bodega' || esJefe();       // la Jefe también puede mover la bodega
   // Quien solo pide material no ve «Compras» si no puede pedir compras ni tiene compras suyas de antes (en ese caso, solo las lee). Lo que no puede usar no se muestra.
-  const secciones = () => { const s = SECCIONES_NIVEL[perm()] || SECCIONES_NIVEL.ver; return perm() === 'pide' && !puedoPedirCompra() && !D().compras.some(esMio) ? s.filter(x => x[0] !== 'compras') : s; };
+  const secciones = () => {
+    if (!persona() || perm() === 'no') return [];
+    const s = SECCIONES_NIVEL[perm()] || SECCIONES_NIVEL.ver;
+    return perm() === 'pide' && !puedoPedirCompra() && !D().compras.some(esMio) ? s.filter(x => x[0] !== 'compras') : s;
+  };
   // Las compras las autoriza el Coordinador de compras (ya no la Jefe) y, si valen MÁS del monto del Gerente, después el Gerente general.
   // Lo que pide la Coordinadora lo decide el Gerente general; lo que pide el Gerente general nace autorizado. Nadie autoriza lo suyo.
   const esCoordinador = () => perm() === 'coordina';
@@ -356,20 +360,45 @@
 
   /* ---------- pintar ---------- */
   window.addEventListener('app:persona-cambio', () => { rolPintado = ''; });
+  function iniciarRol() {
+    const p = persona();
+    if (!p) return;
+    // Al cambiar de persona se vuelve a la primera parte (cada rol ve partes distintas).
+    // Si tiene nivel «bodega» y no escogió «mi bodega» en el teléfono, la app abre filtrada en su sede (y puede cambiar a «Todas las bodegas»).
+    const claveP = p.rol + '/' + perm() + '/' + p.correo;
+    if (rolPintado === claveP) return;
+    rolPintado = claveP;
+    const secs = secciones();
+    if (secs.length) seccion = secs[0][0];
+    const bodIni = perm() === 'bodega' ? (leerMiBodega(true) || window.DEMO.sedeDe(p)) : 'todas';
+    sub.bodega = bodIni;
+    sub.bodHacer = bodIni;
+    sub.categoria = 'todas';
+  }
+  function irA(s) {
+    if (!persona() || perm() === 'no') return false;
+    iniciarRol();
+    if (!secciones().some(x => x[0] === s)) return false;
+    seccion = s;
+    return true;
+  }
+  function irSeccion(k) {
+    if (!irA(k)) return false;
+    A().S.filtro.inventario = '';
+    if ($('qInventario')) $('qInventario').value = '';
+    A().pintarTodo();
+    return true;
+  }
+  const seccionActual = () => {
+    if (persona()) iniciarRol();
+    return seccion;
+  };
   function pintar() {
     const App = A(), S = App.S;
     if (!S.persona) return;
-    // Al cambiar de persona se vuelve a la primera parte (cada rol ve partes distintas).
-    // Si tiene nivel «bodega» y no escogió «mi bodega» en el teléfono, la app abre filtrada en su sede (y puede cambiar a «Todas las bodegas»).
-    const claveP = S.persona.rol + '/' + perm() + '/' + S.persona.correo;
-    if (rolPintado !== claveP) {
-      rolPintado = claveP;
-      seccion = secciones()[0][0];
-      const bodIni = perm() === 'bodega' ? (leerMiBodega(true) || window.DEMO.sedeDe(S.persona)) : 'todas';
-      sub.bodega = bodIni;
-      sub.bodHacer = bodIni;
-      sub.categoria = 'todas';
-    }
+    iniciarRol();
+    const secs = secciones();
+    if (!secs.length) return;
     const f = S.filtro.inventario;
     // Al tocar una cifra, al Gerente se le abre su lista ya filtrada; al soltar la cifra, el filtro vuelve a como estaba (antes se quedaba pegado).
     const activaG = esGerente() && f === 'entregar' ? 'solicitudes' : esGerente() && f === 'compras' ? 'compras' : '';
@@ -378,7 +407,7 @@
     else if (activaG === 'solicitudes') { seccion = 'solicitudes'; if (!('solicitudes' in filtroGerente)) filtroGerente.solicitudes = sub.solicitudes; sub.solicitudes = 'pendiente'; }
     else if (activaG === 'compras') { seccion = 'compras'; if (!('compras' in filtroGerente)) filtroGerente.compras = sub.compras; sub.compras = 'curso'; }
     else if (f === 'entregar' || f === 'compras' || f === 'mios') seccion = 'hacer';
-    if (!secciones().some(x => x[0] === seccion)) seccion = secciones()[0][0];
+    if (!secs.some(x => x[0] === seccion)) seccion = secs[0][0];
     $('btnPedirMaterial').hidden = !puedoPedirMaterial(); $('btnPedirCompra').hidden = !puedoPedirCompra();
     $('btnPedirMaterial').parentElement.hidden = $('btnPedirMaterial').hidden && $('btnPedirCompra').hidden;
     // Quien hace las compras «hace» una compra (la Coordinadora la autoriza antes); los demás la piden. El Gerente general la hace y nace autorizada.
@@ -395,7 +424,7 @@
       { k: 'v-com', n: S.datos.compras.filter(c => ABIERTA.includes(c.estado)).length, lbl: 'Compras en curso', icono: 'carrito', tono: 'org', filtro: 'compras' }
     ]));
     const mias = resumen().mias;
-    $('invSecciones').innerHTML = secciones().map(([k, n]) => `<button type="button" class="chip" data-sec="${k}" aria-pressed="${seccion === k}">${esH(n)}${k === 'hacer' && mias ? ` <span class="n">${mias}</span>` : ''}</button>`).join('');
+    $('invSecciones').innerHTML = secs.map(([k, n]) => `<button type="button" class="chip" data-sec="${k}" aria-pressed="${seccion === k}">${esH(n)}${k === 'hacer' && mias ? ` <span class="n">${mias}</span>` : ''}</button>`).join('');
     const q = $('qInventario');
     q.hidden = !['existencias', 'movimientos', 'compras', 'proveedores'].includes(seccion);
     q.placeholder = seccion === 'movimientos' ? 'Buscar artículo, persona o proyecto' : seccion === 'compras' ? 'Buscar compra, proveedor o persona' : seccion === 'proveedores' ? 'Buscar proveedor, NIT o contacto' : 'Buscar artículo, categoría o ubicación';
@@ -3118,8 +3147,7 @@
   /* ---------- eventos ---------- */
   $('invSecciones').addEventListener('click', e => {
     const b = e.target.closest('[data-sec]'); if (!b) return;
-    seccion = b.dataset.sec; A().S.filtro.inventario = ''; $('qInventario').value = '';
-    A().pintarTodo();
+    irSeccion(b.dataset.sec);
   });
   $('qInventario').addEventListener('input', UI.retardar(() => pintar(), 300));
   $('btnPedirMaterial').addEventListener('click', () => pedirMaterial());
@@ -3745,7 +3773,117 @@
     });
   }
 
+  function accionesModulo() {
+    if (!persona() || perm() === 'no') return [];
+    const lista = [];
+    if (puedoPedirMaterial()) lista.push({ k: 'pedirMaterial', n: 'Pedir material', ico: 'caja', hacer: () => pedirMaterial() });
+    if (puedoPedirCompra()) lista.push({ k: 'pedirCompra', n: hagoCompras() || esGerenteGeneral() ? 'Hacer una compra' : 'Pedir una compra', ico: 'carrito', hacer: () => pedirCompra() });
+    if (esBodega()) {
+      lista.push(
+        { k: 'nuevoArt', n: 'Agregar artículo', ico: 'mas', hacer: () => editarArticulo(null) },
+        { k: 'entrada', n: 'Registrar entrada', ico: 'importar', hacer: () => entradaSalida('entrada', '') },
+        { k: 'salida', n: 'Registrar salida', ico: 'entrega', hacer: () => entradaSalida('salida', '') }
+      );
+    }
+    if (gestionaProv()) lista.push({ k: 'nuevoProv', n: 'Agregar proveedor', ico: 'mas', hacer: () => formProv(null) });
+    return lista;
+  }
+
+  const sinTildes = t => String(t == null ? '' : t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+  const numeroOrden = c => (c && c.id ? 'OC-' + String(c.id).replace(/^co-/i, '').slice(-6).toUpperCase() : '');
+  function abrirVista(sec, fn) {
+    if (A().S.vista !== 'inventario') {
+      irA(sec);
+      A().S.filtro.inventario = '';
+      if ($('qInventario')) $('qInventario').value = '';
+      if (A().irA) A().irA('inventario', sec);
+    } else if (seccionActual() !== sec) {
+      irSeccion(sec);
+    }
+    if (fn) fn();
+  }
+  function buscarModulo(q) {
+    if (!persona() || perm() === 'no') return [];
+    const term = sinTildes(q);
+    if (!term) return [];
+    const nq = normCod(q);
+    const secs = new Set(secciones().map(x => x[0]));
+    const out = [];
+
+    if (secs.has('existencias')) {
+      const arts = articulos().filter(a => {
+        const txt = sinTildes([a.nombre, a.codigo, a.categoria, bodegaDe(a), a.ubicacion].filter(Boolean).join(' '));
+        return txt.includes(term) || (nq.length >= 3 && a.codigo && normCod(a.codigo).includes(nq));
+      }).sort((a, b) => {
+        const aNom = sinTildes(a.nombre).includes(term) || (nq.length >= 3 && a.codigo && normCod(a.codigo).includes(nq)) ? 0 : 1;
+        const bNom = sinTildes(b.nombre).includes(term) || (nq.length >= 3 && b.codigo && normCod(b.codigo).includes(nq)) ? 0 : 1;
+        return aNom - bNom || String(a.nombre).localeCompare(String(b.nombre), 'es');
+      });
+      for (const a of arts) {
+        if (out.length >= 8) break;
+        const disp = a._hay ? (a.hay ? 'Hay' : 'No hay') : textoHay(a);
+        out.push({
+          titulo: a.nombre,
+          sub: [disp, bodegaDe(a), a.categoria, a.codigo ? 'Cód. ' + a.codigo : ''].filter(Boolean).join(' · '),
+          ico: 'caja',
+          abrir: () => abrirVista('existencias', () => {
+            const cur = artPorId(a.id);
+            if (cur) verArticulo(cur); else A().toast('Ese artículo ya cambió. Revisa la lista otra vez.');
+          })
+        });
+      }
+    }
+
+    if (out.length < 8 && secs.has('compras')) {
+      const comps = D().compras.filter(c => {
+        if (!(veTodo() || esMio(c))) return false;
+        const oc = numeroOrden(c);
+        const txt = sinTildes([oc, c.id, c.numero, c.que, ...lineasDe(c).map(l => l.que), c.proveedor, c.proveedorSug, c.pide, c.categoria, ...bodegasCompra(c)].filter(Boolean).join(' '));
+        return txt.includes(term) || (nq.length >= 3 && (normCod(oc).includes(nq) || normCod(c.id).includes(nq)));
+      }).sort((a, b) => String(b.fechaPedido || b.fechaCompra || '').localeCompare(String(a.fechaPedido || a.fechaCompra || '')));
+      for (const c of comps) {
+        if (out.length >= 8) break;
+        const oc = numeroOrden(c);
+        out.push({
+          titulo: c.que,
+          sub: [oc ? 'Compra ' + oc : 'Compra', (EST_CO[c.estado] || [''])[0], c.proveedor || c.proveedorSug || '', bodegasCompra(c).join(', ')].filter(Boolean).join(' · '),
+          ico: 'carrito',
+          abrir: () => abrirVista('compras', () => {
+            const cur = D().compras.find(x => x.id === c.id);
+            if (cur) verCompra(cur); else A().toast('Esa compra ya cambió. Revisa la lista otra vez.');
+          })
+        });
+      }
+    }
+
+    if (out.length < 8 && secs.has('solicitudes')) {
+      const sols = D().solicitudes.filter(s => {
+        if (!(veTodo() || esMio(s))) return false;
+        const txt = sinTildes([s.id, s.numero, s.articulo, s.pide, s.paraQue, s.proyecto, ...bodegasSol(s)].filter(Boolean).join(' '));
+        return txt.includes(term) || (nq.length >= 3 && normCod(s.id).includes(nq));
+      }).sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
+      for (const s of sols) {
+        if (out.length >= 8) break;
+        out.push({
+          titulo: s.articulo,
+          sub: ['Pedido de material', (EST_SOL[s.estado] || [''])[0], bodegaSol(s), veTodo() ? s.pide : ''].filter(Boolean).join(' · '),
+          ico: 'entrega',
+          abrir: () => abrirVista('solicitudes', () => {
+            const cur = D().solicitudes.find(x => x.id === s.id);
+            if (cur) verSolicitud(cur); else A().toast('Ese pedido ya cambió. Revisa la lista otra vez.');
+          })
+        });
+      }
+    }
+
+    return out;
+  }
+
   // Al agrandar o achicar la ventana cruzando los 900 px, la tabla aparece o se vuelve tarjetas.
   try { window.matchMedia('(min-width: 900px)').addEventListener('change', () => { if (A().S.persona && A().S.vista === 'inventario' && seccion === 'existencias') pintar(); }); } catch (e) { /* navegador viejo: se repinta al tocar algo */ }
-  window.Inventario = Object.freeze({ pintar, resumen, tareas, leerFoto, cargarXlsx, fechaLocal, funcion: miFuncion, irA: s => { if (secciones().some(x => x[0] === s)) seccion = s; }, informe: construirInforme });
+  window.Inventario = Object.freeze({
+    pintar, resumen, tareas, leerFoto, cargarXlsx, fechaLocal, funcion: miFuncion,
+    irA, informe: construirInforme,
+    secciones, seccion: seccionActual, irSeccion, acciones: accionesModulo, buscar: buscarModulo
+  });
 })();

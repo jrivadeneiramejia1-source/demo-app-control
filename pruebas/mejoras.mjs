@@ -41,7 +41,13 @@ const page = await ctx.newPage();
 page.on('pageerror', e => errores.push('error: ' + e.message));
 page.on('console', m => { if (m.type() === 'error') errores.push('consola: ' + m.text()); });
 
+async function abrirEjemplos() {
+  await page.waitForSelector('#btnEjemplo');
+  if (await page.evaluate(() => document.getElementById('panelEjemplo').hidden)) await page.click('#btnEjemplo');
+  await page.evaluate(() => { const d = document.getElementById('ejTodas'); if (d) d.open = true; });
+}
 async function entrar(rol) {
+  await abrirEjemplos();
   await page.click(`#entradaLista [data-rol="${rol}"]`);
   return hasta(page, r => !document.getElementById('vInicio').hidden && document.getElementById('avatarTop').classList.contains('av-' + r), rol);
 }
@@ -65,10 +71,9 @@ try {
   // --- 1. Registro con código: el perfil se crea al confirmar el correo, no antes ---
   await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')); d.codigosDireccion = Object.assign(d.codigosDireccion || {}, { 'JEF-PRUE-BA23': { rol: 'jefe', activo: true, por: 'consola', en: new Date().toISOString() } }); localStorage.setItem('__fb_datos', JSON.stringify(d)); });
   await page.click('#btnPersona'); await page.waitForSelector('#shPersona:not([hidden])'); await page.click('#btnSalir'); await hasta(page, () => !document.getElementById('vEntrada').hidden);
-  await page.click('#entradaModo [data-modo="cuenta"]');
-  if (!/Crear/.test(await texto(page, '#ctBoton'))) await page.click('#ctCambiar');
+  await page.click('#ctPestanas [data-modo="crear"]');
   await page.fill('#ctCorreo', 'jefa.codigo@ejemplo.test'); await page.fill('#ctClave', 'clave-jefa-12345');
-  await page.evaluate(() => { document.getElementById('ctCodigoD').open = true; }); await page.fill('#ctNombre', 'Jefa Con Código'); await page.fill('#ctCodigo', 'JEF-PRUE-BA23');
+  await page.fill('#ctNombre', 'Jefa Con Código'); await page.fill('#ctCodigo', 'JEF-PRUE-BA23');
   await page.click('#ctBoton');
   log('con código, al crear la cuenta primero pide confirmar el correo', await hasta(page, () => !document.getElementById('vCuenta').hidden && /Confirma tu correo/.test(document.getElementById('tCuenta').textContent)));
   await esp(300);
@@ -81,7 +86,6 @@ try {
   // --- 2. Al cambiar de persona se limpian los datos y lo que quedó a medias ---
   await page.click('#btnPersona'); await page.waitForSelector('#shPersona:not([hidden])'); await page.click('#btnSalir'); await hasta(page, () => !document.getElementById('vEntrada').hidden);
   log('al cerrar sesión se vaciaron los datos de la persona anterior', await page.evaluate(() => Object.values(window.App.S.datos).every(l => Array.isArray(l) && l.length === 0)));
-  await page.click('#entradaModo [data-modo="prueba"]');
   await page.evaluate(() => { window.__cambios = 0; window.addEventListener('app:persona-cambio', () => { window.__cambios++; }); });
   log('vuelve a entrar la Jefe de prueba', await entrar('jefe') && await datosListos());
   log('entrar avisa «cambió la persona» una sola vez (los módulos sueltan lo que tenían a medias)', await page.evaluate(() => window.__cambios === 1));

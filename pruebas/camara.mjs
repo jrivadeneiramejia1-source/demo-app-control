@@ -85,6 +85,9 @@ async function escenarioApp({ gps = true, camara = true } = {}) {
   page.on('pageerror', e => errores.push('error: ' + e.message));
   page.on('console', m => { if (m.type() === 'error') errores.push('consola: ' + m.text()); });
   await page.goto(URL_APP);
+  await page.waitForSelector('#btnEjemplo');
+  if (await page.evaluate(() => document.getElementById('panelEjemplo').hidden)) await page.click('#btnEjemplo');
+  await page.evaluate(() => { const d = document.getElementById('ejTodas'); if (d) d.open = true; });
   await page.click('#entradaLista [data-rol="jefe"]');
   await hasta(page, () => !document.getElementById('vInicio').hidden && document.querySelectorAll('#sumInicio .sum').length > 0, null, 15000);
   await esp(600);
