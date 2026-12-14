@@ -17,8 +17,10 @@
 <title>Control · demo</title>
 <script>try { var t = localStorage.getItem('cp_tema'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
 <link rel="stylesheet" href="comun.css?v=4">
-<link rel="stylesheet" href="demo.css?v=49">
+<link rel="stylesheet" href="demo.css?v=50">
 <link rel="stylesheet" href="caribe.css?v=4">
+<link rel="stylesheet" href="nav.css?v=3">
+<link rel="stylesheet" href="panorama.css?v=1">
 </head>
 <body>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
@@ -174,6 +176,7 @@
     <div class="aviso info" id="avisoActivar" hidden><span id="avisoActivarTxt">Activa los avisos para que te llegue una notificación al teléfono cuando algo te toque.</span><span class="row"><button class="btn small ghost" type="button" id="btnActivarNo">Ahora no</button><button class="btn small primary" type="button" id="btnActivarSi"><span data-ico="campana"></span>Activar</button></span></div>
     <div class="section-label" id="pendT">Lo pendiente</div>
     <div class="summary" id="sumInicio"></div>
+    <div id="inicioPanorama" hidden></div>
     <div id="inicioInforme" hidden></div>
     <div id="inicioMiInforme" hidden></div>
     <div class="section-label">Módulos</div>
@@ -234,6 +237,8 @@
     <button class="tab" type="button" data-vista="reuniones"><span class="tab-ico"><span class="ico-off" data-ico="reunion"></span><span class="ico-on" data-ico="reunionF"></span><span class="badge" data-badge="reuniones" hidden>0</span></span><span class="tab-lbl">Reuniones</span></button>
   </div>
 </nav>
+
+<nav class="tabs barra-mod" id="barraMod" aria-label="Partes del módulo" hidden></nav>
 
 <!-- HOJA: CAMBIAR DE PERSONA -->
 <div class="backdrop" id="shPersona" hidden>
@@ -423,6 +428,16 @@
   </div>
 </div>
 
+<!-- HOJA: MÁS PARTES DEL MÓDULO (barra inferior en teléfono) -->
+<div class="backdrop" id="shMasMod" hidden>
+  <div class="sheet" aria-labelledby="shMasModT">
+    <div class="grab" aria-hidden="true"></div>
+    <h2 id="shMasModT">Más opciones</h2>
+    <div id="masModCuerpo" class="mas-mod-cuerpo"></div>
+    <div class="sheet-actions"><div class="row"><button class="btn" type="button" data-cerrar>Cerrar</button></div></div>
+  </div>
+</div>
+
 <!-- HOJA: CONFIRMAR -->
 <div class="backdrop confirm" id="shConfirmar" hidden>
   <div class="sheet" aria-labelledby="cfT">
@@ -435,26 +450,27 @@
 <div class="toast" id="toast" role="status" aria-live="polite" hidden></div>
 
 <script src="iconos.js?v=6"></script>
-<script src="comun.js?v=14"></script>
+<script src="comun.js?v=15"></script>
 <script src="camara.js?v=3"></script>
 <script src="excel.js?v=3"></script>
 <script src="excel-bd.js?v=7"></script>
 <script src="informes.js?v=5"></script>
 <script src="detalle.js?v=5"></script>
 <script src="cuadre.js?v=1"></script>
-<script src="consultar.js?v=3"></script>
+<script src="consultar.js?v=4"></script>
 <script src="semanal.js?v=4"></script>
 <script src="config.js?v=5"></script>
 <script src="personas.js?v=17"></script>
 <script src="datos-demo.js?v=30"></script>
 <script src="nube.js?v=19"></script>
 <script src="push.js?v=6"></script>
-<script src="inventario.js?v=48"></script>
+<script src="inventario.js?v=49"></script>
 <script src="correos-demo.js?v=1"></script>
-<script src="reuniones.js?v=25"></script>
-<script src="vehiculos.js?v=33"></script>
-<script src="equipos.js?v=27"></script>
-<script src="nav.js?v=2"></script>
-<script src="app.js?v=43"></script>
+<script src="reuniones.js?v=26"></script>
+<script src="vehiculos.js?v=34"></script>
+<script src="equipos.js?v=28"></script>
+<script src="nav.js?v=3"></script>
+<script src="panorama.js?v=2"></script>
+<script src="app.js?v=44"></script>
 </body>
 </html>

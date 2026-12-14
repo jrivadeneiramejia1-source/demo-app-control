@@ -280,7 +280,8 @@
     let h = esJefe() ? '' : '<div class="note">Ves los correos que llegan. La Jefe los lee con el agente y reparte las tareas.</div>';
     h += App.pill(conectado ? 'Agente conectado (Gemini)' : 'Agente sin conectar: se usa la respuesta de respaldo', conectado ? 's-disco' : 's-pend', conectado ? 'check' : 'info');
     h += htmlBandeja();
-    if (!esJefe()) return h;
+    // Los correos de ejemplo solo existen en la demo (con personas de prueba); en la app real no se muestran.
+    if (!esJefe() || window.PERSONAS_PRUEBA === false) return h;
     h += `<div class="section-label">Correos de ejemplo</div><div class="note">Para presentar sin mandar correos: toca «Llegó este correo» y el agente lo lee como si acabara de llegar. En la versión pagada el agente lee solo el buzón de Outlook de la empresa.</div>`;
     h += `<div class="list">${correos().map((c, k) => `<div class="card correo">
       <span class="card-head"><span class="card-title">${k + 1}. ${esH(c.etiqueta)}</span>${yaLlego(c.id) ? App.pill('Ya llegó', 's-disco', 'check') : ''}</span>

@@ -88,9 +88,11 @@
   function mostrar(cual) {
     ['vCarga', 'vConfig', 'vEntrada', 'vCuenta'].forEach(id => { $(id).hidden = id !== cual; });
     const dentro = cual === 'app';
+    const enMod = dentro && S.vista !== 'inicio';
     Object.values(VISTAS).forEach(id => { $(id).hidden = !dentro || id !== VISTAS[S.vista]; });
     document.body.classList.toggle('en-app', dentro);
-    $('tabs').hidden = !dentro;
+    $('tabs').hidden = !dentro || enMod;
+    if ($('barraMod')) $('barraMod').hidden = !enMod;
     $('btnPersona').hidden = !dentro;
     $('btnAvisos').hidden = !dentro;
     if ($('btnMenu')) $('btnMenu').hidden = !dentro;
@@ -581,7 +583,10 @@
     if (!VISTAS[vista]) return;
     if (vista !== 'inicio' && !puedeVer(vista)) { toast(`${S.persona.nombre} no tiene permiso para ${MODULOS.find(m => m.k === vista).n}`); return; }
     S.vista = vista;
+    const enMod = vista !== 'inicio';
     Object.entries(VISTAS).forEach(([k, id]) => { $(id).hidden = k !== vista; });
+    $('tabs').hidden = enMod;
+    if ($('barraMod')) $('barraMod').hidden = !enMod;
     document.querySelectorAll('.tab[data-vista]').forEach(t => { t.dataset.vista === vista ? t.setAttribute('aria-current', 'page') : t.removeAttribute('aria-current'); });
     UI.entrar($(VISTAS[vista]));
     window.scrollTo(0, 0);
@@ -649,6 +654,7 @@
     sum.className = 'summary' + (todas.length === 2 || todas.length === 4 ? ' dos' : '');
     sum.innerHTML = algoCargando ? UI.esqueletoCifras(todas.length) : todas.map(c => UI.cifra({ k: c.k, n: c.n, lbl: c.lbl, icono: c.icono, tono: c.tono, filtro: c.mod, activo: false })).join('');
     UI.contar(sum);
+    if (window.Panorama && $('inicioPanorama')) window.Panorama.pintar($('inicioPanorama'));
     const boxInf = $('inicioInforme');
     if (boxInf) {
       const verInf = puedeInformeGeneral();
@@ -922,7 +928,7 @@
       catch (e) { toast(nube.explicar(e)); }
       finally { b.disabled = false; S.entrando = false; document.querySelectorAll('#personaLista .persona-card').forEach(x => x.removeAttribute('aria-disabled')); }
     };
-    document.querySelector('.tabs').addEventListener('click', e => { const t = e.target.closest('.tab[data-vista]'); if (t) irA(t.dataset.vista); });
+    $('tabs').addEventListener('click', e => { const t = e.target.closest('.tab[data-vista]'); if (t) irA(t.dataset.vista); });
     if ($('inicioInforme')) $('inicioInforme').addEventListener('click', e => {
       if (e.target.closest('[data-accion="informe-general"]')) abrirInformeGeneral();
       else if (e.target.closest('[data-accion="lista-coordinadores"]') && window.Semanal) window.Semanal.abrirListaCoordinadores();
