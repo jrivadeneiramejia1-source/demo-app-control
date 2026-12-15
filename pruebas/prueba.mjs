@@ -30,7 +30,9 @@ let ok = 0, mal = 0;
 const log = (n, t, x) => { t ? ok++ : mal++; console.log((t ? 'OK   ' : 'FALLA') + ' ' + n + (t || x == null ? '' : '\n      ' + x)); };
 const esp = ms => new Promise(r => setTimeout(r, ms));
 
-const b = await chromium.launch(process.env.CHROME ? { executablePath: process.env.CHROME } : {});
+const chromeDef = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const chromeExe = process.env.CHROME || (fs.existsSync(chromeDef) ? chromeDef : '');
+const b = await chromium.launch(chromeExe ? { executablePath: chromeExe } : {});
 /** Consultar: escoge una opción en un cuadro de filtro (toca la flecha ▾ y luego la opción). */
 async function escogerCons(page, cont, k, valor) {
   await page.click(`${cont} [data-cons-flecha="${k}"]`);
@@ -67,12 +69,29 @@ async function tocar(page, selector) {
   await page.evaluate(sel => { const e = document.querySelector(sel); if (!e) throw new Error('tocar: no existe ' + sel); e.click(); }, selector);
 }
 async function elegirPeriodoCons(page, cont, per) {
+  const selPer = page.locator(`${cont} select[data-cons-per-sel]`).first();
+  if (await selPer.count()) { await selPer.selectOption(per); return; }
   const btn = page.locator(`${cont} button[data-cons-per="${per}"]`).first();
   if (await btn.count()) { await btn.click(); return; }
   const sel = page.locator(`${cont} [data-cons-panel] select`).filter({ has: page.locator(`option[value="${per}"]`) }).first();
   await sel.selectOption(per);
 }
 async function elegirFiltro(page, cont, sel) {
+  const mSub = /\[data-sub="([^"]+)"\]\[data-val="([^"]*)"\]/.exec(sel);
+  if (mSub) {
+    const s = page.locator(`${cont} select[data-sub-sel="${mSub[1]}"]`).first();
+    if (await s.count()) { await s.selectOption(mSub[2]); return; }
+  }
+  const mAcc = /\[data-accion="([^"]+)"\]\[data-id="([^"]*)"\]/.exec(sel);
+  if (mAcc) {
+    const s = page.locator(`${cont} select[data-accion-sel="${mAcc[1]}"]`).first();
+    if (await s.count()) { await s.selectOption(mAcc[2]); return; }
+  }
+  const mId = /\[data-id="([^"]*)"\]/.exec(sel);
+  if (mId) {
+    const s = page.locator(`${cont} select`).filter({ has: page.locator(`option[value="${mId[1]}"]`) }).first();
+    if (await s.count()) { await s.selectOption(mId[1]); return; }
+  }
   const desp = page.locator(`${cont} details.filtro-desp`).filter({ has: page.locator(sel) }).first();
   if (await desp.count()) {
     const abierto = await desp.evaluate(d => d.open);
@@ -176,9 +195,9 @@ try {
   // Filtros y vistas de Equipos (Fase 3 + Fase 2 desplegables)
   const eqDatos = () => t.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('__fb_datos')).equipos));
   const nPort = (await eqDatos()).filter(e => e.tipo === 'Portátil' && e.estado !== 'baja').length;
-  log('Equipos: el filtro de tipo (5 opciones o más) es un desplegable con «Tipo: Todos» y las cuentas suman 21', await hasta(t.page, () => { const d = document.querySelector('#eqContenido details.filtro-desp'); const c = [...document.querySelectorAll('#eqContenido .chip[data-accion="tipoeq"]')]; const n = x => Number(x.querySelector('.n').textContent); return !!d && /Tipo:\s*Todos/.test(d.querySelector('summary').textContent) && c.length >= 5 && /^Todos/.test(c[0].textContent) && n(c[0]) === 21 && c.slice(1).reduce((s, x) => s + n(x), 0) === 21; }));
+  log('Equipos: el filtro de tipo es un desplegable con etiqueta «Tipo», opción «Todos los tipos» y las cuentas suman 21', await hasta(t.page, () => { const s = document.querySelector('#eqContenido select[data-tipoeq-sel]'); const b = s && document.getElementById(s.id + '-combo'); const lbl = s && s.closest('.desp-sel')?.querySelector('label'); const ops = s ? [...s.options] : []; const n = o => Number((/\((\d+)\)/.exec(o.textContent) || [])[1] || 0); return !!s && !!b && lbl?.textContent.trim() === 'Tipo' && /Todos los tipos/.test(b.textContent) && ops.length >= 5 && /^Todos los tipos/.test(ops[0].textContent) && n(ops[0]) === 21 && ops.slice(1).reduce((acc, x) => acc + n(x), 0) === 21; }));
   await elegirFiltro(t.page, '#eqContenido', '.chip[data-id="Portátil"]');
-  log('Equipos: escoger «Portátil» deja solo los portátiles, dice «Tipo: Portátil» y «Filtro: Portátil» y cuenta bien', await hasta(t.page, n => document.querySelectorAll('#eqContenido .card.eq-card').length === n && new RegExp(`${n} de 21 equipos`).test(document.getElementById('eqContenido').textContent) && /Filtro: Portátil/.test(document.getElementById('eqContenido').textContent) && /Tipo:\s*Portátil/.test(document.querySelector('#eqContenido details.filtro-desp summary').textContent) && document.querySelector('#eqContenido .chip[data-id="Portátil"]').getAttribute('aria-pressed') === 'true', nPort));
+  log('Equipos: escoger «Portátil» deja solo los portátiles, actualiza el desplegable a «Portátil», dice «Filtro: Portátil» y cuenta bien', await hasta(t.page, n => { const s = document.querySelector('#eqContenido select[data-tipoeq-sel]'); const b = s && document.getElementById(s.id + '-combo'); return document.querySelectorAll('#eqContenido .card.eq-card').length === n && new RegExp(`${n} de 21 equipos`).test(document.getElementById('eqContenido').textContent) && /Filtro: Portátil/.test(document.getElementById('eqContenido').textContent) && s?.value === 'Portátil' && /Portátil/.test(b?.textContent || ''); }, nPort));
   await t.page.click('#sumEquipos button.sum[data-filtro="bodega"]');
   log('Equipos: el filtro del tablero y el del tipo se suman («Filtro: En bodega · Portátil»)', await hasta(t.page, () => /Filtro: En bodega · Portátil/.test(document.getElementById('eqContenido').textContent) && [...document.querySelectorAll('#eqContenido .card.eq-card')].every(c => /Portátil/.test(c.textContent))));
   await t.page.click('#eqContenido [data-accion="quitarfiltro"]:not([data-modo])');
@@ -404,7 +423,7 @@ try {
   const xlsxEx = (filas, ruta) => t.page.evaluate(async f => { const X = await window.Inventario.cargarXlsx(), l = X.utils.book_new(); X.utils.book_append_sheet(l, X.utils.json_to_sheet(f), 'Existencias'); return X.write(l, { type: 'base64', bookType: 'xlsx' }); }, filas).then(b => fs.writeFileSync(ruta, Buffer.from(b, 'base64')));
   const datosApp = () => t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos')));
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
-  await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]').catch(() => {});
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas').catch(() => {});
   log('Bodega trae «Descargar base de datos» y «Subir Excel»', await hasta(t.page, () => !!document.querySelector('#invContenido [data-accion="bdexcel"]') && !!document.getElementById('invArchivo')));
   const [descBd] = await Promise.all([t.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), t.page.click('#invContenido [data-accion="bdexcel"]')]);
   log('la base de datos se baja con nombre «Base de datos Bodega …xlsx»', !!descBd && /^Base de datos Bodega .*\.xlsx$/.test(descBd.suggestedFilename()), descBd && descBd.suggestedFilename());
@@ -473,8 +492,8 @@ try {
   console.log('2c. Las 3 bodegas y los traslados (Bodega)');
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
   await t.page.click('#invContenido [data-accion="exdescartar"]').catch(() => {});
-  log('la sección se llama «Bodega» y trae el filtro de las 3 bodegas (Todas, Riohacha, Guamal y Bogotá)', await hasta(t.page, () => document.querySelector('#invSecciones [data-sec="existencias"]').textContent.trim() === 'Bodega' && [...document.querySelectorAll('#invContenido .chip[data-sub="bodega"]')].map(c => c.dataset.val).join() === 'todas,Riohacha,Guamal,Bogotá'));
-  await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="Guamal"]');
+  log('la sección se llama «Bodega» y trae el desplegable de las 3 bodegas (Todas las bodegas, Riohacha, Guamal y Bogotá)', await hasta(t.page, () => document.querySelector('#invSecciones [data-sec="existencias"]').textContent.trim() === 'Bodega' && [...(document.querySelector('#invContenido select[data-sub-sel="bodega"]')?.options || [])].map(o => o.value).join() === 'todas,Riohacha,Guamal,Bogotá'));
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'Guamal');
   log('al escoger Guamal solo salen los artículos de esa bodega', await hasta(t.page, () => { const c = [...document.querySelectorAll('#invContenido .card.art')]; return c.length >= 3 && c.every(x => /Bodega Guamal/.test(x.textContent)); }));
   await t.page.click('#invContenido [data-accion="nuevoart"]');
   log('«Agregar artículo» pide la bodega (3 opciones) y propone la que está filtrada', await hasta(t.page, () => { const s = document.getElementById('acBod'); return !!s && [...s.options].map(o => o.value).join() === 'Riohacha,Guamal,Bogotá' && s.value === 'Guamal'; }));
@@ -485,7 +504,7 @@ try {
   log('el mismo nombre en la misma bodega no se deja', await hasta(t.page, () => !document.getElementById('acErr').hidden && /Ya hay un artículo con ese nombre en la bodega de Guamal/.test(document.getElementById('acErr').textContent)));
   await t.page.selectOption('#acBod', 'Bogotá'); await t.page.click('#acPrimario');
   log('en otra bodega el mismo nombre sí (Bogotá)', await hasta(t.page, () => !document.getElementById('shAccion') || document.getElementById('shAccion').hidden) && Object.values((await datosApp()).articulos).filter(a => a.nombre.toLowerCase() === 'extintor de 10 libras').map(a => a.bodega).sort().join() === 'Bogotá,Guamal');
-  await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]');
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas');
   // Traslado: Guantes de vaqueta (Riohacha, 10) -> Bogotá. Primero se crea allá; el segundo se suma al que ya está.
   await t.page.click('#invContenido [data-accion="verart"][data-id="ar-004"]');
   await t.page.click('#acCampos [data-accion="trasladar"]');
@@ -596,21 +615,21 @@ try {
   // Buscador y filtros de Carros (Fase 8)
   const vehs = Object.values((await datosApp()).vehiculos), nEstado = e => vehs.filter(v => v.estado === e).length;
   const tarjetasCarros = () => t.page.evaluate(() => [...document.querySelectorAll('#vehContenido .card .placa')].map(x => x.textContent));
-  log('Carros: hay un buscador y chips Todos, Disponible, En uso, En taller y Documentos, cada uno con su número', await hasta(t.page, ([n, d, u, ta]) => { const c = [...document.querySelectorAll('#vehContenido .chip[data-accion="filtroveh"]')].map(x => [x.firstChild.textContent.trim(), Number(x.querySelector('.n').textContent)]); return !!document.getElementById('qVeh') && c.map(x => x[0]).join() === 'Todos,Disponible,En uso,En taller,Documentos y mantenimientos' && c[0][1] === n && c[1][1] === d && c[2][1] === u && c[3][1] === ta; }, [vehs.length, nEstado('disponible'), nEstado('en-uso'), nEstado('en-taller')]));
-  await t.page.click('#vehContenido .chip[data-id="uso"]');
-  log('Carros: el chip «En uso» deja solo esos carros y también marca la cifra de arriba', await hasta(t.page, n => document.querySelectorAll('#vehContenido .card .placa').length === n && [...document.querySelectorAll('#vehContenido .card')].every(c => /En uso/.test(c.textContent)) && document.querySelector('#vehContenido .chip[data-id="uso"]').getAttribute('aria-pressed') === 'true' && document.querySelector('#sumVehiculos button.sum[data-filtro="uso"]').getAttribute('aria-pressed') === 'true', nEstado('en-uso')));
-  await t.page.click('#vehContenido .chip[data-id="docs"]');
-  log('Carros: el chip «Documentos y mantenimientos» deja los de SOAT, técnico-mecánica o plan de mantenimiento por vencer o vencidos', await hasta(t.page, () => { const c = [...document.querySelectorAll('#vehContenido .card')]; return c.length >= 1 && c.every(x => /vence en|venció hace|Cambio de aceite|faltan|se pasó/.test(x.textContent)); }));
-  await t.page.click('#vehContenido .chip[data-id=""]');
-  log('Carros: «Todos» quita el filtro', await hasta(t.page, n => document.querySelectorAll('#vehContenido .card .placa').length === n, vehs.length));
+  log('Carros: hay un buscador y desplegable de estado con Todos los carros, Disponible, En uso, En taller y Documentos, cada uno con su número', await hasta(t.page, ([n, d, u, ta]) => { const s = document.querySelector('#vehContenido select[data-filtroveh-sel]'); const c = s ? [...s.options].map(o => { const m = /^(.+?)\s*\((\d+)\)$/.exec(o.textContent.trim()); return m ? [m[1], Number(m[2])] : [o.textContent.trim(), NaN]; }) : []; return !!document.getElementById('qVeh') && c.map(x => x[0]).join() === 'Todos los carros,Disponible,En uso,En taller,Documentos y mantenimientos' && c[0][1] === n && c[1][1] === d && c[2][1] === u && c[3][1] === ta; }, [vehs.length, nEstado('disponible'), nEstado('en-uso'), nEstado('en-taller')]));
+  await t.page.selectOption('#vehContenido select[data-filtroveh-sel]', 'uso');
+  log('Carros: escoger «En uso» deja solo esos carros y también marca la cifra de arriba', await hasta(t.page, n => document.querySelectorAll('#vehContenido .card .placa').length === n && [...document.querySelectorAll('#vehContenido .card')].every(c => /En uso/.test(c.textContent)) && document.querySelector('#vehContenido select[data-filtroveh-sel]')?.value === 'uso' && document.querySelector('#sumVehiculos button.sum[data-filtro="uso"]').getAttribute('aria-pressed') === 'true', nEstado('en-uso')));
+  await t.page.selectOption('#vehContenido select[data-filtroveh-sel]', 'docs');
+  log('Carros: escoger «Documentos y mantenimientos» deja los de SOAT, técnico-mecánica o plan de mantenimiento por vencer o vencidos', await hasta(t.page, () => { const c = [...document.querySelectorAll('#vehContenido .card')]; return c.length >= 1 && c.every(x => /vence en|venció hace|Cambio de aceite|faltan|se pasó/.test(x.textContent)); }));
+  await t.page.selectOption('#vehContenido select[data-filtroveh-sel]', '');
+  log('Carros: «Todos los carros» quita el filtro', await hasta(t.page, n => document.querySelectorAll('#vehContenido .card .placa').length === n, vehs.length));
   await t.page.fill('#qVeh', 'jkl');
   log('Carros: el buscador encuentra por la placa (aunque se escriba en minúscula)', await hasta(t.page, () => { const p = [...document.querySelectorAll('#vehContenido .card .placa')].map(x => x.textContent); return p.length === 1 && /JKL 012/.test(p[0]); }));
   await t.page.fill('#qVeh', 'farf');
   log('Carros: también por el conductor', await hasta(t.page, n => { const p = [...document.querySelectorAll('#vehContenido .card .placa')].map(x => x.textContent); return p.length >= 1 && p.length <= n; }, vehs.length - 1));
-  await t.page.fill('#qVeh', 'jkl'); await t.page.click('#vehContenido .chip[data-id="uso"]');
-  log('Carros: buscador y chip se suman; sin resultados dice «No hay carros con ese filtro» y ofrece «Quitar filtro»', await hasta(t.page, () => /No hay carros con ese filtro/.test(document.getElementById('vehContenido').textContent) && !!document.querySelector('#vehContenido [data-accion="filtroveh"][data-modo="todo"]')));
+  await t.page.fill('#qVeh', 'jkl'); await t.page.selectOption('#vehContenido select[data-filtroveh-sel]', 'uso');
+  log('Carros: buscador y filtro se suman; sin resultados dice «No hay carros con ese filtro» y ofrece «Quitar filtro»', await hasta(t.page, () => /No hay carros con ese filtro/.test(document.getElementById('vehContenido').textContent) && !!document.querySelector('#vehContenido [data-accion="filtroveh"][data-modo="todo"]')));
   await t.page.click('#vehContenido [data-accion="filtroveh"][data-modo="todo"]');
-  log('Carros: «Quitar filtro» limpia el chip y la búsqueda', await hasta(t.page, n => document.querySelectorAll('#vehContenido .card .placa').length === n && document.getElementById('qVeh').value === '', vehs.length));
+  log('Carros: «Quitar filtro» limpia el desplegable y la búsqueda', await hasta(t.page, n => document.querySelectorAll('#vehContenido .card .placa').length === n && document.getElementById('qVeh').value === '', vehs.length));
   await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]');
   log('la hoja de vida muestra las novedades y las 6 últimas salidas y llegadas con sus 5 fotos cada una (30 fotos), y el historial', await hasta(t.page, () => !document.getElementById('shVeh').hidden && document.querySelectorAll('#veCampos .ent-foto').length === 30 && /Rayón/.test(document.getElementById('veCampos').textContent) && /Salió con Oscar Farfán/.test(document.getElementById('veCampos').textContent)));
   log('la hoja de vida dice cómo salió la revisión por grupos (las salidas viejas, de 4 casillas, también se leen)', await hasta(t.page, () => /Críticos: bien · Otros: bien/.test(document.getElementById('veCampos').textContent)));
@@ -620,8 +639,8 @@ try {
   console.log('4e-5. Agrupar por carro o por conductor');
   {
     const grupos = () => t.page.evaluate(() => [...document.querySelectorAll('#vehContenido details.grupo-veh')].map(d => d.querySelector('summary').textContent.replace(/\s+/g, ' ').trim()));
-    const chipOn = k => t.page.evaluate(x => document.querySelector(`#vehContenido [data-agrupar="${x}"]`)?.getAttribute('aria-pressed') === 'true', k);
-    const irA = async (sec, k) => { await tocar(t.page, `#vehSecciones [data-sec="${sec}"]`); await t.page.click(`#vehContenido [data-agrupar="${k}"]`); await esp(250); };
+    const chipOn = k => t.page.evaluate(x => document.querySelector('#vehContenido select[data-agrupar-sel]')?.value === x, k);
+    const irA = async (sec, k) => { await tocar(t.page, `#vehSecciones [data-sec="${sec}"]`); await t.page.selectOption('#vehContenido select[data-agrupar-sel]', k); await esp(250); };
     await tocar(t.page, '#vehSecciones [data-sec="novedades"]');
     log('Agrupar: por defecto está en «Por carro» y Novedades trae un grupo por carro (7), cada uno con su cuenta y su costo', await hasta(t.page, () => document.querySelectorAll('#vehContenido details.grupo-veh').length === 7) && await chipOn('carro') && (await grupos()).every(g => /\$/.test(g)), JSON.stringify(await grupos()));
     await irA('novedades', 'conductor');
@@ -658,7 +677,7 @@ try {
         ['mezclar', 'vehiculos', 've-abc123', { mttos: mttos.map((m, i) => (i === 0 ? Object.assign({}, m, { hechos: [{ fecha: hoy, km: 46000, costo: 90000 }] }) : m)) }]
       ]), [hoyG, mesPas, mesSig, OSCAR, RAFAEL, base]);
       await irA('resumen', 'carro'); await esp(400);
-      await t.page.click('#vehContenido [data-graf="veh-costos"] [data-graf-op="costo-carro"]').catch(() => {});
+      await t.page.selectOption('#vehContenido [data-graf="veh-costos"] select[data-graf-opsel]', 'costo-carro').catch(() => {});
       await t.page.click('#vehContenido [data-graf="veh-costos"] [data-graf-mas][aria-expanded="false"]').catch(() => {});
       await esp(150);
       const r = await t.page.evaluate(() => {
@@ -687,18 +706,18 @@ try {
       const rafaelG = c.grupos.find(g => /Rafael/.test(g.nombre)), oscarG = c.grupos.find(g => /Oscar/.test(g.nombre)), viejoG = c.grupos.find(g => /Sin conductor anotado/.test(g.nombre));
       log('Gastos por conductor: el ABC 123 cambió de conductor en el mes y cada uno carga solo lo suyo (Rafael: el combustible de 111.000; Oscar: su novedad de 23.000; lo viejo sin correo, aparte)', !!rafaelG && !!oscarG && !!viejoG && rafaelG.carros.some(k => k.placa === 'ABC 123' && k.valor >= 111000 && /Combustible/.test(k.txt)) && oscarG.carros.some(k => k.placa === 'ABC 123' && /Novedades/.test(k.txt)) && viejoG.sub === 9000, JSON.stringify(c.grupos.map(g => [g.nombre, g.sub])));
       log('Gastos por conductor: el subtotal del conductor no incluye los 90.000 de mantenimiento del carro', c.grupos.every(g => g.carros.every(k => !/antenimiento/.test(k.txt))) && c.mtt >= 90000);
-      await tocar(t.page, '#vehSecciones [data-sec="reportes"]'); await t.page.click('#vehContenido [data-periodo="mes"]'); await esp(300);
+      await tocar(t.page, '#vehSecciones [data-sec="reportes"]'); await t.page.selectOption('#vehContenido select[data-periodo-sel]', 'mes'); await esp(300);
       const rep = await t.page.evaluate(() => { const n = x => parseInt(String(x).replace(/\D/g, ''), 10) || 0; const k = [...document.querySelectorAll('#vehContenido .resumen-grid .card')]; const tot = k.find(c => /Costo total de los carros/.test(c.textContent)), nov = k.find(c => /^Novedades/.test(c.textContent.trim()));
         const porCarro = [...document.querySelectorAll('#vehContenido .card[data-accion="ver"]')].map(c => n((c.querySelector('b') || {}).textContent)); return { total: n(tot.querySelector('.rm-n').textContent), novTxt: nov.textContent, porCarro }; });
       log('Reportes «Este mes»: el total es el de los carros, el mes pasado y el que viene no entran, y la novedad sin carro va aparte', rep.total > 0 && /sin carro/.test(rep.novTxt) && !rep.novTxt.includes('70.000'), rep.novTxt);
       await t.page.evaluate(([mttos]) => window.nube.lote([['borrar', 'tanqueos', 'ta-gx1'], ['borrar', 'tanqueos', 'ta-gx2'], ['borrar', 'novedades', 'no-gx1'], ['borrar', 'novedades', 'no-gx2'], ['borrar', 'novedades', 'no-gx3'], ['borrar', 'novedades', 'no-gx4'], ['mezclar', 'vehiculos', 've-abc123', { mttos }]]), [base]);
       await esp(300);
-      await tocar(t.page, '#vehSecciones [data-sec="resumen"]'); await t.page.click('#vehContenido [data-agrupar="conductor"]'); await esp(250);
+      await tocar(t.page, '#vehSecciones [data-sec="resumen"]'); await t.page.selectOption('#vehContenido select[data-agrupar-sel]', 'conductor'); await esp(250);
     }
     await irA('resumen', 'carro');
     await t.page.click('#vehContenido [data-graf="veh-costos"] [data-graf-mas][aria-expanded="false"]').catch(() => {});
     log('Resumen por carro: gráfica «Costos › Costo por carro» muestra los 7 carros sin grupos por conductor', await hasta(t.page, () => document.querySelectorAll('#vehContenido details.grupo-veh').length === 0 && document.querySelectorAll('#vehContenido [data-graf="veh-costos"] button.bf-btn[data-det]').length === 7));
-    await tocar(t.page, '#vehSecciones [data-sec="reportes"]'); await t.page.click('#vehContenido [data-periodo="todo"]');
+    await tocar(t.page, '#vehSecciones [data-sec="reportes"]'); await t.page.selectOption('#vehContenido select[data-periodo-sel]', 'todo');
     await irA('reportes', 'conductor');
     log('Reportes por conductor muestra «Por conductor» (Oscar y Hernán) y no «Por carro»', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /Por conductor/.test(x) && !/(^|\n)\s*Por carro/i.test([...document.querySelectorAll('#vehContenido .section-label')].map(l => l.textContent).join('\n')) && /Oscar Farfán/.test(x) && /Hernán Brito/.test(x); }));
     await irA('reportes', 'todo');
@@ -706,7 +725,7 @@ try {
     await irA('carros', 'conductor');
     await t.page.reload(); await t.page.waitForSelector('.tab[data-vista="vehiculos"]:not([hidden])', { state: 'attached', timeout: 15000 }); await tocar(t.page, '.tab[data-vista="vehiculos"]'); await esp(500);
     await tocar(t.page, '#vehSecciones [data-sec="tanqueos"]');
-    log('la forma de agrupar se recuerda en el teléfono: al recargar sigue «Por conductor»', await hasta(t.page, () => document.querySelector('#vehContenido [data-agrupar="conductor"]')?.getAttribute('aria-pressed') === 'true') && (await grupos()).length === 7);
+    log('la forma de agrupar se recuerda en el teléfono: al recargar sigue «Por conductor»', await hasta(t.page, () => document.querySelector('#vehContenido select[data-agrupar-sel]')?.value === 'conductor') && (await grupos()).length === 7);
     await irA('tanqueos', 'carro');
   }
   await tocar(t.page, '#vehSecciones [data-sec="hacer"]');
@@ -776,7 +795,7 @@ try {
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
   log('el Administrador ve las existencias sin botones de bodega', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.art').length === Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).articulos).length && !document.querySelector('#invContenido [data-accion="nuevoart"], #invContenido [data-accion="entrada"]')));
   await t.page.click('#invContenido [data-accion="verart"][data-id="ar-004"]');
-  log('el detalle del artículo en solo ver no trae botones operativos (solo Kárdex y los filtros del historial)', await hasta(t.page, () => !document.getElementById('shAccion').hidden && [...document.querySelectorAll('#acCampos [data-accion]')].every(x => ['kardex', 'historden', 'histotras'].includes(x.dataset.accion))));
+  log('el detalle del artículo en solo ver no trae botones operativos (solo Kárdex y los controles del historial)', await hasta(t.page, () => !document.getElementById('shAccion').hidden && [...document.querySelectorAll('#acCampos [data-accion]')].every(x => ['kardex', 'historden', 'histotras'].includes(x.dataset.accion))));
   await t.page.keyboard.press('Escape');
   await tocar(t.page, '#invSecciones [data-sec="compras"]');
   log('el Administrador ve las compras a detalle pero no registra compras', await hasta(t.page, () => document.querySelectorAll('#invContenido [data-accion="vercompra"]').length > 0 && !document.querySelector('#invContenido [data-accion="sinaut"]')));
@@ -786,8 +805,8 @@ try {
   await tocar(t.page, '.tab[data-vista="vehiculos"]');
   log('Vehículos del Administrador: Resumen, Consultar, Reportes, Carros, Novedades y Tanqueos, con el costo del mes', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,reportes,carros,novedades,tanqueos' && /Costo de novedades este mes/.test(document.getElementById('vehContenido').textContent) && /Costo total de los carros este mes/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
   await tocar(t.page, '#vehSecciones [data-sec="reportes"]');
-  await t.page.click('#vehContenido [data-periodo="todo"]');
-  await t.page.click('#vehContenido [data-agrupar="todo"]');   // «Todo junto»: se ven «Por carro» y «Por conductor»
+  await t.page.selectOption('#vehContenido select[data-periodo-sel]', 'todo');
+  await t.page.selectOption('#vehContenido select[data-agrupar-sel]', 'todo');   // «Todo junto»: se ven «Por carro» y «Por conductor»
   log('Reportes: por carro (7), por conductor y salidas con km recorridos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return document.querySelectorAll('#vehContenido .card[data-accion="ver"]').length === 7 && /Por conductor/.test(x) && /Oscar Farfán/.test(x) && /Hernán Brito/.test(x) && /Salidas y llegadas \(42\)/.test(x) && /100 km en/.test(x) && /30 km en/.test(x) && !/todavía no llega/.test(x); }), await texto(t.page, '#vehContenido'));
   log('Reportes: trae el costo total de los carros y, en cada carro, el combustible, lo que rinde (ABC 123: 27,9 km por galón) y el total', await hasta(t.page, () => { const c = [...document.querySelectorAll('#vehContenido .card[data-accion="ver"]')], abc = c.find(x => /ABC 123/.test(x.textContent)); return /Costo total de los carros/.test(document.getElementById('vehContenido').textContent) && !!abc && /27,9 km por galón/.test(abc.textContent) && /Combustible \$/.test(abc.textContent) && /Total \$/.test(abc.textContent) && c.every(x => /Total \$/.test(x.textContent)); }), await texto(t.page, '#vehContenido'));
   await t.page.screenshot({ path: path.join(CAPTURAS, '06b-reportes-gerente.png'), fullPage: true });
@@ -854,7 +873,7 @@ try {
   await t.page.click('#invContenido [data-accion="comprar"][data-id="co-009"]');
   await t.page.waitForSelector('#shAccion:not([hidden])'); await t.page.fill('#acProv', 'Tecnoguajira Suministros');
   const nProvAntes = Object.keys((await datosPv()).proveedores).length;
-  log('al registrar una compra, el proveedor es una lista con los que ya hay (y deja escribir uno nuevo); uno que no está avisa que se agregará', await t.page.evaluate(n => document.getElementById('acProv').getAttribute('list') === 'acProvLista' && document.querySelectorAll('#acProvLista option').length === n && /«Tecnoguajira Suministros» es nuevo: se agrega a Proveedores al guardar/.test(document.getElementById('acProvAy').textContent), nProvAntes));
+  log('al registrar una compra, el proveedor es un campo con sugerencias de los que ya hay (y deja escribir uno nuevo); uno que no está avisa que se agregará', await t.page.evaluate(n => { const inp = document.getElementById('acProv'); return inp.getAttribute('role') === 'combobox' && inp.dataset.comboDatalist === 'acProvLista' && document.querySelectorAll('#acProvLista option').length === n && /«Tecnoguajira Suministros» es nuevo: se agrega a Proveedores al guardar/.test(document.getElementById('acProvAy').textContent); }, nProvAntes));
   await t.page.click('#acPrimario');
   log('el proveedor nuevo se agregó solo a Proveedores (a nombre de Fredy, sin NIT todavía) y la compra queda ligada a él', await hasta(t.page, n => { const d = JSON.parse(localStorage.getItem('__fb_datos')), ps = Object.entries(d.proveedores), x = ps.find(([, p]) => p.nombre === 'Tecnoguajira Suministros'); return !!x && ps.length === n + 1 && x[1].por === 'Fredy Torres' && x[1].porRol === 'compras' && x[1].nit === '' && d.compras['co-009'].proveedorId === x[0] && d.compras['co-009'].proveedor === 'Tecnoguajira Suministros'; }, nProvAntes));
   log('Luis registra la compra de los portátiles: queda comprada y le avisa a Sofía para recibirla', await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')); const c = d.compras['co-009']; return c.estado === 'comprado' && c.valorReal > 0 && c.proveedor && c.historial.some(h => /Compró en/.test(h.texto) && h.por === 'Fredy Torres') && Object.values(d.avisos).some(a => a.para === 'asistente' && /hay que recibirla/.test(a.titulo)); }));
@@ -890,8 +909,8 @@ try {
   console.log('4d. Bodega (Sofía)');
   log('cambia a Andrés Beltrán (Bodega)', await cambiar(t.page, 'asistente'));
   await tocar(t.page, '.tab[data-vista="inventario"]');
-  log('Andrés (Bodega Bogotá) abre filtrado en su sede (Bogotá) y puede cambiar a «Todas las bodegas»', await hasta(t.page, () => document.querySelector('#invContenido .chip[data-sub="bodHacer"][data-val="Bogotá"]')?.getAttribute('aria-pressed') === 'true'));
-  await t.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]');
+  log('Andrés (Bodega Bogotá) abre filtrado en su sede (Bogotá) y puede cambiar a «Todas las bodegas»', await hasta(t.page, () => document.querySelector('#invContenido select[data-sub-sel="bodHacer"]')?.value === 'Bogotá'));
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas');
   log('Sofía ve sus tareas con botones (pedir, entregar, recibir) y ya no compra', await hasta(t.page, () => ['pedir', 'entregar', 'recibir'].every(a => document.querySelector(`#invContenido [data-accion="${a}"]`)) && !document.querySelector('#invContenido [data-accion="comprar"]')));
   const art = id => t.page.evaluate(i => JSON.parse(localStorage.getItem('__fb_datos')).articulos[i].cantidad, id);
   const chal0 = await art('ar-003');
@@ -930,7 +949,7 @@ try {
   await t.page.selectOption('#acBod', 'Riohacha'); await t.page.selectOption('#acArt', 'ar-kx'); await t.page.fill('#acCant', '3'); await t.page.selectOption('#acMotivoMov', 'dano'); await t.page.fill('#acNota', 'Se dañaron en la prueba'); await t.page.click('#acPrimario');
   log('sale 3: el movimiento vale $3.300 y lo que queda (12) vale $13.200', await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')), ms = Object.values(d.movimientos).filter(m => m.articuloId === 'ar-kx'); const s = ms.find(m => m.tipo === 'salida'), e = ms.find(m => m.motivo === 'compra'); return !!s && s.costoUnit === 1100 && s.valor === 3300 && s.saldo === 12 && s.valorSaldo === 13200 && !!e && e.costoUnit === 1300 && e.valor === 6500 && e.valorSaldo === 16500 && d.articulos['ar-kx'].costo === 1100; }));
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
-  await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]');
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas');
   await t.page.locator('#invContenido [data-accion="verart"][data-id="ar-kx"]').click(); await hasta(t.page, () => !!document.querySelector('#acCampos [data-accion="kardex"]'));
   await t.page.click('#acCampos [data-accion="kardex"]');
   log('el kárdex en pantalla muestra costo por unidad, valor y lo que valía lo que quedó', await hasta(t.page, () => { const x = document.getElementById('acCampos').textContent; return /Kárdex: Prueba de kárdex/.test(document.getElementById('acT').textContent) && /Hay 12 unidades, que valen \$\s?13\.200/.test(document.getElementById('acSub').textContent) && /\$\s?3\.300/.test(x) && /a \$\s?1\.100 c\/u/.test(x) && /\$\s?13\.200/.test(x) && /\$\s?16\.500/.test(x); }), await texto(t.page, '#acSub'));
@@ -1103,7 +1122,7 @@ try {
   // Sofía recibe la compra de 2 artículos: lo que va a bodega se suma solo.
   log('cambia a Andrés Beltrán (Bodega)', await cambiar(t.page, 'asistente'));
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="hacer"]');
-  await t.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]');
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas');
   const cinta0 = (await dI()).articulos['ar-009'].cantidad;
   await abrirHojaInv(`#invContenido [data-accion="recibir"][data-id="${cv.id}"]`);
   log('para recibir pide cuánto llegó de cada artículo y dice cuál va a bodega', await t.page.evaluate(() => document.querySelectorAll('#acCampos input[id^="rl"]').length === 2 && /Se suma a la bodega/.test(document.getElementById('acCampos').textContent) && /No va a bodega/.test(document.getElementById('acCampos').textContent)));
@@ -1637,28 +1656,28 @@ try {
     const dX = await datosApp(), movsX = Object.values(dX.movimientos);
     log('todos los movimientos de ejemplo (71) traen una bodega válida y es la de su artículo', movsX.length === 71 && movsX.every(m => BODS.includes(m.bodega) && dX.articulos[m.articuloId] && dX.articulos[m.articuloId].bodega === m.bodega));
     // Movimientos: empieza en «Todas» aunque en Bodega esté escogida Guamal, y el filtro Bogotá deja solo lo de Bogotá
-    await secInv('existencias'); await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="Guamal"]');
+    await secInv('existencias'); await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'Guamal');
     await secInv('movimientos');
-    log('Movimientos empieza en «Todas las bodegas» (aunque Bodega tenga Guamal escogida), cada bodega trae su número y la lista larga muestra 50 con «Ver más (21 más)»', await hasta(t.page, n => { const c = [...document.querySelectorAll('#invContenido [aria-label="Filtrar por bodega"] .chip')]; return c.map(x => x.dataset.val).join() === 'todas,Riohacha,Guamal,Bogotá' && c[0].getAttribute('aria-pressed') === 'true' && c.map(x => Number(x.querySelector('.n').textContent)).join() === n.join() && document.querySelectorAll('#invContenido .card.mov').length === 50 && /Ver más \(21 más\)/.test((document.querySelector('#invContenido .ver-mas') || {}).textContent || ''); }, [71].concat(BODS.map(b => movsX.filter(m => m.bodega === b).length))), (await filas('#invContenido .chips.sub .chip')).join(' | '));
-    await t.page.click('#invContenido .chip[data-sub="bodMov"][data-val="Bogotá"]'); await esp(300);
+    log('Movimientos empieza en «Todas las bodegas» (aunque Bodega tenga Guamal escogida), cada bodega trae su número y la lista larga muestra 50 con «Ver más (21 más)»', await hasta(t.page, n => { const s = document.querySelector('#invContenido select[data-sub-sel="bodMov"]'); const ops = s ? [...s.options] : []; const num = o => Number((/\((\d+)\)/.exec(o.textContent) || [])[1] || 0); return !!s && ops.map(x => x.value).join() === 'todas,Riohacha,Guamal,Bogotá' && s.value === 'todas' && ops.map(num).join() === n.join() && document.querySelectorAll('#invContenido .card.mov').length === 50 && /Ver más \(21 más\)/.test((document.querySelector('#invContenido .ver-mas') || {}).textContent || ''); }, [71].concat(BODS.map(b => movsX.filter(m => m.bodega === b).length))), (await filas('#invContenido select[data-sub-sel="bodMov"] option')).join(' | '));
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', 'Bogotá'); await esp(300);
     log('el filtro Bogotá deja solo los movimientos de Bogotá (cada uno con su etiqueta de bodega)', await hasta(t.page, n => { const c = [...document.querySelectorAll('#invContenido .card.mov')]; return c.length === n && c.every(x => /Bogotá/.test(x.querySelector('.docs').textContent)); }, movsX.filter(m => m.bodega === 'Bogotá').length));
     await t.page.screenshot({ path: path.join(CAPTURAS, '33-movimientos-por-bodega.png'), fullPage: true });
     for (const b of ['Riohacha', 'Guamal']) {
-      await t.page.click(`#invContenido .chip[data-sub="bodMov"][data-val="${b}"]`); await esp(250);
+      await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', b); await esp(250);
       log(`el traslado de ejemplo de los tapabocas se ve en la bodega de ${b} («Traslado de Riohacha a Guamal»)`, (await filas('#invContenido .card.mov')).some(x => /Tapabocas/.test(x) && /Traslado de Riohacha a Guamal/.test(x)));
     }
-    await t.page.click('#invContenido .chip[data-sub="bodMov"][data-val="todas"]');
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', 'todas');
     await t.page.fill('#qInventario', 'Guamal');
     log('el buscador de Movimientos encuentra «Guamal» (la bodega también se busca)', await hasta(t.page, () => { const c = [...document.querySelectorAll('#invContenido .card.mov')]; return c.length >= 5 && c.length < 30 && c.every(x => /Guamal/.test(x.textContent)); }));
     await t.page.fill('#qInventario', ''); await hasta(t.page, () => document.querySelectorAll('#invContenido .card.mov').length === 50);
-    await t.page.click('#invContenido .chip[data-sub="bodMov"][data-val="todas"]');
-    await secInv('existencias'); await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]');
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', 'todas');
+    await secInv('existencias'); await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas');
     // Entregar es de Bodega (Andrés Beltrán): la Jefe solo ve
     log('cambia a Andrés Beltrán (Bodega) para entregar el pedido', await cambiar(t.page, 'asistente'));
     await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
     // Qué hay que hacer: la tarea del pedido de botas (Riohacha agotada, Bogotá con 10)
     await secInv('hacer');
-    await t.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]'); await esp(200);   // Bodega empieza en la bodega de su sede (Bogotá)
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas'); await esp(200);   // Bodega empieza en la bodega de su sede (Bogotá)
     const tarea = await t.page.evaluate(() => { const b = document.querySelector('#invContenido [data-accion="entregar"][data-id="so-006"]'), c = b && b.closest('.card'); return c ? { texto: c.textContent.replace(/\s+/g, ' '), botones: [...c.querySelectorAll('button')].map(x => x.textContent.trim()) } : null; });
     log('la tarea del pedido so-006 dice «En Bogotá hay 10 pares» y trae el botón «Entregar desde Bogotá»', !!tarea && /En Bogotá hay 10 pares/.test(tarea.texto) && tarea.botones.includes('Entregar desde Bogotá'), JSON.stringify(tarea));
     // Entregar desde otra bodega: sin motivo da error; con motivo baja la de Bogotá y no toca la de Riohacha
@@ -1673,14 +1692,14 @@ try {
     log('con motivo: Bogotá baja 4 (10 a 6), las botas de Riohacha siguen en 0 y el pedido queda entregado', dE.articulos['ar-019'].cantidad === 6 && dE.articulos['ar-001'].cantidad === 0 && soE.estado === 'entregada');
     log('el movimiento queda en Bogotá («pedido para Riohacha», con el motivo) y el pedido guarda de dónde salió', !!mE && mE.bodega === 'Bogotá' && mE.bodegaPedida === 'Riohacha' && mE.motivoBodega === 'En Riohacha no había botas' && mE.articuloId === 'ar-019' && soE.bodegaSurte === 'Bogotá' && soE.articuloSurteId === 'ar-019' && soE.motivoBodega === 'En Riohacha no había botas', JSON.stringify([mE, soE]));
     await secInv('movimientos');
-    const entregaEn = async b => { await t.page.click(`#invContenido .chip[data-sub="bodMov"][data-val="${b}"]`); await esp(250); return (await filas('#invContenido .card.mov')).some(x => /Botas/.test(x) && /Elkin Bruno/.test(x) && /pedido para Riohacha/.test(x) && /Por qué salió de otra bodega: En Riohacha no había botas/.test(x)); };
+    const entregaEn = async b => { await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', b); await esp(250); return (await filas('#invContenido .card.mov')).some(x => /Botas/.test(x) && /Elkin Bruno/.test(x) && /pedido para Riohacha/.test(x) && /Por qué salió de otra bodega: En Riohacha no había botas/.test(x)); };
     log('en Movimientos la entrega sale con el filtro Bogotá (pedido para Riohacha, con el porqué) y NO con el de Riohacha (allá no cambió nada)', (await entregaEn('Bogotá')) && !(await entregaEn('Riohacha')));
-    await t.page.click('#invContenido .chip[data-sub="bodMov"][data-val="todas"]');
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', 'todas');
     // Pedidos: sale con el filtro Riohacha (la que pidió) y con Bogotá (la que entregó)
-    await secInv('solicitudes'); await t.page.click('#invContenido .chip[data-sub="solicitudes"][data-val="todos"]');
-    const salio = async b => { await t.page.click(`#invContenido .chip[data-sub="bodSol"][data-val="${b}"]`); await esp(250); return (await filas('#invContenido .card.tarea')).some(x => /Botas de seguridad talla 40/.test(x) && /Salió de Bogotá: En Riohacha no había botas/.test(x)); };
+    await secInv('solicitudes'); await t.page.selectOption('#invContenido select[data-sub-sel="solicitudes"]', 'todos');
+    const salio = async b => { await t.page.selectOption('#invContenido select[data-sub-sel="bodSol"]', b); await esp(250); return (await filas('#invContenido .card.tarea')).some(x => /Botas de seguridad talla 40/.test(x) && /Salió de Bogotá: En Riohacha no había botas/.test(x)); };
     log('el pedido entregado desde Bogotá sale con el filtro Riohacha y con el filtro Bogotá, y dice «Salió de Bogotá»', (await salio('Riohacha')) && (await salio('Bogotá')) && !(await salio('Guamal')));
-    await t.page.click('#invContenido .chip[data-sub="bodSol"][data-val="todas"]');
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodSol"]', 'todas');
     await t.page.click('#invContenido [data-accion="versol"][data-id="so-006"]'); await hojaAb(); await esp(300);
     const pasos = await filas('#acCampos ol.linea li b');
     log('el recorrido del pedido va en orden: pidió, salió de la bodega de Bogotá, se entregó', pasos.length === 3 && /^Pidió 4 pares de Botas de seguridad talla 40/.test(pasos[0]) && pasos[1] === 'Salió de la bodega de Bogotá' && pasos[2] === 'Se entregó', JSON.stringify(pasos));
@@ -1706,12 +1725,12 @@ try {
     // Compras: la bodega a la vista, el filtro y la línea de una compra nueva
     await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
     log('la compra co-003 (resmas) dice «va a Guamal» y lleva su etiqueta de bodega', (await filas('#invContenido [data-accion="vercompra"][data-id="co-003"]')).some(x => /va a Guamal/.test(x) && /Guamal/.test(x)));
-    await t.page.click('#invContenido .chip[data-sub="bodCom"][data-val="Guamal"]'); await esp(250);
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodCom"]', 'Guamal'); await esp(250);
     const idsG = await t.page.evaluate(() => [...document.querySelectorAll('#invContenido [data-accion="vercompra"]')].map(c => c.dataset.id));
-    await t.page.click('#invContenido .chip[data-sub="bodCom"][data-val="Riohacha"]'); await esp(250);
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodCom"]', 'Riohacha'); await esp(250);
     const idsR = await t.page.evaluate(() => [...document.querySelectorAll('#invContenido [data-accion="vercompra"]')].map(c => c.dataset.id));
     log('el filtro de bodega de Compras funciona: Guamal trae co-003 y Riohacha no', idsG.includes('co-003') && idsG.length < 14 && !idsR.includes('co-003') && idsR.length >= 1, JSON.stringify([idsG, idsR]));
-    await t.page.click('#invContenido .chip[data-sub="bodCom"][data-val="todas"]');
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodCom"]', 'todas');
     await t.page.click('#btnPedirCompra'); await hojaAb();
     await t.page.selectOption('#acVa', 'si'); await t.page.selectOption('#acArt', 'ar-018'); await esp(200); await t.page.click('#acPrimario'); await hojaCerrada();
     const cN = Object.values((await datosApp()).compras).find(c => c.que === 'Linterna recargable' && c.pide === 'Fredy Torres');
@@ -1770,7 +1789,7 @@ try {
     log('cambia a Andrés Beltrán (Bodega)', await cambiar(t.page, 'asistente'));
     await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
     await secInv('hacer');
-    await t.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]'); await esp(200);
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas'); await esp(200);
     const tareaCas = await filas('#invContenido .card.tarea');
     log('en «Qué hay que hacer» sale «Recibir en bodega: Cascos blancos», con «Artículo nuevo» y la etiqueta Guamal (no «No va a bodega»)', tareaCas.some(x => /Recibir en bodega: Cascos blancos/.test(x) && /Artículo nuevo: se crea en la bodega de Guamal/.test(x) && /Guamal/.test(x) && !/No va a bodega/.test(x)) && (await t.page.evaluate(id => document.querySelector(`#invContenido [data-accion="recibir"][data-id="${id}"]`).textContent.trim(), cCas.id)) === 'Recibir en bodega de Guamal', JSON.stringify(tareaCas.filter(x => /Cascos blancos/.test(x))));
     await t.page.click(`#invContenido [data-accion="recibir"][data-id="${cCas.id}"]`); await hasta(t.page, () => !!document.getElementById('acBodLlego'));
@@ -1787,7 +1806,7 @@ try {
     log('el cuadro de la compra cuenta la línea nueva (5 unidades recibidas) y no dice «faltan»', await hasta(t.page, () => { const x = document.getElementById('acCampos').querySelector('.cuadro-compra').textContent; return /5 unidades/.test(x) && !/faltan|No va a bodega/.test(x); }));
     await cerrarHoja();
     await secInv('existencias');
-    await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]'); await esp(200);
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas'); await esp(200);
     await t.page.click(`#invContenido [data-accion="verart"][data-id="${aCas[0].id}"]`); await hojaAb(); await t.page.click('#acCampos [data-accion="kardex"]'); await esp(300);
     const kCas = await t.page.evaluate(() => [...document.querySelectorAll('#acCampos .kardex-tabla tbody tr')].map(r => r.textContent.replace(/\s+/g, ' ').trim()));
     log('el kárdex del artículo nuevo empieza con la entrada «Compra recibida» (+5, a 20.000)', kCas.length === 1 && /Compra recibida/.test(kCas[0]) && /5/.test(kCas[0]) && /20\.000/.test(kCas[0]), JSON.stringify(kCas));
@@ -1827,11 +1846,11 @@ try {
     await esp(400); await secInv('existencias');
     await t.page.click('#invContenido [data-accion="verart"][data-id="ar-006"]'); await hojaAb(); await esp(300);
     const nHist = () => t.page.evaluate(() => document.querySelectorAll('#artHist li').length);
-    log('el historial del artículo muestra 30 movimientos, «Ver más» y «Ver también las otras bodegas»', (await nHist()) === 30 && await visible(t.page, '#artHist .ver-mas') && await visible(t.page, '#artHist [data-accion="histotras"]'));
+    log('el historial del artículo muestra 30 movimientos, «Ver más» y el interruptor «Ver también las otras bodegas»', (await nHist()) === 30 && await visible(t.page, '#artHist .ver-mas') && await visible(t.page, '#artHist .switch-fila'));
     log('el porqué con HTML sale escapado (se lee como texto y no se ejecuta)', !(await t.page.evaluate(() => window.__h)) && /<img src=x/.test(await texto(t.page, '#artHist')));
     await t.page.click('#artHist .ver-mas'); await esp(200);
     log('«Ver más» muestra el resto (más de 30)', (await nHist()) > 30);
-    await t.page.click('#artHist [data-accion="histotras"]'); await esp(250);
+    await t.page.check('#artHist input[data-histotras-sw]', { force: true }); await esp(250);
     log('«Ver también las otras bodegas» suma lo de Guamal (los tapabocas que llegaron por traslado)', (await filas('#artHist li')).some(x => /Bodega de Guamal/.test(x)));
     await t.page.screenshot({ path: path.join(CAPTURAS, '38-articulo-historial.png') });
     await cerrarHoja();
@@ -1850,10 +1869,10 @@ try {
     await secInv('resumen');
     const valRes = () => t.page.evaluate(() => { const c = [...document.querySelectorAll('#invContenido .resumen-grid .card')].find(x => /Valor de lo que hay en bodega/.test(x.textContent)); return c ? c.querySelector('.rm-n').textContent.trim() : ''; });
     const vTodas = await valRes(), vBogTarjeta = await t.page.evaluate(() => document.querySelector('#invContenido .card-bodega[data-bodega="Bogotá"] .valor').textContent.trim());
-    await t.page.click('#invContenido .chip[data-sub="bodRes"][data-val="Bogotá"]'); await esp(300);
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodRes"]', 'Bogotá'); await esp(300);
     const vBog = await valRes();
     log('el Resumen trae una tarjeta por bodega y con el filtro Bogotá el valor pasa a ser el de Bogotá', vTodas !== vBog && vBog === vBogTarjeta && /\$/.test(vBog), JSON.stringify([vTodas, vBog, vBogTarjeta]));
-    await t.page.click('#invContenido .chip[data-sub="bodRes"][data-val="todas"]');
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodRes"]', 'todas');
     await t.page.screenshot({ path: path.join(CAPTURAS, '36-resumen-por-bodega.png'), fullPage: true });
     // Excel del Resumen y del kárdex con las columnas de bodega
     const [dxR] = await Promise.all([t.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), t.page.click('#invContenido [data-accion="excel"]')]);
@@ -1888,13 +1907,13 @@ try {
     await t.page.evaluate(() => window.nube.lote([['set', 'movimientos', 'mo-viejo', { articuloId: 'ar-borrado', articulo: 'Artículo viejo borrado', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 0, persona: 'Alguien', proyecto: 'Oficina', nota: '', compraId: '', solicitudId: '', por: 'Andrés Beltrán', porRol: 'asistente', fecha: new Date().toISOString() }],
       ['set', 'solicitudes', 'so-viejo', { articuloId: 'ar-borrado', articulo: 'Pedido viejo sin bodega', cantidad: 1, pide: 'Alguien', pideRol: 'logistica', paraQue: 'Prueba', proyecto: 'Oficina', estado: 'pendiente', fecha: new Date().toISOString(), entregadaPor: '', fechaEntrega: '', motivo: '' }]]));
     await esp(400); await secInv('movimientos');
-    const viejoMov = async b => { await t.page.click(`#invContenido .chip[data-sub="bodMov"][data-val="${b}"]`); await esp(250); return (await t.page.evaluate(() => [...document.querySelectorAll('#invContenido .card.mov')].filter(c => /Artículo viejo borrado/.test(c.textContent)).map(c => !!c.querySelector('.docs')))); };
+    const viejoMov = async b => { await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', b); await esp(250); return (await t.page.evaluate(() => [...document.querySelectorAll('#invContenido .card.mov')].filter(c => /Artículo viejo borrado/.test(c.textContent)).map(c => !!c.querySelector('.docs')))); };
     const vT = await viejoMov('todas'), vB = await viejoMov('Bogotá'), vR = await viejoMov('Riohacha');
-    await t.page.click('#invContenido .chip[data-sub="bodMov"][data-val="todas"]');
-    await secInv('solicitudes'); await t.page.click('#invContenido .chip[data-sub="solicitudes"][data-val="todos"]'); await esp(250);
-    const viejoSol = async b => { await t.page.click(`#invContenido .chip[data-sub="bodSol"][data-val="${b}"]`); await esp(250); return (await filas('#invContenido .card.tarea')).filter(x => /Pedido viejo sin bodega/.test(x)).length; };
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', 'todas');
+    await secInv('solicitudes'); await t.page.selectOption('#invContenido select[data-sub-sel="solicitudes"]', 'todos'); await esp(250);
+    const viejoSol = async b => { await t.page.selectOption('#invContenido select[data-sub-sel="bodSol"]', b); await esp(250); return (await filas('#invContenido .card.tarea')).filter(x => /Pedido viejo sin bodega/.test(x)).length; };
     const sT = await viejoSol('todas'), sR = await viejoSol('Riohacha');
-    await t.page.click('#invContenido .chip[data-sub="bodSol"][data-val="todas"]');
+    await t.page.selectOption('#invContenido select[data-sub-sel="bodSol"]', 'todas');
     log('un movimiento viejo sin bodega y de un artículo borrado se ve sin etiqueta de bodega y solo en «Todas»', vT.length === 1 && vT[0] === false && vB.length === 0 && vR.length === 0, JSON.stringify([vT, vB, vR]));
     log('un pedido viejo sin bodega sale solo en «Todas» y nada se rompe (sin errores nuevos)', sT === 1 && sR === 0 && t.errores.length === nErr, JSON.stringify([sT, sR, t.errores.slice(nErr)]));
     await t.page.evaluate(() => window.nube.lote([['borrar', 'movimientos', 'mo-viejo'], ['borrar', 'solicitudes', 'so-viejo']]));
@@ -1924,7 +1943,7 @@ try {
     const tc = await titulosH();
     log('el filtro «Combustible» deja solo los 14 tanqueos', tc.length === 14 && tc.every(x => /^Tanqueo: /.test(x)), JSON.stringify(tc));
     await elegirFiltro(t.page, '#veCampos', '[data-accion="lineafiltro"][data-id="todo"]'); await esp(200);
-    await t.page.click('#veCampos [data-accion="lineaorden"][data-id="viejo"]'); await esp(250);
+    await t.page.selectOption('#veCampos select[data-accion-sel="lineaorden"]', 'viejo'); await esp(250);
     const tv = await todosH();
     log('«Desde el comienzo» invierte el orden', tv.length === t0.length && tv[0] === t0[t0.length - 1] && tv[tv.length - 1] === t0[0], JSON.stringify([tv[0], t0[t0.length - 1]]));
     log('«Quién lo ha tenido» nombra a Oscar Farfán (13 veces, 3.136 km recorridos) y ya no lo da como quien lo tiene ahora (llegó ayer)', await t.page.evaluate(() => { const l = [...document.querySelectorAll('#veCampos .section-label')].find(x => /Quién lo ha tenido/.test(x.textContent)); return !!l && /Oscar Farfán/.test(l.nextElementSibling.textContent) && /13 veces/.test(l.nextElementSibling.textContent) && /3\.136 km recorridos/.test(l.nextElementSibling.textContent) && !/Lo tiene ahora/.test(l.nextElementSibling.textContent); }));
@@ -1934,7 +1953,7 @@ try {
     // Otro carro: el filtro se reinicia y «Mantenimiento y llantas» trae la novedad de la llanta del DEF 456
     await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
     await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-def456"]'); await abiertaVeh(); await esp(250);
-    log('al abrir otro carro el filtro vuelve a «Todo»', await t.page.evaluate(() => document.querySelector('#veCampos [data-accion="lineafiltro"][data-id="todo"]').getAttribute('aria-pressed') === 'true' && document.querySelector('#veCampos [data-accion="lineaorden"][data-id="nuevo"]').getAttribute('aria-pressed') === 'true'));
+    log('al abrir otro carro el filtro vuelve a «Todo»', await t.page.evaluate(() => document.querySelector('#veCampos select[data-accion-sel="lineafiltro"]')?.value === 'todo' && document.querySelector('#veCampos select[data-accion-sel="lineaorden"]')?.value === 'nuevo'));
     await elegirFiltro(t.page, '#veCampos', '[data-accion="lineafiltro"][data-id="mtto"]'); await esp(250);
     const tm = await titulosH();
     log('«Mantenimiento y llantas» del DEF 456 trae la novedad de la llanta y el cambio de aceite', tm.some(x => /^Novedad: /.test(x)) && tm.some(x => /^Mantenimiento hecho: Cambio de aceite/.test(x)) && tm.every(x => /^(Novedad|Mantenimiento|Plan de mantenimiento)/.test(x)), JSON.stringify(tm));
@@ -2728,7 +2747,7 @@ try {
   const hoy13 = await t.page.evaluate(() => window.App.hoyISO());
   const errAc = re => hasta(t.page, r => !document.getElementById('acErr').hidden && new RegExp(r).test(document.getElementById('acErr').textContent), re.source);
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="existencias"]');
-  await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]').catch(() => {});
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas').catch(() => {});
   await t.page.fill('#qInventario', '');
   await t.page.evaluate(async () => { await window.UI.cargarScript('codigos.js?v=2'); });
   const fingirCod = c => t.page.evaluate(s => { window.Codigos.leer = async () => s; }, c);
@@ -2803,7 +2822,7 @@ try {
   // Quien maneja la bodega sí ve cantidades
   log('cambia a Andrés (Bodega)', await cambiar(t.page, 'asistente'));
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="existencias"]');
-  await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]');
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas');
   log('Bodega ve las cantidades (barra, mínimo y máximo) y no la píldora «Hay» suelta', await hasta(t.page, () => { const tj = [...document.querySelectorAll('#invContenido .card.art')]; return tj.length === 20 && tj.every(c => !!c.querySelector('.nivel') && /mínimo \d+/.test(c.textContent)); }));
 
   console.log('6. Seguridad y errores');
@@ -2813,7 +2832,7 @@ try {
     localStorage.setItem('__fb_datos', JSON.stringify(d)); });
   await t.page.reload(); await datosListos(t.page);
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="hacer"]');
-  await t.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]').catch(() => {});
+  await t.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas').catch(() => {});
   await esp(300);
   await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-xss"]'); await hasta(t.page, () => !document.getElementById('shAccion').hidden);
   log('el detalle de una compra con líneas, proveedor y cotizaciones maliciosas se ve como texto y no se ejecuta', !(await t.page.evaluate(() => window.__hackeado)) && /<img src=x/.test(await texto(t.page, '#acCampos')) && (await t.page.locator('#acCampos .cot-mini img').count()) === 0, await texto(t.page, '#acCampos'));
@@ -2866,7 +2885,7 @@ try {
     // Movimientos (con sus dos filas de filtros) y la hoja de vida con el historial completo del carro
     await tocar(x.page, '.tab[data-vista="inventario"]'); await esp(300);
     await tocar(x.page, '#invSecciones [data-sec="movimientos"]'); await esp(600);
-    log(`${nombre}: Movimientos trae dos filas de filtros (tipo y bodega) y nada se sale de la pantalla`, await hasta(x.page, () => document.querySelectorAll('#invContenido .chips.sub').length === 2 && document.documentElement.scrollWidth <= innerWidth + 1));
+    log(`${nombre}: Movimientos trae los dos filtros desplegables (tipo y bodega) y nada se sale de la pantalla`, await hasta(x.page, () => document.querySelectorAll('#invContenido .filtros-barra .desp-sel').length === 2 && !!document.querySelector('#invContenido select[data-sub-sel="movimientos"]') && !!document.querySelector('#invContenido select[data-sub-sel="bodMov"]') && document.documentElement.scrollWidth <= innerWidth + 1), await x.page.evaluate(() => JSON.stringify({ desp: document.querySelectorAll('#invContenido .filtros-barra .desp-sel').length, barras: document.querySelectorAll('#invContenido .filtros-barra').length, movs: !!document.querySelector('#invContenido select[data-sub-sel="movimientos"]'), bod: !!document.querySelector('#invContenido select[data-sub-sel="bodMov"]'), ancho: document.documentElement.scrollWidth, vista: innerWidth, anchos: [...document.querySelectorAll('#invContenido *')].filter(e => e.getBoundingClientRect().right > innerWidth + 1).slice(0, 4).map(e => e.tagName + '.' + e.className + ' ' + Math.round(e.getBoundingClientRect().right)) })));
     await x.page.screenshot({ path: path.join(CAPTURAS, `04-inventario-movimientos-${nombre}.png`), fullPage: true });
     const rMov = await x.page.evaluate(() => window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa'] })), gravesMov = rMov.violations.filter(v => ['serious', 'critical'].includes(v.impact));
     log(`${nombre}: accesibilidad sin fallas graves en Movimientos`, gravesMov.length === 0, gravesMov.map(g => g.id + ' (' + g.nodes.length + '): ' + g.nodes.slice(0, 2).map(n => n.target.join(' ')).join(', ')).join(' | '));
@@ -2917,7 +2936,7 @@ try {
     await cambiar(m.page, 'asistente');
     await m.page.evaluate(() => { const h = new Date().toISOString(); return window.nube.lote([['set', 'compras', 'co-f5', { que: 'Cinta métrica', cantidad: 3, unidad: 'unidades', categoria: 'Otro', valorAprox: 30000, paraQue: 'Prueba', pide: 'Andrés Beltrán', pideRol: 'asistente', pideCorreo: 'asistente.andres.beltran@example.com', autoriza: 'Mauricio Giraldo', estado: 'comprado', proveedor: 'Ferretería El Faro', valorReal: 30000, fechaPedido: h.slice(0, 10), fechaCompra: h.slice(0, 10), entregadoA: '', motivoRechazo: '', articuloId: '', factura: '', revisada: false, compradaPorCorreo: 'asistente.andres.beltran@example.com', historial: [{ fecha: h, texto: 'Pidió la compra', por: 'Andrés Beltrán' }] }]]); });
     await tocar(m.page, '.tab[data-vista="inventario"]'); await tocar(m.page, '#invSecciones [data-sec="hacer"]');
-    await m.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]');
+    await m.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas');
     log('Andrés no tiene «Recibir» en la compra que él mismo registró (ni en «Llegó una compra»)', await hasta(m.page, () => !!document.querySelector('#invContenido [data-accion="vercompra"][data-id="co-f5"]') && !document.querySelector('#invContenido [data-accion="recibir"][data-id="co-f5"]'), null, 4000));
     await cambiar(m.page, 'jefe'); await tocar(m.page, '.tab[data-vista="inventario"]'); await tocar(m.page, '#invSecciones [data-sec="hacer"]');
     log('la Jefe NO tiene botón «Recibir» en co-f5 (no opera bodega)', await m.page.evaluate(() => !document.querySelector('#invContenido [data-accion="recibir"][data-id="co-f5"]')));
@@ -2926,7 +2945,7 @@ try {
     await m.page.click('#personaLista [data-correo="asistente.riohacha.daniela.gomez@example.com"]');
     await hasta(m.page, () => document.getElementById('avatarTop').classList.contains('av-asistente') && document.getElementById('shPersona').hidden);
     await tocar(m.page, '.tab[data-vista="inventario"]'); await tocar(m.page, '#invSecciones [data-sec="hacer"]');
-    await m.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]').catch(() => {});
+    await m.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas').catch(() => {});
     log('otra encargada de Bodega (Daniela Gómez) sí puede recibirla', await hasta(m.page, () => !!document.querySelector('#invContenido [data-accion="recibir"][data-id="co-f5"]'), null, 4000));
     log('recorrido por los 16 roles: sin errores de consola', m.errores.length === 0, m.errores.join(' | '));
     await m.ctx.close();
@@ -2966,9 +2985,9 @@ try {
     await entrar(s.page, 'jefe'); await datosListos(s.page);
     await tocar(s.page, '.tab[data-vista="vehiculos"]');
     await tocar(s.page, '#vehSecciones [data-sec="carros"]');
-    log('Sedes Jefe (Carolina): ve los 7 carros, los chips por sede y el resumen «Cómo está cada sede»',
+    log('Sedes Jefe (Carolina): ve los 7 carros, el desplegable por sede y el resumen «Cómo está cada sede»',
       await hasta(s.page, () => document.querySelectorAll('#vehContenido .card .placa').length === 7
-        && [...document.querySelectorAll('#vehContenido [data-sede]')].map(b => b.dataset.sede).join(',') === 'todas,Bogotá,Riohacha,Guamal'
+        && [...(document.querySelector('#vehContenido select[data-sede-sel]')?.options || [])].map(o => o.value).join(',') === 'todas,Bogotá,Riohacha,Guamal'
         && /Cómo está cada sede/.test(document.getElementById('vehContenido').textContent)),
       JSON.stringify(await placasVeh()));
     await s.page.screenshot({ path: path.join(CAPTURAS, '51-jefe-vehiculos-sedes.png'), fullPage: true });
@@ -2979,13 +2998,13 @@ try {
     await tocar(s.page, '#vehSecciones [data-sec="carros"]');
     log('Sedes Wilson Muñoz (Transporte · todasSedes): ve los 7 carros, filtro por sede y «Cómo está cada sede»',
       await hasta(s.page, () => document.querySelectorAll('#vehContenido .card .placa').length === 7
-        && [...document.querySelectorAll('#vehContenido [data-sede]')].map(b => b.dataset.sede).join(',') === 'todas,Bogotá,Riohacha,Guamal'
+        && [...(document.querySelector('#vehContenido select[data-sede-sel]')?.options || [])].map(o => o.value).join(',') === 'todas,Bogotá,Riohacha,Guamal'
         && /Cómo está cada sede/.test(document.getElementById('vehContenido').textContent)),
       JSON.stringify(await placasVeh()));
-    await s.page.click('#vehContenido [data-sede="Riohacha"]');
+    await s.page.selectOption('#vehContenido select[data-sede-sel]', 'Riohacha');
     log('Sedes Wilson: el filtro «Riohacha» deja solo DEF 456, JKL 012 y PQR 678',
       await hasta(s.page, () => [...document.querySelectorAll('#vehContenido .card .placa')].map(x => x.textContent.trim()).sort().join(',') === 'DEF 456,JKL 012,PQR 678'));
-    await s.page.click('#vehContenido [data-sede="todas"]');
+    await s.page.selectOption('#vehContenido select[data-sede-sel]', 'todas');
     await s.page.screenshot({ path: path.join(CAPTURAS, '52-wilson-todas-sedes.png'), fullPage: true });
 
     // 3. Hernán Brito (Conductor Riohacha): ve solo el DEF 456.
@@ -3007,7 +3026,7 @@ try {
     log('Sedes Ana Fuentes (Transporte Riohacha): ve «Solo tu sede: Riohacha» y la reserva de Riohacha (rs-004) para aprobar, no las de Bogotá ni Guamal',
       (await texto(s.page, '#rolTop')) === 'Transporte · Riohacha'
       && await hasta(s.page, () => /Solo tu sede: Riohacha/.test(document.getElementById('vehContenido').textContent)
-        && !document.querySelector('#vehContenido [data-sede]')
+        && !document.querySelector('#vehContenido [data-sede], #vehContenido select[data-sede-sel]')
         && !!document.querySelector('#vehContenido [data-accion="aprobares"][data-id="rs-004"]')
         && !document.querySelector('#vehContenido [data-accion="aprobares"][data-id="rs-001"]')
         && !document.querySelector('#vehContenido [data-accion="aprobares"][data-id="rs-005"]')),
@@ -3069,7 +3088,7 @@ try {
     await tocar(s.page, '#eqSecciones [data-sec="equipos"]');
     log('Sedes Ángel Ortiz (Soporte): ve los 21 equipos de las 3 sedes, filtro por sede y «Cómo está cada sede»',
       await hasta(s.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21
-        && [...document.querySelectorAll('#eqContenido [data-sede]')].map(b => b.dataset.sede).join(',') === 'todas,Bogotá,Riohacha,Guamal'
+        && [...(document.querySelector('#eqContenido select[data-sede-sel]')?.options || [])].map(o => o.value).join(',') === 'todas,Bogotá,Riohacha,Guamal'
         && /Cómo está cada sede/.test(document.getElementById('eqContenido').textContent)));
     await s.page.screenshot({ path: path.join(CAPTURAS, '58-angel-soporte-todas-sedes.png'), fullPage: true });
 
@@ -3078,12 +3097,12 @@ try {
     await tocar(s.page, '.tab[data-vista="inventario"]');
     log('Sedes Daniela Gómez (Bodega Riohacha): abre filtrada en Riohacha y puede ver las 3 bodegas',
       (await texto(s.page, '#rolTop')) === 'Bodega · Riohacha'
-      && await hasta(s.page, () => document.querySelector('#invContenido .chip[data-sub="bodHacer"][data-val="Riohacha"]')?.getAttribute('aria-pressed') === 'true'));
+      && await hasta(s.page, () => document.querySelector('#invContenido select[data-sub-sel="bodHacer"]')?.value === 'Riohacha'));
     await tocar(s.page, '#invSecciones [data-sec="existencias"]');
     log('Sedes Daniela Gómez: Existencias abre en Riohacha (12 artículos) y «Todas las bodegas» muestra los 20 de las 3 bodegas',
-      await hasta(s.page, () => document.querySelector('#invContenido .chip[data-sub="bodega"][data-val="Riohacha"]')?.getAttribute('aria-pressed') === 'true' && document.querySelectorAll('#invContenido .card.art').length === 12));
+      await hasta(s.page, () => document.querySelector('#invContenido select[data-sub-sel="bodega"]')?.value === 'Riohacha' && document.querySelectorAll('#invContenido .card.art').length === 12));
     await s.page.screenshot({ path: path.join(CAPTURAS, '59-daniela-bodega-riohacha.png'), fullPage: true });
-    await s.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]');
+    await s.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas');
     log('Sedes Daniela Gómez: al tocar «Todas las bodegas» ve los 20 artículos (Riohacha, Guamal y Bogotá)',
       await hasta(s.page, () => document.querySelectorAll('#invContenido .card.art').length === 20));
 
@@ -3161,39 +3180,43 @@ try {
     if (await visible(f2.page, '#cfSi')) await f2.page.click('#cfSi');
     await hasta(f2.page, () => document.getElementById('shVeh').hidden);
 
-    // 10.2 Desplegables (≥5 opciones) y chips (≤4 opciones + pestañas) — Jefe
+    // 10.2 Desplegables con buscador unificados en Vehículos e Inventario — Jefe
     await cambiar(f2.page, 'jefe');
     await tocar(f2.page, '.tab[data-vista="vehiculos"]');
     await tocar(f2.page, '#vehSecciones [data-sec="carros"]');
-    log('Fase 2 desplegables Vehículos: el filtro de carros (estado) sigue como chips y el historial (7 opciones) es desplegable',
-      await f2.page.evaluate(() => !document.querySelector('#vehContenido details.filtro-desp') && document.querySelectorAll('#vehContenido .chip[data-accion="filtroveh"]').length === 5));
+    log('Fase 2/K desplegables Vehículos: el filtro de carros (5 opciones) y el historial (7 opciones) usan el desplegable con buscador',
+      await f2.page.evaluate(() => !document.querySelector('#vehContenido details.filtro-desp') && document.querySelectorAll('#vehContenido select[data-filtroveh-sel] option').length === 5 && !!document.getElementById('vehEstadoSel-combo')));
     await f2.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]');
     await f2.page.waitForSelector('#shVeh:not([hidden])');
-    const histSum = await texto(f2.page, '#veCampos details.filtro-desp summary');
-    await f2.page.focus('#veCampos details.filtro-desp summary');
+    const histSum = await texto(f2.page, '#vehHistMostrarSel-combo');
+    await f2.page.focus('#vehHistMostrarSel-combo');
     await f2.page.keyboard.press('Enter');
-    const histAbrio = await f2.page.evaluate(() => document.querySelector('#veCampos details.filtro-desp').open === true);
-    await f2.page.click('#veCampos [data-accion="lineafiltro"][data-id="combustible"]');
-    const histElegido = await hasta(f2.page, () => /Mostrar:\s*Combustible/.test(document.querySelector('#veCampos details.filtro-desp summary').textContent));
-    log('Fase 2 desplegables Vehículos: historial abre con teclado, al escoger actualiza el resumen a «Mostrar: Combustible»',
-      /Mostrar:\s*Todo/.test(histSum) && histAbrio && histElegido, `${histSum} | ${histAbrio} | ${histElegido}`);
+    await f2.page.waitForSelector('.combo-panel [role="option"]');
+    const histAbrio = await f2.page.evaluate(() => document.getElementById('vehHistMostrarSel-combo')?.getAttribute('aria-expanded') === 'true' && !!document.querySelector('.combo-panel'));
+    await f2.page.evaluate(() => { const op = [...document.querySelectorAll('.combo-panel [role="option"]')].find(x => /Combustible/i.test(x.textContent)); if (op) op.click(); });
+    const histElegido = await hasta(f2.page, () => document.getElementById('vehHistMostrarSel')?.value === 'combustible' && /Combustible/.test(document.getElementById('vehHistMostrarSel-combo')?.textContent || ''));
+    log('Fase 2/K desplegables Vehículos: historial abre con teclado, al escoger actualiza el botón a «Combustible»',
+      /Todo/.test(histSum) && histAbrio && histElegido, `${histSum} | ${histAbrio} | ${histElegido}`);
     await f2.page.keyboard.press('Escape'); await hasta(f2.page, () => document.getElementById('shVeh').hidden);
 
     await tocar(f2.page, '.tab[data-vista="inventario"]');
     await tocar(f2.page, '#invSecciones [data-sec="existencias"]');
-    log('Fase 2 desplegables Inventario: Existencias trae desplegable «Categoría: Todas» y bodega (4 opciones) sigue como chips',
-      await hasta(f2.page, () => /Categoría:\s*Todas/.test(document.querySelector('#invContenido details.filtro-desp summary')?.textContent || '')
-        && document.querySelectorAll('#invContenido .chips .chip[data-sub="bodega"]').length === 4));
+    log('Fase 2/K desplegables Inventario: Existencias trae desplegables «Todas las categorías» y «Todas las bodegas» (4 opciones)',
+      await hasta(f2.page, () => /Todas las categorías/.test(document.getElementById('invCatSel-combo')?.textContent || '')
+        && document.querySelectorAll('#invContenido select[data-sub-sel="bodega"] option').length === 4
+        && !!document.getElementById('invSub-bodega-combo')));
     await elegirFiltro(f2.page, '#invContenido', '.chip[data-sub="categoria"][data-val="EPP"]');
-    log('Fase 2 desplegables Inventario: escoger «EPP» filtra los artículos y el resumen dice «Categoría: EPP»',
-      await hasta(f2.page, () => /Categoría:\s*EPP/.test(document.querySelector('#invContenido details.filtro-desp summary').textContent)
+    log('Fase 2/K desplegables Inventario: escoger «EPP» filtra los artículos y el desplegable muestra «EPP»',
+      await hasta(f2.page, () => document.getElementById('invCatSel')?.value === 'EPP'
+        && /EPP/.test(document.getElementById('invCatSel-combo')?.textContent || '')
         && document.querySelectorAll('#invContenido .card.art').length >= 1
         && [...document.querySelectorAll('#invContenido .card.art')].every(c => /EPP/.test(c.textContent))));
     await elegirFiltro(f2.page, '#invContenido', '.chip[data-sub="categoria"][data-val="todas"]');
     await tocar(f2.page, '#invSecciones [data-sec="compras"]');
-    log('Fase 2 desplegables Inventario: Compras (5 estados) usa desplegable «Estado: En curso» y bodegas (4) siguen como chips',
-      await hasta(f2.page, () => /Estado:\s*En curso/.test(document.querySelector('#invContenido details.filtro-desp summary')?.textContent || '')
-        && document.querySelectorAll('#invContenido .chips .chip[data-sub="bodCom"]').length === 4));
+    log('Fase 2/K desplegables Inventario: Compras (5 estados) usa desplegable «En curso» y bodegas (4 opciones) también',
+      await hasta(f2.page, () => document.getElementById('invComEstSel')?.value === 'curso'
+        && /En curso/.test(document.getElementById('invComEstSel-combo')?.textContent || '')
+        && document.querySelectorAll('#invContenido select[data-sub-sel="bodCom"] option').length === 4));
 
     // 10.3 Equipos más simple (Encargado de equipos: código grande, estado, sede, quién lo tiene, Entregar / Recibir y «Más»)
     await cambiar(f2.page, 'equipos');
@@ -3449,7 +3472,7 @@ try {
     await inf.page.click('#vehContenido [data-accion="informe"]');
     await hasta(inf.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf="ver"]'));
     log('Informes Vehículos: la ventana de Ana muestra «Solo tu sede: Riohacha» (sin selector de sedes)',
-      await inf.page.evaluate(() => /Solo tu sede: Riohacha/.test(document.getElementById('infCuerpo').textContent) && !document.querySelector('#infCuerpo [data-inf-sede]')));
+      await inf.page.evaluate(() => /Solo tu sede: Riohacha/.test(document.getElementById('infCuerpo').textContent) && !document.querySelector('#infCuerpo [data-inf-sede], #infCuerpo select[data-inf-sedesel]')));
     await inf.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(inf.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const txtAnaInf = await inf.page.evaluate(() => document.querySelector('#infCuerpo .inf-doc').textContent);
@@ -3466,7 +3489,7 @@ try {
     log('Informes Vehículos: Wilson Muñoz (Transporte todasSedes) SÍ ve el botón «Informe»',
       await hasta(inf.page, () => !!document.querySelector('#vehContenido [data-accion="informe"]')));
     await inf.page.click('#vehContenido [data-accion="informe"]');
-    await hasta(inf.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-sede]').length === 4);
+    await hasta(inf.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo select[data-inf-sedesel] option').length === 4);
     await inf.page.screenshot({ path: path.join(CAPTURAS, '70-ventana-informe.png'), fullPage: true });
     await inf.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(inf.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
@@ -3672,10 +3695,10 @@ try {
     log('Informes Inventario: Daniela Gómez (Bodega Riohacha) SÍ ve el botón «Informe»',
       await hasta(inf2.page, () => !!document.querySelector('#invContenido [data-accion="informe"]')));
     await inf2.page.click('#invContenido [data-accion="informe"]');
-    await hasta(inf2.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-sede]').length === 4);
+    await hasta(inf2.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo select[data-inf-sedesel] option').length === 4);
     log('Informes Inventario: la ventana de Daniela (Bodega Riohacha) trae «Riohacha» marcada por defecto y deja escoger las 3 bodegas o «Todas»',
-      await inf2.page.evaluate(() => document.querySelector('#infCuerpo [data-inf-sede="Riohacha"]')?.getAttribute('aria-pressed') === 'true'
-        && document.querySelectorAll('#infCuerpo [data-inf-sede]').length === 4));
+      await inf2.page.evaluate(() => document.querySelector('#infCuerpo select[data-inf-sedesel]')?.value === 'Riohacha'
+        && document.querySelectorAll('#infCuerpo select[data-inf-sedesel] option').length === 4));
     await inf2.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(inf2.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const txtDaniRio = await inf2.page.evaluate(() => document.querySelector('#infCuerpo .inf-doc').textContent);
@@ -3686,8 +3709,8 @@ try {
       }), txtDaniRio.slice(0, 300));
     // Cambia a Todas las bodegas y verifica el informe completo de Inventario + captura 76- y Excel
     await inf2.page.click('#infCuerpo [data-inf="volver"]');
-    await hasta(inf2.page, () => !!document.querySelector('#infCuerpo [data-inf-sede="Todas"]'));
-    await inf2.page.click('#infCuerpo [data-inf-sede="Todas"]');
+    await hasta(inf2.page, () => !!document.querySelector('#infCuerpo select[data-inf-sedesel]'));
+    await inf2.page.selectOption('#infCuerpo select[data-inf-sedesel]', 'Todas');
     await inf2.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(inf2.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const estInv = await revisar10();
@@ -3717,7 +3740,7 @@ try {
     await inf2.page.click('#eqContenido [data-accion="informe"]');
     await hasta(inf2.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf="ver"]'));
     log('Informes Equipos: la ventana de Kevin muestra «Solo tu sede: Riohacha» (sin selector de sedes)',
-      await inf2.page.evaluate(() => /Solo tu sede: Riohacha/.test(document.getElementById('infCuerpo').textContent) && !document.querySelector('#infCuerpo [data-inf-sede]')));
+      await inf2.page.evaluate(() => /Solo tu sede: Riohacha/.test(document.getElementById('infCuerpo').textContent) && !document.querySelector('#infCuerpo [data-inf-sede], #infCuerpo select[data-inf-sedesel]')));
     await inf2.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(inf2.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const txtKevin = await inf2.page.evaluate(() => document.querySelector('#infCuerpo .inf-doc').textContent);
@@ -3737,7 +3760,7 @@ try {
     log('Informes Equipos: Ángel Ortiz (Soporte, 3 sedes) SÍ ve el botón «Informe»',
       await hasta(inf2.page, () => !!document.querySelector('#eqContenido [data-accion="informe"]')));
     await inf2.page.click('#eqContenido [data-accion="informe"]');
-    await hasta(inf2.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-sede]').length === 4);
+    await hasta(inf2.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo select[data-inf-sedesel] option').length === 4);
     await inf2.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(inf2.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const estEq = await revisar10();
@@ -3782,7 +3805,7 @@ try {
     await inf2.page.click('#reuContenido [data-accion="informe"]');
     await hasta(inf2.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf="ver"]'));
     log('Informes Reuniones: la ventana no muestra selector de sede',
-      !(await inf2.page.$('#infCuerpo [data-inf-sede]')) && !(await inf2.page.$('#infCuerpo .solo-sede')));
+      !(await inf2.page.$('#infCuerpo [data-inf-sede], #infCuerpo select[data-inf-sedesel]')) && !(await inf2.page.$('#infCuerpo .solo-sede')));
     await inf2.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(inf2.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const estReu = await revisar10();
@@ -3826,7 +3849,7 @@ try {
     log('Informe general (Inicio): Carolina Castillo (Jefe) SÍ ve la tarjeta «Informe para la reunión del miércoles»',
       await hasta(inf2.page, () => !document.getElementById('inicioInforme').hidden && !!document.getElementById('btnInformeGeneral')));
     await inf2.page.click('#btnInformeGeneral');
-    await hasta(inf2.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-sede]').length === 4);
+    await hasta(inf2.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo select[data-inf-sedesel] option').length === 4);
     await inf2.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(inf2.page, () => !!document.querySelector('#infCuerpo .inf-doc-general'));
     const estGen = await inf2.page.evaluate(() => {
@@ -4197,9 +4220,9 @@ try {
 
     // 13.2 Partes: quitar «Gráficas» y «Detalle» en Vehículos quita gráficas/anexo en pantalla y hojas de detalle en Excel
     await d1.page.click('#infCuerpo [data-inf="volver"]');
-    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-parte="graficas"]'));
-    await d1.page.click('#infCuerpo [data-inf-parte="graficas"]');
-    await d1.page.click('#infCuerpo [data-inf-parte="detalle"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo input[data-inf-multi="partes"][value="graficas"]'));
+    await d1.page.uncheck('#infCuerpo input[data-inf-multi="partes"][value="graficas"]');
+    await d1.page.uncheck('#infCuerpo input[data-inf-multi="partes"][value="detalle"]');
     await d1.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const sinGrafDet = await d1.page.evaluate(() => ({
@@ -4218,13 +4241,13 @@ try {
     // Restaurar partes para no afectar siguientes pruebas y verificar memoria en sessionStorage
     await cerrarInfD1();
     await d1.page.click('#vehContenido [data-accion="informe"]');
-    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-parte="graficas"]'));
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo input[data-inf-multi="partes"][value="graficas"]'));
     log('13. Memoria de selección: sessionStorage recuerda las partes elegidas por tipo de informe',
-      await d1.page.evaluate(() => document.querySelector('#infCuerpo [data-inf-parte="graficas"]')?.getAttribute('aria-pressed') === 'false'
-        && document.querySelector('#infCuerpo [data-inf-parte="detalle"]')?.getAttribute('aria-pressed') === 'false'
+      await d1.page.evaluate(() => document.querySelector('#infCuerpo input[data-inf-multi="partes"][value="graficas"]')?.checked === false
+        && document.querySelector('#infCuerpo input[data-inf-multi="partes"][value="detalle"]')?.checked === false
         && !!sessionStorage.getItem('inf.sel.vehiculos')));
-    await d1.page.click('#infCuerpo [data-inf-parte="graficas"]');
-    await d1.page.click('#infCuerpo [data-inf-parte="detalle"]');
+    await d1.page.check('#infCuerpo input[data-inf-multi="partes"][value="graficas"]');
+    await d1.page.check('#infCuerpo input[data-inf-multi="partes"][value="detalle"]');
     await cerrarInfD1();
 
     // 13.3 Inventario: coherencia salidas y compras en «Este mes» vs Resumen + explicaciones + «hoy» sin flecha + solo «Compras»
@@ -4261,9 +4284,9 @@ try {
 
     // Inventario con solo «Compras» marcado -> sin secciones ni hojas de bodega
     await d1.page.click('#infCuerpo [data-inf="volver"]');
-    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-inc="bodega"]'));
-    await d1.page.click('#infCuerpo [data-inf-inc="bodega"]');
-    await d1.page.click('#infCuerpo [data-inf-inc="pedidos"]');
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo input[data-inf-multi="incluir"][value="bodega"]'));
+    await d1.page.uncheck('#infCuerpo input[data-inf-multi="incluir"][value="bodega"]');
+    await d1.page.uncheck('#infCuerpo input[data-inf-multi="incluir"][value="pedidos"]');
     await d1.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc'));
     const soloCompras = await d1.page.evaluate(() => {
@@ -4308,26 +4331,27 @@ try {
     log('13. Período sin datos (2020): en los 4 informes ninguna cifra dice NaN, undefined, Infinity ni null, y Reuniones explica «sin actas registradas» sin 100 % falso',
       vacioOk.every(x => !x.malo && x.reuOk), JSON.stringify(vacioOk));
 
-    // 13.5 Informe general: chips de áreas/partes, no deja desmarcar la última, solo Vehículos en vista y Excel
+    // 13.5 Informe general: desplegable con casillas de áreas (5 opciones), no deja desmarcar la última, solo Vehículos en vista y Excel
     await irVistaD1('inicio');
     await d1.page.click('#btnInformeGeneral');
-    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo [data-inf-area]').length === 5);
+    await hasta(d1.page, () => !document.getElementById('shInforme').hidden && document.querySelectorAll('#infCuerpo select[data-inf-multisel="areas"] option').length === 5 && !!document.getElementById('infAreasSel-combo'));
     // «Áreas» tiene 5 opciones: es un desplegable de varias marcas; se abre y se queda abierto mientras se marca.
-    await d1.page.click('#infCuerpo details[data-inf-ab="areas"] > summary');
-    await hasta(d1.page, () => document.querySelector('#infCuerpo details[data-inf-ab="areas"]')?.open === true);
+    await d1.page.click('#infAreasSel-combo');
+    await hasta(d1.page, () => document.querySelectorAll('.combo-panel [role="option"]').length === 5);
     await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '83-informe-chips-partes.png') });
-    await d1.page.click('#infCuerpo [data-inf-area="inventario"]');
-    await d1.page.click('#infCuerpo [data-inf-area="equipos"]');
-    await d1.page.click('#infCuerpo [data-inf-area="reuniones"]');
-    await d1.page.click('#infCuerpo [data-inf-area="coordinadores"]');
-    // Intentar desmarcar la última área («vehiculos») -> no deja y muestra aviso
-    await d1.page.click('#infCuerpo [data-inf-area="vehiculos"]');
+    for (const nom of ['Inventario', 'Equipos', 'Reuniones', 'Coordinadores']) {
+      await d1.page.evaluate(t => { const op = [...document.querySelectorAll('.combo-panel [role="option"]')].find(x => new RegExp(t, 'i').test(x.textContent)); if (op) op.click(); }, nom);
+    }
+    // Intentar desmarcar la última área («Vehículos») -> no deja y muestra aviso
+    await d1.page.evaluate(() => { const op = [...document.querySelectorAll('.combo-panel [role="option"]')].find(x => /Vehículos/i.test(x.textContent)); if (op) op.click(); });
     const bloqueoUlt = await d1.page.evaluate(() => ({
-      vehMarcado: document.querySelector('#infCuerpo [data-inf-area="vehiculos"]')?.getAttribute('aria-pressed') === 'true',
-      aviso: document.getElementById('infAvisoSel')?.textContent.trim() || ''
+      vehMarcado: [...(document.querySelector('#infCuerpo select[data-inf-multisel="areas"]')?.selectedOptions || [])].map(o => o.value).join(',') === 'vehiculos',
+      aviso: (document.querySelector('.combo-panel .combo-pie-aviso')?.textContent.trim() || '') || (document.getElementById('infAvisoSel')?.textContent.trim() || '')
     }));
     log('13. Informe general: no deja desmarcar la última área y muestra aviso',
       bloqueoUlt.vehMarcado && /al menos un área/i.test(bloqueoUlt.aviso), JSON.stringify(bloqueoUlt));
+    await d1.page.keyboard.press('Escape');
+    await hasta(d1.page, () => !document.querySelector('.combo-panel'));
     await d1.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(d1.page, () => !!document.querySelector('#infCuerpo .inf-doc-general'));
     const genSoloVeh = await d1.page.evaluate(() => {
@@ -4353,7 +4377,7 @@ try {
     await esp(250);
     const cabeVista360 = await d1.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shInforme .sheet').scrollWidth <= document.querySelector('#shInforme .sheet').clientWidth + 2);
     await d1.page.click('#infCuerpo [data-inf="volver"]');
-    await hasta(d1.page, () => !!document.querySelector('#infCuerpo [data-inf-area="vehiculos"]'));
+    await hasta(d1.page, () => !!document.querySelector('#infCuerpo select[data-inf-multisel="areas"]'));
     await esp(200);
     const cabeChips360 = await d1.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1 && document.querySelector('#shInforme .sheet').scrollWidth <= document.querySelector('#shInforme .sheet').clientWidth + 2);
     await d1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '87-informe-chips-360px-oscuro.png') });
@@ -4407,8 +4431,8 @@ try {
     // 14.1 Jefe en Inventario › Resumen: barra «EPP» en «Compras › Ver por Categoría» -> abre Detalle -> Excel -> abrir compra -> Escape y foco
     await irVistaD2('inventario', '#invSecciones', 'resumen');
     await hasta(d2.page, () => document.querySelectorAll('#invContenido button.bf-btn[data-det]').length >= 3);
-    await d2.page.click('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]');
-    await hasta(d2.page, () => document.querySelector('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]')?.getAttribute('aria-pressed') === 'true');
+    await d2.page.selectOption('#invContenido [data-graf="inv-com"] select[data-graf-opsel]', 'categoria');
+    await hasta(d2.page, () => document.querySelector('#invContenido [data-graf="inv-com"] select[data-graf-opsel]')?.value === 'categoria');
     await d2.page.screenshot({ path: path.join(CAPTURAS, '88-resumen-inventario-gerente.png'), fullPage: true });
     const barEpp = await barraDeSeccion('invContenido', /Compras \(/, /^EPP$/);
     log('14. Inventario Resumen (Jefe): existe la barra «EPP» en «Compras › Ver por Categoría» como botón con aria-label',
@@ -4708,7 +4732,7 @@ try {
 
     // Informe general del Gerente con área «Coordinadores»
     await d3.page.click('#btnInformeGeneral');
-    await hasta(d3.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-area="coordinadores"]'));
+    await hasta(d3.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo select[data-inf-multisel="areas"] option[value="coordinadores"]'));
     await d3.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(d3.page, () => !!document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]'));
     const genCoordOk = await d3.page.evaluate(() => {
@@ -4737,7 +4761,7 @@ try {
     // El detalle (hojas de Coordinadores y Temas) lo baja la Jefe, que ve todo
     await cambiarD3('jefe.carolina.castillo@example.com');
     await d3.page.click('#btnInformeGeneral');
-    await hasta(d3.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-area="coordinadores"]'));
+    await hasta(d3.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo select[data-inf-multisel="areas"] option[value="coordinadores"]'));
     await d3.page.click('#infCuerpo [data-inf="ver"]');
     await hasta(d3.page, () => !!document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]'));
     const exJefD3 = await bajarExcelD3('#infCuerpo [data-inf="excel"]', 'd3-informe-general-coordinadores-jefe.xlsx');
@@ -4967,10 +4991,10 @@ try {
 
     const nGrafInv = await e1.page.evaluate(() => document.querySelectorAll('#invContenido [data-graf]').length);
     const barrasAntesEnt = await e1.page.evaluate(() => [...document.querySelectorAll('#invContenido [data-graf="inv-mov"] .bf-n')].map(x => x.textContent.trim()).join('|'));
-    await e1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-grupo="entradas"]');
-    await hasta(e1.page, () => document.querySelector('#invContenido [data-graf="inv-mov"] [data-graf-grupo="entradas"]')?.getAttribute('aria-pressed') === 'true');
-    await e1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-op="proveedor"]');
-    await hasta(e1.page, () => document.querySelector('#invContenido [data-graf="inv-mov"] [data-graf-op="proveedor"]')?.getAttribute('aria-pressed') === 'true');
+    await e1.page.selectOption('#invContenido [data-graf="inv-mov"] select[data-graf-gruposel]', 'entradas');
+    await hasta(e1.page, () => document.querySelector('#invContenido [data-graf="inv-mov"] select[data-graf-gruposel]')?.value === 'entradas');
+    await e1.page.selectOption('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]', 'proveedor');
+    await hasta(e1.page, () => document.querySelector('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]')?.value === 'proveedor');
     const masEnt = e1.page.locator('#invContenido [data-graf="inv-mov"] [data-graf-mas]');
     if (await masEnt.count()) { await masEnt.click(); await esp(100); }
     const entProvInfo = await e1.page.evaluate(() => {
@@ -4988,25 +5012,25 @@ try {
       nGrafInv === 3 && entProvInfo.barras.length >= 1 && entProvInfo.nombres !== barrasAntesEnt && entProvInfo.suma === entProvInfo.cardVal && !!entProvInfo.lect,
       JSON.stringify({ nGrafInv, barrasAntesEnt, entProvInfo }));
 
-    // 16.2 Cambiar un chip no cambia el período ni la bodega escogida, y recuerda selección
+    // 16.2 Cambiar desplegables de las gráficas no cambia el período ni la bodega escogida, y recuerda selección
     await e1.page.selectOption('#invContenido select[data-res-persel]', 'tres');
     await hasta(e1.page, () => document.querySelector('#invContenido select[data-res-persel]')?.value === 'tres');
-    await e1.page.click('#invContenido [data-sub="bodRes"][data-val="Riohacha"]');
-    await hasta(e1.page, () => document.querySelector('#invContenido [data-sub="bodRes"][data-val="Riohacha"]')?.getAttribute('aria-pressed') === 'true');
-    await e1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-grupo="salidas"]');
+    await e1.page.selectOption('#invContenido select[data-sub-sel="bodRes"]', 'Riohacha');
+    await hasta(e1.page, () => document.querySelector('#invContenido select[data-sub-sel="bodRes"]')?.value === 'Riohacha');
+    await e1.page.selectOption('#invContenido [data-graf="inv-mov"] select[data-graf-gruposel]', 'salidas');
     await e1.page.selectOption('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]', 'articulo');
-    await e1.page.click('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]');
+    await e1.page.selectOption('#invContenido [data-graf="inv-com"] select[data-graf-opsel]', 'categoria');
     const filtrosIntactos = await e1.page.evaluate(() =>
       document.querySelector('#invContenido select[data-res-persel]')?.value === 'tres'
-      && document.querySelector('#invContenido [data-sub="bodRes"][data-val="Riohacha"]')?.getAttribute('aria-pressed') === 'true'
+      && document.querySelector('#invContenido select[data-sub-sel="bodRes"]')?.value === 'Riohacha'
       && document.querySelector('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]')?.value === 'articulo'
-      && document.querySelector('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]')?.getAttribute('aria-pressed') === 'true'
+      && document.querySelector('#invContenido [data-graf="inv-com"] select[data-graf-opsel]')?.value === 'categoria'
     );
-    log('16. Cambiar chips de las gráficas no altera el período ni la bodega escogida', filtrosIntactos);
+    log('16. Cambiar los selectores de las gráficas no altera el período ni la bodega escogida', filtrosIntactos);
 
     // 16.3 «Ver todos (n)» muestra todas las barras y «Ver menos» vuelve a 5 (con Todas las bodegas, Últimos 3 meses › Salidas › Artículo)
-    await e1.page.click('#invContenido [data-sub="bodRes"][data-val="todas"]');
-    await hasta(e1.page, () => document.querySelector('#invContenido [data-sub="bodRes"][data-val="todas"]')?.getAttribute('aria-pressed') === 'true');
+    await e1.page.selectOption('#invContenido select[data-sub-sel="bodRes"]', 'todas');
+    await hasta(e1.page, () => document.querySelector('#invContenido select[data-sub-sel="bodRes"]')?.value === 'todas');
     const verTodosInv = await e1.page.evaluate(() => {
       const box = document.querySelector('#invContenido [data-graf="inv-mov"]');
       const nIni = box.querySelectorAll('button.bf-btn[data-det]').length;
@@ -5146,7 +5170,7 @@ try {
       return { entro: leerCard(/Entró a bodega este mes/i), salio: leerCard(/Salió de bodega este mes/i) };
     });
     // Leer barra «Proyecto Ruta Alta» en Salidas del Resumen
-    await f1.page.click('#invContenido [data-graf="inv-mov"] [data-graf-grupo="salidas"]');
+    await f1.page.selectOption('#invContenido [data-graf="inv-mov"] select[data-graf-gruposel]', 'salidas');
     await f1.page.selectOption('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]', 'proyecto');
     await esp(120);
     const barraRutaAlta = await f1.page.evaluate(() => {
@@ -5174,7 +5198,7 @@ try {
       JSON.stringify({ resInvMes, consEnt, consSal }));
 
     // Tipo Salidas + Proyecto «Proyecto Ruta Alta» = barra del Resumen
-    await f1.page.click('#invContenido [data-cons-chip="tipo"][data-val="salidas"]');
+    await f1.page.selectOption('#invContenido select[data-cons-sel="tipo"]', 'salidas');
     await escogerCons(f1.page, '#invContenido', 'proyecto', 'Proyecto Ruta Alta');
     await esp(120);
     const consRutaAlta = await leerTarjetaCons(f1.page, '#invContenido', /^Salió$/);
@@ -5196,7 +5220,7 @@ try {
     });
     let fechasOk = false, fechasInfo = null;
     if (diaConocido) {
-      await f1.page.click('#invContenido [data-cons-per="fechas"]');
+      await elegirPeriodoCons(f1.page, '#invContenido', 'fechas');
       await f1.page.fill('#invContenido [data-cons-fecha="desde"]', diaConocido.d);
       await f1.page.fill('#invContenido [data-cons-fecha="hasta"]', diaConocido.d);
       await esp(150);
@@ -5302,7 +5326,7 @@ try {
     // 17.6 Botón «Filtrar» en Resumen (Inventario) abre Consultar con el mismo período y bodega; y «Ver en Consultar» en Detalle funciona
     await irVistaF1('inventario', '#invSecciones', 'resumen');
     await f1.page.selectOption('#invContenido select[data-res-persel]', 'tres');
-    await f1.page.click('#invContenido [data-sub="bodRes"][data-val="Riohacha"]');
+    await f1.page.selectOption('#invContenido select[data-sub-sel="bodRes"]', 'Riohacha');
     await esp(120);
     await f1.page.click('#invContenido [data-res-filtrar]');
     await hasta(f1.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
@@ -5319,7 +5343,7 @@ try {
 
     // Probar «Ver en Consultar» desde Detalle (Compras › Categoría)
     await irVistaF1('inventario', '#invSecciones', 'resumen');
-    await f1.page.click('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]');
+    await f1.page.selectOption('#invContenido [data-graf="inv-com"] select[data-graf-opsel]', 'categoria');
     await esp(100);
     const barComCat = await f1.page.evaluate(() => {
       const b = document.querySelector('#invContenido [data-graf="inv-com"] button.bf-btn[data-det]');
@@ -5332,10 +5356,10 @@ try {
       await f1.page.click('#detConsultar');
       await hasta(f1.page, () => document.getElementById('shDetalle').hidden && !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
       const stCom = await f1.page.evaluate(() => ({
-        tipo: document.querySelector('#invContenido [data-cons-chip="tipo"][data-val="compras"]')?.getAttribute('aria-pressed'),
+        tipo: document.querySelector('#invContenido select[data-cons-sel="tipo"]')?.value,
         cat: document.querySelector('#invContenido [data-cons-combo="categoria"]')?.dataset.valor
       }));
-      detSaltoOk = stCom.tipo === 'true' && stCom.cat === barComCat.cat;
+      detSaltoOk = stCom.tipo === 'compras' && stCom.cat === barComCat.cat;
     }
     log('17. «Ver en Consultar» dentro del Detalle abre Consultar ya filtrado por ese grupo',
       detSaltoOk, JSON.stringify(barComCat));
@@ -6262,12 +6286,12 @@ try {
     await g1.page.keyboard.press('Escape');
     await hasta(g1.page, () => document.getElementById('shInforme').hidden);
 
-    // 20.6 Desplegables: período del informe y de los Resúmenes son <select>; Sede/Bodega con 4 siguen como botones; Consultar no cambió
+    // 20.6 Desplegables con buscador (Fase G/K): período, bodega, «Ver por», sede y filtros de Consultar son <select> mejorados
     await irG('inventario', '#invSecciones', 'resumen');
     const despRes = await g1.page.evaluate(() => ({
       perSelect: !!document.querySelector('#invContenido select[data-res-persel]'),
       sinChipsPer: !document.querySelector('#invContenido [data-res-per]'),
-      bodegaBotones: document.querySelectorAll('#invContenido [data-sub="bodRes"]').length >= 2,
+      bodegaSelect: document.querySelectorAll('#invContenido select[data-sub-sel="bodRes"] option').length >= 2 && !!document.getElementById('invSub-bodRes-combo'),
       verPorSalidas: !!document.querySelector('#invContenido [data-graf="inv-mov"] select[data-graf-opsel]')
     }));
     const antesSal = await g1.page.evaluate(() => document.getElementById('invContenido').textContent.match(/Salió de bodega[^$]*\$\s?([\d.]+)/)?.[1] || '');
@@ -6276,15 +6300,15 @@ try {
     const despuesSal = await g1.page.evaluate(() => document.getElementById('invContenido').textContent.match(/Salió de bodega[^$]*\$\s?([\d.]+)/)?.[1] || '');
     await g1.page.selectOption('#invContenido select[data-res-persel]', 'mes');
     await irG('inventario', '#invSecciones', 'consultar');
-    const consChips = await g1.page.evaluate(() => !!document.querySelector('#invContenido .cons-panel .chip, #invContenido [data-cons-per], #invContenido .chip[data-cons-v]') || document.querySelectorAll('#invContenido .chip').length > 4);
-    log('20. Período del Resumen es lista desplegable (cambia las cifras), «Ver por» de 5 opciones también, Bodega sigue con botones y Consultar conserva sus botones',
-      despRes.perSelect && despRes.sinChipsPer && despRes.bodegaBotones && despRes.verPorSalidas && antesSal !== '' && despuesSal !== '' && consChips,
-      JSON.stringify({ despRes, antesSal, despuesSal, consChips }));
+    const consDesp = await g1.page.evaluate(() => !!document.querySelector('#invContenido select[data-cons-per-sel]') && !!document.querySelector('#invContenido select[data-cons-sel="tipo"]') && !document.querySelector('#invContenido .cons-panel .chip, #invContenido [data-cons-per]'));
+    log('20. Período, Bodega y «Ver por» del Resumen son desplegables con buscador (cambian las cifras), y Consultar también usa desplegables sin chips',
+      despRes.perSelect && despRes.sinChipsPer && despRes.bodegaSelect && despRes.verPorSalidas && antesSal !== '' && despuesSal !== '' && consDesp,
+      JSON.stringify({ despRes, antesSal, despuesSal, consDesp }));
     await irG('vehiculos', '#vehSecciones', 'carros');
     await g1.page.click('#vehContenido [data-accion="informe"]');
     await hasta(g1.page, () => !document.getElementById('shInforme').hidden);
-    const infDesp = await g1.page.evaluate(() => ({ per: !!document.querySelector('#infCuerpo select[data-inf-persel]'), sinChips: !document.querySelector('#infCuerpo [data-inf-per]'), sedeBotones: document.querySelectorAll('#infCuerpo [data-inf-sede]').length >= 2 }));
-    log('20. Período del informe es lista desplegable y Sede (4 opciones) sigue con botones', infDesp.per && infDesp.sinChips && infDesp.sedeBotones, JSON.stringify(infDesp));
+    const infDesp = await g1.page.evaluate(() => ({ per: !!document.querySelector('#infCuerpo select[data-inf-persel]'), sinChips: !document.querySelector('#infCuerpo [data-inf-per], #infCuerpo [data-inf-sede]'), sedeSelect: document.querySelectorAll('#infCuerpo select[data-inf-sedesel] option').length >= 2 && !!document.getElementById('infSedeSel-combo') }));
+    log('20. Período y Sede del informe son desplegables con buscador', infDesp.per && infDesp.sinChips && infDesp.sedeSelect, JSON.stringify(infDesp));
     await g1.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '117-informe-periodo-desplegable.png') });
     await g1.page.keyboard.press('Escape');
     await g1.ctx.close();

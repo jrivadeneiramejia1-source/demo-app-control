@@ -12,6 +12,11 @@
   --fg: #1C211E; --muted: #5B615B; --control-line: #7A7E75;
   --accent: #23332C; --accent-ink: #FFFFFF; --accent-soft: #E8E5DB; --accent-txt: #23332C;
   --hero: #1F2A24; --hero-2: #1F2A24; --hero-ink: #FFFFFF; --hero-suave: rgba(255, 255, 255, .78); --hero-vidrio: rgba(255, 255, 255, .10);
+  --marca: #0B5A8A; --marca-ink: #FFFFFF; --marca-suave: rgba(255, 255, 255, .82); --marca-vidrio: rgba(255, 255, 255, .12);
+  --marca-sol: #E4B430; --marca-sol-ink: #241800;
+  --barra-dato: #494D4B;
+  --franja-logo: linear-gradient(90deg, #54C0CC 0 25%, #84A848 25% 50%, #E4B430 50% 75%, #A8603C 75% 100%);
+  --franja-logo-v: linear-gradient(180deg, #54C0CC 0 25%, #84A848 25% 50%, #E4B430 50% 75%, #A8603C 75% 100%);
   --sol: #D39B32; --sol-ink: #241800;
   --pend: #5E625C; --pend-bg: #ECEAE4;
   --org: #8A5300; --org-bg: #F7E9CF;
@@ -30,44 +35,91 @@
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #111412; --surface: #181C19; --surface-2: #20251F; --field: #141815; --line: #2A302B; --line-2: #39403A;
-    --fg: #ECEDE8; --muted: #A6ABA3; --control-line: #80877F;
-    --accent: #E9E4D6; --accent-ink: #151916; --accent-soft: #2A302B; --accent-txt: #E9E4D6;
-    --hero: #0D100E; --hero-2: #0D100E; --hero-ink: #ECEDE8; --hero-suave: rgba(236, 237, 232, .75); --hero-vidrio: rgba(255, 255, 255, .08);
-    --sol: #E2AE4C; --sol-ink: #241800;
-    --pend: #A1A59E; --pend-bg: #262A26;
-    --org: #E8B45C; --org-bg: #3A2C14;
-    --listo: #9DB6CF; --listo-bg: #1E2833;
-    --disco: #7CC79A; --disco-bg: #17301F;
-    --warn: #EBC163; --warn-bg: #352A12;
-    --danger: #F2988E; --danger-bg: #3A1C18;
-    --focus: #E2AE4C;
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
-    --shadow-md: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 16px rgba(0, 0, 0, .35);
+    --bg: #0A161D; --surface: #112330; --surface-2: #172D3B; --field: #0E1F29; --line: #22394A; --line-2: #2F4B5E;
+    --fg: #E8F0F4; --muted: #A3B7C3; --control-line: #7A93A5;
+    --accent: #62BCDD; --accent-ink: #04202A; --accent-soft: #143A4B; --accent-txt: #8FD2EA;
+    --hero: #0A2C3C; --hero-2: #12506A; --hero-ink: #F1F8FB; --hero-suave: rgba(241, 248, 251, .8); --hero-vidrio: rgba(255, 255, 255, .1);
+    --marca: #12405F; --marca-ink: #EAF3F8; --marca-suave: rgba(234, 243, 248, .82); --marca-vidrio: rgba(255, 255, 255, .10);
+    --marca-sol: #E4B430; --marca-sol-ink: #241800;
+    --barra-dato: #A9C3D1;
+    --sol: #F4B54D; --sol-ink: #2A1A00;
+    --pend: #A3B7C3; --pend-bg: #1A2F3D;
+    --org: #F2B552; --org-bg: #3A2C12;
+    --listo: #8AB8F2; --listo-bg: #182A43;
+    --disco: #66D69A; --disco-bg: #143323;
+    --warn: #F2C25A; --warn-bg: #352A10;
+    --danger: #FF8E84; --danger-bg: #3D1916;
+    --focus: #62BCDD;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 6px rgba(0, 0, 0, .25);
+    --shadow-md: 0 2px 4px rgba(0, 0, 0, .35), 0 10px 24px rgba(0, 0, 0, .4);
     --relieve: none;
-    --avatar: #3A433D;
+    --avatar: #1E5A78;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #111412; --surface: #181C19; --surface-2: #20251F; --field: #141815; --line: #2A302B; --line-2: #39403A;
-  --fg: #ECEDE8; --muted: #A6ABA3; --control-line: #80877F;
-  --accent: #E9E4D6; --accent-ink: #151916; --accent-soft: #2A302B; --accent-txt: #E9E4D6;
-  --hero: #0D100E; --hero-2: #0D100E; --hero-ink: #ECEDE8; --hero-suave: rgba(236, 237, 232, .75); --hero-vidrio: rgba(255, 255, 255, .08);
-  --sol: #E2AE4C; --sol-ink: #241800;
-  --pend: #A1A59E; --pend-bg: #262A26;
-  --org: #E8B45C; --org-bg: #3A2C14;
-  --listo: #9DB6CF; --listo-bg: #1E2833;
-  --disco: #7CC79A; --disco-bg: #17301F;
-  --warn: #EBC163; --warn-bg: #352A12;
-  --danger: #F2988E; --danger-bg: #3A1C18;
-  --focus: #E2AE4C;
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
-  --shadow-md: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 16px rgba(0, 0, 0, .35);
+  --bg: #0A161D; --surface: #112330; --surface-2: #172D3B; --field: #0E1F29; --line: #22394A; --line-2: #2F4B5E;
+  --fg: #E8F0F4; --muted: #A3B7C3; --control-line: #7A93A5;
+  --accent: #62BCDD; --accent-ink: #04202A; --accent-soft: #143A4B; --accent-txt: #8FD2EA;
+  --hero: #0A2C3C; --hero-2: #12506A; --hero-ink: #F1F8FB; --hero-suave: rgba(241, 248, 251, .8); --hero-vidrio: rgba(255, 255, 255, .1);
+  --marca: #12405F; --marca-ink: #EAF3F8; --marca-suave: rgba(234, 243, 248, .82); --marca-vidrio: rgba(255, 255, 255, .10);
+  --marca-sol: #E4B430; --marca-sol-ink: #241800;
+  --barra-dato: #A9C3D1;
+  --sol: #F4B54D; --sol-ink: #2A1A00;
+  --pend: #A3B7C3; --pend-bg: #1A2F3D;
+  --org: #F2B552; --org-bg: #3A2C12;
+  --listo: #8AB8F2; --listo-bg: #182A43;
+  --disco: #66D69A; --disco-bg: #143323;
+  --warn: #F2C25A; --warn-bg: #352A10;
+  --danger: #FF8E84; --danger-bg: #3D1916;
+  --focus: #62BCDD;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 6px rgba(0, 0, 0, .25);
+  --shadow-md: 0 2px 4px rgba(0, 0, 0, .35), 0 10px 24px rgba(0, 0, 0, .4);
   --relieve: none;
-  --avatar: #3A433D;
+  --avatar: #1E5A78;
 }
 
-.top { background: var(--hero); border-bottom: 1px solid rgba(255, 255, 255, .06); box-shadow: none; }
+/* Marca del logo solo en el encabezado (.top) y el menú lateral (.nav-lateral); --hero queda intacto para chat y grupos. */
+.top {
+  background: var(--marca);
+  color: var(--marca-ink);
+  border-bottom: 0;
+  padding-bottom: 16px;
+  box-shadow: none;
+}
+.top::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 4px;
+  background: var(--franja-logo);
+  pointer-events: none;
+}
+.top .brand p,
+.top .persona-txt small,
+.top .buscar-txt { color: var(--marca-suave); }
+.top .tema-btn,
+.top .persona-btn,
+.top .buscar-btn {
+  color: var(--marca-ink);
+  background: var(--marca-vidrio);
+  border-color: rgba(255, 255, 255, .18);
+}
+.top .campana-btn .badge {
+  background: var(--marca-sol);
+  color: var(--marca-sol-ink);
+  border-color: var(--marca);
+}
+.top .demo-pill {
+  background: var(--marca-sol);
+  color: var(--marca-sol-ink);
+}
+.top .buscar-kbd {
+  color: var(--marca-ink);
+  background: rgba(255, 255, 255, .14);
+  border-color: rgba(255, 255, 255, .24);
+}
 .titulo-vista, .sheet h2, .sheet h3 { font-weight: 700; }
 
 .card, .sum, .modulo { border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
@@ -77,7 +129,7 @@
 #vInicio .saludo { padding-bottom: 4px; background: transparent; color: var(--fg); }
 #vInicio .saludo .meta { color: var(--muted); }
 
-.tabs { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.tabs { background: var(--surface); border-top: 1px solid var(--line-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
 .sum { border-radius: var(--r-card); }
 .sum::before { display: none; }

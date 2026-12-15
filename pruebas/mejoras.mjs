@@ -6,6 +6,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { escoger } from './ayuda-combo.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = path.join(RAIZ, 'capturas'); fs.mkdirSync(TMP, { recursive: true });
@@ -560,7 +561,7 @@ try {
   // --- Orden de compra: se puede imprimir también la ya recibida, con su fecha real y el NIT del proveedor ---
   await inyectar([['set', 'compras', 'co-prueba-oc', { que: 'Cosa para la orden', cantidad: 2, unidad: 'unidades', categoria: 'Otro', valorAprox: 20000, paraQue: 'Prueba', proyecto: '', pide: 'Luis', pideRol: 'colaborador', autoriza: 'X', autorizaJefe: '', estado: 'recibido', proveedor: 'Ferretería El Faro', valorReal: 20000, fechaPedido: '2026-10-10', fechaCompra: '2026-10-12', entregadoA: 'Luis', motivoRechazo: '', articuloId: '', factura: '', revisada: false, lineas: [{ que: 'Cosa para la orden', cantidad: 2, unidad: 'unidades', valor: 20000, articuloId: '', bodega: '' }], cotizaciones: [], historial: [] }]]);
   await page.evaluate(() => { window.print = () => {}; });
-  await tocar(page, '#invSecciones [data-sec="compras"]'); await page.evaluate(() => { const d = document.querySelector('#invContenido details.filtro-desp'); if (d) d.open = true; }); await page.click('#invContenido [data-sub="compras"][data-val="todas"]').catch(() => {});
+  await tocar(page, '#invSecciones [data-sec="compras"]'); await escoger(page, 'Estado', 'Todos los estados', '#invContenido').catch(() => {});
   await page.click('#invContenido [data-accion="vercompra"][data-id="co-prueba-oc"]').catch(async () => { await page.click('#invContenido .card[data-id="co-prueba-oc"]'); });
   await page.waitForSelector('#shAccion:not([hidden])');
   log('una compra ya recibida también ofrece «Orden de compra (imprimir o PDF)»', await visible(page, '#acCampos [data-accion="imprimirorden"]'));
@@ -874,8 +875,8 @@ try {
   /* ================= FASE 5 ================= */
   console.log('Fase 5: rendimiento, móvil, accesibilidad y pulido');
   const coloresBarra = await page.locator('meta[name="theme-color"]').evaluateAll(metas => metas.map(meta => meta.content));
-  log('la barra del teléfono toma la tinta del encabezado (#1F2A24), no el azul de antes',
-    coloresBarra.length === 2 && coloresBarra.every(color => /^#(?:1F2A24|0D100E)$/i.test(color)) &&
+  log('la barra del teléfono toma el azul de marca del encabezado (#0B5A8A claro / #12405F oscuro)',
+    coloresBarra.length === 2 && coloresBarra.every(color => /^#(?:0B5A8A|12405F)$/i.test(color)) &&
       !coloresBarra.some(color => /0B4058/i.test(color)), coloresBarra.join());
   const pesoLogo = await page.evaluate(async () => (await (await fetch('iconos/logo-empresa.png')).arrayBuffer()).byteLength);
   log('el logo de la empresa pesa menos de 40 KB (antes 142 KB) y sigue viéndose nítido', pesoLogo < 40000, pesoLogo + ' bytes');
@@ -904,7 +905,7 @@ try {
   log('los campos de las tablas y de las filas del conteo miden 16 px (el iPhone no agranda la pantalla al tocarlos)', await page.evaluate(() => getComputedStyle(document.querySelector('#acCampos .conteo-f input')).fontSize === '16px'));
   await cerrarHoja();
   // Tablas anchas con desplazamiento
-  await tocar(page, '#invSecciones [data-sec="compras"]'); await page.evaluate(() => { const d = document.querySelector('#invContenido details.filtro-desp'); if (d) d.open = true; }); await page.click('#invContenido [data-sub="compras"][data-val="todas"]').catch(() => {});
+  await tocar(page, '#invSecciones [data-sec="compras"]'); await escoger(page, 'Estado', 'Todos los estados', '#invContenido').catch(() => {});
   await page.click('#invContenido [data-accion="vercompra"]').catch(async () => { await page.click('#invContenido .card[data-id]'); });
   await page.waitForSelector('#shAccion:not([hidden])');
   log('las tablas de las hojas (compras, kárdex) van dentro de un contenedor que se mueve de lado en el teléfono', await page.evaluate(() => [...document.querySelectorAll('#acCampos table')].every(t => t.parentElement.classList.contains('tabla-scroll'))));

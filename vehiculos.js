@@ -306,7 +306,7 @@
   const guardarAgrupar = v => { try { localStorage.setItem(LS_AGRUPAR, v); } catch (e) { /* sin guardar: igual se ve */ } };
   let agrupar = leerAgrupar();
   const verAgrupar = () => !soloSuyo();
-  const htmlAgrupar = () => (verAgrupar() ? `<div class="chips agrupar" role="group" aria-label="Cómo ver: todo junto, por carro o por conductor"><span class="meta agrupar-t">Ver:</span>${AGRUPAR.map(([k, t]) => `<button type="button" class="chip" data-agrupar="${k}" aria-pressed="${agrupar === k}">${esH(t)}</button>`).join('')}</div>` : '');
+  const htmlAgrupar = () => (verAgrupar() ? window.UI.selectDesp({ etiqueta: 'Ver', id: 'vehAgruparSel', aria: 'Cómo ver: todo junto, por carro o por conductor', ops: AGRUPAR.map(([k, t]) => ({ k, t })), actual: agrupar, attrs: 'data-agrupar-sel' }) : '');
   /** La clave de un conductor: su correo; en los registros viejos (sin correo) el correo que tiene ese nombre, y si no hay, el nombre. Vacía si no hay conductor. */
   const claveConductor = (correo, nombre, mapa) => {
     correo = String(correo || '').trim().toLowerCase(); if (correo) return correo;
@@ -350,7 +350,7 @@
     if (!veTodasSedes()) return `<div class="solo-sede">${A().pill('Solo tu sede: ' + sedeDe(persona()), 's-disco')}</div>`;
     const vs = D().vehiculos;
     const ops = [['todas', 'Todas las sedes', vs.length]].concat(SEDES.map(s => [s, s, vs.filter(v => sedeDe(v) === s).length]));
-    return `<div class="chips sub" role="group" aria-label="Filtrar por sede">${ops.map(([k, t, n]) => `<button type="button" class="chip" data-sede="${esH(k)}" aria-pressed="${filtroSede === k}">${esH(t)} <span class="n">${n}</span></button>`).join('')}</div>`;
+    return window.UI.selectDesp({ etiqueta: 'Sede', id: 'vehSedeSel', aria: 'Filtrar por sede', ops: ops.map(([k, t, n]) => ({ k, t, n })), actual: filtroSede, attrs: 'data-sede-sel' });
   }
   /** Tarjetas «Cómo está cada sede» (para quien ve las 3 sedes): tocar una abre los carros de esa sede. */
   function tarjetasSede() {
@@ -409,8 +409,11 @@
     const sinCarro = soloSuyo() && !D().vehiculos.length ? '<div class="note">Todavía no tienes un carro asignado. Pídeselo a Transporte.</div>' : '';
     const controlSede = (seccion === 'consultar' || esGerente()) ? '' : htmlFiltroSede();
     const controlAgrupar = (!esGerente() && ['carros', 'novedades', 'tanqueos', 'resumen', 'reportes'].includes(seccion)) ? htmlAgrupar() : '';
+    const barraSup = controlSede && controlAgrupar && !controlSede.includes('solo-sede')
+      ? `<div class="filtros-barra">${controlSede}${controlAgrupar}</div>`
+      : controlSede + controlAgrupar;
     $('vVehiculos').classList.toggle('ancha', seccion === 'consultar');
-    if (UI.poner(c, sinCarro + controlSede + controlAgrupar + ({ hacer: htmlHacer, carros: miCarroSolo() ? htmlMiCarro : () => htmlCarros(f), novedades: () => htmlNovedades(f), tanqueos: htmlTanqueos, resumen: miCarroSolo() ? htmlResumenMiCarro : htmlResumen, consultar: htmlConsultar, reportes: htmlReportes })[seccion]())) window.llenarIconos(c);
+    if (UI.poner(c, sinCarro + barraSup + ({ hacer: htmlHacer, carros: miCarroSolo() ? htmlMiCarro : () => htmlCarros(f), novedades: () => htmlNovedades(f), tanqueos: htmlTanqueos, resumen: miCarroSolo() ? htmlResumenMiCarro : htmlResumen, consultar: htmlConsultar, reportes: htmlReportes })[seccion]())) window.llenarIconos(c);
     avisarVencimientos(); limpiarZombis();
   }
   const boton = (acc, txt, icono, id, clase, extra) => `<button class="btn ${clase || 'small'}" type="button" data-accion="${acc}" data-id="${esH(id)}"${extra || ''}>${icono ? `<span data-ico="${icono}"></span>` : ''}${esH(txt)}</button>`;
@@ -554,14 +557,26 @@
       .filter(v => !q || [v.placa, v.marca, v.modelo, v.conductor, v.color, sedeDe(v)].join(' ').toLowerCase().includes(q));
     const FILTROS = { disponible: v => v.estado === 'disponible', uso: v => v.estado === 'en-uso', taller: v => v.estado === 'en-taller', docs: v => docsMal(v).length > 0 || conMtto(v) };
     const vs = FILTROS[f] ? base.filter(FILTROS[f]) : base;
-    const chip = (k, txt, n) => `<button type="button" class="chip" data-accion="filtroveh" data-id="${k}" aria-pressed="${(f || '') === k}">${esH(txt)} <span class="n">${n}</span></button>`;
     const xbd = window.ExcelBD.html(cfgVehiculos());
     const barraBD = xbd
       ? (puedeInforme() ? xbd.replace('</div>', `${btnInforme()}</div>`) : xbd)
       : (puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '');
     const bd = `<input class="search" id="qVeh" type="search" placeholder="Buscar placa, marca, modelo o conductor" autocomplete="off" aria-label="Buscar carro" value="${esH(buscar)}">`
       + barraBD
-      + `<div class="chips" role="group" aria-label="Filtrar carros">${chip('', 'Todos', base.length)}${chip('disponible', 'Disponible', base.filter(FILTROS.disponible).length)}${chip('uso', 'En uso', base.filter(FILTROS.uso).length)}${chip('taller', 'En taller', base.filter(FILTROS.taller).length)}${chip('docs', 'Documentos y mantenimientos', base.filter(FILTROS.docs).length)}</div>`;
+      + window.UI.selectDesp({
+        etiqueta: 'Estado',
+        id: 'vehEstadoSel',
+        aria: 'Filtrar carros',
+        actual: f || '',
+        attrs: 'data-filtroveh-sel',
+        ops: [
+          { k: '', t: 'Todos los carros', n: base.length },
+          { k: 'disponible', t: 'Disponible', n: base.filter(FILTROS.disponible).length },
+          { k: 'uso', t: 'En uso', n: base.filter(FILTROS.uso).length },
+          { k: 'taller', t: 'En taller', n: base.filter(FILTROS.taller).length },
+          { k: 'docs', t: 'Documentos y mantenimientos', n: base.filter(FILTROS.docs).length }
+        ]
+      });
     if (!vs.length) return bd + UI.vacio('carro', 'No hay carros con ese filtro', '') + (f || q || filtroSede !== 'todas' ? `<div class="barra-botones">${boton('filtroveh', 'Quitar filtro', 'x', '', 'primary', ' data-modo="todo"')}</div>` : '');
     // «Por conductor» junta los carros de cada conductor; «Por carro» y «Todo junto» muestran un carro por tarjeta.
     const tarjetaCarro = v => {
@@ -998,7 +1013,6 @@
               etiqueta: g.nombre, valor: g.items.length, cantidad: g.items.length,
               valorTxt: `${g.items.length} ${g.items.length === 1 ? 'novedad' : 'novedades'}`,
               cantTxt: cTot > 0 ? App.cop(cTot) : null,
-              tono: 'org',
               detId: detReg.poner(() => abrirDetNovedadesVeh(`Novedades ${per.deSufijo} · ${g.nombre}`, g.items, per.etiqueta, sedeTxt, `Novedades ${g.nombre}`, irCons({ tipo: 'novedades' })))
             };
           }),
@@ -1340,7 +1354,7 @@
   }
   function htmlReportes() {
     const App = A(), r = datosReporte(), kmTotal = r.vs.reduce((s, x) => s + x.km, 0), costo = r.porCarro.reduce((t, x) => t + x.costo, 0);   // el costo sale de la misma lista de carros que el total; lo «sin carro» va aparte
-    let h = `<div class="chips sub" role="group" aria-label="Periodo">${PERIODOS.map(([k, t]) => `<button type="button" class="chip" data-periodo="${k}" aria-pressed="${periodo === k}">${esH(t)}</button>`).join('')}</div>`;
+    let h = window.UI.selectDesp({ etiqueta: 'Período', id: 'vehRepPerSel', aria: 'Período', ops: PERIODOS.map(([k, t]) => ({ k, t })), actual: periodo, attrs: 'data-periodo-sel' });
     h += `<div class="resumen-grid">
       <div class="card"><span class="meta">Salidas</span><span class="rm-n">${r.vs.length}</span><span class="meta">${r.vs.filter(x => !x.llegada).length} sin llegada todavía</span></div>
       <div class="card"><span class="meta">Kilómetros recorridos</span><span class="rm-n">${esH(kmTotal.toLocaleString('es-CO'))}</span><span class="meta">${r.vs.filter(x => x.problemas).length} salidas con problemas en la revisión</span></div>
@@ -1927,13 +1941,14 @@
     const App = A(), pasos = pasosDe(v), quien = quienLoHaTenido(v);
     const sel = lineaFiltro === 'todo' ? pasos : pasos.filter(p => p.tipos.includes(lineaFiltro));
     const r = App.lineaTiempo(`veh-${v.id}-${lineaFiltro}`, sel, { orden: lineaOrden, reiniciar: true });
-    const chip = (acc, k, txt, n, on) => `<button type="button" class="chip" data-accion="${acc}" data-id="${esH(k)}" data-veh="${esH(v.id)}" aria-pressed="${on}">${esH(txt)}${n == null ? '' : ` <span class="n">${n}</span>`}</button>`;
     const cuantos = k => k === 'todo' ? pasos.length : pasos.filter(p => p.tipos.includes(k)).length;
     return `<div class="section-label">Quién lo ha tenido</div>` + (quien.length ? `<div class="list">${quien.map(x => `<div class="card"><span class="card-head"><span class="card-title">${esH(x.c)}</span>${x.ahora ? App.pill('Lo tiene ahora', 's-listo', 'listo') : ''}</span>
         <span class="facts"><span>${x.veces} ${x.veces === 1 ? 'vez' : 'veces'}</span><span>${x.km ? esH(km(x.km)) + ' recorridos' : 'sin llegada todavía'}</span><span>última vez ${esH(cuandoFue(x.ultima))}</span></span></div>`).join('')}</div>` : '<p class="meta">Todavía nadie ha salido con este carro.</p>')
       + `<div class="section-label">Historial completo</div>
-        ${window.UI.filtroDesp({ etiqueta: 'Mostrar', aria: 'Filtrar el historial', actual: lineaFiltro, attrs: k => `data-accion="lineafiltro" data-id="${esH(k)}" data-veh="${esH(v.id)}"`, ops: LINEA_FILTROS.map(([k, t]) => ({ k, t, n: cuantos(k) })) })}
-        <div class="chips sub" role="group" aria-label="Orden del historial">${chip('lineaorden', 'nuevo', 'Lo más nuevo primero', null, lineaOrden === 'nuevo')}${chip('lineaorden', 'viejo', 'Desde el comienzo', null, lineaOrden === 'viejo')}</div>
+        <div class="filtros-barra">
+          ${window.UI.filtroDesp({ etiqueta: 'Mostrar', id: 'vehHistMostrarSel', aria: 'Filtrar el historial', actual: lineaFiltro, attrs: `data-accion-sel="lineafiltro" data-veh="${esH(v.id)}"`, ops: LINEA_FILTROS.map(([k, t]) => ({ k, t, n: cuantos(k) })) })}
+          ${window.UI.selectDesp({ etiqueta: 'Orden', id: 'vehHistOrdenSel', aria: 'Orden del historial', actual: lineaOrden, attrs: `data-accion-sel="lineaorden" data-veh="${esH(v.id)}"`, ops: [{ k: 'nuevo', t: 'Lo más nuevo primero' }, { k: 'viejo', t: 'Desde el comienzo' }] })}
+        </div>
         <p class="meta" role="status">${r.total ? `${r.total} ${r.total === 1 ? 'registro' : 'registros'}${r.primera ? ' desde el ' + esH(r.primera) : ''}` : 'Sin registros en este filtro.'}</p>
         ${r.ol}`
       + (esAdmin() || soloVer() ? `<div class="barra-botones">${boton('excelhist', 'Bajar el historial en Excel', 'excel', v.id, 'small', ` data-veh="${esH(v.id)}"`)}</div>` : '');
@@ -1954,15 +1969,17 @@
     finally { if (b) b.disabled = false; }
   }
   /** Filtro, orden y Excel del historial: se repinta la hoja de vida en el mismo lugar. */
-  function historialAccion(b) {
+  function historialAccion(b, valorSel) {
     const v = vehPorId(b.dataset.veh); if (!v) return;
-    if (b.dataset.accion === 'excelhist') { excelHistorial(v, b); return; }
-    if (b.dataset.accion === 'lineafiltro' && LINEA_FILTROS.some(([k]) => k === b.dataset.id)) lineaFiltro = b.dataset.id;
-    else if (b.dataset.accion === 'lineaorden') lineaOrden = b.dataset.id === 'viejo' ? 'viejo' : 'nuevo';
+    const acc = b.dataset.accionSel || b.dataset.accion;
+    const val = valorSel != null ? valorSel : b.dataset.id;
+    if (acc === 'excelhist') { excelHistorial(v, b); return; }
+    if (acc === 'lineafiltro' && LINEA_FILTROS.some(([k]) => k === val)) lineaFiltro = val;
+    else if (acc === 'lineaorden') lineaOrden = val === 'viejo' ? 'viejo' : 'nuevo';
     const sh = $('shVeh').querySelector('.sheet'), arriba = sh ? sh.scrollTop : 0;
     ver(v);
     if (sh) sh.scrollTop = arriba;
-    const igual = Array.from($('veCampos').querySelectorAll('[data-accion]')).find(x => x.dataset.accion === b.dataset.accion && x.dataset.id === b.dataset.id);
+    const igual = $('veCampos').querySelector(`select[data-accion-sel="${acc}"]`) || Array.from($('veCampos').querySelectorAll('[data-accion]')).find(x => x.dataset.accion === acc && x.dataset.id === val);
     if (igual) { try { igual.focus({ preventScroll: true }); } catch (e) {} }
   }
 
@@ -2117,7 +2134,11 @@
   $('veCampos').addEventListener('click', e => { if (e.target.closest('[data-accion]')) alTocar(e); });
   $('veCampos').addEventListener('click', e => { const b = e.target.closest && e.target.closest('[data-tomar]'); if (b) tomarFoto(b.dataset.tomar); });
   $('veCampos').addEventListener('change', alEscogerFoto);
-  $('veCampos').addEventListener('change', e => { if (e.target.matches && e.target.matches('input[type="radio"][name^="vr_"]')) alCambiarRevision(); });
+  $('veCampos').addEventListener('change', e => {
+    if (e.target.matches && e.target.matches('input[type="radio"][name^="vr_"]')) { alCambiarRevision(); return; }
+    const hs = e.target.closest('select[data-accion-sel]');
+    if (hs) historialAccion(hs, hs.value);
+  });
   // El buscador repinta 300 ms después de la última tecla y deja el cursor donde estaba.
   const buscarLuego = UI.retardar(() => {
     const q = $('qVeh'), pos = q ? q.selectionStart : 0, seguia = !!q && document.activeElement === q;
@@ -2126,6 +2147,30 @@
   }, 300);
   $('vehContenido').addEventListener('input', e => { if (e.target.id === 'qVeh') { buscar = e.target.value; buscarLuego(); } });
   $('vehContenido').addEventListener('change', e => {
+    const ss = e.target.closest('select[data-sede-sel]');
+    if (ss) {
+      if (ss.value === 'todas' || SEDES.includes(ss.value)) { filtroSede = ss.value; A().pintarTodo(); }
+      const n = $('vehContenido').querySelector('select[data-sede-sel]'); if (n) n.focus();
+      return;
+    }
+    const ag = e.target.closest('select[data-agrupar-sel]');
+    if (ag) {
+      if (AGRUPAR.some(([k]) => k === ag.value)) { agrupar = ag.value; guardarAgrupar(agrupar); A().pintarTodo(); }
+      const n = $('vehContenido').querySelector('select[data-agrupar-sel]'); if (n) n.focus();
+      return;
+    }
+    const fv = e.target.closest('select[data-filtroveh-sel]');
+    if (fv) {
+      A().S.filtro.vehiculos = fv.value || ''; A().pintarTodo();
+      const n = $('vehContenido').querySelector('select[data-filtroveh-sel]'); if (n) n.focus();
+      return;
+    }
+    const rp = e.target.closest('select[data-periodo-sel]');
+    if (rp) {
+      periodo = rp.value; A().pintarTodo();
+      const n = $('vehContenido').querySelector('select[data-periodo-sel]'); if (n) n.focus();
+      return;
+    }
     const ps = e.target.closest('select[data-res-persel]');
     if (ps) {
       // El período del Resumen es una lista desplegable: escoger una opción hace lo mismo que el botón de antes.

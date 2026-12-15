@@ -6,7 +6,7 @@
   const App = () => window.App;
   const esH = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   const norm = v => String(v ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-  const FOCO = 'a[href], summary, button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const FOCO = 'a[href], summary, button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]):not([tabindex="-1"]):not(.combo-nativo), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const MQ_PC = window.matchMedia ? window.matchMedia('(min-width: 1024px)') : null;
   const esPC = () => !!(MQ_PC ? MQ_PC.matches : window.innerWidth >= 1024);
 

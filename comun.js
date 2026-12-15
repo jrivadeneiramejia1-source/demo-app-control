@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const BASE = document.currentScript && document.currentScript.src ? new URL('.', document.currentScript.src) : new URL('../', location.href);
-  const FOCO = 'a[href], summary, button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+  const FOCO = 'a[href], summary, button:not([disabled]), input:not([disabled]):not([type="hidden"]), select:not([disabled]):not([tabindex="-1"]):not(.combo-nativo), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
   const esH = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   const ico = n => (window.ico ? window.ico(n) : '');
   const abiertos = [];   // pila de diálogos abiertos: { el, volver }
@@ -103,7 +103,7 @@
     { k: 'light', n: 'claro', ico: 'temaSol' },
     { k: 'dark', n: 'oscuro', ico: 'temaLuna' }
   ];
-  const HERO = { light: '#1F2A24', dark: '#0D100E' };
+  const HERO = { light: '#0B5A8A', dark: '#12405F' };
   const leerTema = () => { try { const t = localStorage.getItem('cp_tema'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } };
   function ponerTema(t, avisar) {
     const raiz = document.documentElement;
@@ -235,14 +235,22 @@
   }
   const indice = (lista, campo) => indiceDe(lista, campo || 'id', false);
   const agrupar = (lista, campo) => indiceDe(lista, campo, true);
-  /** Marca un campo con error para los lectores de pantalla (aria-invalid y aria-describedby al mensaje) y lo desmarca en cuanto se corrige. */
+  /** Marca un campo con error para los lectores de pantalla (aria-invalid y aria-describedby al mensaje) y lo desmarca en cuanto se corrige.
+      Si el campo es un <select> mejorado por Combo, marca el botón visible (-combo) en su lugar. */
   function marcarInvalido(campo, idMensaje) {
-    document.querySelectorAll('[aria-invalid="true"][data-err-marcado]').forEach(x => { if (x !== campo) { x.removeAttribute('aria-invalid'); x.removeAttribute('data-err-marcado'); if (x.dataset.errDesc) { x.removeAttribute('aria-describedby'); delete x.dataset.errDesc; } } });
-    if (!campo || !campo.setAttribute) return;
-    campo.setAttribute('aria-invalid', 'true'); campo.setAttribute('data-err-marcado', '1');
-    if (idMensaje && !campo.getAttribute('aria-describedby')) { campo.setAttribute('aria-describedby', idMensaje); campo.dataset.errDesc = '1'; }
-    const quitar = () => { campo.removeAttribute('aria-invalid'); campo.removeAttribute('data-err-marcado'); if (campo.dataset.errDesc) { campo.removeAttribute('aria-describedby'); delete campo.dataset.errDesc; } campo.removeEventListener('input', quitar); campo.removeEventListener('change', quitar); };
-    campo.addEventListener('input', quitar); campo.addEventListener('change', quitar);
+    const destino = campo && window.Combo && typeof window.Combo.controlVisible === 'function' ? window.Combo.controlVisible(campo) : campo;
+    document.querySelectorAll('[aria-invalid="true"][data-err-marcado]').forEach(x => { if (x !== destino) { x.removeAttribute('aria-invalid'); x.removeAttribute('data-err-marcado'); if (x.dataset.errDesc) { x.removeAttribute('aria-describedby'); delete x.dataset.errDesc; } } });
+    if (!destino || !destino.setAttribute) return;
+    destino.setAttribute('aria-invalid', 'true'); destino.setAttribute('data-err-marcado', '1');
+    if (idMensaje && !destino.getAttribute('aria-describedby')) { destino.setAttribute('aria-describedby', idMensaje); destino.dataset.errDesc = '1'; }
+    const quitar = () => {
+      destino.removeAttribute('aria-invalid'); destino.removeAttribute('data-err-marcado');
+      if (destino.dataset.errDesc) { destino.removeAttribute('aria-describedby'); delete destino.dataset.errDesc; }
+      destino.removeEventListener('input', quitar); destino.removeEventListener('change', quitar);
+      if (campo && campo !== destino) { campo.removeEventListener('input', quitar); campo.removeEventListener('change', quitar); }
+    };
+    destino.addEventListener('input', quitar); destino.addEventListener('change', quitar);
+    if (campo && campo !== destino) { campo.addEventListener('input', quitar); campo.addEventListener('change', quitar); }
   }
   /* ---- datos de las fotos hechas con la cámara de la app (camara.js): qué se guarda y cómo se muestra ---- */
   const GPS_OK = ['ok', 'negado', 'sin-senal', 'no-hay'];
@@ -292,26 +300,28 @@
     }
     return `<div class="foto-nota">${partes.join('')}</div>`;
   };
-  /** Filtro de 5 opciones o más: un desplegable «Etiqueta: Opción». Con 4 o menos se quedan los botones (chips). `ops`: [{ k, t, n }]; `attrs(k)`: atributos data-* de cada opción. */
-  const filtroDesp = ({ etiqueta, aria, ops, actual, attrs }) => {
-    const chip = (o, enLista) => {
-      const tit = `${o.t}${o.n != null ? ` (${o.n})` : ''}`;
-      const txt = enLista ? `<span class="chip-txt">${esH(o.t)}</span>` : esH(o.t);
-      return `<button type="button" class="chip" ${attrs(o.k)} aria-pressed="${actual === o.k}"${enLista ? ` title="${esH(tit)}"` : ''}>${txt}${o.n != null ? ` <span class="n">${o.n}</span>` : ''}</button>`;
-    };
-    if (ops.length < 5) return `<div class="chips" role="group" aria-label="${esH(aria)}">${ops.map(o => chip(o, false)).join('')}</div>`;
-    const esc = ops.find(o => o.k === actual) || ops[0];
-    return `<details class="filtro-desp"><summary title="${esH(`${etiqueta}: ${esc.t}`)}">${esH(etiqueta)}: <b>${esH(esc.t)}</b></summary><div class="filtro-desp-lista" role="group" aria-label="${esH(aria)}">${ops.map(o => chip(o, true)).join('')}</div></details>`;
-  };
-  /** Lista desplegable de verdad (<select>) con su etiqueta visible. Para grupos de 5 opciones o más donde se escoge UNA sola (período, «Ver por», «Ver»…).
-      `ops`: [{ k, t, n }]; `attrs`: atributos del <select> (por ejemplo data-res-persel). El cambio se atiende con el evento «change». */
+  /** Lista desplegable (<select>, mejorada automáticamente con buscador por combo.js) con etiqueta visible arriba.
+      `ops`: [{ k, t, n, disabled }]; `attrs`: atributos del <select> (string); `varios`: true para <select multiple>;
+      `min`: mínimo de opciones marcadas (para varios); `minMsg`: aviso si intenta desmarcar la última. */
   let seqDesp = 0;
-  const selectDesp = ({ etiqueta, ops, actual, attrs, id, clase }) => {
+  const selectDesp = ({ etiqueta, ops, actual, attrs, id, clase, aria, varios, min, minMsg, todasTxt, ningunaTxt }) => {
     const i = id || ('desp-' + (++seqDesp));
-    const esc = ops.find(o => o.k === actual);
+    const lista = Array.isArray(ops) ? ops : [];
+    const esMulti = !!varios;
+    const marcadas = esMulti ? new Set(Array.isArray(actual) ? actual.map(String) : []) : null;
+    const esc = esMulti ? null : lista.find(o => String(o.k) === String(actual));
     const tit = esc ? `${esc.t}${esc.n != null ? ` (${esc.n})` : ''}` : '';
-    return `<div class="desp-sel${clase ? ' ' + clase : ''}"><label for="${esH(i)}">${esH(etiqueta)}</label><select id="${esH(i)}"${tit ? ` title="${esH(tit)}"` : ''} ${attrs || ''}>${ops.map(o => `<option value="${esH(o.k)}"${o.k === actual ? ' selected' : ''}${o.disabled ? ' disabled' : ''} title="${esH(`${o.t}${o.n != null ? ` (${o.n})` : ''}`)}">${esH(o.t)}${o.n != null ? ` (${o.n})` : ''}</option>`).join('')}</select></div>`;
+    const extraMulti = esMulti
+      ? ` multiple${min ? ` data-min="${Number(min)}"` : ''}${minMsg ? ` data-min-msg="${esH(minMsg)}"` : ''}${todasTxt ? ` data-todas-txt="${esH(todasTxt)}"` : ''}${ningunaTxt ? ` data-ninguna-txt="${esH(ningunaTxt)}"` : ''}`
+      : '';
+    const ariaAttr = aria && !String(attrs || '').includes('aria-label=') ? ` aria-label="${esH(aria)}"` : '';
+    return `<div class="desp-sel${clase ? ' ' + clase : ''}"><label for="${esH(i)}">${esH(etiqueta)}</label><select id="${esH(i)}"${tit ? ` title="${esH(tit)}"` : ''}${extraMulti}${ariaAttr} ${attrs || ''}>${lista.map(o => {
+      const sel = esMulti ? marcadas.has(String(o.k)) : String(o.k) === String(actual);
+      return `<option value="${esH(o.k)}"${sel ? ' selected' : ''}${o.disabled ? ' disabled' : ''} title="${esH(`${o.t}${o.n != null ? ` (${o.n})` : ''}`)}">${esH(o.t)}${o.n != null ? ` (${o.n})` : ''}</option>`;
+    }).join('')}</select></div>`;
   };
+  /** Filtro desplegable unificado (R2/R3): siempre devuelve un <select> (único o múltiple) con etiqueta visible. */
+  const filtroDesp = opts => selectDesp(opts || {});
   document.addEventListener('change', e => {
     const s = e.target && e.target.closest && e.target.closest('.desp-sel > select');
     if (!s) return;
@@ -398,9 +408,14 @@
     retardar: (fn, ms) => { let id = 0; const f = (...a) => { clearTimeout(id); id = setTimeout(() => { id = 0; fn(...a); }, ms == null ? 300 : ms); }; f.cancelar = () => { clearTimeout(id); id = 0; }; return f; },
     /** Cuadritos fantasma del tablero de cifras mientras cargan los datos (así no se ve un «0» falso). */
     esqueletoCifras: n => Array.from({ length: n || 3 }, () => `<div class="sum esq esq-cifra" aria-hidden="true"><b></b><i></i><i></i></div>`).join(''),
-    /** Huella de lo escrito en un formulario, para saber si hay cambios sin guardar. */
-    foto: raiz => raiz ? JSON.stringify([...raiz.querySelectorAll('input, select, textarea, [aria-pressed]')].map(x =>
-      x.matches('[aria-pressed]') && !x.matches('input, select, textarea') ? x.getAttribute('aria-pressed') : x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value)) : '',
+    /** Huella de lo escrito en un formulario, para saber si hay cambios sin guardar.
+        Ignora campos auxiliares marcados con data-no-cambio (ej. buscador del combo) y lee todas las opciones de select[multiple]. */
+    foto: raiz => raiz ? JSON.stringify([...raiz.querySelectorAll('input, select, textarea, [aria-pressed]')].filter(x => !x.hasAttribute('data-no-cambio') && !x.closest('[data-combo-panel]')).map(x =>
+      x.matches('[aria-pressed]') && !x.matches('input, select, textarea')
+        ? x.getAttribute('aria-pressed')
+        : x.tagName === 'SELECT' && x.multiple
+          ? [...x.selectedOptions].map(o => o.value)
+          : x.type === 'checkbox' || x.type === 'radio' ? x.checked : x.value)) : '',
     /** Fecha y hora del teléfono (no la hora universal en que se guardan). */
     fechaLocal: (iso, conHora) => {
       const d = new Date(iso); if (isNaN(d)) return '';

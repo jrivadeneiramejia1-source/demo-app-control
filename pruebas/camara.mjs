@@ -6,6 +6,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { escoger } from './ayuda-combo.mjs';
 
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TMP = path.join(RAIZ, 'capturas'); fs.mkdirSync(TMP, { recursive: true });
@@ -292,7 +293,7 @@ try {
     await tocar(page, '.tab[data-vista="vehiculos"]');
     const abiertaVeh = () => page.waitForSelector('#shVeh:not([hidden])');
     const guardarVeh = async () => { await page.click('#vePrimario'); return hasta(page, () => document.getElementById('shVeh').hidden, null, 10000); };
-    const todo = async () => { const g = await page.$('#vehContenido [data-agrupar="todo"]'); if (g) await g.click(); await esp(250); };
+    const todo = async () => { if (await page.$('#vehAgruparSel-combo')) await escoger(page, 'Ver', 'Todo junto', '#vehContenido'); await esp(250); };
 
     // 1. Novedad con la cámara del teléfono (foto reciente -> origen 'telefono', lado 1600, max 350000)
     await page.click('#vehContenido [data-accion="novedad"]'); await abiertaVeh();

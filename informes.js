@@ -407,7 +407,7 @@
       const v = Math.max(0, Number(d.n) || 0);
       const y = padTop + i * filaH;
       const w = v > 0 ? Math.max(4, Math.round((v / max) * barW)) : 0;
-      const tono = ['verde', 'naranja', 'rojo', 'azul'].includes(d.tono) ? ` inf-bar-${d.tono}` : '';
+      const tono = ['verde', 'naranja', 'rojo', 'azul'].includes(d.tono) ? ` inf-bar-${d.tono}` : ' inf-bar-dato';
       const lbl = String(d.t || '').length > 19 ? String(d.t).slice(0, 18) + '…' : String(d.t || '');
       return `<g class="inf-svg-fila">
         <text class="inf-svg-lbl" x="${lblW - 8}" y="${y + 18}" text-anchor="end">${esH(lbl)}</text>
@@ -972,30 +972,37 @@
       const bloqueSede = estado.cfg.sinSede
         ? ''
         : variasSedes
-          ? `<div class="section-label">${esH(lblSede)}</div>` + (sedes.length >= 5
-            ? window.UI.selectDesp({ etiqueta: lblSede, id: 'infSedeSel', ops: sedes.map(s => ({ k: s, t: s === 'Todas' ? plTodas : s })), actual: estado.sede, attrs: 'data-inf-sedesel' })
-            : `<div class="chips sub" role="group" aria-label="${esH(lblSede)} del informe">${sedes.map(s =>
-              `<button type="button" class="chip" data-inf-sede="${esH(s)}" aria-pressed="${estado.sede === s}">${esH(s === 'Todas' ? plTodas : s)}</button>`).join('')}</div>`)
+          ? window.UI.selectDesp({ etiqueta: lblSede, id: 'infSedeSel', aria: `${lblSede} del informe`, ops: sedes.map(s => ({ k: s, t: s === 'Todas' ? plTodas : s })), actual: estado.sede, attrs: 'data-inf-sedesel' })
           : `<div class="solo-sede">${A().pill(`Solo tu ${lblSede.toLowerCase()}: ` + estado.sede, 's-disco')}</div>`;
-      // Varias marcas a la vez: con 5 opciones o más van en un desplegable que se queda abierto mientras se marca.
-      const grupoMulti = (titulo, aria, ops, marcadas, attr, claveAb) => {
-        const chip = ([k, t]) => `<button type="button" class="chip" ${attr}="${esH(k)}" aria-pressed="${marcadas.includes(k)}">${esH(t)}</button>`;
-        if (ops.length < 5) return `<div class="section-label">${esH(titulo)}</div><div class="chips sub inf-multi" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div>`;
-        const txt = marcadas.length === ops.length ? `todas (${ops.length})` : `${marcadas.length} de ${ops.length}`;
-        return `<details class="filtro-desp multi" data-inf-ab="${claveAb}"${estado.abiertos && estado.abiertos[claveAb] ? ' open' : ''}><summary>${esH(titulo)}: <b>${esH(txt)}</b></summary><div class="filtro-desp-lista inf-multi" role="group" aria-label="${esH(aria)}">${ops.map(chip).join('')}</div></details>`;
+      // Varias opciones: 4 o menos en casillas a la vista; 5 o más en desplegable con casillas (mínimo 1).
+      const grupoMulti = (titulo, aria, ops, marcadas, campo, idSel, msgUltima) => {
+        if (ops.length <= 4) {
+          return `<div class="inf-multi-bloque"><span class="section-label">${esH(titulo)}</span><div class="multi-casillas inf-multi" role="group" aria-label="${esH(aria)}">${ops.map(([k, t]) =>
+            `<label class="check"><input type="checkbox" data-inf-multi="${esH(campo)}" value="${esH(k)}"${marcadas.includes(k) ? ' checked' : ''}><span>${esH(t)}</span></label>`).join('')}</div></div>`;
+        }
+        return window.UI.selectDesp({
+          etiqueta: titulo,
+          id: idSel,
+          aria,
+          ops: ops.map(([k, t]) => ({ k, t })),
+          actual: marcadas,
+          varios: true,
+          min: 1,
+          minMsg: msgUltima,
+          attrs: `data-inf-multisel="${esH(campo)}"`
+        });
       };
       const bloqueAreas = areasOp.length
-        ? grupoMulti('Áreas', 'Áreas del informe', areasOp, estado.areas, 'data-inf-area', 'areas')
+        ? grupoMulti('Áreas', 'Áreas del informe', areasOp, estado.areas, 'areas', 'infAreasSel', 'Deja al menos un área marcada.')
         : '';
       const bloqueIncluir = incOp.length
-        ? grupoMulti('Qué incluir', 'Qué incluir en el informe', incOp, estado.incluir, 'data-inf-inc', 'incluir')
+        ? grupoMulti('Qué incluir', 'Qué incluir en el informe', incOp, estado.incluir, 'incluir', 'infIncSel', 'Deja al menos una sección marcada.')
         : '';
-      const bloquePartes = `<div class="section-label">Partes</div><div class="chips sub inf-multi" role="group" aria-label="Partes del informe">${partesPermitidas().map(([k, t]) =>
-        `<button type="button" class="chip" data-inf-parte="${esH(k)}" aria-pressed="${estado.partes.includes(k)}">${esH(t)}</button>`).join('')}</div>`;
+      const bloquePartes = grupoMulti('Partes', 'Partes del informe', partesPermitidas(), estado.partes, 'partes', 'infPartesSel', 'Deja al menos una parte marcada.');
       const avisoSel = `<p class="meta inf-aviso-sel" id="infAvisoSel" role="status"${estado.avisoSel ? '' : ' hidden'}>${esH(estado.avisoSel || '')}</p>`;
-      cont.innerHTML = `${chipsPer}${fechas}
+      cont.innerHTML = `<div class="filtros-barra">${chipsPer}${bloqueSede}</div>${fechas}
         <p class="meta inf-rango-prev" role="status">${esH(per.etiqueta)}</p>
-        ${bloqueSede}${bloqueAreas}${bloqueIncluir}${bloquePartes}${avisoSel}
+        ${bloqueAreas}${bloqueIncluir}${bloquePartes}${avisoSel}
         <div class="inf-acciones">
           <button type="button" class="btn primary" data-inf="ver">${ico('ojo')}Ver informe</button>
           <button type="button" class="btn" data-inf="pdf">${ico('pdf')}Descargar PDF</button>
@@ -1044,23 +1051,36 @@
     A().abrirHoja('shInforme');
   }
 
-  function alternarMulti(campo, valor, ordenValido, msgUltima) {
-    const actual = estado[campo];
-    if (actual.includes(valor)) {
-      if (actual.length <= 1) {
-        estado.avisoSel = msgUltima;
-        if (A()) A().toast(msgUltima);
-        pintarVentana();
-        return;
-      }
-      estado[campo] = actual.filter(k => k !== valor);
-    } else {
-      const set = new Set(actual.concat([valor]));
-      estado[campo] = ordenValido.filter(k => set.has(k));
+  function ponerAvisoSel(msg) {
+    estado.avisoSel = msg || '';
+    const el = $('infAvisoSel');
+    if (el) { el.textContent = estado.avisoSel; el.hidden = !estado.avisoSel; }
+  }
+  function ordenMulti(campo) {
+    if (campo === 'areas') return (estado.cfg.areasOpciones || []).map(x => x[0]);
+    if (campo === 'incluir') return (estado.cfg.incluirOpciones || []).map(x => x[0]);
+    return partesPermitidas().map(x => x[0]);
+  }
+  function msgMinMulti(campo) {
+    if (campo === 'areas') return 'Deja al menos un área marcada.';
+    if (campo === 'incluir') return 'Deja al menos una sección marcada.';
+    return 'Deja al menos una parte marcada.';
+  }
+  /** Actualiza un grupo de varias opciones en su lugar (sin reconstruir la ventana, para no cerrar el panel ni perder el foco). */
+  function actualizarMultiEnSitio(campo, valores) {
+    const ord = ordenMulti(campo);
+    const set = new Set(valores);
+    const filtrados = ord.filter(k => set.has(k));
+    if (!filtrados.length) {
+      const msg = msgMinMulti(campo);
+      ponerAvisoSel(msg);
+      if (A()) A().toast(msg);
+      return false;
     }
-    estado.avisoSel = '';
+    estado[campo] = filtrados;
+    ponerAvisoSel('');
     guardarSel(estado.cfg.modulo || 'control', estado);
-    pintarVentana();
+    return true;
   }
 
   /* ---------- eventos de la ventana #shInforme ---------- */
@@ -1083,25 +1103,6 @@
           if (A()) A().cerrarHoja('shInforme');
           ir();
         }
-        return;
-      }
-      const bs = e.target.closest('[data-inf-sede]');
-      if (bs) { estado.sede = bs.dataset.infSede; estado.avisoSel = ''; pintarVentana(); return; }
-      const bAr = e.target.closest('[data-inf-area]');
-      if (bAr) {
-        const ord = (estado.cfg.areasOpciones || []).map(x => x[0]);
-        alternarMulti('areas', bAr.dataset.infArea, ord, 'Deja al menos un área marcada.');
-        return;
-      }
-      const bIn = e.target.closest('[data-inf-inc]');
-      if (bIn) {
-        const ord = (estado.cfg.incluirOpciones || []).map(x => x[0]);
-        alternarMulti('incluir', bIn.dataset.infInc, ord, 'Deja al menos una sección marcada.');
-        return;
-      }
-      const bPa = e.target.closest('[data-inf-parte]');
-      if (bPa) {
-        alternarMulti('partes', bPa.dataset.infParte, partesPermitidas().map(x => x[0]), 'Deja al menos una parte marcada.');
         return;
       }
       const ba = e.target.closest('[data-inf]');
@@ -1143,6 +1144,20 @@
         const n = $('infSedeSel'); if (n) n.focus();
         return;
       }
+      if (t.matches && t.matches('input[data-inf-multi]')) {
+        const campo = t.dataset.infMulti;
+        const marcadas = [...cont.querySelectorAll(`input[data-inf-multi="${campo}"]:checked`)].map(x => x.value);
+        if (!actualizarMultiEnSitio(campo, marcadas)) {
+          t.checked = true;
+        }
+        return;
+      }
+      if (t.matches && t.matches('select[data-inf-multisel]')) {
+        const campo = t.dataset.infMultisel;
+        const marcadas = [...t.selectedOptions].map(o => o.value);
+        actualizarMultiEnSitio(campo, marcadas);
+        return;
+      }
       if (t.matches && t.matches('select[data-gdet-sel]')) {
         const r = grafReg.get(t.dataset.gdetSel);
         if (r) { r.sel = Number(t.value) || 0; r.todos = false; repintarDetalle(t.dataset.gdetSel); }
@@ -1151,13 +1166,10 @@
       if (e.target.id === 'infDesde') { estado.desde = e.target.value; pintarVentana(); }
       if (e.target.id === 'infHasta') { estado.hasta = e.target.value; pintarVentana(); }
     });
-    // Los desplegables de varias marcas (Áreas, Qué incluir) recuerdan si estaban abiertos al volver a pintar.
-    cont.addEventListener('toggle', e => {
-      const d = e.target;
-      if (!estado || !d.matches || !d.matches('details[data-inf-ab]')) return;
-      estado.abiertos = estado.abiertos || {};
-      estado.abiertos[d.dataset.infAb] = d.open;
-    }, true);
+    cont.addEventListener('combo:minimo', e => {
+      if (!estado || !e.detail || !e.detail.mensaje) return;
+      ponerAvisoSel(e.detail.mensaje);
+    });
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', conectar); else conectar();
   window.addEventListener('app:persona-cambio', () => { estado = null; limpiarSel(); });

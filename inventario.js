@@ -438,9 +438,16 @@
     if (UI.poner(c, html())) window.llenarIconos(c);
   }
 
-  const subChips = (clave, ops, etiqueta) => `<div class="chips sub" role="group" aria-label="${esH(etiqueta || 'Filtrar')}">${ops.map(([k, n, cuenta]) => `<button type="button" class="chip" data-sub="${clave}" data-val="${k}" aria-pressed="${sub[clave] === k}">${esH(n)}${cuenta != null ? ` <span class="n">${cuenta}</span>` : ''}</button>`).join('')}</div>`;
+  const subChips = (clave, ops, etiqueta) => window.UI.selectDesp({
+    etiqueta: etiqueta || 'Filtrar',
+    id: 'invSub-' + clave,
+    aria: etiqueta || 'Filtrar',
+    ops: ops.map(([k, t, n]) => ({ k, t, n })),
+    actual: sub[clave],
+    attrs: `data-sub-sel="${esH(clave)}"`
+  });
   /** Filtro «Todas las bodegas / Riohacha / Guamal / Bogotá» con el número de cada una. `lista`: lo que se cuenta; `bodsDe(x)`: las bodegas de cada cosa (lo que no tiene bodega solo cuenta en «Todas»). */
-  const chipsBodega = (clave, lista, bodsDe, total) => subChips(clave, [['todas', 'Todas las bodegas', total == null ? lista.length : total]].concat(BODEGAS.map(b => [b, b, lista.filter(x => bodsDe(x).includes(b)).length])), 'Filtrar por bodega');
+  const chipsBodega = (clave, lista, bodsDe, total) => subChips(clave, [['todas', 'Todas las bodegas', total == null ? lista.length : total]].concat(BODEGAS.map(b => [b, b, lista.filter(x => bodsDe(x).includes(b)).length])), 'Bodega');
   const enBodFiltro = (clave, bods) => sub[clave] === 'todas' || bods.includes(sub[clave]);
   const barraBotones = botones => botones.length ? `<div class="row acciones-inv">${botones.join('')}</div>` : '';
   const boton = (accionId, txt, icono, extra, clase) => `<button class="btn ${clase || 'small'}" type="button" data-accion="${accionId}"${extra || ''}>${icono ? `<span data-ico="${icono}"></span>` : ''}${esH(txt)}</button>`;
@@ -614,11 +621,12 @@
     h += barraBotones(btsEx);
     if (esBodega() && errorEx) h += `<div class="err" role="alert">${esH(errorEx)}</div>`;
     if (esBodega() && previaEx) h += htmlPreviaEx();
-    h += subChips('bodega', [['todas', 'Todas las bodegas', todos.length]].concat(BODEGAS.map(b => [b, b, todos.filter(a => bodegaDe(a) === b).length])));
-    if (cats.length > 1 || sub.categoria !== 'todas') {
-      h += window.UI.filtroDesp({ etiqueta: 'Categoría', aria: 'Filtrar por categoría', actual: sub.categoria, attrs: k => `data-sub="categoria" data-val="${esH(k)}"`,
-        ops: [{ k: 'todas', t: 'Todas', n: baseBod.length }].concat(cats.map(c => ({ k: c, t: c, n: baseBod.filter(a => a.categoria === c).length }))) });
-    }
+    const filBod = subChips('bodega', [['todas', 'Todas las bodegas', todos.length]].concat(BODEGAS.map(b => [b, b, todos.filter(a => bodegaDe(a) === b).length])), 'Bodega');
+    const filCat = (cats.length > 1 || sub.categoria !== 'todas')
+      ? window.UI.filtroDesp({ etiqueta: 'Categoría', id: 'invCatSel', aria: 'Filtrar por categoría', actual: sub.categoria, attrs: 'data-sub-sel="categoria"',
+        ops: [{ k: 'todas', t: 'Todas las categorías', n: baseBod.length }].concat(cats.map(c => ({ k: c, t: c, n: baseBod.filter(a => a.categoria === c).length }))) })
+      : '';
+    h += `<div class="filtros-barra">${filBod}${filCat}</div>`;
     h += `<div class="count" aria-live="polite">${vis.length === todos.length ? todos.length + ' artículos' : vis.length + ' de ' + todos.length + ' artículos'}</div>`;
     if (!vis.length) return h + UI.vacio('vacio', 'No hay artículos con ese filtro', f ? 'Toca otra vez la cifra de arriba para ver todo.' : '');
     return h + (tabla ? htmlTabla(vis, verAbc() ? abcDe() : new Map()) : `<div class="list">${vis.map(tarjetaArt).join('')}</div>`);
@@ -640,8 +648,7 @@
     const cuenta = t => todos.filter(m => bodOk(m) && m.tipo === t).length;
     const vis = todos.filter(m => bodOk(m) && tipoOk(m) && (!q || texto(m.articulo, m.persona, m.proyecto, m.por, m.nota, bodegaMov(m), m.bodegaOtra, m.bodegaPedida, m.motivoBodega).includes(q)));
     let h = barraBotones(esBodega() ? [boton('entrada', 'Registrar entrada', 'importar'), boton('salida', 'Registrar salida', 'entrega')] : []);
-    h += subChips('movimientos', [['todos', 'Todos', todos.filter(bodOk).length], ['entrada', 'Entradas', cuenta('entrada')], ['salida', 'Salidas', cuenta('salida')], ['ajuste', 'Ajustes', cuenta('ajuste')]]);
-    h += chipsBodega('bodMov', todos.filter(tipoOk), bodsM);
+    h += `<div class="filtros-barra">${subChips('movimientos', [['todos', 'Todos los tipos', todos.filter(bodOk).length], ['entrada', 'Entradas', cuenta('entrada')], ['salida', 'Salidas', cuenta('salida')], ['ajuste', 'Ajustes', cuenta('ajuste')]], 'Tipo')}${chipsBodega('bodMov', todos.filter(tipoOk), bodsM)}</div>`;
     if (!vis.length) return h + UI.vacio('historial', 'No hay movimientos', sub.bodMov === 'todas' ? 'Aquí queda cada entrada y salida de la bodega.' : `No hay movimientos de la bodega de ${sub.bodMov} con ese filtro.`);
     const pg = UI.pagina(`mov|${sub.movimientos}|${sub.bodMov}|${q}`, vis.map(m => {
       const a = artPorId(m.articuloId), u = a ? a.unidad : '', mia = bodegaMov(m);
@@ -707,8 +714,7 @@
     const bodOk = s => enBodFiltro('bodSol', bodegasSol(s)), estOk = s => sub.solicitudes === 'todos' || s.estado === sub.solicitudes;
     const cuenta = e => todas.filter(s => bodOk(s) && s.estado === e).length;
     const vis = todas.filter(s => estOk(s) && bodOk(s));
-    let h = subChips('solicitudes', [['pendiente', 'En espera', cuenta('pendiente')], ['entregada', 'Entregados', cuenta('entregada')], ['rechazada', 'No entregados', cuenta('rechazada')], ['todos', 'Todos', todas.filter(bodOk).length]]);
-    h += chipsBodega('bodSol', todas.filter(estOk), bodegasSol);
+    let h = `<div class="filtros-barra">${subChips('solicitudes', [['pendiente', 'En espera', cuenta('pendiente')], ['entregada', 'Entregados', cuenta('entregada')], ['rechazada', 'No entregados', cuenta('rechazada')], ['todos', 'Todos los estados', todas.filter(bodOk).length]], 'Estado')}${chipsBodega('bodSol', todas.filter(estOk), bodegasSol)}</div>`;
     if (!veTodo()) h = '<p class="meta">Aquí ves solo tus pedidos.</p>' + h;
     return h + (vis.length ? `<div class="list">${vis.map(tarjetaSolicitud).join('')}</div>` : UI.vacio('caja', 'No hay pedidos aquí', 'Cambia el filtro de arriba o pide material.'));
   }
@@ -739,9 +745,8 @@
     const vis = todas.filter(c => grupoOk(c) && bodOk(c) && (!q || texto(c.que, c.proveedor, c.pide, c.categoria, c.paraQue, ...bodegasCompra(c)).includes(q)));
     let h = barraBotones(puedoHacer('compras') ? [boton('sinaut', 'Registrar compra hecha sin autorización', 'aviso')] : []);
     h += window.ExcelBD.html(cfgCompras());
-    h += window.UI.filtroDesp({ etiqueta: 'Estado', aria: 'Filtrar compras', actual: sub.compras, attrs: k => `data-sub="compras" data-val="${k}"`,
-      ops: [['curso', 'En curso', cuenta('curso')], ['recibidas', 'Recibidas', cuenta('recibidas')], ['rechazadas', 'Rechazadas', cuenta('rechazadas')], ['sin', 'Sin autorizar', cuenta('sin')], ['todas', 'Todas', todas.filter(bodOk).length]].map(([k, t, n]) => ({ k, t, n })) });
-    h += chipsBodega('bodCom', todas.filter(grupoOk), bodegasCompra);
+    h += `<div class="filtros-barra">${window.UI.filtroDesp({ etiqueta: 'Estado', id: 'invComEstSel', aria: 'Filtrar compras', actual: sub.compras, attrs: 'data-sub-sel="compras"',
+      ops: [['curso', 'En curso', cuenta('curso')], ['recibidas', 'Recibidas', cuenta('recibidas')], ['rechazadas', 'Rechazadas', cuenta('rechazadas')], ['sin', 'Sin autorizar', cuenta('sin')], ['todas', 'Todos los estados', todas.filter(bodOk).length]].map(([k, t, n]) => ({ k, t, n })) })}${chipsBodega('bodCom', todas.filter(grupoOk), bodegasCompra)}</div>`;
     return h + (vis.length ? `<div class="list">${vis.map(tarjetaCompra).join('')}</div>` : UI.vacio('carrito', 'No hay compras aquí', puedoPedirCompra() ? `Cambia el filtro o toca «${hagoCompras() ? 'Hacer' : 'Pedir'} una compra».` : 'Cambia el filtro para ver otras.'));
   }
 
@@ -1050,8 +1055,9 @@
         if (k === 'categoria' && g.etiqueta && g.etiqueta !== 'Sin dato') extra.categoria = g.etiqueta;
         else if (k === 'persona' && g.etiqueta && g.etiqueta !== 'Sin dato') extra.persona = g.etiqueta;
         else if (k === 'proveedor' && g.etiqueta && g.etiqueta !== 'Sin proveedor' && g.etiqueta !== 'Sin dato') extra.proveedor = g.etiqueta;
+        const tonoEst = k === 'estado' && g.items[0] ? (EST_CO[g.items[0].estado] || [])[2] : undefined;
         return {
-          etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
+          etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length, tono: tonoEst,
           detId: detReg.poner(() => abrirDetalleCompras(`${titBase} · ${g.etiqueta}`, g.items, bod, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`, incluirAprox, irCons(extra)))
         };
       }),
@@ -1083,6 +1089,7 @@
       k, t, lecturaEn: 'de los pedidos',
       filas: grupos.map(g => ({
         etiqueta: g.etiqueta, valor: g.valor, cantidad: g.items.length,
+        tono: k === 'estado' && g.items[0] ? (EST_SOL[g.items[0].estado] || [])[2] : undefined,
         detId: detReg.poner(() => abrirDetalleSolicitudes(`${titBase} · ${g.etiqueta}`, g.items, per.etiqueta, bodTxt, `${archBase} ${g.etiqueta}`))
       })),
       barraOpts: { fmt: v => pl(v, 'pedido', 'pedidos'), sinCantidad: true, unidad: ['pedido', 'pedidos'], vacio: 'Sin pedidos de material en este período.' }
@@ -2610,12 +2617,21 @@
         'quedan ' + num(m.saldo), m.nota, m.motivoBodega ? `${m.tipo === 'entrada' ? 'por qué llegó a' : 'por qué salió de'} otra bodega: ${m.motivoBodega}` : ''].filter(Boolean).join(' · ') };
   };
   function htmlHistArt(a) {
-    const App = A(), id = ` data-id="${esH(a.id)}"`, hayOtras = gemelos(a).length > 0;
+    const App = A(), hayOtras = gemelos(a).length > 0;
     const movs = histOtras ? movsDe(a).concat(gemelos(a).flatMap(movsDe)) : movsDe(a);
     const tl = App.lineaTiempo('art-' + a.id + (histOtras ? '|otras' : ''), movs.map(m => pasoMov(m, histOtras)), { orden: histOrden, n: 30, reiniciar: true });
-    const chip = (acc, txt, val, on) => `<button type="button" class="chip" data-accion="${acc}"${id} data-val="${val}" aria-pressed="${on}">${esH(txt)}</button>`;
-    return `<div class="chips sub" role="group" aria-label="Orden del historial">${chip('historden', 'Lo más nuevo primero', 'nuevo', histOrden === 'nuevo')}${chip('historden', 'Desde el comienzo', 'viejo', histOrden === 'viejo')}</div>`
-      + (hayOtras ? `<div class="chips sub" role="group" aria-label="Otras bodegas">${chip('histotras', 'Ver también las otras bodegas', '', histOtras)}</div>` : '')
+    const selOrd = window.UI.selectDesp({
+      etiqueta: 'Orden',
+      id: 'invHistOrdenSel',
+      aria: 'Orden del historial',
+      actual: histOrden,
+      attrs: `data-historden-sel="1" data-id="${esH(a.id)}"`,
+      ops: [{ k: 'nuevo', t: 'Lo más nuevo primero' }, { k: 'viejo', t: 'Desde el comienzo' }]
+    });
+    const swOtras = hayOtras
+      ? `<label class="switch-fila"><span class="switch-caja"><input type="checkbox" id="invHistOtras" data-histotras-sw="1" data-id="${esH(a.id)}"${histOtras ? ' checked' : ''}><span class="switch-riel" aria-hidden="true"></span></span><span>Ver también las otras bodegas</span></label>`
+      : '';
+    return `<div class="filtros-barra">${selOrd}${swOtras}</div>`
       + (tl.total ? `<p class="meta">${esH(`${tl.total} ${tl.total === 1 ? 'movimiento' : 'movimientos'}${tl.primera ? ' desde el ' + tl.primera : ''}`)}</p>${tl.ol}` : '<p class="meta">Sin movimientos.</p>');
   }
   const repintarHist = a => { const x = $('artHist'); if (x) { x.innerHTML = htmlHistArt(a); } return true; };
@@ -3251,6 +3267,14 @@
   // Las tarjetas que hacen de botón (role="button") también se activan con Enter o Espacio.
   $('invContenido').addEventListener('keydown', e => { const t = e.target; if ((e.key === 'Enter' || e.key === ' ') && t && t.matches && t.matches('[role="button"][data-accion]')) { e.preventDefault(); t.click(); } });
   $('invContenido').addEventListener('change', async e => {
+    const sb = e.target.closest('select[data-sub-sel]');
+    if (sb) {
+      const clave = sb.dataset.subSel;
+      sub[clave] = sb.value;
+      pintar();
+      const n = $('invContenido').querySelector(`select[data-sub-sel="${CSS.escape(clave)}"]`); if (n) n.focus();
+      return;
+    }
     const ps = e.target.closest('select[data-res-persel]');
     if (ps) {
       // El período del Resumen es una lista desplegable: escoger una opción hace lo mismo que el botón de antes.
@@ -3280,6 +3304,18 @@
 
   // Los selectores de las líneas extra de una compra llenan solos el nombre y el valor, como el primero.
   $('acCampos').addEventListener('change', e => {
+    const ho = e.target.closest('select[data-historden-sel]');
+    if (ho) {
+      const a = artPorId(ho.dataset.id);
+      if (a) { histOrden = ho.value === 'viejo' ? 'viejo' : 'nuevo'; repintarHist(a); const n = $('acCampos').querySelector('select[data-historden-sel]'); if (n) n.focus(); }
+      return;
+    }
+    const sw = e.target.closest('input[data-histotras-sw]');
+    if (sw) {
+      const a = artPorId(sw.dataset.id);
+      if (a) { histOtras = !!sw.checked; repintarHist(a); const n = $('acCampos').querySelector('input[data-histotras-sw]'); if (n) n.focus(); }
+      return;
+    }
     const va = e.target.closest('select[data-lx="va"]');
     if (va) { const f0 = va.closest('.linea-extra'); f0.querySelector('[id^="lxBox"]').hidden = va.value !== 'si'; if (va.value !== 'si') { f0.querySelector('[id^="lxBodBox"]').hidden = true; return; } }
     const sel = va ? va.closest('.linea-extra').querySelector('select[data-lx="art"]') : e.target.closest('select[data-lx="art"]'); if (!sel) return;
@@ -3509,8 +3545,8 @@
     const graficas = [];
     if (incBod) {
       const datosVal = bod === 'Todas'
-        ? valorPorBod.map(x => ({ t: x.b, n: x.val, tono: 'azul', items: articulos().filter(a => bodegaDe(a) === x.b) }))
-        : agrupar(arts, a => a.categoria || 'Otro', a => num(a.cantidad) * num(a.costo)).slice(0, 8).map(([t, n]) => ({ t, n, tono: 'azul', items: arts.filter(a => (a.categoria || 'Otro') === t) }));
+        ? valorPorBod.map(x => ({ t: x.b, n: x.val, items: articulos().filter(a => bodegaDe(a) === x.b) }))
+        : agrupar(arts, a => a.categoria || 'Otro', a => num(a.cantidad) * num(a.costo)).slice(0, 8).map(([t, n]) => ({ t, n, items: arts.filter(a => (a.categoria || 'Otro') === t) }));
       const topVal = datosVal.slice().sort((a, b) => b.n - a.n)[0];
       const lectVal = valorTotal > 0 && topVal
         ? (bod === 'Todas'
@@ -3537,7 +3573,7 @@
         graficas.push({
           titulo: 'Consumo de bodega por proyecto', tipo: 'barras', formato: 'dinero',
           lectura: `La mayor parte del consumo fue de ${topP[0]}: ${cop(topP[1])} (${Math.round((topP[1] / salVal) * 100)} % del total de salidas).`,
-          datos: salPorProy.slice(0, 6).map(([t, n]) => ({ t, n, tono: 'azul', items: salPer.filter(m => (m.proyecto || 'Sin proyecto') === t) })),
+          datos: salPorProy.slice(0, 6).map(([t, n]) => ({ t, n, items: salPer.filter(m => (m.proyecto || 'Sin proyecto') === t) })),
           unidad: ['salida', 'salidas'], fila: filaMov,
           consultar: consInv(d => ({ tipo: 'salidas', proyecto: d.t === 'Sin proyecto' ? '' : d.t }))
         });
@@ -3574,7 +3610,7 @@
       graficas.push({
         titulo: '5 artículos más pedidos en el período', tipo: 'barras', formato: 'entero',
         lectura: `El artículo más solicitado fue ${topPedidos[0].nombre} con ${topPedidos[0].unidades} unidades (${totTop ? Math.round((topPedidos[0].unidades / totTop) * 100) : 0} % de los 5 más pedidos).`,
-        datos: topPedidos.map(x => ({ t: x.nombre, n: x.unidades, tono: 'verde', items: x.items || [] })),
+        datos: topPedidos.map(x => ({ t: x.nombre, n: x.unidades, items: x.items || [] })),
         unidad: ['pedido', 'pedidos'], fila: it => (it.tipo ? Object.assign(filaMov(it), { n: Math.abs(num(it.cantidad)) }) : Object.assign(filaSol(it), { n: Math.abs(num(it.cantidad)) })),
         resumen: items => `${pl(items.length, 'registro', 'registros')} · ${items.reduce((t, it) => t + Math.abs(num(it.cantidad)), 0)} unidades`
       });

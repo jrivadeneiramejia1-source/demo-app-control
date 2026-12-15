@@ -363,7 +363,7 @@
       <div class="card"><span class="meta">Realizadas este mes</span><span class="rm-n">${delMes.length}</span><span class="meta">${asistentes} asistentes en las actas</span></div>
       <div class="card"><span class="meta">Actas por registrar</span><span class="rm-n">${n.actas}</span>${n.actas ? App.pill('Le toca a ' + nombreRol('administrativo'), 's-peligro', 'aviso') : App.pill('Al día', 's-disco', 'check')}</div>
     </div>`;
-    h += `<div class="section-label">Tareas pendientes por persona (cada una espera que esa persona responda o informe)</div><div class="card">${porPersona.length ? `<div class="barras">${porPersona.map(({ texto: t, n: v }) => `<div class="bf"><span class="bf-n">${esH(t)}</span><span class="bf-v">${v} ${v === 1 ? 'tarea' : 'tareas'}</span><span class="bf-b" role="img" aria-label="${esH(t)}: ${v} ${v === 1 ? 'tarea' : 'tareas'} de un máximo de ${max}"><i style="width:${Math.max(4, Math.round(v / max * 100))}%"></i></span></div>`).join('')}</div>` : '<p class="meta">Nadie tiene tareas pendientes.</p>'}</div>`;
+    h += `<div class="section-label">Tareas pendientes por persona (cada una espera que esa persona responda o informe)</div><div class="card">${porPersona.length ? `<div class="barras">${porPersona.map(({ texto: t, n: v }) => `<div class="bf"><span class="bf-n">${esH(t)}</span><span class="bf-v">${v} ${v === 1 ? 'tarea' : 'tareas'}</span><span class="bf-b" role="img" aria-label="${esH(t)}: ${v} ${v === 1 ? 'tarea' : 'tareas'} de un máximo de ${max}"><i class="bf-dato" style="width:${Math.max(4, Math.round(v / max * 100))}%"></i></span></div>`).join('')}</div>` : '<p class="meta">Nadie tiene tareas pendientes.</p>'}</div>`;
     h += `<div class="section-label">Próximas reuniones</div>` + htmlLista(true, false);
     return h;
   }
@@ -924,6 +924,14 @@
     if (desdeReunion && accion) accion.volver = desdeReunion;
   }
   $('reuContenido').addEventListener('click', alTocar);
+  $('reuContenido').addEventListener('change', e => {
+    const ps = e.target.closest('select[data-res-persel]');
+    if (ps) {
+      perRes = ps.value === 'mesAnt' ? 'mesAnt' : 'mes';
+      A().pintarTodo();
+      const n = $('reuContenido').querySelector('select[data-res-persel]'); if (n) n.focus();
+    }
+  });
   $('reCampos').addEventListener('click', e => { if (e.target.closest('[data-accion]')) alTocar(e); });
   $('reForm').addEventListener('submit', e => { e.preventDefault(); guardar(); });
   $('reSecundario').addEventListener('click', () => { if (accion && accion.alSecundario) accion.alSecundario(); });
@@ -1081,12 +1089,12 @@
         lectura: totCumpG && topCumpG
           ? `Se cumplieron ${totCumpG} necesidades en el período; la mayor parte fue de ${topCumpG.nombre.toLowerCase()} (${topCumpG.cumplidasPer}, el ${Math.round((topCumpG.cumplidasPer / totCumpG) * 100)} %).`
           : 'No hubo necesidades cumplidas en reuniones de este período.',
-        datos: porTipo.map(x => ({ t: x.nombre, n: x.cumplidasPer, tono: 'verde' })) },
+        datos: porTipo.map(x => ({ t: x.nombre, n: x.cumplidasPer })) },
       { titulo: 'Necesidades pendientes activas por tipo (hoy)', tipo: 'barras', formato: 'entero',
         lectura: totPendG && topPendG
           ? `Hoy quedan ${totPendG} necesidades pendientes en reuniones activas; lo que más falta es ${topPendG.nombre.toLowerCase()} (${topPendG.pendientesActivas}).`
           : 'No hay necesidades pendientes en reuniones activas hoy.',
-        datos: porTipo.map(x => ({ t: x.nombre, n: x.pendientesActivas, tono: x.pendientesActivas > 0 ? 'naranja' : 'verde' })) }
+        datos: porTipo.map(x => ({ t: x.nombre, n: x.pendientesActivas })) }
     ];
 
     // 4. Lo que se hizo + próximas de la semana siguiente

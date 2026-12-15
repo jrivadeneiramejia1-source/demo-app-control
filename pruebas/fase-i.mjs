@@ -7,6 +7,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
+import { escoger } from './ayuda-combo.mjs';
 
 const require = createRequire(import.meta.url);
 const RAIZ = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -280,25 +281,25 @@ try {
     await hasta(c.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
 
     const fechasUI = await c.page.evaluate(() => {
-      const chips = [...document.querySelectorAll('#invContenido [data-cons-panel] button[data-cons-per]')].map(b => b.dataset.consPer);
-      const sel = [...document.querySelectorAll('#invContenido [data-cons-panel] select')].find(s => [...s.options].some(o => o.value === 'todo'));
+      const sel = document.querySelector('#invContenido [data-cons-panel] select[data-cons-per-sel]');
       const ops = sel ? [...sel.options].map(o => o.value) : [];
-      const lbl = sel && sel.id ? document.querySelector(`label[for="${sel.id}"]`)?.textContent.trim() : '';
-      return { chips, tieneSelect: !!sel, ops, lbl };
+      const btn = sel ? document.getElementById(sel.id + '-combo') : null;
+      const lbl = btn ? document.querySelector(`label[for="${btn.id}"]`)?.textContent.trim() : '';
+      return { sinChips: !document.querySelector('#invContenido [data-cons-panel] button[data-cons-per]'), tieneSelect: !!sel, ops, lbl };
     });
-    log('Consultar: exactamente 4 chips de fecha (hoy, semana, mes, fechas) sin «Un día» y desplegable «Otro periodo»',
-      JSON.stringify(fechasUI.chips) === JSON.stringify(['hoy', 'semana', 'mes', 'fechas']) &&
+    log('Consultar: desplegable único «Período» con todas las opciones (sin «Un día» y sin chips sueltos)',
+      fechasUI.sinChips &&
       fechasUI.tieneSelect &&
-      ['ayer', 'semanaCal', 'mesAnt', 'tres', 'todo'].every(k => fechasUI.ops.includes(k)) &&
-      /Otro periodo/i.test(fechasUI.lbl || ''),
+      !fechasUI.ops.includes('dia') &&
+      ['hoy', 'semana', 'mes', 'fechas', 'ayer', 'semanaCal', 'mesAnt', 'tres', 'todo'].every(k => fechasUI.ops.includes(k)) &&
+      /Período/i.test(fechasUI.lbl || ''),
       JSON.stringify(fechasUI));
 
-    // Seleccionar «Ayer» en «Otro periodo» desmarca todos los chips de fecha
-    const selOtro = c.page.locator('#invContenido [data-cons-panel] select').filter({ has: c.page.locator('option[value="ayer"]') }).first();
-    await selOtro.selectOption('ayer');
+    // Seleccionar «Ayer» en «Período» usando el desplegable
+    await escoger(c.page, 'Período', 'Ayer', '#invContenido [data-cons-panel]');
     await esp(120);
-    const sinChipsActivos = await c.page.evaluate(() => !document.querySelector('#invContenido [data-cons-per][aria-pressed="true"]'));
-    log('Consultar: elegir en «Otro periodo» deja todos los chips de fecha sin marcar', sinChipsActivos);
+    const ayerActivo = await c.page.evaluate(() => document.querySelector('#invContenido [data-cons-panel] select[data-cons-per-sel]')?.value === 'ayer');
+    log('Consultar: elegir «Ayer» en el desplegable actualiza el período', ayerActivo);
 
     // Desde = Hasta el mismo día filtra solo ese día y muestra «Solo el …»
     const diaCon = await c.page.evaluate(() => {
@@ -308,7 +309,7 @@ try {
       const n = window.App.S.datos.movimientos.filter(x => (x.tipo === 'entrada' || x.tipo === 'salida') && window.Informes.fechaCol(x.fecha) === d).length;
       return { d, n };
     });
-    await c.page.click('#invContenido [data-cons-per="fechas"]');
+    await escoger(c.page, 'Período', 'Desde / Hasta', '#invContenido [data-cons-panel]');
     await c.page.fill('#invContenido [data-cons-fecha="desde"]', diaCon.d);
     await c.page.fill('#invContenido [data-cons-fecha="hasta"]', diaCon.d);
     await esp(150);
