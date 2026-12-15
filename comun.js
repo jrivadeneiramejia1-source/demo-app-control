@@ -103,7 +103,7 @@
     { k: 'light', n: 'claro', ico: 'temaSol' },
     { k: 'dark', n: 'oscuro', ico: 'temaLuna' }
   ];
-  const HERO = { light: '#0B4058', dark: '#0D3B37' };   // el azul Caribe del encabezado (antes era verde: no coincidía con la barra de la app)
+  const HERO = { light: '#1F2A24', dark: '#0D100E' };
   const leerTema = () => { try { const t = localStorage.getItem('cp_tema'); return t === 'light' || t === 'dark' ? t : 'auto'; } catch (e) { return 'auto'; } };
   function ponerTema(t, avisar) {
     const raiz = document.documentElement;

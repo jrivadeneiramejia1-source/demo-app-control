@@ -1,45 +1,42 @@
 ---
 version: 1
 name: Demo app de control (mismo diseño de Equipos y Entregas)
-description: Herramientas de campo para soporte técnico en La Guajira. Encabezado azul mar, fondo gris azulado claro, tablero de cifras de colores que se toca para filtrar y seriales en monoespaciada. Vivas pero claras.
+description: Tierra y tinta para el equipo de campo en La Guajira. Papel cálido, encabezado de tinta y tablero de cifras que filtra al tocar.
 
 colors:
-  encabezado: "#0B4058 → #156E8E"  # banda de marca con brillo en la esquina (oscuro: #0A2C3C → #12506A)
-  fondo: "#F1F4F7"           # fondo claro
-  superficie: "#FFFFFF"      # tarjetas (claro)
-  superficie-2: "#E8EEF2"    # superficies hundidas, notas
-  linea: "#DCE3E9"
-  tinta: "#102A38"           # texto (claro)
-  gris: "#50626E"            # texto suave (claro)
-  acento: "#0B5E7E"          # acción principal, chip activo, pestaña activa, foco (oscuro: #62BCDD)
-  sol: "#F2A93B"              # solo insignias (cuántos faltan); texto oscuro encima
-  noche: "#0A161D"            # fondo oscuro: azul profundo, nunca negro puro
-  noche-sup: "#112330"        # superficies (oscuro)
-  estados:                    # solo para estados, nunca decorativos
-    en-espera: naranja (#8F5200 / #F2B552)
-    parcial: azul (#1D5BA6 / #8AB8F2)
-    listo: verde (#136A42 / #66D69A)
-    peligro: rojo (#B0281F / #FF8E84), solo errores y borrar
+  encabezado: "#1F2A24"      # sólido (oscuro: #0D100E)
+  fondo: "#F5F3EE"           # papel cálido (oscuro: #111412)
+  superficie: "#FFFFFF"      # tarjetas (oscuro: #181C19)
+  superficie-2: "#EEEBE3"    # notas y superficies hundidas
+  linea: "#E2DDD2"
+  tinta: "#1C211E"          # texto (oscuro: #ECEDE8)
+  gris: "#5B615B"           # texto suave (oscuro: #A6ABA3)
+  acento: "#23332C"         # acción principal y filtro activo (oscuro: #E9E4D6)
+  sol: "#D39B32"            # insignias y marcas de selección (oscuro: #E2AE4C)
+  estados:
+    pendiente: gris (#5E625C / #A1A59E)
+    en-espera: ámbar (#8A5300 / #E8B45C)
+    parcial: pizarra (#3B5A78 / #9DB6CF)
+    listo: verde (#2B6B47 / #7CC79A)
+    peligro: rojo (#A8322A / #F2988E)
 
 typography:
-  familia: Nunito (variable, incluida en /fuentes; la define caribe.css)
+  familia: Nunito variable para el cuerpo, incluida en /fuentes
+  display: Bricolage para títulos y cifras del tablero, incluida en /fuentes
   monoespaciada: JetBrains Mono 500 (seriales, fechas, cifras de tabla)
-  titulo-vista: 1.55rem / 760 / ancho 92 / -0.02em
-  titulo-hoja: 1.35rem / 760
-  cifra-tablero: 1.9rem / 720, números tabulares
+  titulo-vista: 1.55rem / 700 / -0.02em
+  titulo-hoja: 1.35rem / 700
+  cifra-tablero: 1.95rem / 700, números tabulares
   cuerpo: 16px / 400 / 1.45
   ayuda: 0.84rem, color gris
 
 shapes:
-  controles: 12px        # campos, botones (mínimo 44px de alto)
-  tarjetas: 18px
-  hojas: 24px            # paneles que suben desde abajo; centrados en escritorio
-  chips: 999px           # filtros (40px de alto)
+  controles: 8px         # campos, botones y chips
+  tarjetas: 12px        # borde fino y sombra leve
+  hojas: 16px           # paneles inferiores, centrados en escritorio
 
 icons: Phosphor regular (relleno en la pestaña activa), 1.25em, color heredado. Copiados en iconos.js para usar sin internet.
 ---
-
-> El verde petróleo, el papel arena y la letra Bricolage son de Equipos y Entregas (apps hermanas), no de esta demo.
 
 ## Overview
 Dos apps hermanas que usa un equipo pequeño en campo, casi siempre desde el teléfono y a veces sin señal.
@@ -47,10 +44,9 @@ Equipos lleva lo recibido para mantenimiento y backup; Entregas guarda las hojas
 La interfaz prioriza leer rápido el estado de cada equipo y hacer la siguiente acción con un toque.
 
 ## Signature
-El encabezado de color con la marca de cada app, y el tablero de tres cifras de colores arriba de cada lista:
-cada cifra tiene su franja, su icono y cuenta hasta su valor; al tocarla filtra la lista (otra vez, la quita).
-Las tarjetas llevan franja de estado a la izquierda (naranja en espera, azul a medias, verde listo)
-y cada tipo de equipo tiene su placa de color con icono.
+El encabezado sólido en tinta lleva el logo de la empresa. El tablero muestra cifras en tinta con iconos de estado.
+Al tocar una cifra se filtra la lista. Si se toca otra vez, se quita el filtro. Una línea ocre marca la selección.
+Una franja roja a la izquierda marca peligro en el tablero. Los colores de las etiquetas y franjas de las listas indican el estado.
 
 ## Interacción
 - Al cambiar de sección la lista entra escalonada (0,3 s). Al marcar una tarea, el botón brilla en verde.
@@ -59,7 +55,7 @@ y cada tipo de equipo tiene su placa de color con icono.
 - Todo se apaga con "reducir movimiento" del teléfono.
 
 ## Do
-- Un acento (azul mar) y el sol solo para insignias. Los colores de estado solo dicen estado.
+- Tinta para las acciones principales y ocre para insignias e indicadores de selección. Los colores de estado solo dicen estado.
 - Cada propiedad moderna (color-mix, dvh) lleva antes un valor de respaldo para teléfonos viejos.
 - Tema automático (el del teléfono) con botón en el encabezado para escoger claro u oscuro; se guarda en el teléfono y lo comparten Equipos y Entregas. Probar los tres.
 - Español, voz activa, segunda persona. Los errores dicen qué hacer.
@@ -69,6 +65,7 @@ y cada tipo de equipo tiene su placa de color con icono.
 - Áreas táctiles de 44px como mínimo (chips y segmentos 38 a 40px).
 
 ## Don't
+- Evita el azul como acento, los degradados en encabezados y tarjetas, y las cifras del tablero pintadas con colores de estado.
 - No guion largo, no tres puntos sueltos, no emojis ni símbolos (✓ ✕ 📷) como iconos.
 - No iconos dibujados a mano.
 - No `prompt()`, `confirm()` ni `alert()` del navegador: todo dentro de la app.
@@ -77,9 +74,9 @@ y cada tipo de equipo tiene su placa de color con icono.
 
 ## Demo de la app de control (agregado)
 - Mismo sistema que Equipos y Entregas: se copió `comun.css` sin cambios; lo propio está en `demo.css`.
-- **Marca:** el emblema del logo de la empresa (círculo de franjas celeste, verde, amarillo y café, sobre blanco) en el encabezado, en la pestaña del navegador y en el acceso directo del teléfono; el logo completo, en una tarjeta blanca, arriba de la entrada. El logo original era de 260 px: se agrandó y se limpió a sus colores planos para que se vea nítido. Sigue el azul mar del encabezado (el azul del logo combina con él).
-- **Persona:** botón redondo con las iniciales en el encabezado; en la demo todos los avatares van en el mismo azul (ver «Estilo de la demo»). En pantallas de 400 px o menos solo se ven las iniciales.
-- **Versión pagada:** franja azul con borde punteado y el ícono `pagada` (chispa). Siempre al final de la vista, nunca tapa una acción.
+- **Marca:** el emblema del logo de la empresa (círculo de franjas celeste, verde, amarillo y café, sobre blanco) en el encabezado, en la pestaña del navegador y en el acceso directo del teléfono; el logo completo, en una tarjeta blanca, arriba de la entrada. El logo original era de 260 px: se agrandó y se limpió a sus colores planos para que se vea nítido. El logo conserva sus colores originales.
+- **Persona:** botón redondo con las iniciales en el encabezado; en la demo todos los avatares van en tinta (ver «Estilo de la demo»). En pantallas de 400 px o menos solo se ven las iniciales.
+- **Versión pagada:** franja suave con borde punteado y el ícono `pagada` (chispa). Siempre al final de la vista, nunca tapa una acción.
 - **Peligro en el tablero:** `t-peligro` (rojo) solo para lo que es un problema: compra sin autorizar, documento vencido o por vencer.
 - **Placa del carro:** amarilla con borde oscuro y letra monoespaciada, como la placa real.
 - **Fotos con sello y pantalla de la cámara (`camara.js`):** los botones «Tomar foto» (novedad, recibo del tanqueo, foto del problema, las 5 de la salida o llegada, factura de una compra y lista firmada del acta) abren una pantalla propia de cámara, a pantalla completa y oscura (`.cam`, `z-index: 98`, por encima de las hojas): barra de arriba con «Cancelar», el título y la linterna; en el centro la imagen en vivo; debajo una píldora del GPS («GPS buscando…», «GPS ±15 m» en verde, amarilla si pasa de 50 m, roja sin permiso) y el aviso de estado en voz baja; y abajo los botones «Tomar foto», «Tomar sin GPS» (solo si el GPS tarda), «Otra vez» y «Usar foto». Todos miden 44 px o más. La foto sale con una franja oscura abajo con fecha y hora de Colombia, coordenadas (sin nombre de lugar) y el contexto («ABC 123 · Novedad»): queda dibujada en la imagen. El GPS nunca bloquea la foto. Las 5 fotos de una salida o llegada se toman seguidas con un solo GPS («1 de 5: Frente»). Si la cámara no abre, la pantalla explica por qué y ofrece la cámara del teléfono: esa foto queda marcada «No se tomó en la app». Con «reducir movimiento» el destello de la foto no se anima. Los campos de archivo quedan ocultos (`.archivo-oculto`) y fuera del orden del teclado: solo son el respaldo.
@@ -94,4 +91,6 @@ y cada tipo de equipo tiene su placa de color con icono.
 
 
 ## Estilo de la demo (caribe.css)
-Para presentar a toda la empresa, no solo a sistemas: un solo color de marca (azul mar `#0B4058` a `#156E8E`) y profundidad con sombras en capas (relieve) en vez de muchos colores. Los colores de estado (rojo, naranja, azul, verde) solo marcan estados. Todos los avatares van en el mismo azul. Letra Nunito. Ícono: el emblema de la empresa sobre blanco (en el ícono adaptable de Android lleva más margen).
+Tierra y tinta usa papel cálido, un encabezado de tinta sólida y botones principales en tinta. El ocre destaca las insignias, la pestaña activa y la cifra seleccionada. Gris, ámbar, pizarra, verde y rojo identifican estados.
+
+Las tarjetas tienen bordes finos y sombras leves. Los radios son 8 px en controles y filtros, 12 px en tarjetas y 16 px en hojas. Bricolage se usa en títulos y cifras del tablero, Nunito en el cuerpo y JetBrains Mono en seriales, fechas y cifras de tabla. Se mantienen los colores originales del logo sobre blanco, con más margen en el ícono adaptable de Android.
