@@ -1,4 +1,4 @@
-/* panorama.js — Tablero Panorama en Inicio para quienes ven todo (Jefe, Gerentes y Consulta).
+/* panorama.js — Tablero Panorama en Inicio para quienes ven todo con detalle (Jefe, Consulta y Administrador).
    Expone window.Panorama = Object.freeze({ pintar(contenedor) }).
    Lee window.App y los módulos visibles de la persona actual sin modificar otros archivos. */
 (function () {
@@ -15,7 +15,7 @@
     return s.length > max ? s.slice(0, max - 1) + '…' : s;
   };
 
-  const ROLES_PANORAMA = ['jefe', 'gerente', 'consulta'];
+  const ROLES_PANORAMA = ['jefe', 'consulta', 'admin'];
   const SINGULAR = { unidades: 'unidad', pares: 'par', cajas: 'caja', resmas: 'resma', rollos: 'rollo', galones: 'galón', paquetes: 'paquete' };
   const TIPO_NOV = { llanta: 'Llanta', choque: 'Choque', rayon: 'Rayón', mantenimiento: 'Mantenimiento', otro: 'Otro' };
   const EST_CO = {

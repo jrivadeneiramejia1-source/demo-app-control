@@ -7,31 +7,35 @@
 <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#082F40">
 <meta name="description" content="Demo de la app de control: equipos, inventario y compras, vehículos y reuniones, con datos de prueba">
 <meta name="robots" content="noindex">
-<link rel="manifest" href="manifest.webmanifest?v=5">
+<link rel="manifest" href="manifest.webmanifest?v=6">
 <link rel="icon" type="image/png" href="iconos/control-192.png?v=5">
 <link rel="apple-touch-icon" href="iconos/control-180.png?v=5">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Control">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<title>Control · demo</title>
+<title>Control Demo</title>
 <script>try { var t = localStorage.getItem('cp_tema'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
 <link rel="stylesheet" href="comun.css?v=4">
-<link rel="stylesheet" href="demo.css?v=50">
+<link rel="stylesheet" href="demo.css?v=51">
 <link rel="stylesheet" href="caribe.css?v=4">
-<link rel="stylesheet" href="nav.css?v=3">
-<link rel="stylesheet" href="panorama.css?v=1">
+<link rel="stylesheet" href="nav.css?v=4">
+<link rel="stylesheet" href="panorama.css?v=2">
 </head>
 <body>
 <a class="saltar" href="#contenido">Saltar al contenido</a>
+<div class="demo-franja" id="franjaDemo" role="region" aria-label="Aviso de demo" hidden>DEMO · datos de ejemplo</div>
 <header class="top">
   <div class="top-in">
     <div class="brand">
       <button class="tema-btn nav-menu-btn" id="btnMenu" type="button" aria-label="Menú" aria-controls="navLateral" aria-expanded="false" hidden><span data-ico="opciones"></span></button>
       <img class="marca" src="iconos/control-192.png?v=5" alt="" width="42" height="42">
       <div class="brand-t">
-        <h1>Control</h1>
-        <p id="subtitulo">Datos de prueba</p>
+        <div class="brand-linea">
+          <h1>Control</h1>
+          <span class="demo-pill" id="pildoraDemo" hidden>DEMO</span>
+        </div>
+        <p id="subtitulo">Datos de ejemplo</p>
       </div>
     </div>
     <div class="top-der">
@@ -71,7 +75,10 @@
       <div class="card entrada-card">
         <div class="entrada-hero">
           <img class="logo-empresa" src="iconos/logo-empresa.png?v=6" alt="Geocol Consultores S.A." width="96" height="88">
-          <h2 class="titulo-vista entrada-titulo" id="tEntrada">Control</h2>
+          <div class="entrada-titulo-linea">
+            <h2 class="titulo-vista entrada-titulo" id="tEntrada">Control</h2>
+            <span class="demo-pill" id="pildoraDemoEntrada" hidden>DEMO</span>
+          </div>
           <p class="meta entrada-sub">Equipos, inventario, vehículos y reuniones de la empresa</p>
         </div>
         <div class="ct-pestanas" id="ctPestanas" role="tablist" aria-label="Modo de acceso">
@@ -110,7 +117,7 @@
                 <input id="ctCodigo" type="text" maxlength="16" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="Ejemplo: LOG-7KQ4-M2XP" aria-describedby="ctRolEstado ctCodigoAy">
               </div>
               <p class="ct-rol-estado" id="ctRolEstado" aria-live="polite" hidden></p>
-              <span class="meta" id="ctCodigoAy">Te lo da tu jefe. Si te invitaron por correo, déjalo vacío.</span>
+              <span class="meta" id="ctCodigoAy">Te lo da el Administrador. Si te invitaron por correo, déjalo vacío.</span>
             </div>
             <div class="err" id="ctErr" role="alert" hidden></div>
             <button class="btn primary big" type="submit" id="ctBoton">Entrar</button>
@@ -167,6 +174,39 @@
     <button class="btn ghost" type="button" id="cuSalir"><span data-ico="salir"></span>Salir de esta cuenta</button>
   </section>
 
+  <!-- PRIMERA ENTRADA CON CLAVE TEMPORAL: PON TU PROPIA CLAVE -->
+  <section class="view" id="vClave" aria-labelledby="tClave" hidden>
+    <div class="entrada-wrap">
+      <div class="card entrada-card">
+        <div class="entrada-hero">
+          <span class="ico clave-ico" aria-hidden="true" data-ico="candado"></span>
+          <h2 class="titulo-vista entrada-titulo" id="tClave">Pon tu propia clave</h2>
+          <p class="meta entrada-sub" id="claveSub">Entraste con una clave temporal. Antes de seguir, inventa una clave que solo tú sepas.</p>
+        </div>
+        <form class="cuenta-form" id="claveForm" novalidate>
+          <div class="field">
+            <label for="clNueva">Nueva clave</label>
+            <div class="campo-ico">
+              <span class="ci-ico" data-ico="candado" aria-hidden="true"></span>
+              <input id="clNueva" type="password" maxlength="100" autocomplete="new-password" aria-describedby="clAyuda">
+            </div>
+            <span class="meta" id="clAyuda">Mínimo 12 caracteres. Inventa una que solo tú sepas.</span>
+          </div>
+          <div class="field">
+            <label for="clRepite">Repite la nueva clave</label>
+            <div class="campo-ico">
+              <span class="ci-ico" data-ico="candado" aria-hidden="true"></span>
+              <input id="clRepite" type="password" maxlength="100" autocomplete="new-password">
+            </div>
+          </div>
+          <div class="err" id="clErr" role="alert" hidden></div>
+          <button class="btn primary big" type="submit" id="clBoton"><span data-ico="check"></span>Guardar mi clave</button>
+        </form>
+        <button class="btn ghost" type="button" id="clSalir"><span data-ico="salir"></span>Salir de esta cuenta</button>
+      </div>
+    </div>
+  </section>
+
   <!-- INICIO -->
   <section class="view" id="vInicio" aria-labelledby="tInicio" hidden>
     <div class="saludo">
@@ -176,6 +216,8 @@
     <div class="aviso info" id="avisoActivar" hidden><span id="avisoActivarTxt">Activa los avisos para que te llegue una notificación al teléfono cuando algo te toque.</span><span class="row"><button class="btn small ghost" type="button" id="btnActivarNo">Ahora no</button><button class="btn small primary" type="button" id="btnActivarSi"><span data-ico="campana"></span>Activar</button></span></div>
     <div class="section-label" id="pendT">Lo pendiente</div>
     <div class="summary" id="sumInicio"></div>
+    <div id="inicioAdmin" hidden></div>
+    <div id="inicioGerente" hidden></div>
     <div id="inicioPanorama" hidden></div>
     <div id="inicioInforme" hidden></div>
     <div id="inicioMiInforme" hidden></div>
@@ -249,7 +291,7 @@
     <div class="card ajustes" id="cuentaPropia" hidden><b>Tu cuenta</b><span class="meta" id="cuentaPropiaTxt"></span></div>
     <div class="card ajustes" id="ajustesGente" hidden>
       <b>Personas y permisos</b>
-      <span class="meta">Crea el código de cada rol, mira quién se registró y cámbiale el rol o pausa su acceso.</span>
+      <span class="meta">Crea cuentas con clave temporal, invita con Excel, cambia roles, permisos o sedes y pausa o reactiva el acceso.</span>
       <button class="btn" type="button" id="btnGente"><span data-ico="llave"></span>Personas y permisos</button>
     </div>
     <div class="list" id="personaLista"></div>
@@ -272,12 +314,12 @@
   </div>
 </div>
 
-<!-- HOJA: PERSONAS Y CÓDIGOS (Gerente y Jefe) -->
+<!-- HOJA: PERSONAS Y PERMISOS (Administrador) -->
 <div class="backdrop" id="shGente" hidden>
   <div class="sheet" aria-labelledby="shGenteT">
     <div class="grab" aria-hidden="true"></div>
     <h2 id="shGenteT">Personas y permisos</h2>
-    <p class="sub">Aquí invitas a las personas con un Excel, decides qué puede ver y hacer cada una en cada módulo, y manejas los códigos de rol. Todo lo revisa Firebase, no solo la pantalla. Los nombres y correos solo se guardan en Firebase.</p>
+    <p class="sub">Aquí creas cuentas con clave temporal, invitas con un Excel, decides qué puede ver y hacer cada persona en cada módulo y manejas los códigos de rol. Todo lo revisa Firebase, no solo la pantalla. Las claves nunca se pueden ver.</p>
     <div id="genteCuerpo"></div>
     <div class="sheet-actions"><div class="row"><button class="btn" type="button" data-cerrar>Cerrar</button></div></div>
   </div>
@@ -454,23 +496,23 @@
 <script src="camara.js?v=3"></script>
 <script src="excel.js?v=3"></script>
 <script src="excel-bd.js?v=7"></script>
-<script src="informes.js?v=5"></script>
-<script src="detalle.js?v=5"></script>
+<script src="informes.js?v=6"></script>
+<script src="detalle.js?v=6"></script>
 <script src="cuadre.js?v=1"></script>
 <script src="consultar.js?v=4"></script>
-<script src="semanal.js?v=4"></script>
+<script src="semanal.js?v=5"></script>
 <script src="config.js?v=5"></script>
-<script src="personas.js?v=17"></script>
+<script src="personas.js?v=18"></script>
 <script src="datos-demo.js?v=30"></script>
-<script src="nube.js?v=19"></script>
+<script src="nube.js?v=20"></script>
 <script src="push.js?v=6"></script>
-<script src="inventario.js?v=49"></script>
+<script src="inventario.js?v=51"></script>
 <script src="correos-demo.js?v=1"></script>
-<script src="reuniones.js?v=26"></script>
-<script src="vehiculos.js?v=34"></script>
-<script src="equipos.js?v=28"></script>
-<script src="nav.js?v=3"></script>
-<script src="panorama.js?v=2"></script>
-<script src="app.js?v=44"></script>
+<script src="reuniones.js?v=27"></script>
+<script src="vehiculos.js?v=35"></script>
+<script src="equipos.js?v=30"></script>
+<script src="nav.js?v=4"></script>
+<script src="panorama.js?v=3"></script>
+<script src="app.js?v=45"></script>
 </body>
 </html>

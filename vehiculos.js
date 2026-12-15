@@ -22,17 +22,19 @@
   const miRol = () => (persona() ? persona().rol : '');
   const perm = () => A().permiso('vehiculos');
   const esJefe = () => perm() === 'jefe';
-  const soloVer = () => perm() === 'ver';                            // Gerente y Consulta (revisoría): ven todo, sin botones de trabajo y sin «Lo que me toca»
-  const esAdmin = () => esJefe() || perm() === 'autoriza';          // Jefe y Transporte
-  const puedeInforme = () => esAdmin() || (miRol() === 'gerente' && perm() !== 'no');
+  const esGerente = () => miRol() === 'gerente';
+  const esAdminRol = () => miRol() === 'admin';
+  const soloVer = () => perm() === 'ver';                            // Gerente, Administrador y Consulta: ven todo sin botones de trabajo
+  const esTransporte = () => perm() === 'autoriza';                  // Transporte: opera carros, documentos, taller, plan de mantenimiento, novedades y tanqueos
+  const esAdmin = () => esJefe() || esTransporte();                  // Jefe y Transporte: aprueban reservas y revisan novedades
+  const puedeInforme = () => esAdmin() || ((esGerente() || esAdminRol()) && perm() !== 'no');
   const btnInforme = () => (puedeInforme() ? `<button class="btn small" type="button" data-accion="informe"><span data-ico="hojas"></span>Informe</button>` : '');
   const esConductor = () => perm() === 'reporta';
-  const puedeReportar = () => esAdmin() || esConductor();
-  // Pedir un carro: Jefe, Transporte y Conductor, más quien tenga la función «Puede pedir un carro» (la da la Jefe; sirve si la persona ve Vehículos).
-  const puedePedirCarro = () => perm() !== 'no' && window.DEMO.funcionDe(persona(), 'pideCarro');
-  // Salida y llegada: Transporte APRUEBA pero no registra. La registran el Conductor (solo su carro), la Jefe y quien tenga la función «Registra salidas y llegadas de cualquier carro»
-  // (la Jefe se la da a una persona con nivel de trabajo en Vehículos). Lo mismo exigen las reglas de Firebase.
-  const sacaCualquiera = () => esJefe() || (['autoriza', 'reporta'].includes(perm()) && window.DEMO.funcionDe(persona(), 'registraSalidas'));
+  const puedeReportar = () => esTransporte() || esConductor();
+  // Pedir un carro: Transporte y Conductor, más quien tenga la función «Puede pedir un carro» (la Jefe no opera).
+  const puedePedirCarro = () => perm() !== 'no' && !esJefe() && window.DEMO.funcionDe(persona(), 'pideCarro');
+  // Salida y llegada: el Conductor (solo su carro) y quien tenga la función «Registra salidas y llegadas de cualquier carro» (la Jefe no opera).
+  const sacaCualquiera = () => ['autoriza', 'reporta'].includes(perm()) && window.DEMO.funcionDe(persona(), 'registraSalidas');
   const puedeSacar = v => sacaCualquiera() || (esConductor() && esMiCarro(v));
   // Quien solo reporta ve solo su carro, salvo que la Jefe le haya dado la función «Ve todos los carros» (o se la haya quitado a quien mira).
   const verTodos = () => window.DEMO.funcionDe(persona(), 'veTodosCarros');
@@ -253,7 +255,7 @@
       novedades: sinRevisar().length,
       docs: vs.reduce((n, v) => n + docsMal(v).length, 0),
       mttos: mttosPend().length,
-      mias: esAdmin() ? sinRevisar().length + vs.filter(v => docsMal(v).length).length + mttosPend().length + porAprobar().length : esConductor() ? misViajes().length + reservadas().length : 0
+      mias: esTransporte() ? sinRevisar().length + vs.filter(v => docsMal(v).length).length + mttosPend().length + porAprobar().length : esJefe() ? sinRevisar().length + porAprobar().length : esConductor() ? misViajes().length + reservadas().length : 0
     };
   }
   /** Carros que se pueden asignar a una reunión o a una reserva en esa fecha (no en taller, papeles al día ese día, sin otro viaje ese día). Si se pasa `sede`, solo carros de esa sede. */
@@ -281,7 +283,7 @@
   // Al entrar Transporte o la Jefe, se crea un aviso por cada documento por vencer o vencido (una sola vez por fecha).
   let revisados = '';
   function avisarVencimientos() {
-    if (!esAdmin() || A().cargando('vehiculos') || A().cargando('avisos')) return;
+    if (!esTransporte() || A().cargando('vehiculos') || A().cargando('avisos')) return;
     const firma = D().vehiculos.map(v => v.id + v.soat + v.tecno).join('|') + miRol();
     if (firma === revisados) return;
     revisados = firma;
@@ -333,6 +335,7 @@
   /* ---------- pintar ---------- */
   function secciones() {
     if (!persona() || perm() === 'no') return [];
+    if (esGerente()) return [['resumen', 'Resumen']];
     if (soloVer()) return (puedePedirCarro() ? [['hacer', 'Lo que me toca']] : []).concat([['resumen', 'Resumen'], ['consultar', 'Consultar'], ['reportes', 'Reportes'], ['carros', 'Carros'], ['novedades', 'Novedades'], ['tanqueos', 'Tanqueos']]);
     // El Conductor: solo su carro (lo que lee de Firebase ya viene filtrado), con un Resumen de su carro sin pesos y sin Reportes.
     if (miCarroSolo()) return [['hacer', 'Lo que me toca'], ['carros', 'Mi carro'], ['novedades', 'Novedades'], ['tanqueos', 'Tanqueos'], ['resumen', 'Resumen']];
@@ -404,8 +407,8 @@
     const c = $('vehContenido');
     if (['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'].some(App.cargando)) { UI.poner(c, UI.esqueleto(3)); return; }
     const sinCarro = soloSuyo() && !D().vehiculos.length ? '<div class="note">Todavía no tienes un carro asignado. Pídeselo a Transporte.</div>' : '';
-    const controlSede = seccion === 'consultar' ? '' : htmlFiltroSede();
-    const controlAgrupar = ['carros', 'novedades', 'tanqueos', 'resumen', 'reportes'].includes(seccion) ? htmlAgrupar() : '';
+    const controlSede = (seccion === 'consultar' || esGerente()) ? '' : htmlFiltroSede();
+    const controlAgrupar = (!esGerente() && ['carros', 'novedades', 'tanqueos', 'resumen', 'reportes'].includes(seccion)) ? htmlAgrupar() : '';
     $('vVehiculos').classList.toggle('ancha', seccion === 'consultar');
     if (UI.poner(c, sinCarro + controlSede + controlAgrupar + ({ hacer: htmlHacer, carros: miCarroSolo() ? htmlMiCarro : () => htmlCarros(f), novedades: () => htmlNovedades(f), tanqueos: htmlTanqueos, resumen: miCarroSolo() ? htmlResumenMiCarro : htmlResumen, consultar: htmlConsultar, reportes: htmlReportes })[seccion]())) window.llenarIconos(c);
     avisarVencimientos(); limpiarZombis();
@@ -445,6 +448,8 @@
       const ns = sinRevisar().filter(pasaSede).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
       h += `<div class="section-label">Novedades por revisar (${ns.length})</div>`;
       h += ns.length ? `<div class="list">${ns.map(tarjetaNovedad).join('')}</div>` : '<p class="meta">No hay novedades por revisar.</p>';
+    }
+    if (esTransporte()) {
       const docs = vehsVis().filter(v => docsMal(v).length);
       h += `<div class="section-label">Documentos por vencer o vencidos (${docs.length})</div>`;
       h += docs.length ? `<div class="list">${docs.map(v => `<div class="card tarea st-${docsMal(v).some(k => estDoc(v[k]) === 'vencido') ? 'peligro' : 'org'}"><div class="tarea-t"><b><span class="placa">${esH(v.placa)}</span> ${esH(v.marca)} ${esH(v.modelo)}</b></div><span class="docs">${pillSede(v)}${docPill('SOAT', v.soat)}${docPill('Técnico-mecánica', v.tecno)}</span><div class="tarea-pie">${boton('docs', 'Actualizar fechas', 'calendario', v.id, 'primary small')}${boton('ver', 'Hoja de vida', '', v.id, 'ghost small')}</div></div>`).join('')}</div>` : '<p class="meta">Todos los documentos están al día.</p>';
@@ -461,7 +466,7 @@
     return `<div class="card tarea st-${tono}"><div class="tarea-t"><b>${conPlaca ? `<span class="placa">${esH(v.placa)}</span> ` : ''}${esH(m.tarea)}</b>
       <span class="meta">${esH(cada)}. Último: ${esH(km(m.ultimoKm))}${m.ultimaFecha ? ' · ' + esH(A().fechaCorta(m.ultimaFecha)) : ''}${verPesos() && num(m.ultimoCosto) ? ' · costó ' + esH(A().cop(m.ultimoCosto)) : ''}</span></div>
       <span class="docs">${A().pill(e.est === 'vencido' ? `Toca ya: ${e.texto}` : e.est === 'pronto' ? `Pronto: ${e.texto}` : `Al día: ${e.texto}`, e.est === 'vencido' ? 's-peligro' : e.est === 'pronto' ? 's-org' : 's-disco', e.est === 'ok' ? 'check' : 'mantenimiento')}</span>
-      ${esAdmin() ? `<div class="tarea-pie">${boton('mttohecho', 'Hecho', 'check', v.id, e.est === 'ok' ? 'small' : 'primary small', ` data-mtto="${esH(m.id)}"`)}${conPlaca ? boton('ver', 'Hoja de vida', '', v.id, 'ghost small') : boton('mttoeditar', 'Editar tarea', 'lapiz', v.id, 'ghost small', ` data-mtto="${esH(m.id)}"`) + boton('mttoquitar', 'Quitar del plan', '', v.id, 'ghost small', ` data-mtto="${esH(m.id)}"`)}</div>` : ''}</div>`;
+      ${esTransporte() ? `<div class="tarea-pie">${boton('mttohecho', 'Hecho', 'check', v.id, e.est === 'ok' ? 'small' : 'primary small', ` data-mtto="${esH(m.id)}"`)}${conPlaca ? boton('ver', 'Hoja de vida', '', v.id, 'ghost small') : boton('mttoeditar', 'Editar tarea', 'lapiz', v.id, 'ghost small', ` data-mtto="${esH(m.id)}"`) + boton('mttoquitar', 'Quitar del plan', '', v.id, 'ghost small', ` data-mtto="${esH(m.id)}"`)}</div>` : ''}</div>`;
   }
   /** Un pedido de carro. modo: «decidir» (Transporte o la Jefe aprueban o rechazan), «reservada» (con la salida y la llegada) o «mia» (lo que yo pedí). */
   function tarjetaReserva(r, modo) {
@@ -588,7 +593,6 @@
         ${x ? `<span class="meta">Rindió ${esH(nKmGal(x.kmGal))} km por galón${x.raro ? ` (lo normal: ${esH(nKmGal(x.prom))})` : ''}${verPesos() ? ` · el combustible costó ${esH(A().cop(Math.round(x.costoKm)))} por km` : ''}</span>` : ''}${window.UI.notaFoto(t.fotoInfo, t.servidorEn)}</div></div>
       ${x && x.raro ? `<span class="docs">${A().pill(`Consumo raro: ${Math.round((1 - x.kmGal / x.prom) * 100)} % menos de lo normal`, 's-peligro', 'aviso')}</span>` : ''}
       ${x && x.muyAlto ? `<span class="docs">${A().pill('Rindió demasiado: ¿falta anotar un tanqueo?', 's-org', 'aviso')}</span>` : ''}
-      ${esJefe() ? `<div class="tarea-pie">${boton('edtan', 'Corregir', 'lapiz', t.id, 'ghost small')}${boton('bortan', 'Borrar', 'borrar', t.id, 'ghost small')}</div>` : ''}
     </div>`;
   }
   function htmlTanqueos() {
@@ -757,6 +761,30 @@
     }));
     docsLista.sort((a, b) => (a.d == null ? -9999 : a.d) - (b.d == null ? -9999 : b.d));
 
+    if (esGerente()) {
+      const kMes = perRes === 'mesAnt' ? 'mesAnt' : 'mes';
+      const perM = Det.rango(kMes, {});
+      const vsM = D().vehiculos;
+      const idsM = new Set(vsM.map(v => v.id));
+      const csM = vsM.slice().sort((a, b) => String(a.placa).localeCompare(String(b.placa))).map(v => ({ v, c: costosDe(v, perM.desde, perM.hasta) }));
+      const totM = csM.reduce((t, x) => ({ nov: t.nov + x.c.nov, mtt: t.mtt + x.c.mtt, comb: t.comb + x.c.comb, total: t.total + x.c.total }), { nov: 0, mtt: 0, comb: 0, total: 0 });
+      const salM = viajesHechos().filter(x => idsM.has(x.v.id) && enRango(x.salida.fecha, perM.desde, perM.hasta));
+      const kmM = salM.reduce((s, x) => s + x.km, 0);
+      const dispM = vsM.filter(v => v.estado === 'disponible').length, usoM = vsM.filter(v => v.estado === 'en-uso').length, talM = vsM.filter(v => v.estado === 'en-taller').length;
+      const docsM = vsM.reduce((acc, v) => acc + docsMal(v).length, 0);
+      const filasCosto = csM.filter(x => x.c.total > 0).sort((a, b) => b.c.total - a.c.total).slice(0, 6).map(x => ({ etiqueta: x.v.placa, valor: x.c.total, valorTxt: App.cop(x.c.total) }));
+      let hg = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
+      hg += `<div class="section-label">Resumen del mes</div>` + Det.periodosHtml(kMes, 'data-res-per', { soloMes: true })
+        + `<p class="meta res-rango">${esH(perM.etiqueta)}</p>`;
+      hg += `<div class="resumen-grid">
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: `Costo total ${perM.sufijo}`, valor: App.cop(totM.total), valorMono: false, metas: [`Combustible ${App.cop(totM.comb)} · novedades ${App.cop(totM.nov)} · mantenimientos ${App.cop(totM.mtt)}`] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: `Salidas ${perM.sufijo}`, valor: String(salM.length), valorMono: false, metas: [`${km(kmM)} recorridos`] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Carros hoy', valor: String(vsM.length), valorMono: false, metas: [`${dispM} disponibles · ${usoM} en uso · ${talM} en taller`] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Documentos por atender', valor: String(docsM), valorMono: false, extraHtml: docsM ? App.pill('Revisar fechas', 's-peligro', 'aviso') : App.pill('Al día', 's-disco', 'check') })}
+      </div>`;
+      hg += `<div class="section-label">Costo por carro ${perM.sufijo}</div><div class="card">${Det.barrasHtml(filasCosto, { fmt: v => App.cop(v), sinCantidad: true, vacio: 'Sin costos registrados en este mes.' })}</div>`;
+      return hg;
+    }
     const idCostoTot = detReg.poner(() => {
       const ord = cs.slice().sort((a, b) => b.c.total - a.c.total || String(a.v.placa).localeCompare(String(b.v.placa)));
       Det.abrir({
@@ -834,7 +862,7 @@
 
     let h = `<div class="section-label">Período</div>` + Det.periodosHtml(perRes, 'data-res-per', { dia: diaRes, desde: desdeRes, hasta: hastaRes, filtrarAttr: secciones().some(x => x[0] === 'consultar') ? 'data-res-filtrar="1"' : '' })
       + `<p class="meta res-rango">${esH(per.etiqueta)}</p>`;
-    if ((esJefe() || miRol() === 'gerente') && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
+    if ((esJefe() || esAdminRol()) && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
       const resC = window.Cuadre.revisarVehiculos({ vehiculos: D().vehiculos, entregas: D().entregas, tanqueos: D().tanqueos, novedades: D().novedades }, { sede: sedeCons });
       h += window.Cuadre.lineaResumenHtml(resC, { alcance: sedeTxt });
     }
@@ -1533,36 +1561,6 @@
           .concat(['jefe', 'carros', 'gerente'].map(rol => aviso(rol, 'Novedad en un carro', `${persona().nombre} reportó ${(TIPO_NOV[tipo] || 'una novedad').toLowerCase()} en el ${veh.placa}: ${desc.slice(0, 100)}`, sedeDe(veh))));
       } });
   }
-  /** La Jefe corrige un tanqueo mal anotado (kilometraje, galones, valor o si llenó): así un error no bloquea al carro. La foto no se cambia. */
-  function corregirTanqueo(t) {
-    abrir({ titulo: `Corregir el tanqueo del ${t.placa}`, sub: `Lo anotó ${t.por} ${A().hace(t.fecha)}. Cambia solo lo que esté mal.`,
-      campos: `<div class="fields cols">${campoNum('vqKm', 'Kilometraje', t.km, 0, 2000000)}<div class="field"><label for="vqGal">Galones</label><input id="vqGal" type="text" inputmode="decimal" maxlength="6" autocomplete="off" value="${esH(String(num(t.galones)).replace('.', ','))}"></div></div>` +
-        campoNum('vqValor', 'Lo que se pagó, en pesos', t.valor, 0, 5000000) + marca('vqLleno', 'Llenó el tanque hasta arriba', t.lleno !== false),
-      primario: 'Guardar la corrección', icono: 'check', listo: 'Listo: tanqueo corregido.',
-      ops: () => {
-        const kmv = entero('vqKm'), g = decimal('vqGal'), pagado = entero('vqValor'), lleno = $('vqLleno').checked;
-        const porFechaTan = D().tanqueos.filter(x => x.vehiculoId === t.vehiculoId && x.id !== t.id).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)) || num(a.km) - num(b.km));
-        const fT = String(t.fecha || '');
-        const antes = porFechaTan.filter(x => String(x.fecha || '') < fT || (String(x.fecha || '') === fT && num(x.km) <= num(t.km))).slice(-1)[0];
-        const despues = porFechaTan.find(x => String(x.fecha || '') > fT || (String(x.fecha || '') === fT && num(x.km) > num(t.km)));
-        if (!(kmv >= 0)) return fallar('Escribe el kilometraje (solo números).', 'vqKm');
-        if (antes && kmv < num(antes.km)) return fallar(`No puede ser menor que el tanqueo anterior (${km(antes.km)}).`, 'vqKm');
-        if (despues && kmv > num(despues.km)) return fallar(`No puede ser mayor que el tanqueo siguiente (${km(despues.km)}).`, 'vqKm');
-        if (!(g >= 0.5 && g <= 100)) return fallar('Escribe los galones (de 0,5 a 100), por ejemplo 12,5.', 'vqGal');
-        if (!(pagado > 0 && pagado <= 5000000)) return fallar('Escribe lo que se pagó en pesos, sin puntos ni comas.', 'vqValor');
-        const precio = pagado / g;
-        if (precio < TAN_PRECIO_MIN || precio > TAN_PRECIO_MAX) return fallar(`Eso da ${A().cop(Math.round(precio))} por galón. Revisa los galones y lo que se pagó.`, 'vqValor');
-        const v = vehPorId(t.vehiculoId);
-        return [['mezclar', 'tanqueos', t.id, { km: kmv, galones: g, valor: pagado, lleno }],
-          v ? ['mezclar', 'vehiculos', v.id, { historial: paso(v, `Corrigió un tanqueo: ${km(kmv)}, ${nGal(g)} galones, ${A().cop(pagado)}`) }] : null];
-      } });
-  }
-  function borrarTanqueo(t) {
-    abrir({ titulo: `Borrar el tanqueo del ${t.placa}`, sub: `${A().cop(t.valor)} · ${nGal(t.galones)} galones · ${km(t.km)} (${A().hace(t.fecha)}).`,
-      campos: '<div class="note">Se borra el tanqueo y con él su foto del recibo. Los rendimientos del carro se calculan otra vez sin él. No se puede deshacer.</div>',
-      primario: 'Borrar el tanqueo', icono: 'borrar', listo: 'Listo: tanqueo borrado.',
-      ops: () => { const v = vehPorId(t.vehiculoId); return [['borrar', 'tanqueos', t.id], v ? ['mezclar', 'vehiculos', v.id, { historial: paso(v, `Borró un tanqueo de ${A().cop(t.valor)} (${km(t.km)})`) }] : null]; } });
-  }
   /** Un tanqueo: kilometraje, galones, lo pagado y la foto del recibo. Si rinde mucho menos de lo normal del carro, avisa a Transporte y la Jefe. */
   function tanqueo(v) {
     fotoTan = ''; fotoInfos = {};
@@ -1605,13 +1603,13 @@
     abrir({ titulo: `Revisar: ${TIPO_NOV[n.tipo] || 'novedad'} del ${n.placa}`, sub: `${n.reporta}, ${A().hace(n.fecha)} · ${km(n.km)}`,
       campos: `<p>${esH(n.descripcion)}</p>${f ? `<img class="factura" src="${esH(f)}" alt="Foto de la novedad">` : ''}` +
         campoNum('vrCosto', 'Costo', num(n.costo) || '', 0, 100000000) + campoTxt('vrNota', 'Nota', '', 'Ej: se llevó al taller del convenio', 160) +
-        (v && v.estado === 'disponible' ? marca('vrTaller', 'Mandar el carro al taller', n.tipo === 'choque') : v && v.estado === 'en-uso' ? '<p class="meta">El carro está en uso. Si hay que llevarlo al taller, hazlo después de que llegue.</p>' : ''),
+        (esTransporte() && v && v.estado === 'disponible' ? marca('vrTaller', 'Mandar el carro al taller', n.tipo === 'choque') : esTransporte() && v && v.estado === 'en-uso' ? '<p class="meta">El carro está en uso. Si hay que llevarlo al taller, hazlo después de que llegue.</p>' : ''),
       primario: 'Marcar como revisada', icono: 'check', listo: 'Listo: novedad revisada.', base: v ? Object.assign({}, v) : null,
       ops: () => {
         const costo = pesos('vrCosto'), nota = valor('vrNota');
         if (!(costo >= 0)) return fallar('Escribe el costo en pesos, solo números (ejemplo: 150000).', 'vrCosto');
         const ops = [['mezclar', 'novedades', n.id, { costo, nota, revisada: true, revisadaPor: persona().nombre, revisadaEn: ahora() }]];
-        if (v && $('vrTaller') && $('vrTaller').checked) ops.push(['mezclar', 'vehiculos', v.id, { estado: 'en-taller', historial: paso(v, `Entró al taller: ${TIPO_NOV[n.tipo] || 'novedad'}`) }]);
+        if (esTransporte() && v && $('vrTaller') && $('vrTaller').checked) ops.push(['mezclar', 'vehiculos', v.id, { estado: 'en-taller', historial: paso(v, `Entró al taller: ${TIPO_NOV[n.tipo] || 'novedad'}`) }]);
         if (n.reportaRol && n.reportaRol !== miRol()) ops.push(aviso(n.reportaRol, 'Revisaron tu novedad', `${persona().nombre} revisó ${(TIPO_NOV[n.tipo] || 'la novedad').toLowerCase()} del ${n.placa}${nota ? ': ' + nota : '.'}`, sedeDe(v || n)));
         return ops;
       } });
@@ -1983,7 +1981,7 @@
     if (puedeReportar()) { bts.push(boton('novedad', 'Reportar novedad', 'aviso', v.id, 'small')); bts.push(boton('tanqueo', 'Registrar tanqueo', 'gasolina', v.id, 'small')); }
     if (puedeSacar(v) && v.estado === 'disponible') bts.push(boton('salida', 'Registrar salida', 'llave', v.id, 'primary small'));
     if (v.estado === 'en-uso' && puedeSacar(v)) bts.push(boton('llegada', 'Registrar llegada', 'llave', v.id, 'primary small'));
-    if (esAdmin()) {
+    if (esTransporte()) {
       bts.push(boton('docs', 'Actualizar SOAT y técnico', 'calendario', v.id, 'small'));
       bts.push(boton('estado', v.estado === 'en-taller' ? 'Salió del taller' : 'Mandar al taller', '', v.id, 'ghost small'));
       if (v.estado !== 'en-uso') bts.push(boton('asignar', 'Cambiar conductor', 'persona', v.id, 'ghost small'));
@@ -1994,7 +1992,7 @@
         <dl class="datos"><dt>Sede</dt><dd>${esH(sedeDe(v))}</dd><dt>Conductor asignado</dt><dd>${esH(v.conductor || 'Sin conductor')}</dd><dt>Kilometraje</dt><dd>${esH(km(v.km))}</dd></dl>
         <div class="docs">${docPill('SOAT', v.soat)}${docPill('Técnico-mecánica', v.tecno)}</div>
         ${bts.length ? `<div class="tarea-pie">${bts.join('')}</div>` : ''}
-        <div class="section-label">Plan de mantenimiento (${mttosDe(v).length})</div>${mttosDe(v).length ? `<div class="list">${mttosDe(v).map(m => tarjetaMtto({ v, m, e: estMtto(m, v) }, false)).join('')}</div>` : '<p class="meta">Este carro todavía no tiene plan de mantenimiento.</p>'}${esAdmin() && mttosDe(v).length < 10 ? `<div class="tarea-pie">${boton('mttonuevo', 'Agregar tarea al plan', 'mas', v.id, 'small')}</div>` : ''}
+        <div class="section-label">Plan de mantenimiento (${mttosDe(v).length})</div>${mttosDe(v).length ? `<div class="list">${mttosDe(v).map(m => tarjetaMtto({ v, m, e: estMtto(m, v) }, false)).join('')}</div>` : '<p class="meta">Este carro todavía no tiene plan de mantenimiento.</p>'}${esTransporte() && mttosDe(v).length < 10 ? `<div class="tarea-pie">${boton('mttonuevo', 'Agregar tarea al plan', 'mas', v.id, 'small')}</div>` : ''}
         <div class="section-label">${verPesos() ? 'Combustible y costo' : 'Combustible'} (${tans.length} ${tans.length === 1 ? 'tanqueo' : 'tanqueos'})</div>
         <dl class="datos"><dt>Rinde</dt><dd>${trs.length ? esH(nKmGal(rd.kmGal)) + ' km por galón' : 'Falta calcularlo'}</dd>${verPesos() ? `<dt>Combustible</dt><dd>${trs.length ? esH(App.cop(Math.round(rd.costoKm))) + ' por km' : 'Con dos tanques llenos seguidos se calcula'}</dd><dt>Costo este mes</dt><dd>${esH(App.cop(cm.total))} <span class="meta">(novedades ${esH(App.cop(cm.nov))}, mantenimientos ${esH(App.cop(cm.mtt))}, combustible ${esH(App.cop(cm.comb))})</span></dd>` : ''}</dl>
         ${tans.length ? `<div class="list">${tans.slice(0, 4).map(t => tarjetaTanqueo(t, trs.find(x => x.t.id === t.id))).join('')}</div>${tans.length > 4 ? `<p class="meta">Los últimos 4 de ${tans.length}. Todos están en Tanqueos.</p>` : ''}` : '<p class="meta">Todavía no hay tanqueos de este carro.</p>'}
@@ -2010,6 +2008,8 @@
     irSeccion(b.dataset.sec);
   });
   function alTocar(e) {
+    const rp = e.target.closest('[data-res-per]');
+    if (rp) { perRes = rp.dataset.resPer === 'mesAnt' ? 'mesAnt' : 'mes'; A().pintarTodo(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
       abrirConsultarCon({
@@ -2047,16 +2047,16 @@
       filtroveh: () => { const s = A().S; s.filtro.vehiculos = !id || s.filtro.vehiculos === id ? '' : id; if (b.dataset.modo === 'todo') { buscar = ''; filtroSede = 'todas'; } A().pintarTodo(); return true; },
       novedad: () => puedeReportar() ? novedad(v) : null,
       tanqueo: () => puedeReportar() ? tanqueo(v) : null,
-      edtan: () => { const t = D().tanqueos.find(x => x.id === id); return t && esJefe() ? (corregirTanqueo(t), true) : null; },
-      bortan: () => { const t = D().tanqueos.find(x => x.id === id); return t && esJefe() ? (borrarTanqueo(t), true) : null; },
+      edtan: () => null,
+      bortan: () => null,
       revisar: () => n && !n.revisada && esAdmin() ? revisar(n) : null,
-      docs: () => v && esAdmin() ? docs(v) : null,
-      estado: () => v && esAdmin() ? estado(v) : null,
-      asignar: () => v && esAdmin() ? asignar(v) : null,
-      mttohecho: () => v && esAdmin() ? mttoHecho(v, b.dataset.mtto) : null,
-      mttonuevo: () => v && esAdmin() && mttosDe(v).length < 10 ? mttoNuevo(v) : null,
-      mttoquitar: () => v && esAdmin() ? mttoQuitar(v, b.dataset.mtto) : null,
-      mttoeditar: () => v && esAdmin() ? mttoEditar(v, b.dataset.mtto) : null,
+      docs: () => v && esTransporte() ? docs(v) : null,
+      estado: () => v && esTransporte() ? estado(v) : null,
+      asignar: () => v && esTransporte() ? asignar(v) : null,
+      mttohecho: () => v && esTransporte() ? mttoHecho(v, b.dataset.mtto) : null,
+      mttonuevo: () => v && esTransporte() && mttosDe(v).length < 10 ? mttoNuevo(v) : null,
+      mttoquitar: () => v && esTransporte() ? mttoQuitar(v, b.dataset.mtto) : null,
+      mttoeditar: () => v && esTransporte() ? mttoEditar(v, b.dataset.mtto) : null,
       revtodo: () => accion && accion.esSalida !== undefined ? (document.querySelectorAll('#veCampos input[name^="vr_"][value="bien"]').forEach(r => { r.checked = true; }), alCambiarRevision(), true) : null,
       revlimpiar: () => accion && accion.esSalida !== undefined ? (document.querySelectorAll('#veCampos input[name^="vr_"]').forEach(r => { r.checked = false; }), alCambiarRevision(), true) : null,
       irpunto: () => {
@@ -2143,10 +2143,10 @@
   });
   $('veForm').addEventListener('submit', e => { e.preventDefault(); guardar(); });
 
-  /* ---------- base de datos en Excel (excel-bd.js): solo la Jefe agrega, cambia y elimina carros ---------- */
+  /* ---------- base de datos en Excel (excel-bd.js): Transporte agrega carros nuevos (de su sede, salvo «todasSedes») ---------- */
   const cfgVehiculos = () => ({
     clave: 'vehiculos', hoja: 'Carros', titulo: 'Base de datos: carros', sub: 'Una fila por carro', archivo: 'Base de datos Carros',
-    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esJefe, puedeBajar: puedeInforme, puedeEliminar: esJefe,
+    acciones: ['Agregar'], puedeSubir: esTransporte, puedeBajar: puedeInforme, puedeEliminar: () => false,   // Transporte agrega carros nuevos de su sede; nadie los cambia ni elimina desde el Excel
     columnas: [
       { t: 'Placa', k: 'placa', clave: true, obligatoria: true, fija: true, unico: true, normaliza: v => String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''), mayus: true, max: 10, ancho: 12, ayuda: 'Placa del vehículo (ej. ABC 123). Obligatorio en una fila nueva; no cambia en carros ya registrados.' },
       { t: 'Sede', k: 'sede', lista: SEDES, ancho: 14, ayuda: 'Escoge de la lista (Bogotá, Riohacha o Guamal).' },
@@ -2167,6 +2167,7 @@
       ['Eliminar', 'Solo si el carro no está en uso y no tiene salidas, llegadas ni novedades registradas.']],
     revisar: (x, { nuevo, ex }) => {
       if (nuevo && !/^[A-Z0-9][A-Z0-9 -]{3,8}[A-Z0-9]$/.test(String(x.v.placa))) x.errores.push('Placa: letras y números, por ejemplo «ABC 123».');
+      if (nuevo && !veTodasSedes() && sedeDe(x.v) !== sedeDe(persona())) x.errores.push(`Sede: solo puedes agregar carros de ${sedeDe(persona())}.`);
       if (!nuevo && ex && x.v.km < num(ex.v.km)) x.errores.push(`Kilometraje: no puede bajar (hoy tiene ${num(ex.v.km)}).`);
     },
     bloqueaEliminar: id => {
@@ -2618,7 +2619,7 @@
     return out;
   }
   function buscarGlobal(q) {
-    if (!persona() || perm() === 'no') return [];
+    if (!persona() || perm() === 'no' || esGerente()) return [];
     const qn = normTxt(q);
     if (!qn) return [];
     const qp = qn.replace(/[^a-z0-9]/g, ''), palabras = qn.split(' ');

@@ -10,9 +10,11 @@
   // 'encargado', 'soporte', 'logistica', 'asiste', 'actas', 'informa'. Equipos, Vehículos y Reuniones por ahora solo se ven (sus fases vienen después).
   // pref: las 3 letras con que empieza el código del rol (así se sabe para qué rol es un código).
   const ROLES = [
-    { rol: 'gerente', area: 'Dirección', rolTxt: 'Gerente', cargo: 'Gerente', pref: 'GER',
+    { rol: 'admin', area: 'Dirección', rolTxt: 'Administrador', cargo: 'Administrador de la app (cuentas y permisos)', pref: 'ADN',
+      permisos: { equipos: 'ver', inventario: 'ver', vehiculos: 'ver', reuniones: 'ver' } },
+    { rol: 'gerente', area: 'Dirección', rolTxt: 'Gerente', cargo: 'Gerente (resumen del mes)', pref: 'GER',
       permisos: { equipos: 'ver', inventario: 'gerente', vehiculos: 'ver', reuniones: 'ver' } },
-    { rol: 'jefe', area: 'Dirección', rolTxt: 'Jefe', cargo: 'Jefe de operaciones', pref: 'JEF',
+    { rol: 'jefe', area: 'Dirección', rolTxt: 'Jefe', cargo: 'Jefe de operaciones (ve y aprueba)', pref: 'JEF',
       permisos: { equipos: 'jefe', inventario: 'jefe', vehiculos: 'jefe', reuniones: 'jefe' } },
     // Encargado de equipos: hace el mantenimiento y entrega los equipos con el acta (nombre, firma, computador).
     // Soporte: recibe esos registros y está pendiente de las entregas y del registro de los equipos.
@@ -52,10 +54,14 @@
   const SEDES = ['Bogotá', 'Riohacha', 'Guamal'];
   const sedeDe = x => { const s = typeof x === 'string' ? x : (x && x.sede); return SEDES.includes(s) ? s : 'Bogotá'; };
   const AREAS = ['Dirección', 'Equipos', 'Inventario', 'Vehículos', 'Reuniones', 'General'];
-  // Permisos extra: además del rol (que da el código), el Gerente o la Jefe le marcan a cada persona lo que hace de más.
+  // Roles de dirección: sus códigos solo se crean en la consola de Firebase y nadie los edita desde la app.
+  const esDireccion = r => ['admin', 'gerente', 'jefe'].includes(r);
+  // Quién maneja cuentas (panel «Personas y permisos»): el Administrador (cuenta propia, o de prueba en la demo).
+  const gestionaCuentas = persona => !!persona && persona.rol === 'admin' && (persona.real === true || (persona.prueba === true && window.PERSONAS_PRUEBA !== false));
+  // Permisos extra: además del rol (que da el código), el Administrador marca a cada persona lo que hace de más.
   // Cada uno sirve solo para los roles de la lista. Debe coincidir con firestore.rules (función extraDe).
   const EXTRAS = [
-    { id: 'general', roles: ['gerente'], txt: 'Gerente general', detalle: 'Autoriza las compras de más del monto del Gerente y las que pide la Coordinadora; lo que él pide no necesita autorización. Se marca a mano en la consola de Firebase (la Jefe no puede).' },
+    { id: 'general', roles: ['gerente'], txt: 'Gerente general', detalle: 'Autoriza las compras de más del monto del Gerente y las que pide la Coordinadora; lo que él pide no necesita autorización. Se marca a mano en la consola de Firebase (no desde la app).' },
     { id: 'compra', roles: ['asistente'], txt: 'También hace y recibe compras', detalle: 'Ve las compras autorizadas y las registra, como Compras.' },
     { id: 'actas', roles: ['soporte'], txt: 'También sigue las actas de entrega', detalle: 'Además de los equipos, está pendiente de que cada entrega tenga su acta firmada (se usa en la fase de Equipos).' },
     { id: 'encargada', roles: ['administrativo'], txt: 'Encargada de reuniones', detalle: 'Ve todas las tareas de todas las reuniones y la bandeja de correos. Lo que se autoriza sigue siendo de la Jefe.' },
@@ -71,15 +77,15 @@
       si: 'Verá cuántas unidades hay de cada artículo (no solo «Hay» o «No hay»).', no: 'Solo verá «Hay» o «No hay», sin cantidades.', rol: 'Ven cantidades todos los que manejan inventario; quien solo pide material ve «Hay» o «No hay».' },
     { id: 'veTodosCarros', txt: 'Ve todos los carros', modulo: 'vehiculos', porDefecto: p => p.vehiculos !== 'reporta',
       si: 'Verá todos los carros y lo de todos los conductores.', no: 'Solo verá el carro que tenga asignado.', rol: 'Ven todos los carros todos menos quien solo reporta (el Conductor).' },
-    { id: 'registraSalidas', txt: 'Registra salidas y llegadas de cualquier carro', modulo: 'vehiculos', porDefecto: p => p.vehiculos === 'jefe',
+    { id: 'registraSalidas', txt: 'Registra salidas y llegadas de cualquier carro', modulo: 'vehiculos', porDefecto: () => false,
       si: 'Podrá registrar la salida y la llegada de cualquier carro (no solo la de su carro). Necesita un nivel de trabajo en Vehículos.', no: 'Solo registrará salidas y llegadas si es el conductor de ese carro.',
-      rol: 'Registran salidas y llegadas el Conductor (su carro) y la Jefe. Transporte aprueba pero no las registra.' },
-    { id: 'pideCarro', txt: 'Puede pedir un carro', modulo: 'vehiculos', porDefecto: p => ['jefe', 'autoriza', 'reporta'].includes(p.vehiculos),
+      rol: 'Registran salidas y llegadas el Conductor (su carro) o quien tenga esta función. Transporte aprueba pero no las registra.' },
+    { id: 'pideCarro', txt: 'Puede pedir un carro', modulo: 'vehiculos', porDefecto: p => ['autoriza', 'reporta'].includes(p.vehiculos),
       si: 'Podrá pedir un carro para un viaje (lo aprueba Transporte o la Jefe, nunca quien lo pide). Necesita ver el módulo Vehículos.', no: 'No podrá pedir carros.',
-      rol: 'Piden carro la Jefe, Transporte y el Conductor.' },
+      rol: 'Piden carro Transporte y el Conductor.' },
     { id: 'informeSemanal', txt: 'Da informe en la reunión del miércoles', modulo: 'general', porDefecto: p => p.equipos === 'jefe' && p.inventario === 'jefe',
       si: 'Puede llenar y enviar su informe semanal para la reunión del miércoles.', no: 'No llena informe semanal para la reunión del miércoles.',
-      rol: 'Lo llenan la Jefe, los coordinadores y TI; la Jefe lo activa o quita por persona.' }
+      rol: 'Lo llenan la Jefe, los coordinadores y TI; el Administrador lo activa o quita por persona.' }
   ];
   // Personas de prueba que dan informe semanal en la reunión del miércoles (coordinadores, TI, Bodega y la Jefe). Debe coincidir con firestore.rules (daInformePrueba).
   const INFORME_SEMANAL_PRUEBA = [
@@ -109,8 +115,9 @@
   function queVe(persona) {
     if (!persona) return '';
     const s = sedeDe(persona), p = persona.permisos || {}, ex = persona.extras || [];
-    if (persona.rol === 'jefe') return 'Ve las 3 sedes (todo)';
-    if (persona.rol === 'gerente') return ex.includes('general') ? 'Ve las 3 sedes · autoriza compras grandes' : 'Ve las 3 sedes';
+    if (persona.rol === 'admin') return 'Ve todo, maneja las cuentas';
+    if (persona.rol === 'jefe') return 'Ve las 3 sedes · aprueba y revisa';
+    if (persona.rol === 'gerente') return ex.includes('general') ? 'Resumen del mes · autoriza compras grandes' : 'Resumen del mes · pide compras';
     if (persona.rol === 'consulta') return 'Ve las 3 sedes (solo consulta)';
     if (persona.rol === 'conductor') return funcionDe(persona, 'veTodosCarros') ? `Ve los carros de ${s}` : 'Ve solo su carro';
     if (persona.rol === 'carros') return veSede(persona, 'vehiculos') === 'todas' ? 'Ve las 3 sedes (carros)' : `Ve los carros de ${s}`;
@@ -132,9 +139,10 @@
   // Los correos son INVENTADOS (@example.com) y llevan el rol al principio: así las reglas de Firebase saben el rol de cada persona de
   // prueba por la forma del correo, sin cargar una lista larga. Los casos que se ven en la demo (compras, novedades, reuniones) son inventados.
   // [rol, nombre, cargo, unidad, permisos extra, sede (solo personas de sedes nuevas)]. Si cambias un correo o un rol aquí, las pruebas (pruebas/reglas.mjs) avisan si las reglas no coinciden.
-  const U_GER = 'Gerencia y control', U_SGI = 'SGI y HSE', U_PRO = 'Gerencia de Proyectos', U_ABA = 'Abastecimiento', U_ADM = 'Gerencia Administrativa', U_FIN = 'Gerencia Financiera', U_SED = 'Sedes regionales (personas de ejemplo)';
-  const UNIDADES = [U_GER, U_SGI, U_PRO, U_ABA, U_ADM, U_FIN, U_SED];
+  const U_DIR = 'Dirección', U_GER = 'Gerencia y control', U_SGI = 'SGI y HSE', U_PRO = 'Gerencia de Proyectos', U_ABA = 'Abastecimiento', U_ADM = 'Gerencia Administrativa', U_FIN = 'Gerencia Financiera', U_SED = 'Sedes regionales (personas de ejemplo)';
+  const UNIDADES = [U_DIR, U_GER, U_SGI, U_PRO, U_ABA, U_ADM, U_FIN, U_SED];
   const DE_PRUEBA = [
+    ['admin', 'Andrea Rincón', 'Administrador de la app (cuentas y permisos)', U_DIR],
     ['gerente', 'Oscar Muñoz', 'Gerente general', U_GER, ['general']], ['gerente', 'Santiago Valencia', 'Gerente', U_GER],
     ['consulta', 'Revisor Fiscal', 'Revisor Fiscal (sin persona asignada)', U_GER], ['consulta', 'Oficial Cumplimiento', 'Oficial de Cumplimiento SAGRILAFT (sin persona asignada)', U_GER],
     ['profesional', 'Margaret Pulido', 'Coordinador SGI', U_SGI], ['profesional', 'Milena Bermúdez', 'Profesional SGI', U_SGI], ['profesional', 'Jorge Alberto Pérez', 'Profesional SGI', U_SGI],
@@ -175,7 +183,7 @@
   /** Correo inventado de una persona de prueba: «rol.nombre.apellido@example.com» o, si lleva sede, «rol.sede.nombre.apellido@example.com» (el rol va primero y la sede segunda; los leen las reglas). */
   const correoPrueba = (rol, nombre, sede) => `${rol}.${sede ? sinTildes(sede) + '.' : ''}${sinTildes(nombre)}@example.com`;
   const PERMISO_TXT = { no: 'Sin acceso', ver: 'Solo ver', pide: 'Pide material', edita: 'Edita', reporta: 'Conductor: su carro', autoriza: 'Transporte: aprueba carros',
-    coordina: 'Coordina y autoriza las compras', compra: 'Hace las compras', bodega: 'Encargada de bodega', finanzas: 'Ve compras y facturas', gerente: 'Ve todo a detalle', jefe: 'Ve y cambia todo',
+    coordina: 'Coordina y autoriza las compras', compra: 'Hace las compras', bodega: 'Encargada de bodega', finanzas: 'Ve compras y facturas', gerente: 'Resumen del mes', jefe: 'Ve todo y aprueba',
     encargado: 'Mantenimiento y actas de entrega', soporte: 'Recibe los registros y sigue las entregas', logistica: 'Logística de la reunión', asiste: 'Asiste a reuniones', actas: 'Registra actas y formatos', informa: 'Informa lo que hay' };
 
   // Niveles que la Jefe puede dar a una persona en cada módulo (además de «Como su rol», que es no marcar nada, y «Sin acceso»).
@@ -221,6 +229,8 @@
     sedeDe,
     veSede,
     queVe,
+    esDireccion,
+    gestionaCuentas,
     UNIDADES: Object.freeze(UNIDADES),
     correoPrueba,
     PERSONAS: Object.freeze(PERSONAS),

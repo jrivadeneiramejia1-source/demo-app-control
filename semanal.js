@@ -60,7 +60,7 @@
 
   /* ---------- permisos y listas ---------- */
   const puedeLlenar = p => !!(p && window.DEMO.funcionDe(p, 'informeSemanal'));
-  const esDireccion = p => !!(p && ['jefe', 'gerente'].includes(p.rol));
+  const esDireccion = p => !!(p && ['jefe', 'gerente', 'admin'].includes(p.rol));
   const todosInformes = () => (D().informesSemanales || []).slice();
   const misInformes = () => {
     const p = yo(); if (!p) return [];

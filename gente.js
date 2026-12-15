@@ -1,13 +1,13 @@
-/* gente.js — Panel «Personas y permisos» (solo la Jefe, con cuenta propia).
-   Aquí la Jefe: (1) sube un Excel con las personas (nombre, correo, rol y permisos) y queda una invitación por correo;
-   (2) le cambia a cada persona el rol, el acceso (pausar) y el nivel que tiene en cada módulo (sin acceso, solo ver o un nivel de trabajo);
+/* gente.js — Panel «Personas y permisos» (solo el Administrador: gestionaCuentas).
+   Aquí el Administrador: (1) crea cuentas con clave temporal (correo, nombre, rol, sede, plantilla o niveles y extras) o sube un Excel con las personas;
+   (2) le cambia a cada persona el rol, la sede, el acceso (pausar/reactivar), manda correo para nueva clave y ajusta niveles, extras y funciones;
    (3) maneja los códigos de rol; (4) apaga las personas de prueba cuando la app pase a uso real;
    (5) crea plantillas de rol (rol base + niveles por módulo + permisos extra) y las aplica a varias personas; cada cambio de rol,
    permisos, extras o acceso deja una línea en auditoriaPermisos (quién, a quién, antes y después).
-   Persona que entra: usuarios/<uid> = { nombre, correo, rol, codigo, activo, extras, permisos, plantillaId }. Invitación: invitaciones/<correo>.
+   Persona que entra: usuarios/<uid> = { nombre, correo, rol, codigo, activo, extras, permisos, plantillaId, debeCambiarClave, ultimoIngreso }. Invitación: invitaciones/<correo>.
    Plantilla: plantillasRol/<id> = { nombre, rolBase, permisos, extras, descripcion, activa, por, uid, en, version }. Aplicarla COPIA rol, permisos y extras
    al perfil: las reglas siguen leyendo el perfil, así que una plantilla nunca da más de lo que ya permiten los niveles de siempre (permisosOk).
-   A los Gerentes y a otras Jefes no se les cambia nada desde aquí (solo desde la consola de Firebase): así una Jefe no puede sacar a otra.
+   A los Administradores, Gerentes y Jefes no se les cambia nada desde aquí (solo desde la consola de Firebase).
    Los nombres y correos reales solo viven en Firebase: este archivo no lleva ninguno. */
 (function () {
   'use strict';
@@ -15,16 +15,39 @@
   const $ = id => document.getElementById(id);
   const esH = v => A().esH(v);
   const yo = () => A().S.persona;
-  const esJefeReal = () => !!yo() && yo().real === true && yo().rol === 'jefe';
-  const esDireccion = rol => ['gerente', 'jefe'].includes(rol);
+  const puedeManejar = () => !!(window.DEMO && window.DEMO.gestionaCuentas ? window.DEMO.gestionaCuentas(yo()) : (yo() && yo().rol === 'admin'));
+  const esDireccion = rol => (window.DEMO && window.DEMO.esDireccion ? window.DEMO.esDireccion(rol) : ['admin', 'gerente', 'jefe'].includes(rol));
   const MAX_FILAS = 200, MAX_BYTES = 1000000;
-  window.addEventListener('app:persona-cambio', () => { previa = null; acc = null; const h = $('shGenteAcc'); if (h) h.hidden = true; });
+  // Modo muestra: la Administradora DE PRUEBA (clave pública) no toca Firebase; trabaja con una lista de cuentas de ejemplo en memoria.
+  const muestra = () => !!(yo() && yo().prueba === true && yo().real !== true);
+  let cuentasMuestra = null;
+  const haceMinutos = m => new Date(Date.now() - m * 60000).toISOString();
+  function listaMuestra() {
+    if (!cuentasMuestra) {
+      const base = (id, nombre, correo, rol, sede, activo, ult, debe) => ({ id, nombre, correo, rol, sede, activo, ultimoIngreso: ult, debeCambiarClave: debe, permisos: {}, extras: [], funciones: {}, en: haceMinutos(60 * 24 * 20) });
+      cuentasMuestra = [
+        base('m-1', 'Marta Ortega', 'marta.ortega@example.com', 'asistente', 'Bogotá', true, haceMinutos(120), false),
+        base('m-2', 'Camilo Vargas', 'camilo.vargas@example.com', 'compras', 'Riohacha', true, haceMinutos(60 * 26), false),
+        base('m-3', 'Diana Pardo', 'diana.pardo@example.com', 'equipos', 'Bogotá', true, haceMinutos(60 * 24 * 3), false),
+        base('m-4', 'Luis Hernández', 'luis.hernandez@example.com', 'carros', 'Guamal', false, haceMinutos(60 * 24 * 40), false),
+        base('m-5', 'Sofía Mejía', 'sofia.mejia@example.com', 'colaborador', 'Bogotá', true, '', true)
+      ];
+    }
+    return cuentasMuestra;
+  }
+  const datos = () => (muestra() ? { usuarios: listaMuestra(), invitaciones: [], plantillasRol: [], codigos: [], ajustesApp: [], auditoriaPermisos: [] } : A().S.datos);
+  function resumenMuestra() {
+    const us = listaMuestra();
+    return { activas: us.filter(u => u.activo === true).length, pausadas: us.filter(u => u.activo !== true).length, sinCambiar: us.filter(u => u.activo === true && u.debeCambiarClave === true).length, invSinUsar: 0 };
+  }
+  window.addEventListener('app:persona-cambio', () => { cuentasMuestra = null; previa = null; acc = null; const h = $('shGenteAcc'); if (h) h.hidden = true; const c = $('genteAccCampos'); if (c) c.innerHTML = ''; });
   let ocupado = false, previa = null;   // previa: las filas del Excel ya entendidas, esperando el «Guardar»
 
   /* ---------- entender el Excel ---------- */
   // Sin tildes, en minúscula y con espacios simples, para que «Bodeguera», «bodega » y «BODEGA» sean lo mismo.
   const norm = t => String(t == null ? '' : t).normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9@._ ;,-]/g, ' ').replace(/\s+/g, ' ').trim();
   const ROL_ALIAS = {
+    admin: 'admin', administrador: 'admin', administradora: 'admin', 'administrador de la app': 'admin',
     gerente: 'gerente', 'gerente general': 'gerente', jefe: 'jefe', jefa: 'jefe', 'jefe de operaciones': 'jefe',
     equipos: 'equipos', 'encargado de equipos': 'equipos', 'encargada de equipos': 'equipos', soporte: 'soporte',
     compras: 'compras', 'encargado de compras': 'compras', 'encargada de compras': 'compras',
@@ -62,9 +85,9 @@
 
   /** Convierte las filas del Excel en filas ya revisadas: cada una trae lo que se guardaría o lo que está mal. */
   function entender(filasCrudas) {
-    const D = window.DEMO, S = A().S, vistos = new Set();
-    const registrados = new Set(S.datos.usuarios.map(u => String(u.correo || '').toLowerCase()));
-    const invitados = new Set(S.datos.invitaciones.map(i => String(i.id).toLowerCase()));
+    const D = window.DEMO, vistos = new Set();
+    const registrados = new Set(datos().usuarios.map(u => String(u.correo || '').toLowerCase()));
+    const invitados = new Set(datos().invitaciones.map(i => String(i.id).toLowerCase()));
     return filasCrudas.map((crudo, i) => {
       const f = {};
       // Si hay dos columnas que significan lo mismo (Correo y Correo electrónico), una vacía no pisa a la que tiene el dato.
@@ -96,7 +119,7 @@
         if (v !== 'no' && !D.NIVELES[m].some(x => x[0] === v)) { errores.push(`El nivel «${txt.slice(0, 30)}» no sirve en ${m}.`); return; }
         permisos[m] = v;
       });
-      if (rol && esDireccion(rol)) errores.push('Los Gerentes y las Jefes se crean desde la consola de Firebase, no desde el Excel.');
+      if (rol && esDireccion(rol)) errores.push('Los Administradores, Gerentes y Jefes se crean desde la consola de Firebase, no desde el Excel.');
       const extras = [];
       String(f.extras == null ? '' : f.extras).split(/[;,]/).map(norm).filter(Boolean).forEach(t => {
         const id = EXTRA_ALIAS[t], e = D.EXTRAS.find(x => x.id === id);
@@ -105,7 +128,7 @@
         else if (!extras.includes(id)) extras.push(id);
       });
       if (!errores.length && invitados.has(correo)) {
-        const ya = S.datos.invitaciones.find(x => String(x.id).toLowerCase() === correo), mismo = ya && ya.nombre === nombre && ya.rol === rol && D.sedeDe(ya) === sede
+        const ya = datos().invitaciones.find(x => String(x.id).toLowerCase() === correo), mismo = ya && ya.nombre === nombre && ya.rol === rol && D.sedeDe(ya) === sede
           && JSON.stringify(Object.entries(ya.permisos || {}).sort()) === JSON.stringify(Object.entries(permisos).sort()) && JSON.stringify((ya.extras || []).slice().sort()) === JSON.stringify(extras.slice().sort());
         if (mismo) return { fila, nombre, correo, rol, sede, permisos, extras, errores, avisos, omitida: 'invitada' };
         avisos.push('Ya tenía invitación: se reemplaza con lo nuevo.');
@@ -149,13 +172,13 @@
   async function descargarPlantilla(b) {
     b.disabled = true;
     try {
-      const D = window.DEMO, S = A().S, roles = D.ROLES.filter(r => !esDireccion(r.rol));
+      const D = window.DEMO, roles = D.ROLES.filter(r => !esDireccion(r.rol));
       const rolTxt = rol => { const r = D.rolDe(rol); return r ? r.rolTxt : rol; };
       const porNombre = (x, y) => String(x.nombre).localeCompare(String(y.nombre));
       const filas = [];
-      S.datos.usuarios.slice().sort(porNombre).forEach(u => filas.push({ estilo: 'gris', celdas: [u.nombre, u.correo, rolTxt(u.rol),
+      datos().usuarios.slice().sort(porNombre).forEach(u => filas.push({ estilo: 'gris', celdas: [u.nombre, u.correo, rolTxt(u.rol),
         nivelTxt(u.permisos, 'equipos'), nivelTxt(u.permisos, 'inventario'), nivelTxt(u.permisos, 'vehiculos'), nivelTxt(u.permisos, 'reuniones'), extrasTxt(u.rol, u.extras), u.activo === true ? 'Ya registrada' : 'Ya registrada (pausada)'] }));
-      S.datos.invitaciones.slice().sort(porNombre).forEach(i => filas.push({ estilo: 'gris', celdas: [i.nombre, i.id, rolTxt(i.rol),
+      datos().invitaciones.slice().sort(porNombre).forEach(i => filas.push({ estilo: 'gris', celdas: [i.nombre, i.id, rolTxt(i.rol),
         nivelTxt(i.permisos, 'equipos'), nivelTxt(i.permisos, 'inventario'), nivelTxt(i.permisos, 'vehiculos'), nivelTxt(i.permisos, 'reuniones'), extrasTxt(i.rol, i.extras), 'Invitada'] }));
       filas.push({ estilo: 'ejemplo', celdas: ['Persona Ejemplo Uno', 'persona.uno@example.com', 'Bodega', 'Solo ver', '', '', '', '', 'Ejemplo (se ignora)'] });
       filas.push({ estilo: 'ejemplo', celdas: ['Persona Ejemplo Dos', 'persona.dos@example.com', 'Compras', '', '', 'Sin acceso', '', '', 'Ejemplo (se ignora)'] });
@@ -167,7 +190,7 @@
       for (let k = 0; k < Math.max(...cols.map(c => c.length)); k++) listas.filas.push(cols.map(c => c[k] || ''));
       const rango = (col, n) => ({ hoja: 'Listas', rango: `$${col}$5:$${col}$${4 + Math.max(1, n)}` });
       const personas = { nombre: 'Personas', titulo: 'Plantilla de personas', vacias: 12,
-        subtitulo: 'Una fila por persona. Las filas en gris ya están en la app: déjalas como están. Agrega las personas nuevas en las filas de abajo (Nombre, Correo y Rol son obligatorios; el resto se deja vacío si la persona hace lo que dice su rol) y sube este mismo archivo. Las filas amarillas son de ejemplo y se ignoran. Gerentes y Jefes no van aquí: se crean desde la consola de Firebase.',
+        subtitulo: 'Una fila por persona. Las filas en gris ya están en la app: déjalas como están. Agrega las personas nuevas en las filas de abajo (Nombre, Correo y Rol son obligatorios; el resto se deja vacío si la persona hace lo que dice su rol) y sube este mismo archivo. Las filas amarillas son de ejemplo y se ignoran. Administradores, Gerentes y Jefes no van aquí: se crean desde la consola de Firebase.',
         columnas: [{ t: 'Nombre', ancho: 30 }, { t: 'Correo', ancho: 36 }, { t: 'Rol', ancho: 22, lista: rango('A', roles.length) }, { t: 'Equipos', ancho: 20, lista: rango('B', cols[1].length) },
           { t: 'Inventario', ancho: 22, lista: rango('C', cols[2].length) }, { t: 'Vehículos', ancho: 20, lista: rango('D', cols[3].length) }, { t: 'Reuniones', ancho: 20, lista: rango('E', cols[4].length) },
           { t: 'Permisos extra', ancho: 22, lista: rango('F', cols[5].length) }, { t: 'Estado', ancho: 24 }],
@@ -188,7 +211,7 @@
 
   /* ---------- pantalla ---------- */
   function abrir() {
-    if (!esJefeReal()) return;
+    if (!puedeManejar()) return;
     pintar(true);
     A().abrirHoja('shGente');
   }
@@ -211,19 +234,23 @@
     return h;
   }
   function htmlInvitaciones() {
-    const S = A().S, D = window.DEMO, lista = S.datos.invitaciones.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
-    let h = `<div class="section-label">Agregar personas con un Excel</div>
+    const D = window.DEMO, lista = datos().invitaciones.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+    let h = `<div class="card"><span class="meta">Las claves no se pueden ver: Firebase las guarda cifradas.</span></div>
+      <div class="section-label">Crear cuenta</div>
+      <p class="meta">Crea la cuenta de una persona con clave temporal. Le llega un correo de invitación y, al entrar, la app la obliga a poner su propia clave.</p>
+      <div class="row acciones-inv"><button class="btn primary" type="button" data-g="crearcuenta">${window.ico('mas')}Crear cuenta</button></div>
+      ${muestra() ? '<div class="card" id="genteSoloReal"><span class="meta"><b>Solo en la app real:</b> invitar con Excel, plantillas de rol, códigos por rol, historial de cambios y apagar las personas de prueba.</span></div>' : `<div class="section-label">Agregar personas con un Excel</div>
       <p class="meta">Descarga la plantilla, llénala con nombre, correo y rol, y súbela. Cada persona entra con ese correo (con Google o creando su clave) y la app le pone el rol y los permisos que dijiste.</p>
       <div class="row acciones-inv"><button class="btn" type="button" data-g="plantilla">${window.ico('excel')}Descargar plantilla</button>
-      <label class="btn primary foto-btn"><span data-ico="importar"></span>Subir Excel<input id="genteArchivo" class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv"></label></div>
-      <div class="err" id="genteErr" role="alert" hidden></div>`;
-    if (previa) h += htmlPrevia();
+      <label class="btn foto-btn"><span data-ico="importar"></span>Subir Excel<input id="genteArchivo" class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv"></label></div>
+      <div class="err" id="genteErr" role="alert" hidden></div>`}`;
+    if (previa && !muestra()) h += htmlPrevia();
     if (lista.length) {
       h += `<div class="section-label">Invitaciones esperando que la persona entre (${lista.length})</div><div class="list">${lista.map(i => {
         const r = D.rolDe(i.rol);
         return `<div class="card persona-reg"><span class="card-head"><span class="card-title">${esH(i.nombre)}</span>${A().pill(r ? r.rolTxt : esH(i.rol), 's-pend')}</span>
-          <span class="meta">${esH(i.id)} · Sede ${esH(D.sedeDe(i))} · ${esH(resumenPermisos(i.permisos, i.rol))}</span>
-          <div class="row"><button class="btn small ghost" type="button" data-g="borrarinv" data-id="${esH(i.id)}">Borrar invitación</button></div></div>`;
+          <span class="meta">${esH(i.id)} · Sede ${esH(D.sedeDe(i))}${i.claveTemporal === true ? ' · Con clave temporal' : ''} · ${esH(resumenPermisos(i.permisos, i.rol))}</span>
+          <div class="row">${i.claveTemporal === true ? `<button class="btn small" type="button" data-g="claveinv" data-id="${esH(i.id)}">${window.ico('correo')}Mandar correo para nueva clave</button>` : ''}<button class="btn small ghost" type="button" data-g="borrarinv" data-id="${esH(i.id)}">Borrar invitación</button></div></div>`;
       }).join('')}</div>`;
     }
     return h;
@@ -264,7 +291,7 @@
         <span class="meta">${esH(efectiva(f) ? f.si : f.no)}</span></div>`;
     };
     const grupos = Object.keys(MOD_N).filter(m => lista.some(f => f.modulo === m)).map(m => `<span class="meta fn-modulo">${esH(MOD_N[m])}</span>${lista.filter(f => f.modulo === m).map(fila).join('')}`).join('');
-    return `<fieldset class="extras" data-fn-u="${esH(u.id)}"><legend class="meta">Funciones (cosas sueltas que puede hacer, aparte de su rol)</legend>${grupos}<div class="row"><button class="btn small ghost" type="button" data-g="histpersona" data-id="${esH(u.id)}">Historial de esta persona</button></div></fieldset>`;
+    return `<fieldset class="extras" data-fn-u="${esH(u.id)}"><legend class="meta">Funciones (cosas sueltas que puede hacer, aparte de su rol)</legend>${grupos}${muestra() ? '' : `<div class="row"><button class="btn small ghost" type="button" data-g="histpersona" data-id="${esH(u.id)}">Historial de esta persona</button></div>`}</fieldset>`;
   }
   /** Resumen de una línea de lo que tiene la persona: «Bodega · Inventario: Encargada de bodega · Vehículos: sin acceso · Reuniones: informa». */
   function lineaResumen(u) {
@@ -280,28 +307,33 @@
     return out;
   }
   function htmlGente() {
-    const S = A().S, D = window.DEMO;
-    const gente = S.datos.usuarios.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+    const D = window.DEMO;
+    const gente = datos().usuarios.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
     let h = `<div class="section-label">Personas registradas (${gente.length})</div>`;
     h += gente.length ? `<div class="list">${gente.map(u => {
       const r = D.rolDe(u.rol), maneja = !esDireccion(u.rol) && u.id !== window.nube.uid();
       const opciones = D.ROLES.filter(x => !esDireccion(x.rol)).map(x => `<option value="${esH(x.rol)}"${x.rol === u.rol ? ' selected' : ''}>${esH(x.rolTxt)}</option>`).join('');
       const opSedes = D.SEDES.map(s => `<option value="${esH(s)}"${D.sedeDe(u) === s ? ' selected' : ''}>${esH(s)}</option>`).join('');
+      const estTxt = u.activo === true ? 'Activa' : 'Pausada';
+      const ultTxt = u.ultimoIngreso ? `Último ingreso: ${A().fechaHora(u.ultimoIngreso)} (${A().hace(u.ultimoIngreso)})` : 'Sin ingreso registrado';
       return `<div class="card persona-reg${u.activo === true ? '' : ' pausada'}">
         <span class="card-head"><span class="card-title">${esH(u.nombre)}</span>${A().pill(u.activo === true ? (r ? r.rolTxt : u.rol) : 'Acceso pausado', u.activo === true ? 's-disco' : 's-peligro')}</span>
-        <span class="meta">${esH(u.correo)} · Sede ${esH(D.sedeDe(u))}${u.en ? ' · se registró ' + esH(A().hace(u.en)) : ''}</span>
+        <span class="meta">${esH(u.correo)} · Sede ${esH(D.sedeDe(u))} · Estado: ${estTxt}${u.en ? ' · se registró ' + esH(A().hace(u.en)) : ''}</span>
+        <span class="meta">${esH(ultTxt)}</span>
+        ${u.debeCambiarClave === true ? `<span class="meta">${A().pill('Falta cambiar la clave temporal', 's-pend', 'aviso')}</span>` : ''}
         <span class="meta resumen-persona"><b>${esH(lineaResumen(u))}</b></span>
-        ${maneja ? `<div class="row"><label class="sr" for="gr-${esH(u.id)}">Rol de ${esH(u.nombre)}</label><select id="gr-${esH(u.id)}" data-g="rol" data-id="${esH(u.id)}">${opciones}</select>
-          <label class="sr" for="gs-${esH(u.id)}">Sede de ${esH(u.nombre)}</label><select id="gs-${esH(u.id)}" data-g="sede" data-id="${esH(u.id)}">${opSedes}</select>
-          <button class="btn small ${u.activo === true ? 'ghost' : 'primary'}" type="button" data-g="${u.activo === true ? 'pausar' : 'devolver'}" data-id="${esH(u.id)}">${u.activo === true ? 'Pausar acceso' : 'Devolver acceso'}</button></div>`
-          : `<span class="meta">${u.id === window.nube.uid() ? 'Eres tú.' : 'Gerente o Jefe: solo se cambia desde la consola de Firebase.'}</span>`}
+        ${maneja ? `<div class="row"><button class="btn small" type="button" data-g="clave" data-id="${esH(u.id)}">${window.ico('correo')}Mandar correo para nueva clave</button>
+          <button class="btn small ${u.activo === true ? 'ghost' : 'primary'}" type="button" data-g="${u.activo === true ? 'pausar' : 'devolver'}" data-id="${esH(u.id)}">${u.activo === true ? 'Pausar' : 'Reactivar'}</button></div>
+          <fieldset class="extras"><legend class="meta">Cambiar rol y permisos</legend><div class="row"><label class="sr" for="gr-${esH(u.id)}">Rol de ${esH(u.nombre)}</label><select id="gr-${esH(u.id)}" data-g="rol" data-id="${esH(u.id)}">${opciones}</select>
+          <label class="sr" for="gs-${esH(u.id)}">Sede de ${esH(u.nombre)}</label><select id="gs-${esH(u.id)}" data-g="sede" data-id="${esH(u.id)}">${opSedes}</select></div></fieldset>`
+          : `<span class="meta">${u.id === window.nube.uid() ? 'Eres tú.' : 'Administrador, Gerente o Jefe: solo se cambia desde la consola de Firebase.'}</span>`}
         ${htmlPermisos(u, maneja)}${htmlExtras(u, maneja)}${htmlFunciones(u, maneja)}
       </div>`;
-    }).join('')}</div>` : UI.vacio('persona', 'Todavía nadie se registró', 'Sube el Excel con las personas arriba. Cada una entra con su correo y queda con el rol que le diste.');
+    }).join('')}</div>` : UI.vacio('persona', 'Todavía nadie se registró', 'Usa «Crear cuenta» o sube el Excel arriba. Cada persona entra con su correo y queda con el rol que le diste.');
     return h;
   }
   function htmlCodigos() {
-    const S = A().S, D = window.DEMO, codigos = S.datos.codigos.filter(c => c.activo === true);
+    const D = window.DEMO, codigos = datos().codigos.filter(c => c.activo === true);
     return `<details class="ct-codigo" id="genteCodigos"><summary>Códigos por rol (para quien no está en el Excel)</summary>${D.AREAS.map(area => {
       const roles = D.ROLES.filter(r => r.area === area && !esDireccion(r.rol));
       if (!roles.length) return '';
@@ -314,15 +346,15 @@
     }).join('')}</details>`;
   }
   function htmlSeguridad() {
-    const d = A().S.datos.ajustesApp.find(x => x.id === 'seguridad'), activas = !(d && d.personasPrueba === false);
+    const d = datos().ajustesApp.find(x => x.id === 'seguridad'), activas = !(d && d.personasPrueba === false);
     return `<div class="section-label">Seguridad</div><div class="card"><b>Personas de prueba: ${activas ? 'encendidas' : 'apagadas'}</b>
       <span class="meta">${activas ? 'Tienen una clave pública, así que cualquiera podría entrar con ellas. Apágalas cuando la app se use con datos de la empresa. Los datos de prueba dejan de cargarse solos.' : 'Nadie puede entrar ni leer datos con las cuentas de prueba. Además pon «window.PERSONAS_PRUEBA = false» en config.js para quitarlas de la pantalla de entrada.'}</span>
       <div class="row"><button class="btn small ${activas ? 'primary' : 'ghost'}" type="button" data-g="pruebas" data-on="${activas ? '0' : '1'}">${activas ? 'Apagar las personas de prueba' : 'Volver a encenderlas'}</button></div></div>`;
   }
   /* ---------- plantillas de rol y auditoría ---------- */
   const TANDA = 200;   // personas por lote (cada una escribe su perfil y su línea de auditoría: 400 de las 500 escrituras que admite un lote)
-  const plantillas = () => (A().S.datos.plantillasRol || []).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
-  const usanPlantilla = id => A().S.datos.usuarios.filter(u => u.plantillaId === id);
+  const plantillas = () => (datos().plantillasRol || []).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+  const usanPlantilla = id => datos().usuarios.filter(u => u.plantillaId === id);
   const instantanea = u => ({ rol: u.rol, sede: window.DEMO.sedeDe(u), permisos: window.DEMO.permisosValidos(u.permisos), extras: window.DEMO.extrasDe(u.rol, u.extras), funciones: window.DEMO.funcionesValidas(u.funciones), activo: u.activo === true });
   /** Línea de auditoría: quién (la Jefe) le cambió qué a quién. Se escribe en el mismo lote que el cambio. Solo se crea: nadie la edita ni la borra. */
   const auditar = (u, despues, plantillaId, accion) => ['set', 'auditoriaPermisos', window.nube.idNuevo('au'), { quien: window.nube.uid(), quienCorreo: String(yo().correo || '').slice(0, 120),
@@ -332,6 +364,7 @@
   function cambiarPerfil(u, cambios) {
     const dejaPlantilla = Object.keys(cambios).every(k => k === 'activo' || k === 'sede');
     const perfil = Object.assign({}, cambios, u.plantillaId && !dejaPlantilla ? { plantillaId: '' } : {});
+    if (muestra()) { Object.assign(u, perfil); return Promise.resolve(); }
     return window.nube.lote([['update', 'usuarios', u.id, perfil], auditar(u, Object.assign(instantanea(u), cambios), u.plantillaId, 'cambio-manual')]);
   }
   const normB = t => norm(t).replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
@@ -362,7 +395,8 @@
     A().abrirHoja('shGenteAcc');
   }
   const errAcc = t => { const e = $('genteAccErr'); e.textContent = t; e.hidden = false; };
-  const cerrarAcc = () => { acc = null; $('shGenteAcc').hidden = true; };
+  const cerrandoClave = () => { acc = null; $('genteAccCampos').innerHTML = ''; };
+  const cerrarAcc = () => { cerrandoClave(); $('shGenteAcc').hidden = true; };
   function htmlNivelesPlantilla(rol, ov) {
     const D = window.DEMO, r = D.rolDe(rol);
     return `<fieldset class="extras"><legend class="meta">Qué puede hacer en cada módulo</legend><div class="perm-grid">${MODULOS.map(([m, n]) => {
@@ -386,7 +420,7 @@
   function abrirPlantilla(p) {
     const D = window.DEMO, roles = D.ROLES.filter(r => !esDireccion(r.rol)), rol = p ? p.rolBase : 'colaborador';
     abrirAcc({ tipo: 'plantilla', id: p ? p.id : null, titulo: p ? 'Editar plantilla' : 'Nueva plantilla', primario: 'Guardar plantilla', icono: 'check',
-      sub: 'Escoge un rol base y, si hace falta, sube o baja lo que puede hacer en cada módulo. Nunca puede ser de Gerente ni de Jefe. Si editas una plantilla, las personas que ya la usan no cambian hasta que toques «Aplicar a personas».',
+      sub: 'Escoge un rol base y, si hace falta, sube o baja lo que puede hacer en cada módulo. Nunca puede ser de Administrador, Gerente ni Jefe. Si editas una plantilla, las personas que ya la usan no cambian hasta que toques «Aplicar a personas».',
       campos: `<div class="field"><label for="plNombre">Nombre de la plantilla</label><input id="plNombre" type="text" maxlength="60" autocomplete="off" value="${esH(p ? p.nombre : '')}" placeholder="Ej: Almacenista de bodega"></div>
         <div class="field"><label for="plRol">Rol base</label><select id="plRol">${roles.map(x => `<option value="${esH(x.rol)}"${x.rol === rol ? ' selected' : ''}>${esH(x.rolTxt)}</option>`).join('')}</select></div>
         <div id="plNiveles">${htmlNivelesPlantilla(rol, D.permisosValidos(p ? p.permisos : {}))}</div><div id="plExtras">${htmlExtrasPlantilla(rol, D.extrasDe(rol, p ? p.extras : []))}</div>${htmlFuncionesPlantilla(p ? p.funciones : {})}
@@ -407,7 +441,7 @@
   }
   /** Lista de personas (cuentas propias que la Jefe puede cambiar) para aplicarles una plantilla. Ya vienen marcadas las que la usan. */
   function abrirAplicar(p) {
-    const D = window.DEMO, gente = A().S.datos.usuarios.filter(manejable).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
+    const D = window.DEMO, gente = datos().usuarios.filter(manejable).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
     if (!gente.length) return A().toast('Todavía no hay personas registradas para aplicarles la plantilla.');
     const r = D.rolDe(p.rolBase);
     abrirAcc({ tipo: 'aplicar', id: p.id, titulo: `Aplicar «${p.nombre}»`, primario: 'Aplicar', icono: 'check', cerrar: 'Cancelar',
@@ -445,12 +479,69 @@
       $('genteAccOk').disabled = false;
     }
   }
-  async function abrirHistorial(aQuien) {
-    abrirAcc({ tipo: 'historial', titulo: aQuien ? `Historial de ${(A().S.datos.usuarios.find(x => x.id === aQuien) || { nombre: 'esta persona' }).nombre}` : 'Historial de cambios de permisos', sub: 'Quién le cambió qué a quién (los 40 más recientes). Esta lista solo se agrega: nadie la edita ni la borra.', campos: UI.esqueleto(3), cerrar: 'Cerrar' });
+  /* ---------- crear cuenta con clave temporal ---------- */
+  function abrirCrearCuenta() {
+    const D = window.DEMO, roles = D.ROLES.filter(r => !esDireccion(r.rol)), pls = plantillas(), rol = 'colaborador';
+    const selPl = pls.length ? `<div class="field"><label for="ccPlantilla">Plantilla de rol (opcional)</label><select id="ccPlantilla"><option value="">Sin plantilla (escoger abajo)</option>${pls.map(p => `<option value="${esH(p.id)}">${esH(p.nombre)}</option>`).join('')}</select></div>` : '';
+    abrirAcc({ tipo: 'crearcuenta', titulo: 'Crear cuenta', primario: 'Crear cuenta', icono: 'mas',
+      sub: 'Crea la cuenta con una clave temporal de un solo uso y le manda el correo de invitación. Administradores, Gerentes y Jefes se crean solo desde la consola de Firebase.',
+      campos: `<div class="field"><label for="ccCorreo">Correo electrónico</label><input id="ccCorreo" type="email" maxlength="80" autocomplete="off" placeholder="nombre@empresa.com"></div>
+        <div class="field"><label for="ccNombre">Nombre completo</label><input id="ccNombre" type="text" maxlength="60" autocomplete="off" placeholder="Ej: Ana María Pérez"></div>
+        <div class="field"><label for="ccSede">Sede</label><select id="ccSede">${D.SEDES.map(s => `<option value="${esH(s)}">${esH(s)}</option>`).join('')}</select></div>
+        ${selPl}
+        <div class="field"><label for="ccRol">Rol</label><select id="ccRol">${roles.map(x => `<option value="${esH(x.rol)}"${x.rol === rol ? ' selected' : ''}>${esH(x.rolTxt)}</option>`).join('')}</select></div>
+        <div id="plNiveles">${htmlNivelesPlantilla(rol, {})}</div><div id="plExtras">${htmlExtrasPlantilla(rol, [])}</div>` });
+  }
+  function abrirClaveTemporal(nombre, correo, clave, aviso) {
+    abrirAcc({ tipo: 'clave', clave, titulo: 'Cuenta creada', cerrar: 'Cerrar',
+      sub: aviso || (muestra() ? `Modo muestra: no se creó nada de verdad ni se mandó correo a ${correo}. En la app real, al entrar con esta clave temporal la persona tendría que poner su propia clave.` : `Le mandamos el correo de invitación a ${correo}. Cuando entre con esta clave temporal, la app la obligará a poner su propia clave.`),
+      campos: `<div class="card persona-reg"><span class="card-head"><span class="card-title">${esH(nombre)}</span>${A().pill('Clave temporal', 's-pend')}</span>
+        <span class="meta">${esH(correo)}</span>
+        <div class="codigo-fila"><span class="cf-t"><b>Clave temporal</b><code id="ccClaveValor">${esH(clave)}</code></span>
+        <span class="row"><button class="btn small primary" type="button" data-g="copiarclave">${window.ico('copiar')}Copiar</button></span></div>
+        <span class="meta"><b>Pásasela a la persona por un medio seguro. No se vuelve a mostrar.</b></span></div>` });
+  }
+  async function guardarCuentaNueva() {
+    const D = window.DEMO;
+    const correo = $('ccCorreo').value.replace(/\s+/g, '').toLowerCase();
+    const nombre = $('ccNombre').value.replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const rol = $('ccRol').value;
+    const sede = D.SEDES.includes($('ccSede').value) ? $('ccSede').value : 'Bogotá';
+    if (!/^[^\s@/]+@[^\s@/]+\.[^\s@/]+$/.test(correo) || correo.length > 80) return errAcc('Escribe un correo válido.');
+    if (D.porCorreo(correo)) return errAcc('Ese correo es de una persona de prueba.');
+    if (datos().usuarios.some(u => String(u.correo || '').toLowerCase() === correo)) return errAcc('Ese correo ya tiene cuenta: usa "Mandar correo para nueva clave".');
+    if (nombre.length < 3) return errAcc('Escribe el nombre completo (mínimo 3 letras).');
+    if (/^[=+\-@]/.test(nombre)) return errAcc('El nombre no puede empezar con = + - ni @.');
+    if (!D.rolDe(rol) || esDireccion(rol)) return errAcc('Escoge un rol de trabajo (Administradores, Gerentes y Jefes solo desde la consola de Firebase).');
+    const permisos = leerNivelesPlantilla(), extras = leerExtrasPlantilla(rol);
+    $('genteAccErr').hidden = true; $('genteAccOk').disabled = true;
+    if (muestra()) {   // modo muestra: la cuenta solo existe en la lista en memoria; nada va a Firebase
+      const clave = window.nube.claveTemporalNueva();
+      listaMuestra().push({ id: 'm-' + (listaMuestra().length + 1) + '-' + Date.now().toString(36), nombre, correo, rol, sede, activo: true, ultimoIngreso: '', debeCambiarClave: true, permisos, extras, funciones: {}, en: new Date().toISOString() });
+      abrirClaveTemporal(nombre, correo, clave);
+      pintar();
+      return;
+    }
+    // Primero la cuenta en Auth (si el correo ya tiene cuenta no queda una invitación huérfana) y después la invitación.
+    let clave;
+    try { clave = await window.nube.crearCuentaTemporal(correo); }
+    catch (e) { errAcc(window.nube.explicar(e)); $('genteAccOk').disabled = false; return; }
     try {
-      const lista = (await window.nube.leer('auditoriaPermisos')).filter(a => !aQuien || a.aQuien === aQuien).sort((a, b) => String(b.en).localeCompare(String(a.en))).slice(0, 40), D = window.DEMO, S = A().S;
+      await window.nube.invitar([{ nombre, correo, rol, sede, permisos, extras, claveTemporal: true, creadaPor: window.nube.uid() }], yo().nombre);
+      abrirClaveTemporal(nombre, correo, clave);
+    } catch (e) {
+      // La cuenta ya existe: la clave se muestra igual y se avisa que falta la invitación.
+      abrirClaveTemporal(nombre, correo, clave, 'La cuenta se creó, pero no se pudo guardar la invitación (' + window.nube.explicar(e) + '). Pásale la clave a la persona y vuelve a crear la invitación desde «Invitar con Excel» o la lista.');
+    }
+    pintar();
+  }
+  async function abrirHistorial(aQuien) {
+    if (muestra()) return A().toast('Modo muestra: el historial solo existe en la app real.');
+    abrirAcc({ tipo: 'historial', titulo: aQuien ? `Historial de ${(datos().usuarios.find(x => x.id === aQuien) || { nombre: 'esta persona' }).nombre}` : 'Historial de cambios de permisos', sub: 'Quién le cambió qué a quién (los 40 más recientes). Esta lista solo se agrega: nadie la edita ni la borra.', campos: UI.esqueleto(3), cerrar: 'Cerrar' });
+    try {
+      const lista = (await window.nube.leer('auditoriaPermisos')).filter(a => !aQuien || a.aQuien === aQuien).sort((a, b) => String(b.en).localeCompare(String(a.en))).slice(0, 40), D = window.DEMO;
       if (!acc || acc.tipo !== 'historial') return;   // la Jefe ya cerró la hoja
-      const nombre = id => { const u = S.datos.usuarios.find(x => x.id === id); return u ? u.nombre : 'una persona'; };
+      const nombre = id => { const u = datos().usuarios.find(x => x.id === id); return u ? u.nombre : 'una persona'; };
       const rolTxt = r => { const x = D.rolDe(r); return x ? x.rolTxt : String(r || ''); };
       $('genteAccCampos').innerHTML = lista.length ? `<div class="list">${lista.map(a => {
         const d = a.despues || {}, an = a.antes || {};
@@ -458,20 +549,21 @@
         const fnTxt = f => { const m = D.funcionesValidas(f); return D.FUNCIONES.filter(x => x.id in m).map(x => `${x.txt.toLowerCase()}: ${m[x.id] ? 'sí' : 'no'}`).join(', ') || 'como su rol'; };
         const cambio = an.rol !== d.rol ? `${esH(rolTxt(an.rol))} → ${esH(rolTxt(d.rol))}` : (an.sede || 'Bogotá') !== (d.sede || 'Bogotá') ? `sede: ${esH(an.sede || 'Bogotá')} → ${esH(d.sede || 'Bogotá')}` : (an.activo !== d.activo ? (d.activo ? 'acceso devuelto' : 'acceso pausado') : JSON.stringify(D.funcionesValidas(an.funciones)) !== JSON.stringify(D.funcionesValidas(d.funciones)) ? `funciones: antes ${esH(fnTxt(an.funciones))}; ahora ${esH(fnTxt(d.funciones))}` : esH(resumenPermisos(d.permisos, d.rol)));
         return `<div class="card persona-reg"><span class="card-head"><span class="card-title">${esH(nombre(a.aQuien))}</span></span>
-          <span class="meta">${esH(a.quienCorreo || 'la Jefe')} ${que} · ${esH(A().hace(a.en))}</span><span class="meta">${cambio}</span></div>`; }).join('')}</div>`
+          <span class="meta">${esH(a.quienCorreo || 'el Administrador')} ${que} · ${esH(A().hace(a.en))}</span><span class="meta">${cambio}</span></div>`; }).join('')}</div>`
         : `<p class="meta">${aQuien ? 'Todavía no hay cambios anotados de esta persona.' : 'Todavía no hay cambios anotados.'}</p>`;
     } catch (e) { if (acc && acc.tipo === 'historial') $('genteAccCampos').innerHTML = `<p class="meta err-txt">${esH(window.nube.explicar(e))}</p>`; }
   }
 
   function pintar(forzar) {
     if (!forzar && $('shGente').hidden) return;
-    if (!esJefeReal()) { $('shGente').hidden = true; return; }
+    if (!puedeManejar()) { $('shGente').hidden = true; return; }
     const A_ = A();
-    if (['usuarios', 'codigos', 'invitaciones', 'plantillasRol'].some(c => A_.cargando(c))) { $('genteCuerpo').innerHTML = UI.esqueleto(3); return; }
+    if (!muestra() && ['usuarios', 'codigos', 'invitaciones', 'plantillasRol'].some(c => A_.cargando(c))) { $('genteCuerpo').innerHTML = UI.esqueleto(3); return; }
     // Si la Jefe está eligiendo un archivo, no se vuelve a dibujar todo (se perdería la selección).
     // Al redibujar se recuerda si la lista de códigos estaba abierta (si no, se cerraría al crear un código).
     const codigosAbiertos = !!document.querySelector('#genteCodigos[open]');
-    $('genteCuerpo').innerHTML = htmlInvitaciones() + htmlPlantillas() + htmlGente() + htmlCodigos() + htmlSeguridad();
+    const aviso = muestra() ? '<div class="card" id="genteMuestra" role="note"><b>Modo muestra</b><span class="meta">Modo muestra: estas cuentas son de ejemplo. En la app real esto crea la cuenta y manda el correo.</span></div>' : '';
+    $('genteCuerpo').innerHTML = aviso + (muestra() ? htmlInvitaciones() + htmlGente() : htmlInvitaciones() + htmlPlantillas() + htmlGente() + htmlCodigos() + htmlSeguridad());
     if (codigosAbiertos && $('genteCodigos')) $('genteCodigos').open = true;
     window.llenarIconos($('genteCuerpo'));
   }
@@ -480,7 +572,7 @@
   async function hacer(fn, listo) {
     if (ocupado) return;
     ocupado = true;
-    try { await fn(); if (listo) A().toast(listo); }
+    try { await fn(); if (listo) A().toast(muestra() ? 'Modo muestra: ' + listo.replace(/^Listo: ?/, '') : listo); }
     catch (e) { A().toast(window.nube.explicar(e)); }
     finally { ocupado = false; pintar(); }
   }
@@ -494,20 +586,31 @@
     try { await navigator.clipboard.writeText(texto); A().toast(`Copiado: ${texto}`); }
     catch (e) { A().toast(`Tu código es ${texto}. Cópialo a mano.`); }
   }
-  const usuario = id => A().S.datos.usuarios.find(x => x.id === id);
+  async function copiarClave(texto) {
+    try { await navigator.clipboard.writeText(texto); A().toast('Clave temporal copiada.'); }
+    catch (e) { A().toast('No se pudo copiar sola. Selecciona la clave y cópiala a mano.'); }
+  }
+  const usuario = id => datos().usuarios.find(x => x.id === id);
   const manejable = u => !!u && !esDireccion(u.rol) && u.id !== window.nube.uid();
 
   $('genteCuerpo').addEventListener('click', async e => {
-    if (!esJefeReal()) return;
+    if (!puedeManejar()) return;
     const b = e.target.closest('button[data-g]'); if (!b) return;
     const g = b.dataset.g, rol = b.dataset.rol, id = b.dataset.id, D = window.DEMO;
+    if (muestra() && ['guardarinv', 'claveinv', 'borrarinv', 'pruebas', 'crear', 'cambiar', 'plnueva', 'pleditar', 'plaplicar', 'plborrar', 'plantilla', 'historial', 'histpersona', 'descartar'].includes(g)) return A().toast('Modo muestra: esto solo funciona en la app real.');
     if (g === 'copiar') return copiar(id);
+    if (g === 'crearcuenta') return abrirCrearCuenta();
     if (g === 'plantilla') return descargarPlantilla(b);
     if (g === 'descartar') { previa = null; return pintar(); }
     if (g === 'guardarinv') {
       const buenas = (previa || []).filter(x => !x.errores.length && !x.omitida); if (!buenas.length) return;
-      return hacer(async () => { await window.nube.invitar(buenas.map(x => ({ nombre: x.nombre, correo: x.correo, rol: x.rol, sede: x.sede || 'Bogotá', permisos: x.permisos, extras: x.extras })), yo().nombre); previa = null; },
+      return hacer(async () => { await window.nube.invitar(buenas.map(x => ({ nombre: x.nombre, correo: x.correo, rol: x.rol, sede: x.sede || 'Bogotá', permisos: x.permisos, extras: x.extras, creadaPor: window.nube.uid() })), yo().nombre); previa = null; },
         `Listo: ${buenas.length} ${buenas.length === 1 ? 'invitación guardada' : 'invitaciones guardadas'}. Cada persona entra con su correo.`);
+    }
+    if (g === 'claveinv') {
+      const ok = await A().confirmar('¿Mandar correo para nueva clave?', `Le llegará un enlace a ${id} para poner una clave nueva. Nadie ve su clave.`, 'Mandar correo');
+      if (ok) hacer(() => window.nube.recuperarClave(id), `Listo: le mandamos el correo a ${id} para poner una clave nueva.`);
+      return;
     }
     if (g === 'borrarinv') {
       const ok = await A().confirmar('¿Borrar esta invitación?', `${id} ya no va a poder crear su cuenta con esa invitación.`, 'Borrar invitación');
@@ -542,16 +645,22 @@
     }
     const u = usuario(id);
     if (!manejable(u)) return;
+    if (g === 'clave') {
+      const ok = await A().confirmar(`¿Mandar correo para nueva clave a ${u.nombre}?`, `Le llegará un enlace a ${u.correo} para que ponga una clave nueva. Nadie ve su clave.`, 'Mandar correo');
+      if (ok) hacer(() => (muestra() ? Promise.resolve() : window.nube.recuperarClave(u.correo)), muestra() ? `Listo: se simuló el correo para nueva clave a ${u.correo}.` : `Listo: le mandamos el correo a ${u.correo} para poner una clave nueva.`);
+      return;
+    }
     if (g === 'pausar') {
-      const ok = await A().confirmar(`¿Pausar el acceso de ${u.nombre}?`, 'No podrá ver ni hacer nada en la app hasta que le devuelvas el acceso.', 'Pausar acceso');
+      const ok = await A().confirmar(`¿Pausar el acceso de ${u.nombre}?`, 'No podrá ver ni hacer nada en la app hasta que reactives su acceso.', 'Pausar');
       if (ok) hacer(() => cambiarPerfil(u, { activo: false }), `Listo: acceso de ${u.nombre} pausado.`);
     }
     if (g === 'devolver') hacer(() => cambiarPerfil(u, { activo: true }), `Listo: ${u.nombre} ya puede entrar otra vez.`);
   });
   $('genteCuerpo').addEventListener('change', async e => {
-    if (!esJefeReal()) return;
+    if (!puedeManejar()) return;
     const D = window.DEMO;
     const arch = e.target.closest('#genteArchivo');
+    if (arch && muestra()) return;
     if (arch) {
       const err = $('genteErr'); err.hidden = true;
       const archivo = arch.files && arch.files[0]; arch.value = '';   // se limpia para poder subir el mismo archivo otra vez
@@ -603,11 +712,29 @@
     hacer(() => cambiarPerfil(u, { rol, extras: D.extrasDe(rol, u.extras) }), `Listo: ${u.nombre} ahora es ${D.rolDe(rol).rolTxt}.`);
   });
 
-  /* ---------- hoja de acciones (plantillas, aplicar, historial) ---------- */
+  /* ---------- hoja de acciones (crear cuenta, clave temporal, plantillas, aplicar, historial) ---------- */
+  $('genteAccCampos').addEventListener('click', e => {
+    if (!puedeManejar() || !acc) return;
+    const b = e.target.closest('button[data-g="copiarclave"]');
+    if (b && acc.tipo === 'clave' && acc.clave) copiarClave(acc.clave);
+  });
   $('genteAccCampos').addEventListener('change', e => {
-    if (!esJefeReal() || !acc) return;
+    if (!puedeManejar() || !acc) return;
     const D = window.DEMO;
     if (acc.tipo === 'plantilla' && e.target.id === 'plRol') {   // otro rol base: se redibujan los niveles («Como el rol…») y los permisos extra que sirven
+      const rol = e.target.value, ov = leerNivelesPlantilla(), marcados = leerExtrasPlantilla(rol);
+      $('plNiveles').innerHTML = htmlNivelesPlantilla(rol, ov); $('plExtras').innerHTML = htmlExtrasPlantilla(rol, D.extrasDe(rol, marcados));
+    }
+    if (acc.tipo === 'crearcuenta' && e.target.id === 'ccPlantilla') {
+      const pl = plantillas().find(x => x.id === e.target.value);
+      if (pl && !esDireccion(pl.rolBase)) {
+        $('ccRol').value = pl.rolBase;
+        $('plNiveles').innerHTML = htmlNivelesPlantilla(pl.rolBase, D.permisosValidos(pl.permisos));
+        $('plExtras').innerHTML = htmlExtrasPlantilla(pl.rolBase, D.extrasDe(pl.rolBase, pl.extras));
+      }
+    }
+    if (acc.tipo === 'crearcuenta' && e.target.id === 'ccRol') {
+      const selPl = $('ccPlantilla'); if (selPl) selPl.value = '';
       const rol = e.target.value, ov = leerNivelesPlantilla(), marcados = leerExtrasPlantilla(rol);
       $('plNiveles').innerHTML = htmlNivelesPlantilla(rol, ov); $('plExtras').innerHTML = htmlExtrasPlantilla(rol, D.extrasDe(rol, marcados));
     }
@@ -618,15 +745,17 @@
     }
   });
   $('genteAccCampos').addEventListener('input', e => {
-    if (!esJefeReal() || !acc || acc.tipo !== 'aplicar' || e.target.id !== 'plFiltro') return;
+    if (!puedeManejar() || !acc || acc.tipo !== 'aplicar' || e.target.id !== 'plFiltro') return;
     const q = normB(e.target.value);
     $('genteAccCampos').querySelectorAll('#plPersonas label').forEach(l => { l.hidden = !!q && !l.dataset.t.includes(q); });
   });
   $('genteAccOk').addEventListener('click', () => {
-    if (!esJefeReal() || !acc) return;
+    if (!puedeManejar() || !acc) return;
     if (acc.tipo === 'plantilla') guardarPlantilla();
     else if (acc.tipo === 'aplicar') aplicarPlantilla();
+    else if (acc.tipo === 'crearcuenta') guardarCuentaNueva();
   });
+  $('genteAccCerrar').addEventListener('click', cerrandoClave);
 
-  window.Gente = Object.freeze({ abrir, pintar, entender });
+  window.Gente = Object.freeze({ abrir, pintar, entender, resumenMuestra });
 })();

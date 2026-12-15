@@ -219,12 +219,21 @@ try {
     log('Panorama: tocar una cifra lleva a su módulo',
       !!modDestino && await hasta(p.page, id => !document.getElementById(id).hidden, vistas[modDestino]), modDestino);
 
-    // Gerente: también ve el Panorama
+    // Gerente: NO ve el Panorama (solo Resumen del mes) y Administrador SÍ lo ve
     await p.page.click('#navLateral [data-mod="inicio"]');
     await hasta(p.page, () => !document.getElementById('vInicio').hidden);
     log('cambia a Oscar Muñoz (Gerente general)', await cambiar(p.page, 'gerente') && await datosListos(p.page));
     await esp(200);
     const panGer = await p.page.evaluate(() => {
+      const el = document.getElementById('inicioPanorama');
+      return { hidden: !el || el.hidden, html: el ? el.innerHTML.trim() : '' };
+    });
+    log('Gerente: #inicioPanorama oculto y vacío (solo ve Resumen del mes)',
+      panGer.hidden && panGer.html === '', JSON.stringify(panGer));
+
+    log('cambia a Andrea Rincón (Administrador)', await cambiar(p.page, 'admin') && await datosListos(p.page));
+    await esp(200);
+    const panAdmin = await p.page.evaluate(() => {
       const el = document.getElementById('inicioPanorama');
       if (!el || el.hidden) return { visible: false };
       const txt = el.textContent || '';
@@ -235,8 +244,8 @@ try {
         ultimo: /Lo último que pasó/.test(txt)
       };
     });
-    log('Gerente: #inicioPanorama visible con cifras, «Necesita atención» y «Lo último que pasó»',
-      panGer.visible && panGer.cifras >= 4 && panGer.necesita && panGer.ultimo, JSON.stringify(panGer));
+    log('Administrador: #inicioPanorama visible con cifras, «Necesita atención» y «Lo último que pasó»',
+      panAdmin.visible && panAdmin.cifras >= 4 && panAdmin.necesita && panAdmin.ultimo, JSON.stringify(panAdmin));
 
     // Conductor: #inicioPanorama oculto
     log('cambia a Oscar Farfán (Conductor)', await cambiar(p.page, 'conductor') && await datosListos(p.page));

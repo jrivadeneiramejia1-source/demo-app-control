@@ -131,14 +131,14 @@ try {
     await hasta(t.page, () => !document.getElementById('vEntrada').hidden && !!document.querySelector('#ctForm') && document.getElementById('panelEjemplo').hidden && !!document.querySelector('img.logo-empresa'))
     && !(await visible(t.page, '#entradaLista .persona-card')));
   await abrirEjemplos(t.page);
-  log('muestra las 57 personas agrupadas en 7 unidades, con un buscador y el aviso de qué es real y qué inventado', await hasta(t.page, () => document.querySelectorAll('#entradaLista .persona-card').length === 57 && document.querySelectorAll('#entradaLista details.grupo-personas').length === 7 && !!document.querySelector('#entradaLista .filtro-personas') && /nombres y cargos son los del organigrama/.test(document.querySelector('#panelEjemplo .ej-nota').textContent) && !!document.querySelector('img.logo-empresa')));
+  log('muestra las 58 personas agrupadas en 8 unidades, con un buscador y el aviso de qué es real y qué inventado', await hasta(t.page, () => document.querySelectorAll('#entradaLista .persona-card').length === 58 && document.querySelectorAll('#entradaLista details.grupo-personas').length === 8 && !!document.querySelector('#entradaLista .filtro-personas') && /nombres y cargos son los del organigrama/.test(document.querySelector('#panelEjemplo .ej-nota').textContent) && !!document.querySelector('img.logo-empresa')));
   await t.page.screenshot({ path: path.join(CAPTURAS, '01b-entrada-organigrama.png'), fullPage: true });
   await t.page.fill('#entradaLista .filtro-personas', 'contab');
   log('el buscador deja solo a quien coincide («contab»: Asist. Contable, Profesional Contable y Auxiliar Contable) y abre su grupo', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).length === 3 && [...document.querySelectorAll('#entradaLista details.grupo-personas')].filter(d => !d.hidden).length === 1));
   await t.page.fill('#entradaLista .filtro-personas', 'angel');
   log('el buscador no distingue tildes («angel» encuentra a Ángel Ortiz)', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).map(c => c.textContent).join().includes('Ángel Ortiz')));
   await t.page.fill('#entradaLista .filtro-personas', '');
-  log('al borrar la búsqueda vuelven las 57', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).length === 57));
+  log('al borrar la búsqueda vuelven las 58', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).length === 58));
   log('la entrada ya no tiene la franja «Versión pagada»', !(await t.page.$('#vEntrada .pagada')));
   log('entra como Carolina Castillo (Jefe)', await entrar(t.page, 'jefe'));
   log('siembra los datos y llena el tablero', await datosListos(t.page));
@@ -157,7 +157,13 @@ try {
 
   console.log('3. Módulos');
   await tocar(t.page, '.tab[data-vista="equipos"]');
-  log('Equipos: la Jefe ve Recibidos (3), el acta con problema, la agenda (4) y las actas por revisar (3)', await hasta(t.page, () => { const x = document.getElementById('eqContenido').textContent; return /Recibidos: mantenimiento y backup \(3\)/.test(x) && /Actas con problema \(1\)/.test(x) && /Agenda \(4\)/.test(x) && /Actas por revisar \(3\)/.test(x); }), await texto(t.page, '#eqContenido'));
+  log('Equipos: la Jefe ve la baja por aprobar (1) y las actas por revisar (3), y NO ve lo operativo del Encargado (Recibidos, agenda) ni botones de operar', await hasta(t.page, () => { const x = document.getElementById('eqContenido').textContent; return /Bajas por aprobar \(1\)/.test(x) && /Actas por revisar \(3\)/.test(x) && !/Recibidos: mantenimiento y backup/.test(x) && !document.querySelector('#eqContenido [data-accion="hecho"], #eqContenido [data-accion="programar"]'); }), await texto(t.page, '#eqContenido'));
+  // Lo operativo (Recibidos, actas con problema, agenda) lo hace el Encargado de equipos: ve solo su sede (Bogotá).
+  log('cambia al Encargado de equipos', await cambiar(t.page, 'equipos'));
+  await tocar(t.page, '.tab[data-vista="equipos"]');
+  log('Equipos: el Encargado ve Recibidos (3), el acta con problema (1) y la agenda de su sede (2)', await hasta(t.page, () => { const x = document.getElementById('eqContenido').textContent; return /Recibidos: mantenimiento y backup \(3\)/.test(x) && /Actas con problema \(1\)/.test(x) && /Agenda \(2\)/.test(x); }), await texto(t.page, '#eqContenido'));
+  log('vuelve a la Jefe', await cambiar(t.page, 'jefe'));
+  await tocar(t.page, '.tab[data-vista="equipos"]');
   await tocar(t.page, '#eqSecciones [data-sec="equipos"]');
   log('Equipos: lista de 21 con seriales DEMO', await hasta(t.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21 && document.getElementById('eqContenido').textContent.includes('DEMO-0001')));
   await t.page.click('#sumEquipos button.sum[data-filtro="recibido"]');
@@ -218,7 +224,7 @@ try {
   log('tocar «artículos agotados» lleva a Existencias ya filtradas', await hasta(t.page, () => document.querySelector('#invSecciones [data-sec="existencias"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('#invContenido .art').length === 2));
   await tocar(t.page, '#invSecciones [data-sec="hacer"]');
   log('Inventario: la Jefe ve 18 tareas agrupadas por a quién le tocan (la Coordinadora, Compras, Bodega y el Gerente general)', await hasta(t.page, () => { const x = document.getElementById('invContenido').textContent; return document.querySelectorAll('#invContenido .tarea').length === 18 && !/Te toca a ti/.test(x) && /Le toca a Mauricio G\. \(4\)/.test(x) && /Le toca a Bodega/.test(x) && /Le toca a Fredy T\./.test(x) && /Le toca a Gerente/.test(x); }), await texto(t.page, '#invContenido'));
-  log('la Jefe puede comprar, recibir y entregar, pero ya NO autoriza compras ni marca revisadas (eso es de la Coordinadora y del Gerente general)', await t.page.evaluate(() => ['comprar', 'recibir', 'entregar'].every(a => document.querySelector(`#invContenido [data-accion="${a}"]`)) && !document.querySelector('#invContenido [data-accion="autorizar"]') && !document.querySelector('#invContenido [data-accion="rechazar"]') && !document.querySelector('#invContenido [data-accion="revisada"]') && /La pidió el Coordinador|Le toca a Mauricio/.test(document.getElementById('invContenido').textContent)));
+  log('la Jefe ve las tareas en solo lectura (ya NO compra, recibe, entrega, autoriza ni marca revisadas)', await t.page.evaluate(() => ['comprar', 'recibir', 'entregar', 'autorizar', 'rechazar', 'revisada'].every(a => !document.querySelector(`#invContenido [data-accion="${a}"]`)) && /La pidió el Coordinador|Le toca a Mauricio/.test(document.getElementById('invContenido').textContent)));
   log('Inventario: sale la tarea de autorizar las botas (agotadas) y no la de pedirlas', /Autorizar compra: Botas de seguridad talla 40/.test(await texto(t.page, '#invContenido')) && !/Pedir compra: Botas de seguridad talla 40/.test(await texto(t.page, '#invContenido')));
   await esp(900);
   log('Inventario: tablero con 2 agotados y 3 bajos', (await cifra(t.page, 'sumInventario', 0)) === 2 && (await cifra(t.page, 'sumInventario', 1)) === 3);
@@ -238,13 +244,17 @@ try {
   await t.page.fill('#qInventario', '7700000000013');
   log('y un código de barras largo encuentra las resmas de papel', await hasta(t.page, () => { const c = document.querySelectorAll('#invContenido .card.art'); return c.length === 1 && /Resmas/.test(c[0].textContent); }));
   await t.page.fill('#qInventario', '');
-  await tocar(t.page, '#invSecciones [data-sec="conteo"]');
+  // El conteo lo hace Bodega (Andrés Beltrán); la Jefe solo lo ve
+  log('cambia a Andrés Beltrán (Bodega) para ver «Te toca contar hoy»', await cambiar(t.page, 'asistente'));
+  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="conteo"]');
   log('Conteo: «Te toca contar hoy (8)»: primero la clase A (tóner, botas 42, botas 40 y mouse; lo más viejo primero), luego la B (cable HDMI y chalecos), papel higiénico en Guamal y botas en Bogotá', await hasta(t.page, () => {
     const c = document.querySelector('#invContenido .cuadro-hoy'); if (!c || !/Te toca contar hoy \(8\)/.test(c.textContent)) return false;
     const f = [...c.querySelectorAll('.hoy-lista li')].map(li => [li.querySelector('.abc').textContent, li.querySelector('.hoy-n').childNodes[0].textContent]);
     return f.length === 8 && f.map(x => x.join()).join('|') === 'A,Tóner para impresora|A,Botas de seguridad talla 42|A,Botas de seguridad talla 40|A,Mouse inalámbrico|B,Cable HDMI de 2 m|B,Chalecos reflectivos|A,Papel higiénico|A,Botas de seguridad talla 40' && /nunca contado/.test(c.textContent) && /contado hace 45 días/.test(c.textContent) && /contado hace 200 días/.test(c.textContent); }), await texto(t.page, '#invContenido'));
   log('la tarjeta trae un botón por bodega con cuántos le tocan («Contar en Riohacha (6)», «Contar en Guamal (1)» y «Contar en Bogotá (1)»)', await hasta(t.page, () => { const b = [...document.querySelectorAll('#invContenido .cuadro-hoy [data-accion="contarhoy"]')]; return b.length === 3 && /Contar en Riohacha \(6\)/.test(b[0].textContent) && /Contar en Guamal \(1\)/.test(b[1].textContent) && /Contar en Bogotá \(1\)/.test(b[2].textContent); }));
   await t.page.screenshot({ path: path.join(CAPTURAS, '28-te-toca-contar.png'), fullPage: true });
+  log('vuelve a Carolina Castillo (Jefe)', await cambiar(t.page, 'jefe'));
+  await tocar(t.page, '.tab[data-vista="inventario"]');
   // Tabla de existencias en pantalla ancha (1280 px)
   await t.page.setViewportSize({ width: 1280, height: 860 });
   await t.page.click('#navLateral [data-mod="inventario"][data-sec="existencias"]');
@@ -309,7 +319,7 @@ try {
     return esp.every(x => { const c = cards.find(k => k.querySelector('.card-title').textContent === x.nombre); return !!c && c.textContent.includes(x.n === 1 ? '1 compra' : x.n + ' compras') && c.textContent.includes(x.anio ? cop(x.anio) + ' este año' : 'nada este año'); });
   }, espPv0));
   log('el NIT sale en su chip; el proveedor sin NIT no lo trae', await (async () => { const c = await tarjetasPv(); return c.find(x => x.nombre === 'Ferretería El Faro').chip === '900000001-2' && c.find(x => x.nombre === 'Distribuidora Agua Clara').chip === ''; })());
-  log('arriba hay una sola acción llena: «Agregar proveedor»', await t.page.evaluate(() => { const b = [...document.querySelectorAll('#invContenido .acciones-inv .btn.primary')]; return b.length === 1 && /Agregar proveedor/.test(b[0].textContent); }));
+  log('la Jefe no ve «Agregar proveedor» ni ninguna acción llena arriba (lo hace Compras)', await t.page.evaluate(() => !document.querySelector('#invContenido [data-accion="nuevoprov"]') && document.querySelectorAll('#invContenido .acciones-inv .btn.primary').length === 0));
   await t.page.screenshot({ path: path.join(CAPTURAS, '30-proveedores.png'), fullPage: true });
   await t.page.fill('#qInventario', 'faro');
   log('el buscador deja solo «Ferretería El Faro»', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.tarea').length === 1 && /Faro/.test(document.querySelector('#invContenido .card-title').textContent)));
@@ -328,14 +338,17 @@ try {
     return !!ch && ch.includes(cop(36500)) && /Subió 11 %/.test(ch) && ch.includes('antes ' + cop(33000)) && !!hd && hd.includes(cop(30400)) && /Subió 17 %/.test(hd) && hd.includes('antes ' + cop(26000));
   }), await texto(t.page, '#acCampos .lineas-tabla'));
   log('la ficha lista las compras hechas con su valor y quién la pidió', await hasta(t.page, () => { const li = [...document.querySelectorAll('#acCampos ol.linea li')].map(l => l.textContent); return li.length >= 4 && li.some(l => /Chalecos reflectivos/.test(l) && /pidió Andrés Beltrán/.test(l)); }));
-  log('la Jefe ve «Editar» y no «Borrar»: un proveedor con compras no se borra', await t.page.evaluate(() => !!document.querySelector('#acCampos [data-accion="editprov"]') && !document.querySelector('#acCampos [data-accion="borrarprov"]')));
+  log('la Jefe ve los datos del proveedor sin botones «Editar» ni «Borrar» (los edita Compras)', await t.page.evaluate(() => !document.querySelector('#acCampos [data-accion="editprov"]') && !document.querySelector('#acCampos [data-accion="borrarprov"]')));
   await t.page.screenshot({ path: path.join(CAPTURAS, '31-proveedor-ficha.png') });
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden);
   await t.page.click('#invContenido .card.tarea[data-id="pv-papcentral"]'); await t.page.waitForSelector('#shAccion:not([hidden])');
   log('en Papelería Central cada artículo se compró una sola vez: lo dice y no inventa una subida', await t.page.evaluate(() => { const cop = window.App.cop, f = [...document.querySelectorAll('#acCampos .lineas-tabla tbody tr')].map(r => r.textContent), rs = f.find(x => /Resmas de papel carta/.test(x)), us = f.find(x => /Memorias USB/.test(x)); return !!rs && rs.includes(cop(27000)) && /Una sola compra/.test(rs) && !!us && us.includes(cop(30500)) && /Una sola compra/.test(us); }), await texto(t.page, '#acCampos .lineas-tabla'));
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden);
 
-  // Editar: cambia la nota y queda guardada.
+  // Editar y agregar: ahora lo hace Compras (Fredy Torres).
+  log('cambia a Fredy Torres (Compras) para editar y agregar proveedores', await cambiar(t.page, 'compras'));
+  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="proveedores"]');
+  log('Compras: arriba hay una sola acción llena: «Agregar proveedor»', await hasta(t.page, () => { const b = [...document.querySelectorAll('#invContenido .acciones-inv .btn.primary')]; return b.length === 1 && /Agregar proveedor/.test(b[0].textContent); }));
   await t.page.click('#invContenido .card.tarea[data-id="pv-eqcaribe"]'); await t.page.waitForSelector('#shAccion:not([hidden])');
   await t.page.click('#acCampos [data-accion="editprov"]');
   log('«Editar» abre el formulario con los datos de ese proveedor', await hasta(t.page, () => document.getElementById('acT').textContent === 'Editar proveedor' && document.getElementById('pvNombre').value === 'Equipos del Caribe Ejemplo' && document.getElementById('pvNit').value === '900000009-0'));
@@ -369,7 +382,7 @@ try {
   await t.page.fill('#pvTel', '300 111 2233'); await t.page.fill('#pvCorreo', 'sin-arroba');
   log('un correo sin arroba no pasa', /Ese correo no está bien escrito/.test(await errPv()));
   await t.page.fill('#pvCorreo', 'contacto.laceiba@example.com'); await t.page.fill('#pvContacto', 'Elena Ejemplo'); await t.page.click('#acPrimario');
-  log('con todo bien se agrega: queda a nombre de la Jefe, con su NIT y la fecha de hoy', await hasta(t.page, () => { const ps = Object.values(JSON.parse(localStorage.getItem('__fb_datos')).proveedores); const p = ps.find(x => x.nombre === 'Almacén La Ceiba'); return !!p && p.nit === '900000002-1' && p.telefono === '300 111 2233' && p.correo === 'contacto.laceiba@example.com' && p.por === 'Carolina Castillo' && p.porRol === 'jefe' && /^\d{4}-\d{2}-\d{2}$/.test(p.en); }));
+  log('con todo bien se agrega: queda a nombre de Compras (Fredy Torres), con su NIT y la fecha de hoy', await hasta(t.page, () => { const ps = Object.values(JSON.parse(localStorage.getItem('__fb_datos')).proveedores); const p = ps.find(x => x.nombre === 'Almacén La Ceiba'); return !!p && p.nit === '900000002-1' && p.telefono === '300 111 2233' && p.correo === 'contacto.laceiba@example.com' && p.por === 'Fredy Torres' && p.porRol === 'compras' && /^\d{4}-\d{2}-\d{2}$/.test(p.en); }));
   await t.page.click('#invContenido [data-accion="nuevoprov"]'); await t.page.waitForSelector('#shAccion:not([hidden])');
   await t.page.fill('#pvNombre', 'Distribuciones del Cabo'); await t.page.fill('#pvNit', '900.000.002-1');
   log('el mismo NIT en otro proveedor no se acepta (el de La Ceiba)', /Ese NIT ya lo tiene «Almacén La Ceiba»/.test(await errPv()));
@@ -377,20 +390,21 @@ try {
   log('un NIT con puntos se guarda limpio (900000004-4)', await hasta(t.page, () => { const p = Object.values(JSON.parse(localStorage.getItem('__fb_datos')).proveedores).find(x => x.nombre === 'Distribuciones del Cabo'); return !!p && p.nit === '900000004-4'; }));
   log('la lista ahora tiene 7 y el nuevo sale «Todavía sin compras»', await hasta(t.page, () => { const cs = [...document.querySelectorAll('#invContenido .card.tarea')]; return cs.length === 7 && cs.some(c => /Distribuciones del Cabo/.test(c.textContent) && /Todavía sin compras/.test(c.textContent)); }));
 
-  // Borrar: solo la Jefe y solo si no tiene compras.
+  // Borrar proveedores: ya no lo hace nadie en la app (solo la Jefe de prueba al reiniciar la demo). Compras no lo ve.
   const idCabo = await t.page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('__fb_datos')).proveedores).find(([, p]) => p.nombre === 'Distribuciones del Cabo')[0]);
   await t.page.click(`#invContenido .card.tarea[data-id="${idCabo}"]`); await t.page.waitForSelector('#shAccion:not([hidden])');
-  log('un proveedor sin compras ofrece «Borrar»', await t.page.evaluate(() => !!document.querySelector('#acCampos [data-accion="borrarprov"]')));
-  await t.page.click('#acCampos [data-accion="borrarprov"]'); await hasta(t.page, () => document.getElementById('acT').textContent === 'Borrar proveedor');
-  await t.page.click('#acPrimario');
-  log('al confirmar se borra y quedan 6', await hasta(t.page, id => { const p = JSON.parse(localStorage.getItem('__fb_datos')).proveedores; return !p[id] && Object.keys(p).length === 6; }, idCabo));
+  log('Compras NO ve «Borrar» en un proveedor sin compras (sí «Editar»)', await t.page.evaluate(() => !document.querySelector('#acCampos [data-accion="borrarprov"]') && !!document.querySelector('#acCampos [data-accion="editprov"]')));
+  await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden);
   await tocar(t.page, '#invSecciones [data-sec="resumen"]');
 
-  // --- Existencias como base de datos: bajar, cambiar en Excel, subir con vista previa y guardar ---
-  console.log('2b. Base de datos de Existencias en Excel (Jefe)');
+  // --- Existencias como base de datos: bajar, cambiar en Excel, subir con vista previa y guardar (Bodega) ---
+  console.log('2b. Base de datos de Existencias en Excel (Bodega)');
+  log('cambia a Andrés Beltrán (Bodega)', await cambiar(t.page, 'asistente'));
+  await tocar(t.page, '.tab[data-vista="inventario"]');
   const xlsxEx = (filas, ruta) => t.page.evaluate(async f => { const X = await window.Inventario.cargarXlsx(), l = X.utils.book_new(); X.utils.book_append_sheet(l, X.utils.json_to_sheet(f), 'Existencias'); return X.write(l, { type: 'base64', bookType: 'xlsx' }); }, filas).then(b => fs.writeFileSync(ruta, Buffer.from(b, 'base64')));
   const datosApp = () => t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos')));
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
+  await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]').catch(() => {});
   log('Bodega trae «Descargar base de datos» y «Subir Excel»', await hasta(t.page, () => !!document.querySelector('#invContenido [data-accion="bdexcel"]') && !!document.getElementById('invArchivo')));
   const [descBd] = await Promise.all([t.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), t.page.click('#invContenido [data-accion="bdexcel"]')]);
   log('la base de datos se baja con nombre «Base de datos Bodega …xlsx»', !!descBd && /^Base de datos Bodega .*\.xlsx$/.test(descBd.suggestedFilename()), descBd && descBd.suggestedFilename());
@@ -429,22 +443,21 @@ try {
   ], rutaBd);
   const antesBd = await datosApp();
   await t.page.setInputFiles('#invArchivo', rutaBd);
-  log('al subir el Excel muestra lo que entendió: 2 para agregar, 2 para cambiar, 1 para eliminar, 8 con problema', await hasta(t.page, () => { const x = document.getElementById('invContenido').textContent; return /2 para agregar · 2 para cambiar · 1 para eliminar/.test(x) && /8 con problema/.test(x) && /1 ya estaba igual/.test(x) && /1 fila de ejemplo/.test(x); }), (await texto(t.page, '#invContenido')).slice(0, 400));
-  log('explica cada cambio: el precio, el ajuste de cantidad, el artículo nuevo y que se elimina', await t.page.evaluate(() => { const x = document.getElementById('invContenido').textContent; return /Precio: \$\s?85\.000 → \$\s?90\.000/.test(x) && /Cantidad: 15 → 12 \(ajuste por conteo\)/.test(x) && /Cantidad inicial: 7/.test(x) && /Se elimina el artículo/.test(x) && /Pilas AA/.test(x); }), (await texto(t.page, '#invContenido')).slice(0, 900));
+  log('al subir el Excel muestra lo que entendió: 2 para agregar, 2 para cambiar, 9 con problema (el «Eliminar» ya no lo hace nadie en la app)', await hasta(t.page, () => { const x = document.getElementById('invContenido').textContent; return /2 para agregar · 2 para cambiar · 9 con problema/.test(x) && !/para eliminar/.test(x) && /1 ya estaba igual/.test(x) && /1 fila de ejemplo/.test(x); }), (await texto(t.page, '#invContenido')).slice(0, 400));
+  log('explica cada cambio: el precio, el ajuste de cantidad, el artículo nuevo y que Eliminar no se permite', await t.page.evaluate(() => { const x = document.getElementById('invContenido').textContent; return /Precio: \$\s?85\.000 → \$\s?90\.000/.test(x) && /Cantidad: 15 → 12 \(ajuste por conteo\)/.test(x) && /Cantidad inicial: 7/.test(x) && /Desde el Excel no se eliminan artículos/.test(x) && !/Se elimina el artículo/.test(x) && /Pilas AA/.test(x); }), (await texto(t.page, '#invContenido')).slice(0, 900));
   log('marca el código que no existe, el nombre repetido en la misma bodega (en otra bodega sí se puede), la fórmula, la categoría mala, el máximo menor, la bodega que no existe, el cambio de bodega y la bodega que falta', await t.page.evaluate(() => { const x = document.getElementById('invContenido').textContent; return /El código ar-999 no está en la app/.test(x) && /Ya hay un artículo con ese nombre en la bodega de Riohacha/.test(x) && !/Ya hay un artículo con ese nombre en la bodega de Guamal/.test(x) && /No entendí la bodega «Medell/.test(x) && /no cambia un artículo de bodega/.test(x) && /Falta la bodega/.test(x) && /no puede empezar con/.test(x) && /No entendí la categoría «Cosas»/.test(x) && /El máximo debe ser mayor que el mínimo/.test(x); }));
   await t.page.screenshot({ path: path.join(CAPTURAS, '12-excel-existencias-vista-previa.png'), fullPage: true });
   const duranteVista = await datosApp();
   log('mientras se ve la vista previa no se guarda nada', Object.keys(duranteVista.articulos).length === Object.keys(antesBd.articulos).length && duranteVista.articulos['ar-002'].costo === antesBd.articulos['ar-002'].costo && !!duranteVista.articulos['ar-015']);
   await t.page.click('#invContenido [data-accion="exguardar"]');
-  log('al haber algo que eliminar, la app pregunta antes', await hasta(t.page, () => !document.getElementById('cfSi').closest('[hidden]') && /Eliminar 1 artículo/.test(document.body.textContent)));
-  await t.page.click('#cfSi');
-  log('se guarda y avisa qué quedó hecho', await hasta(t.page, () => !document.querySelector('#invContenido [data-accion="exguardar"]') && /2 agregados, 2 cambiados, 1 eliminado/.test(document.body.textContent)), await texto(t.page, '#toast'));
+  log('con la fila «Eliminar» marcada como problema, la app no pregunta nada y guarda directo', await t.page.evaluate(() => !document.getElementById('cfSi') || !!document.getElementById('cfSi').closest('[hidden]')));
+  log('se guarda y avisa qué quedó hecho', await hasta(t.page, () => !document.querySelector('#invContenido [data-accion="exguardar"]') && /2 agregados, 2 cambiados/.test(document.body.textContent)), await texto(t.page, '#toast'));
   const despBd = await datosApp(), pilas = Object.entries(despBd.articulos).find(([, a]) => a.nombre === 'Pilas AA');
   log('el precio cambió y los demás datos de ese artículo quedaron igual', despBd.articulos['ar-002'].costo === 90000 && despBd.articulos['ar-002'].nombre === antesBd.articulos['ar-002'].nombre && despBd.articulos['ar-002'].cantidad === antesBd.articulos['ar-002'].cantidad);
   log('el conteo ajustó la cantidad a 12 y dejó su movimiento de ajuste (-3, saldo 12)', (() => { const a = despBd.articulos['ar-003'], m = despBd.movimientos[a.ultimoMov]; return a.cantidad === 12 && !!m && m.tipo === 'ajuste' && m.cantidad === -3 && m.saldo === 12 && m.articuloId === 'ar-003'; })());
   log('el artículo nuevo quedó con 7, precio 9500 y su movimiento de cantidad inicial', !!pilas && pilas[1].cantidad === 7 && pilas[1].costo === 9500 && pilas[1].categoria === 'Eléctricos' && despBd.movimientos[pilas[1].ultimoMov].motivo === 'inicial' && despBd.movimientos[pilas[1].ultimoMov].articuloId === pilas[0]);
   log('el cambio de precio dejó su ajuste de valor (cantidad 0, con el precio nuevo) y el artículo apunta a él', (() => { const a = despBd.articulos['ar-002'], m = despBd.movimientos[a.ultimoMov]; return !!m && m.tipo === 'ajuste' && m.motivo === 'precio' && m.cantidad === 0 && m.costoUnit === 90000 && m.articuloId === 'ar-002' && /Cambió el precio/.test(m.nota); })());
-  log('se eliminó Papel higiénico y no se borró ningún movimiento (solo se sumaron el ajuste, la cantidad inicial y el cambio de precio)', !despBd.articulos['ar-015'] && Object.keys(despBd.movimientos).length === Object.keys(antesBd.movimientos).length + 3);
+  log('Papel higiénico NO se eliminó (Bodega no borra artículos) y no se borró ningún movimiento (solo se sumaron el ajuste, la cantidad inicial y el cambio de precio)', !!despBd.articulos['ar-015'] && Object.keys(despBd.movimientos).length === Object.keys(antesBd.movimientos).length + 3);
   log('las filas con problema no guardaron nada (sigue 1 sola «Botas de seguridad talla 40» en Riohacha y otra nueva en Guamal, no hay «Cable raro»)', Object.values(despBd.articulos).filter(a => a.nombre === 'Botas de seguridad talla 40' && a.bodega === 'Riohacha').length === 1 && Object.values(despBd.articulos).filter(a => a.nombre === 'Botas de seguridad talla 40' && a.bodega === 'Guamal').length === 1 && !Object.values(despBd.articulos).some(a => /Cable raro|Mal máximo|^=/.test(a.nombre)));
   // Volver a subir el mismo Excel no repite nada. (Se espera un momento a que lleguen los datos nuevos: si la lista se repinta justo mientras se escoge el archivo, el archivo se pierde.)
   await esp(900);
@@ -457,7 +470,7 @@ try {
   fs.writeFileSync(rutaMal, Buffer.from(await t.page.evaluate(() => { const X = window.__x, l = X.utils.book_new(); X.utils.book_append_sheet(l, X.utils.json_to_sheet([{ Color: 'rojo', Peso: 3 }]), 'Otra'); return X.write(l, { type: 'base64', bookType: 'xlsx' }); }), 'base64'));
   await t.page.setInputFiles('#invArchivo', rutaMal);
   log('un Excel que no es de existencias se explica en español y no guarda nada', await hasta(t.page, () => /No encontré los títulos \(Artículo, Categoría, Unidad…\)/.test(document.getElementById('invContenido').textContent)));
-  console.log('2c. Las 3 bodegas y los traslados (Jefe)');
+  console.log('2c. Las 3 bodegas y los traslados (Bodega)');
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
   await t.page.click('#invContenido [data-accion="exdescartar"]').catch(() => {});
   log('la sección se llama «Bodega» y trae el filtro de las 3 bodegas (Todas, Riohacha, Guamal y Bogotá)', await hasta(t.page, () => document.querySelector('#invSecciones [data-sec="existencias"]').textContent.trim() === 'Bodega' && [...document.querySelectorAll('#invContenido .chip[data-sub="bodega"]')].map(c => c.dataset.val).join() === 'todas,Riohacha,Guamal,Bogotá'));
@@ -499,19 +512,17 @@ try {
   await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-007"]');
   log('el detalle de una compra muestra cómo va (historial)', await hasta(t.page, () => !document.getElementById('shAccion').hidden && document.querySelectorAll('#acCampos .linea li').length >= 3 && /Recibido en bodega/.test(document.getElementById('acCampos').textContent)));
   await t.page.keyboard.press('Escape');
-  await tocar(t.page, '#invSecciones [data-sec="hacer"]');
+  log('cambia de nuevo a Carolina Castillo (Jefe)', await cambiar(t.page, 'jefe'));
+  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="hacer"]');
   await tocar(t.page, '.tab[data-vista="vehiculos"]');
   await esp(900);
   log('Vehículos: tablero con 6 disponibles, 0 en uso, 4 novedades sin revisar y 4 «documentos y mantenimientos» (2 documentos mal y 2 mantenimientos por hacer)', await hasta(t.page, () => document.querySelectorAll('#sumVehiculos .sum').length === 4) && (await cifra(t.page, 'sumVehiculos', 0)) === 6 && (await cifra(t.page, 'sumVehiculos', 1)) === 0 && (await cifra(t.page, 'sumVehiculos', 2)) === 4 && (await cifra(t.page, 'sumVehiculos', 3)) === 4 && /Documentos y mantenimientos/.test(await texto(t.page, '#sumVehiculos')), await texto(t.page, '#sumVehiculos'));
-  log('Vehículos: a la Jefe le tocan los viajes, las 4 novedades por revisar (con el rayón) y los 2 documentos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /Viajes de reuniones \(2\)/.test(x) && /Novedades por revisar \(4\)/.test(x) && /Rayón/.test(x) && /Documentos por vencer o vencidos \(2\)/.test(x); }), await texto(t.page, '#vehContenido'));
-  log('Vehículos: al entrar la Jefe se crea el aviso de cada documento para Jefe y Transporte, no Bodega (una sola vez)', await hasta(t.page, () => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).avisos).filter(k => k.startsWith('doc-')).length === 4));
-  // Plan de mantenimiento por km o fecha (Fase 9)
-  log('Vehículos: a la Jefe le toca «Mantenimientos por hacer (2)»: el DEF 456 ya tocaba (va primero) y el ABC 123 está por tocar', await hasta(t.page, () => { const s = [...document.querySelectorAll('#vehContenido .section-label')].find(x => /Mantenimientos por hacer \(2\)/.test(x.textContent)); if (!s) return false; const c = [...s.nextElementSibling.querySelectorAll('.card')]; return c.length === 2 && /DEF 456/.test(c[0].textContent) && /Toca ya: se pasó 300 km/.test(c[0].textContent) && /ABC 123/.test(c[1].textContent) && /Pronto: faltan 90 km/.test(c[1].textContent) && c.every(x => !!x.querySelector('[data-accion="mttohecho"]')); }), await t.page.evaluate(() => { const s = [...document.querySelectorAll('#vehContenido .section-label')].find(x => /Mantenimientos por hacer/.test(x.textContent)); return s ? s.textContent + ' || ' + [...s.nextElementSibling.querySelectorAll('.card')].map(c => c.textContent.replace(/\s+/g, ' ')).join(' ## ') : 'sin sección'; }));
-  // Tanqueos y costo por carro (Fase 10), con los datos de ejemplo todavía sin tocar
+  log('Vehículos: a la Jefe le tocan las 4 novedades por revisar (con el rayón), no las salidas ni los mantenimientos operativos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /Novedades por revisar \(4\)/.test(x) && /Rayón/.test(x) && !/Mantenimientos por hacer/.test(x); }), await texto(t.page, '#vehContenido'));
+  // Tanqueos y costo por carro (Fase 10), con los datos de ejemplo todavía sin tocar (Jefe: solo ver, sin botón «Registrar tanqueo»)
   await tocar(t.page, '#vehSecciones [data-sec="tanqueos"]');
   log('«Tanqueos» lista los últimos 40 de los 60 de ejemplo (el más nuevo primero) y avisa que hay 3 con consumo raro, el primero el del ABC 123', await hasta(t.page, () => { const c = document.querySelectorAll('#vehContenido .list .card'), x = document.getElementById('vehContenido').textContent; return c.length === 40 && /3 tanqueos con consumo raro/.test(x) && /ABC 123/.test(c[0].textContent) && /Consumo raro: \d+ % menos de lo normal/.test(c[0].textContent) && /Rindió 16,0 km por galón/.test(c[0].textContent); }), await texto(t.page, '#vehContenido'));
   log('solo los tanques llenos que cierran un tramo dicen lo que rindieron (32 de 40), los 5 que no llenaron el tanque lo dicen y el consumo raro reciente sale marcado', await hasta(t.page, () => { const c = [...document.querySelectorAll('#vehContenido .list .card')]; return c.filter(x => /Rindió/.test(x.textContent)).length === 32 && c.filter(x => /no llenó el tanque/.test(x.textContent)).length === 5 && c.filter(x => /Consumo raro:/.test(x.textContent)).length === 1; }));
-  log('la Jefe ve el botón «Registrar tanqueo» y cada tanqueo trae la foto del recibo', await hasta(t.page, () => !!document.querySelector('#vehContenido [data-accion="tanqueo"]') && [...document.querySelectorAll('#vehContenido .list .card')].every(x => !!x.querySelector('img.nov-foto'))));
+  log('la Jefe NO ve el botón «Registrar tanqueo» y cada tanqueo trae la foto del recibo', await hasta(t.page, () => !document.querySelector('#vehContenido [data-accion="tanqueo"]') && [...document.querySelectorAll('#vehContenido .list .card')].every(x => !!x.querySelector('img.nov-foto'))));
   await t.page.screenshot({ path: path.join(CAPTURAS, '22-tanqueos.png'), fullPage: true });
   await tocar(t.page, '#vehSecciones [data-sec="resumen"]');
   log('Resumen: el costo total del mes es novedades + mantenimientos hechos + combustible (lo recalculo aparte, desde los datos)', await hasta(t.page, () => { const App = window.App, d = App.S.datos, ini = App.hoyISO().slice(0, 8) + '01', en = f => String(f || '').slice(0, 10) >= ini;
@@ -524,7 +535,11 @@ try {
     const c = [...box.querySelectorAll('button.bf-btn[data-det]')], tot = k => parseInt((k.querySelector('.bf-v').textContent.split('·')[0] || '').replace(/\D/g, ''), 10) || 0;
     return c.length === 7 && c.every((k, i) => i === 0 || tot(c[i - 1]) >= tot(k)) && c.every(k => { const placa = (k.querySelector('.bf-n').textContent.match(/[A-Z]{3}\s?\d{3}/) || [''])[0], v = d.vehiculos.find(x => x.placa === placa); return !!v && k.textContent.includes('Combustible ' + App.cop(d.tanqueos.filter(x => x.vehiculoId === v.id && String(x.fecha).slice(0, 10) >= ini).reduce((q, x) => q + x.valor, 0))); }); }), await texto(t.page, '#vehContenido'));
   await t.page.screenshot({ path: path.join(CAPTURAS, '23-costo-por-carro.png'), fullPage: true });
-  await tocar(t.page, '#vehSecciones [data-sec="hacer"]');
+  // Plan de mantenimiento por km o fecha (Fase 9): lo opera Transporte (Wilson Muñoz)
+  log('cambia a Wilson Muñoz (Transporte) para registrar mantenimientos del plan', await cambiar(t.page, 'carros'));
+  await tocar(t.page, '.tab[data-vista="vehiculos"]'); await tocar(t.page, '#vehSecciones [data-sec="hacer"]');
+  log('Vehículos: a Transporte le tocan «Documentos por vencer o vencidos (2)» y «Mantenimientos por hacer (2)» (DEF 456 va primero)', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent, s = [...document.querySelectorAll('#vehContenido .section-label')].find(y => /Mantenimientos por hacer \(2\)/.test(y.textContent)); if (!s) return false; const c = [...s.nextElementSibling.querySelectorAll('.card')]; return /Documentos por vencer o vencidos \(2\)/.test(x) && c.length === 2 && /DEF 456/.test(c[0].textContent) && /Toca ya: se pasó 300 km/.test(c[0].textContent) && /ABC 123/.test(c[1].textContent) && /Pronto: faltan 90 km/.test(c[1].textContent) && c.every(z => !!z.querySelector('[data-accion="mttohecho"]')); }), await texto(t.page, '#vehContenido'));
+  log('Vehículos: al entrar Transporte se crea el aviso de cada documento para Jefe y Transporte, no Bodega (una sola vez)', await hasta(t.page, () => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).avisos).filter(k => k.startsWith('doc-')).length === 4));
   const abiertaV = () => t.page.waitForSelector('#shVeh:not([hidden])');
   const hoyApp = await t.page.evaluate(() => window.App.hoyISO());
   await t.page.click('#vehContenido [data-accion="mttohecho"][data-id="ve-def456"]'); await abiertaV();
@@ -573,6 +588,8 @@ try {
   await quitarTarea('Rotación de llantas');
   await hasta(t.page, () => !document.getElementById('shVeh').hidden && /Plan de mantenimiento \(1\)/.test(document.getElementById('veCampos').textContent)); await esp(600);
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
+  log('cambia a Carolina Castillo (Jefe)', await cambiar(t.page, 'jefe'));
+  await tocar(t.page, '.tab[data-vista="vehiculos"]');
   await tocar(t.page, '#vehSecciones [data-sec="hacer"]');
   await tocar(t.page, '#vehSecciones [data-sec="carros"]');
   log('Vehículos: 7 carros con placa, el SOAT por vencer y la técnico-mecánica vencida', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return document.querySelectorAll('#vehContenido .card .placa').length === 7 && /SOAT: vence en 12 días/.test(x) && /Técnico-mecánica: venció hace 5 días/.test(x) && /En taller/.test(x); }), await texto(t.page, '#vehContenido'));
@@ -734,17 +751,15 @@ try {
   log('Conductor pide una linterna: queda en sus pedidos', await hasta(t.page, () => document.getElementById('shAccion').hidden && /Tus pedidos de material \(2\)/.test(document.getElementById('invContenido').textContent)));
   const solNueva = await t.page.evaluate(() => Object.values(JSON.parse(localStorage.getItem('__fb_datos')).solicitudes).find(s => s.paraQue === 'Revisar llantas de noche'));
   log('el pedido se guardó con quién lo pide y en espera', solNueva && solNueva.pide === 'Oscar Farfán' && solNueva.pideRol === 'conductor' && solNueva.estado === 'pendiente' && solNueva.articuloId === 'ar-018', JSON.stringify(solNueva));
-  console.log('4a. Gerente general (Oscar): ve todo a detalle y autoriza lo grande y lo que pide la Coordinadora');
+  console.log('4a. Gerente general (Oscar: resumen simple y autoriza lo grande) y Administrador (Andrea: ve todo sin operar)');
   log('cambia a Oscar Muñoz (Gerente)', await cambiar(t.page, 'gerente'));
   await tocar(t.page, '.tab[data-vista="inicio"]');
   await esp(900);
-  log('el Gerente ve 7 cifras: agotados o bajos, por autorizar (1), en curso, sin autorizar, actas de equipos, documentos de carros y próximas reuniones', (await t.page.locator('#sumInicio .sum').count()) === 7 && /SOAT o técnico-mecánica/.test(await texto(t.page, '#sumInicio')) && (await cifra(t.page, 'sumInicio', 1)) === 1 && /Compras en curso/.test(await texto(t.page, '#sumInicio')) && /Próximas reuniones/.test(await texto(t.page, '#sumInicio')), await texto(t.page, '#sumInicio'));
+  log('el Gerente general ve 1 cifra (compras que le toca autorizar), resumen simple sin Panorama', (await t.page.locator('#sumInicio .sum').count()) === 1 && (await cifra(t.page, 'sumInicio', 0)) === 1 && /Compras que te toca autorizar/.test(await texto(t.page, '#sumInicio')) && await t.page.evaluate(() => document.getElementById('inicioPanorama').hidden && !document.getElementById('inicioGerente').hidden), await texto(t.page, '#sumInicio'));
   log('el Gerente ve todos los módulos (ninguno con candado)', (await t.page.locator('#modulosLista .modulo.bloqueado').count()) === 0);
   await tocar(t.page, '.tab[data-vista="inventario"]');
-  log('Inventario del Gerente: Resumen, Consultar, Compras, Proveedores, Existencias y Pedidos (sin tareas, movimientos ni conteo)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,compras,proveedores,existencias,solicitudes'));
+  log('Inventario del Gerente: solo Resumen (sin Consultar, Proveedores, Existencias ni tablas)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen'));
   log('el Gerente también pide material (botón «Pedir material» a la vista), igual que lo permiten las reglas', await t.page.locator('#btnPedirMaterial').isVisible());
-  await tocar(t.page, '#invSecciones [data-sec="proveedores"]');
-  log('el Gerente ve los proveedores y lo que se les ha comprado, sin botón para agregar', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.tarea').length >= 5 && !document.querySelector('#invContenido [data-accion="nuevoprov"]') && /Aquí ves a quién se le compra/.test(document.getElementById('invContenido').textContent)));
   await tocar(t.page, '#invSecciones [data-sec="resumen"]');
   log('el Gerente general SÍ pide material (las reglas ya lo dejan) y además puede «Hacer una compra» (nace autorizada)', await t.page.locator('#btnPedirMaterial').isVisible() && await t.page.locator('#btnPedirCompra').isVisible() && (await texto(t.page, '#btnPedirCompraTxt')) === 'Hacer una compra');
   log('en el Resumen le toca autorizar solo los portátiles de Ángel (más de 5 millones, ya pasados por la Coordinadora): no la de Carlos ni la de Ana', await hasta(t.page, () => /Te toca a ti \(1\)/.test(document.getElementById('invContenido').textContent) && document.querySelectorAll('#invContenido [data-accion="autorizar"]').length === 1 && !!document.querySelector('#invContenido [data-accion="autorizar"][data-id="co-009"]') && /Cambiar el monto|El monto lo cambia el Gerente general/.test(document.getElementById('invContenido').textContent)));
@@ -752,27 +767,33 @@ try {
   await t.page.click('#invContenido [data-accion="autorizar"][data-id="co-009"]');
   await t.page.waitForSelector('#shAccion:not([hidden])'); await t.page.click('#acPrimario');
   log('el Gerente general autoriza los portátiles: pasa a Compras con aviso a Compras y a la Coordinadora', await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')); const c = d.compras['co-009']; return c.estado === 'autorizado' && c.autoriza === 'Oscar Muñoz' && c.autorizaJefe === 'Mauricio Giraldo' && c.historial.some(h => h.texto === 'El Gerente general autorizó la compra' && h.por === 'Oscar Muñoz') && Object.values(d.avisos).some(a => a.para === 'compras' && /autorizó comprar 2 unidades de Portátiles/.test(a.texto)) && Object.values(d.avisos).some(a => a.para === 'coordcompras' && /Gerente general autorizó la compra/.test(a.titulo)); }));
+  await tocar(t.page, '.tab[data-vista="vehiculos"]');
+  log('Vehículos del Gerente: solo Resumen (sin Consultar, Reportes ni listas)', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen'));
+
+  log('cambia a Andrea Rincón (Administrador) para revisar todo a detalle sin operar', await cambiar(t.page, 'admin'));
+  await tocar(t.page, '.tab[data-vista="inventario"]');
+  log('el Administrador ve Existencias, Movimientos, Pedidos, Compras, Proveedores, Resumen y Consultar en solo lectura (sin botones de bodega ni pedir)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen,consultar' && document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
-  log('el Gerente ve las existencias sin botones de bodega', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.art').length === Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).articulos).length && !document.querySelector('#invContenido [data-accion="nuevoart"], #invContenido [data-accion="entrada"]')));
+  log('el Administrador ve las existencias sin botones de bodega', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.art').length === Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).articulos).length && !document.querySelector('#invContenido [data-accion="nuevoart"], #invContenido [data-accion="entrada"]')));
   await t.page.click('#invContenido [data-accion="verart"][data-id="ar-004"]');
-  log('el detalle del artículo no muestra movimientos sueltos y el único botón es «Pedir de este artículo»', await hasta(t.page, () => !document.getElementById('shAccion').hidden && /Hay/.test(document.getElementById('acCampos').textContent) && !/Últimos movimientos/.test(document.getElementById('acCampos').textContent) && [...document.querySelectorAll('#acCampos [data-accion]')].every(x => x.dataset.accion === 'pedirmat')));
+  log('el detalle del artículo en solo ver no trae botones operativos (solo Kárdex y los filtros del historial)', await hasta(t.page, () => !document.getElementById('shAccion').hidden && [...document.querySelectorAll('#acCampos [data-accion]')].every(x => ['kardex', 'historden', 'histotras'].includes(x.dataset.accion))));
   await t.page.keyboard.press('Escape');
   await tocar(t.page, '#invSecciones [data-sec="compras"]');
-  log('el Gerente ve las compras a detalle pero no registra compras', await hasta(t.page, () => document.querySelectorAll('#invContenido [data-accion="vercompra"]').length > 0 && !document.querySelector('#invContenido [data-accion="sinaut"]')));
+  log('el Administrador ve las compras a detalle pero no registra compras', await hasta(t.page, () => document.querySelectorAll('#invContenido [data-accion="vercompra"]').length > 0 && !document.querySelector('#invContenido [data-accion="sinaut"]')));
   await tocar(t.page, '#invSecciones [data-sec="solicitudes"]');
-  log('el Gerente ve los pedidos de material de todos', await hasta(t.page, () => /Jorge Ibarra/.test(document.getElementById('invContenido').textContent) && !document.querySelector('#invContenido [data-accion="entregar"]')));
+  log('el Administrador ve los pedidos de material de todos', await hasta(t.page, () => /Jorge Ibarra/.test(document.getElementById('invContenido').textContent) && !document.querySelector('#invContenido [data-accion="entregar"]')));
 
   await tocar(t.page, '.tab[data-vista="vehiculos"]');
-  log('Vehículos del Gerente: Resumen, Consultar, Reportes, Carros, Novedades y Tanqueos, con el costo del mes', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,reportes,carros,novedades,tanqueos' && /Costo de novedades este mes/.test(document.getElementById('vehContenido').textContent) && /Costo total de los carros este mes/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
+  log('Vehículos del Administrador: Resumen, Consultar, Reportes, Carros, Novedades y Tanqueos, con el costo del mes', await hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,reportes,carros,novedades,tanqueos' && /Costo de novedades este mes/.test(document.getElementById('vehContenido').textContent) && /Costo total de los carros este mes/.test(document.getElementById('vehContenido').textContent)), await texto(t.page, '#vehContenido'));
   await tocar(t.page, '#vehSecciones [data-sec="reportes"]');
   await t.page.click('#vehContenido [data-periodo="todo"]');
   await t.page.click('#vehContenido [data-agrupar="todo"]');   // «Todo junto»: se ven «Por carro» y «Por conductor»
-  log('Reportes del Gerente: por carro (7), por conductor y salidas con km recorridos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return document.querySelectorAll('#vehContenido .card[data-accion="ver"]').length === 7 && /Por conductor/.test(x) && /Oscar Farfán/.test(x) && /Hernán Brito/.test(x) && /Salidas y llegadas \(42\)/.test(x) && /100 km en/.test(x) && /30 km en/.test(x) && !/todavía no llega/.test(x); }), await texto(t.page, '#vehContenido'));
-  log('Reportes del Gerente: trae el costo total de los carros y, en cada carro, el combustible, lo que rinde (ABC 123: 27,9 km por galón) y el total', await hasta(t.page, () => { const c = [...document.querySelectorAll('#vehContenido .card[data-accion="ver"]')], abc = c.find(x => /ABC 123/.test(x.textContent)); return /Costo total de los carros/.test(document.getElementById('vehContenido').textContent) && !!abc && /27,9 km por galón/.test(abc.textContent) && /Combustible \$/.test(abc.textContent) && /Total \$/.test(abc.textContent) && c.every(x => /Total \$/.test(x.textContent)); }), await texto(t.page, '#vehContenido'));
+  log('Reportes: por carro (7), por conductor y salidas con km recorridos', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return document.querySelectorAll('#vehContenido .card[data-accion="ver"]').length === 7 && /Por conductor/.test(x) && /Oscar Farfán/.test(x) && /Hernán Brito/.test(x) && /Salidas y llegadas \(42\)/.test(x) && /100 km en/.test(x) && /30 km en/.test(x) && !/todavía no llega/.test(x); }), await texto(t.page, '#vehContenido'));
+  log('Reportes: trae el costo total de los carros y, en cada carro, el combustible, lo que rinde (ABC 123: 27,9 km por galón) y el total', await hasta(t.page, () => { const c = [...document.querySelectorAll('#vehContenido .card[data-accion="ver"]')], abc = c.find(x => /ABC 123/.test(x.textContent)); return /Costo total de los carros/.test(document.getElementById('vehContenido').textContent) && !!abc && /27,9 km por galón/.test(abc.textContent) && /Combustible \$/.test(abc.textContent) && /Total \$/.test(abc.textContent) && c.every(x => /Total \$/.test(x.textContent)); }), await texto(t.page, '#vehContenido'));
   await t.page.screenshot({ path: path.join(CAPTURAS, '06b-reportes-gerente.png'), fullPage: true });
   const [excelVeh] = await Promise.all([t.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), t.page.click('#vehContenido [data-accion="excelveh"]')]);
   if (excelVeh) { const ruta = path.join(CAPTURAS, 'excel-vehiculos.xlsx'); await excelVeh.saveAs(ruta); const hs = await excelInfo(ruta); log('el Excel de vehículos tiene el mismo formato (título, negrillas, cuadros) en sus 6 hojas (con la de Reservas)', hs.length === 6 && hs.every(bienFormado), JSON.stringify(hs.map(h => [h.nombre, bienFormado(h)]))); }
-  log('el Gerente descarga el Excel de vehículos', !!excelVeh && /^Vehiculos .*\.xlsx$/.test(excelVeh.suggestedFilename()), excelVeh ? excelVeh.suggestedFilename() : 'sin descarga');
+  log('el Administrador descarga el Excel de vehículos', !!excelVeh && /^Vehiculos .*\.xlsx$/.test(excelVeh.suggestedFilename()), excelVeh ? excelVeh.suggestedFilename() : 'sin descarga');
   if (excelVeh) { const hs2 = await excelInfo(path.join(CAPTURAS, 'excel-vehiculos.xlsx')); log('el Excel de salidas y llegadas trae la revisión por grupos (críticos y otros, de la salida y de la llegada)', hs2.some(h => ['Críticos (salida)', 'Otros (salida)', 'Críticos (llegada)', 'Otros (llegada)'].every(c => h.titulos.includes(c))), JSON.stringify(hs2.map(h => h.titulos.join('|'))).slice(0, 300)); }
   if (excelVeh) {
     const hs3 = await excelInfo(path.join(CAPTURAS, 'excel-vehiculos.xlsx')), carros = hs3.find(h => h.nombre === 'Carros'), tan = hs3.find(h => h.nombre === 'Tanqueos');
@@ -793,7 +814,7 @@ try {
   else log('el Excel de Reuniones se descarga', false);
   await tocar(t.page, '.tab[data-vista="vehiculos"]'); await esp(200);
   await tocar(t.page, '#vehSecciones [data-sec="novedades"]');
-  log('el Gerente ve las novedades con su foto pero no puede revisarlas ni reportar', await hasta(t.page, () => document.querySelectorAll('#vehContenido .nov-foto').length === 23 && !document.querySelector('#vehContenido [data-accion="revisar"], #vehContenido [data-accion="novedad"]')));
+  log('el Administrador ve las novedades con su foto pero no puede revisarlas ni reportar', await hasta(t.page, () => document.querySelectorAll('#vehContenido .nov-foto').length === 23 && !document.querySelector('#vehContenido [data-accion="revisar"], #vehContenido [data-accion="novedad"]')));
   await tocar(t.page, '.tab[data-vista="inventario"]');
 
   console.log('4b. Compras (Luis): hace las compras');
@@ -1172,7 +1193,7 @@ try {
   await tocar(t.page, '.tab[data-vista="inventario"]');
   log('y en Inventario solo mira: sin botones de pedir', await hasta(t.page, () => document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden && [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,resumen,consultar'));
   await cambiarA('gerente.alejandro.giraldo@example.com'); await tocar(t.page, '.tab[data-vista="inventario"]');
-  log('Alejandro Giraldo (Gerente de Proyectos) tiene el mismo Inventario de Gerente: Resumen, Consultar, Compras, Proveedores, Existencias y Pedidos', (await texto(t.page, '#nombreTop')) === 'Alejandro G.' && (await texto(t.page, '#rolTop')) === 'Gerente · Bogotá' && (await secs()) === 'resumen,consultar,compras,proveedores,existencias,solicitudes', await secs());
+  log('Alejandro Giraldo (Gerente de Proyectos) tiene el mismo Inventario simple de Gerente: solo Resumen', (await texto(t.page, '#nombreTop')) === 'Alejandro G.' && (await texto(t.page, '#rolTop')) === 'Gerente · Bogotá' && (await secs()) === 'resumen', await secs());
   await t.page.screenshot({ path: path.join(CAPTURAS, '09d-gerente-alejandro.png'), fullPage: true });
   console.log('4e. Vehículos por rol: Conductor, Bodega y Jefe');
   const dat = () => t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos')));
@@ -1278,6 +1299,7 @@ try {
   log('la hoja de vida del ABC 123 dice «Combustible (17 tanqueos)», cuánto rinde y el botón «Registrar tanqueo», sin el costo en pesos', await hasta(t.page, () => { const x = document.getElementById('veCampos').textContent; return /Combustible \(17 tanqueos\)/.test(x) && /Rinde[\s\S]{0,12}\d+,\d km por galón/.test(x) && !!document.querySelector('#veCampos [data-accion="tanqueo"]') && !/Costo este mes/.test(x); }), await texto(t.page, '#veCampos'));
   await t.page.screenshot({ path: path.join(CAPTURAS, '24-hoja-combustible.png'), fullPage: true });
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
+  await tocar(t.page, '.tab[data-vista="vehiculos"]');
   await tocar(t.page, '#vehSecciones [data-sec="hacer"]');
   await t.page.click('#vehContenido [data-accion="salida"][data-viaje="ne-002"]'); await abiertaVeh();
   log('la salida del viaje es con Oscar (el conductor asignado al carro)', /Comunidad Ejemplo Norte/.test(await texto(t.page, '#veSub')) && !(await t.page.$('#vsCond')));
@@ -1347,6 +1369,7 @@ try {
   await tocar(t.page, '#vehSecciones [data-sec="carros"]'); await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]'); await abiertaVeh();
   log('en la hoja de vida de un carro disponible Transporte tampoco tiene «Registrar salida» (sí «Actualizar SOAT y técnico»)', await t.page.evaluate(() => !document.querySelector('#veCampos [data-accion="salida"], #veCampos [data-accion="llegada"]') && !!document.querySelector('#veCampos [data-accion="docs"]')));
   await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
+  await tocar(t.page, '.tab[data-vista="vehiculos"]');
   await tocar(t.page, '#vehSecciones [data-sec="hacer"]');
   await t.page.click('#vehContenido [data-accion="aprobares"][data-id="rs-001"]'); await abiertaVeh();
   log('al aprobar un pedido de Bogotá solo ofrece carros libres de Bogotá ese día (ABC 123 y MNO 345) y pone como conductor al que tiene asignado el carro (Oscar en el ABC 123)', await t.page.evaluate(() => { const o = [...document.querySelectorAll('#vrVeh option')].map(x => x.value).sort(); const c = document.getElementById('vrCond'); return o.join() === 've-abc123,ve-mno345' && c.value === 'Oscar Farfán' && c.options.length === 1; }));
@@ -1394,13 +1417,13 @@ try {
   await t.page.click('#veCampos [data-accion="estado"][data-id="ve-def456"]');
   await hasta(t.page, () => /salió del taller/.test(document.getElementById('veT').textContent));
   log('y cuando sale del taller queda disponible', await guardarVeh() && await hasta(t.page, () => JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-def456'].estado === 'disponible'));
+  await t.page.click('#veCampos [data-accion="docs"][data-id="ve-def456"]'); await abiertaVeh();
+  const tecnoNueva = await t.page.evaluate(() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return d.toISOString().slice(0, 10); });
+  await t.page.fill('#vdTecno', tecnoNueva);
+  log('Transporte actualiza la técnico-mecánica del DEF 456 y sale de los vencidos', await guardarVeh() && (await dat()).vehiculos['ve-def456'].tecno === tecnoNueva && (await tocar(t.page, '#vehSecciones [data-sec="hacer"]'), true) && await hasta(t.page, () => /Documentos por vencer o vencidos \(1\)/.test(document.getElementById('vehContenido').textContent)));
   await hasta(t.page, () => !document.getElementById('shVeh').hidden); await t.page.keyboard.press('Escape');
   log('cambia a Carolina Castillo (Jefe)', await cambiar(t.page, 'jefe'));
   await tocar(t.page, '.tab[data-vista="vehiculos"]'); await tocar(t.page, '#vehSecciones [data-sec="hacer"]');
-  await t.page.click('#vehContenido [data-accion="docs"][data-id="ve-def456"]'); await abiertaVeh();
-  const tecnoNueva = await t.page.evaluate(() => { const d = new Date(); d.setFullYear(d.getFullYear() + 1); return d.toISOString().slice(0, 10); });
-  await t.page.fill('#vdTecno', tecnoNueva);
-  log('la Jefe actualiza la técnico-mecánica del DEF 456 y sale de los vencidos', await guardarVeh() && (await dat()).vehiculos['ve-def456'].tecno === tecnoNueva && await hasta(t.page, () => /Documentos por vencer o vencidos \(1\)/.test(document.getElementById('vehContenido').textContent)));
   await t.page.click('#vehContenido [data-accion="revisar"][data-id="no-001"]'); await abiertaVeh();
   await t.page.fill('#vrNota', 'Se pulió en el taller');
   log('la Jefe revisa el rayón y quedan 3 novedades por revisar (las que nadie ha visto todavía)', await guardarVeh() && (await dat()).novedades['no-001'].revisada === true && await hasta(t.page, () => /Novedades por revisar \(3\)/.test(document.getElementById('vehContenido').textContent)));
@@ -1538,7 +1561,7 @@ try {
   await t.page.keyboard.press('Escape');
   log('cambia a Ricardo (Gerente)', await cambiar(t.page, 'gerente'));
   await tocar(t.page, '.tab[data-vista="equipos"]');
-  log('el Gerente ve Resumen, Consultar, Equipos, Actas y Personas, sin botones', await hasta(t.page, () => [...document.querySelectorAll('#eqSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,consultar,equipos,actas,personas' && document.getElementById('eqBotones').hidden && document.getElementById('btnNuevoEq').hidden && /Actas este mes/.test(document.getElementById('eqContenido').textContent)));
+  log('el Gerente ve solo Resumen en Equipos, sin botones', await hasta(t.page, () => [...document.querySelectorAll('#eqSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen' && document.getElementById('eqBotones').hidden && document.getElementById('btnNuevoEq').hidden && /Actas este mes/.test(document.getElementById('eqContenido').textContent)));
   await tocar(t.page, '.tab[data-vista="inicio"]');
 
   log('cambia de nuevo a Fredy Torres', await cambiar(t.page, 'compras'));
@@ -1551,10 +1574,7 @@ try {
   await tocar(t.page, '.tab[data-vista="inventario"]');
   log('el Gerente que no es general solo ve: sin «Te toca a ti», sin botón de monto y con el aviso de quién autoriza', await hasta(t.page, () => { const x = document.getElementById('invContenido').textContent; return /Solo ves/.test(x) && /Coordinador de compras/.test(x) && /Gerente general/.test(x) && !/Te toca a ti/.test(x) && !document.querySelector('#invContenido [data-accion="autorizar"], #invContenido [data-accion="monto"]'); }), await texto(t.page, '#invContenido'));
   log('para él el botón dice «Pedir una compra» (no «Hacer»: su compra no nace autorizada)', (await texto(t.page, '#btnPedirCompraTxt')) === 'Pedir una compra');
-  await tocar(t.page, '#invSecciones [data-sec="compras"]');
-  await abrirHojaInv('#invContenido [data-accion="vercompra"][data-id="co-001"]');
-  log('en el detalle de una compra por autorizar no puede autorizar ni rechazar', await t.page.evaluate(() => !document.querySelector('#acCampos [data-accion="autorizar"], #acCampos [data-accion="rechazar"]')));
-  await t.page.keyboard.press('Escape');
+  log('el Gerente tampoco tiene pestaña de Compras para aprobar o comprar: solo Resumen del mes y «Lo mío» (lo que él mismo pidió)', ['resumen', 'resumen,hacer'].includes(await secs()), await secs());
   await abrirHojaInv('#btnPedirCompra');
   await t.page.fill('#acQue', 'Sillas para la sala de juntas'); await t.page.fill('#acCant', '4'); await t.page.fill('#acValor', '1600000'); await t.page.fill('#acPara', 'Para la sala de juntas');
   await enviarHoja();
@@ -1582,12 +1602,9 @@ try {
   log('cambia a Oscar Muñoz (Gerente general)', await cambiar(t.page, 'gerente'));
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="resumen"]');
   log('al Gerente general le toca lo que pidió la Coordinadora (y solo eso)', await hasta(t.page, id => /Te toca a ti \(1\)/.test(document.getElementById('invContenido').textContent) && document.querySelectorAll('#invContenido [data-accion="autorizar"]').length === 1 && !!document.querySelector(`#invContenido [data-accion="autorizar"][data-id="${id}"]`), cc.id));
-  await tocar(t.page, '#invSecciones [data-sec="compras"]');
-  await abrirHojaInv('#invContenido [data-accion="vercompra"][data-id="co-001"]');
-  log('pero él puede decidir cualquier pedido sin esperar (aquí unas botas): el botón está en el detalle', await t.page.evaluate(() => !!document.querySelector('#acCampos [data-accion="autorizar"]') && !!document.querySelector('#acCampos [data-accion="rechazar"]')));
-  await t.page.click('#acCampos [data-accion="autorizar"]');
-  await t.page.waitForSelector('#shAccion:not([hidden])'); await enviarHoja();
-  log('el Gerente general autoriza las botas directo: queda «autorizado» sin pasar por la Coordinadora', await hasta(t.page, () => { const c = JSON.parse(localStorage.getItem('__fb_datos')).compras['co-001']; return c.estado === 'autorizado' && c.autoriza === 'Oscar Muñoz' && !c.autorizaJefe && c.historial.some(h => h.texto === 'El Gerente general autorizó la compra'); }));
+  await abrirHojaInv(`#invContenido [data-accion="autorizar"][data-id="${cc.id}"]`);
+  await enviarHoja();
+  log('el Gerente general autoriza el escritorio de la Coordinadora directo: queda «autorizado»', await hasta(t.page, id => { const c = JSON.parse(localStorage.getItem('__fb_datos')).compras[id]; return c.estado === 'autorizado' && c.autoriza === 'Oscar Muñoz' && c.historial.some(h => h.texto === 'El Gerente general autorizó la compra'); }, cc.id));
 
   console.log('5. Reiniciar los datos (solo Jefe)');
   await t.page.click('#btnPersona'); await t.page.waitForSelector('#shPersona:not([hidden])');
@@ -1636,8 +1653,12 @@ try {
     await t.page.fill('#qInventario', ''); await hasta(t.page, () => document.querySelectorAll('#invContenido .card.mov').length === 50);
     await t.page.click('#invContenido .chip[data-sub="bodMov"][data-val="todas"]');
     await secInv('existencias'); await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]');
+    // Entregar es de Bodega (Andrés Beltrán): la Jefe solo ve
+    log('cambia a Andrés Beltrán (Bodega) para entregar el pedido', await cambiar(t.page, 'asistente'));
+    await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
     // Qué hay que hacer: la tarea del pedido de botas (Riohacha agotada, Bogotá con 10)
     await secInv('hacer');
+    await t.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]'); await esp(200);   // Bodega empieza en la bodega de su sede (Bogotá)
     const tarea = await t.page.evaluate(() => { const b = document.querySelector('#invContenido [data-accion="entregar"][data-id="so-006"]'), c = b && b.closest('.card'); return c ? { texto: c.textContent.replace(/\s+/g, ' '), botones: [...c.querySelectorAll('button')].map(x => x.textContent.trim()) } : null; });
     log('la tarea del pedido so-006 dice «En Bogotá hay 10 pares» y trae el botón «Entregar desde Bogotá»', !!tarea && /En Bogotá hay 10 pares/.test(tarea.texto) && tarea.botones.includes('Entregar desde Bogotá'), JSON.stringify(tarea));
     // Entregar desde otra bodega: sin motivo da error; con motivo baja la de Bogotá y no toca la de Riohacha
@@ -1680,7 +1701,7 @@ try {
     await secInv('hacer');
     const mio = await t.page.evaluate(() => ({ txt: [...document.querySelectorAll('#invContenido .card.tarea')].map(c => c.textContent.replace(/\s+/g, ' ')).find(x => /Botas de seguridad talla 40/.test(x)) || '', acc: [...document.querySelectorAll('#invContenido [data-accion]')].map(b => b.dataset.accion).filter(a => ['entregar', 'noentregar', 'traer', 'recibir', 'pedir'].includes(a)) }));
     log('quien solo pide ve «Salió de Bogotá» en su pedido y ningún botón de entregar ni de traer', /Salió de Bogotá/.test(mio.txt) && mio.acc.length === 0, JSON.stringify(mio));
-    log('cambia a Carolina Castillo (Jefe) otra vez', await cambiar(t.page, 'jefe'));
+    log('cambia a Fredy Torres (Compras): hace las compras y ve a qué bodega van', await cambiar(t.page, 'compras'));
     await tocar(t.page, '.tab[data-vista="inventario"]');
     // Compras: la bodega a la vista, el filtro y la línea de una compra nueva
     await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
@@ -1693,7 +1714,7 @@ try {
     await t.page.click('#invContenido .chip[data-sub="bodCom"][data-val="todas"]');
     await t.page.click('#btnPedirCompra'); await hojaAb();
     await t.page.selectOption('#acVa', 'si'); await t.page.selectOption('#acArt', 'ar-018'); await esp(200); await t.page.click('#acPrimario'); await hojaCerrada();
-    const cN = Object.values((await datosApp()).compras).find(c => c.que === 'Linterna recargable' && c.pide === 'Carolina Castillo');
+    const cN = Object.values((await datosApp()).compras).find(c => c.que === 'Linterna recargable' && c.pide === 'Fredy Torres');
     log('una compra nueva de un artículo de Bogotá guarda la bodega en su línea', !!cN && cN.lineas.length === 1 && cN.lineas[0].bodega === 'Bogotá' && cN.lineas[0].articuloId === 'ar-018', JSON.stringify(cN));
     // Compra recibida en otra bodega (compra creada aquí)
     await t.page.evaluate(() => window.nube.lote([['set', 'compras', 'co-p8', { que: 'Botas de seguridad talla 40', cantidad: 6, unidad: 'pares', categoria: 'EPP', valorAprox: 510000, paraQue: 'Reponer la bodega', proyecto: 'Proyecto Costa Norte', pide: 'Andrés Beltrán', pideRol: 'asistente', autoriza: 'Mauricio Giraldo', autorizaJefe: '', estado: 'comprado', proveedor: 'Ferretería El Faro', valorReal: 480000, fechaPedido: '2026-11-10', fechaCompra: '2026-11-12', entregadoA: '', motivoRechazo: '', articuloId: 'ar-001', factura: '', revisada: false, historial: [{ fecha: '2026-11-10T10:00:00.000Z', texto: 'Pidió la compra', por: 'Andrés Beltrán' }],
@@ -1707,6 +1728,12 @@ try {
     const odoc = await t.page.$('#ordenDoc'); if (odoc) await odoc.screenshot({ path: path.join(CAPTURAS, '40-orden-compra-bodega.png') });
     await t.page.emulateMedia({ media: 'screen' });
     await t.page.evaluate(() => { const i = document.getElementById('impresion'); if (i) i.remove(); document.body.classList.remove('imprimiendo'); });
+    // Recibir en bodega es de Bodega (Andrés Beltrán)
+    await cerrarHoja();
+    log('cambia a Andrés Beltrán (Bodega) para recibir la compra', await cambiar(t.page, 'asistente'));
+    await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
+    await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
+    await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-p8"]'); await hojaAb();
     await t.page.click('#acCampos [data-accion="recibir"]'); await hasta(t.page, () => !!document.getElementById('acBodLlego'));
     await t.page.selectOption('#acBodLlego', 'Bogotá'); await esp(200);
     await t.page.screenshot({ path: path.join(CAPTURAS, '37-recibir-otra-bodega.png') });
@@ -1718,6 +1745,8 @@ try {
     await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-p8"]'); await hojaAb();
     log('el cuadro de la compra dice «llegó a Bogotá» y no dice «faltan»', await hasta(t.page, () => { const x = document.getElementById('acCampos').textContent; return /llegó a Bogotá/.test(x) && !/faltan/.test(x); }));
     await cerrarHoja();
+    log('vuelve a Fredy Torres (Compras) para pedir el artículo nuevo', await cambiar(t.page, 'compras'));
+    await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
     // Artículo nuevo desde la compra: se pide «Sí» + «Artículo nuevo» + bodega, y el artículo nace al recibir la compra
     const grande = d => Object.entries(d.articulos).map(([id, a]) => Object.assign({ id }, a));
     await secInv('compras');
@@ -1752,7 +1781,7 @@ try {
     log('al recibir se crea «Cascos blancos» en Guamal (5 unidades, EPP, mínimo 1, máximo 5, sin estante ni código, a 20.000 c/u, proveedor de la compra)', aCas.length === 1 && aCas[0].bodega === 'Guamal' && aCas[0].cantidad === 5 && aCas[0].unidad === 'unidades' && aCas[0].categoria === 'EPP' && aCas[0].minimo === 1 && aCas[0].maximo === 5 && aCas[0].ubicacion === '' && !aCas[0].codigo && aCas[0].costo === 20000 && aCas[0].proveedor === 'Ferretería El Faro' && dCas.compras[cCas.id].estado === 'recibido' && dCas.compras[cCas.id].articuloId === '', JSON.stringify(aCas));
     log('su movimiento es una entrada «compra» en Guamal con la compra, el costo, el saldo y «partes», y sin lineaArticuloId', mCas.length === 1 && mCas[0].articuloId === aCas[0].id && mCas[0].tipo === 'entrada' && mCas[0].motivo === 'compra' && mCas[0].bodega === 'Guamal' && mCas[0].cantidad === 5 && mCas[0].saldo === 5 && mCas[0].costoUnit === 20000 && JSON.stringify(mCas[0].partes) === '[{"i":0,"cantidad":5}]' && !('lineaArticuloId' in mCas[0]) && !('bodegaPedida' in mCas[0]) && aCas[0].ultimoMov === Object.entries(dCas.movimientos).find(([, m]) => m.compraId === cCas.id)[0], JSON.stringify(mCas));
     const hCas = dCas.compras[cCas.id].historial.map(h => h.texto).pop(), avCas = Object.values(dCas.avisos).find(a => a.titulo === 'Llegó tu compra' && /Cascos blancos/.test(a.texto));
-    log('el historial de la compra y el aviso a quien la pidió dicen que se creó el artículo nuevo en la bodega de Guamal', /^Artículo nuevo creado en la bodega de Guamal: 5 unidades/.test(hCas) && !!avCas && avCas.para === 'jefe' && /bodega de Guamal \(artículo nuevo creado\)/.test(avCas.texto), JSON.stringify([hCas, avCas]));
+    log('el historial de la compra y el aviso a quien la pidió dicen que se creó el artículo nuevo en la bodega de Guamal', /^Artículo nuevo creado en la bodega de Guamal: 5 unidades/.test(hCas) && !!avCas && avCas.para === 'compras' && /bodega de Guamal \(artículo nuevo creado\)/.test(avCas.texto), JSON.stringify([hCas, avCas]));
     await secInv('compras'); await elegirFiltro(t.page, '#invContenido', '.chip[data-sub="compras"][data-val="todas"]'); await esp(250);
     await t.page.click('#invContenido [data-accion="vercompra"][data-id="' + cCas.id + '"]'); await hojaAb();
     log('el cuadro de la compra cuenta la línea nueva (5 unidades recibidas) y no dice «faltan»', await hasta(t.page, () => { const x = document.getElementById('acCampos').querySelector('.cuadro-compra').textContent; return /5 unidades/.test(x) && !/faltan|No va a bodega/.test(x); }));
@@ -1792,8 +1821,7 @@ try {
     await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-p10"]'); await hojaAb();
     log('el cuadro de esa compra muestra las 2 líneas recibidas y no dice «faltan»', await hasta(t.page, () => { const x = document.getElementById('acCampos').querySelector('.cuadro-compra').textContent; return /3 unidades/.test(x) && /2 rollos/.test(x) && !/faltan/.test(x); }));
     await cerrarHoja();
-    log('cambia a Carolina Castillo (Jefe) otra vez', await cambiar(t.page, 'jefe'));
-    await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
+    // Sigue Bodega (Andrés Beltrán)
     // Historial del artículo y texto malicioso en el porqué
     await t.page.evaluate(() => { const ops = []; for (let i = 0; i < 40; i++) ops.push(['set', 'movimientos', 'mo-h' + i, { articuloId: 'ar-006', articulo: 'Tapabocas', tipo: i % 3 ? 'salida' : 'entrada', motivo: i % 3 ? 'entrega' : 'compra', cantidad: 1, saldo: 5, persona: 'Persona ' + i, proyecto: 'Oficina', nota: '', motivoBodega: i === 3 ? '<img src=x onerror="window.__h=1">' : '', compraId: '', solicitudId: '', por: 'Andrés Beltrán', porRol: 'asistente', fecha: new Date(Date.now() - (i + 30) * 86400000).toISOString(), bodega: 'Riohacha', costoUnit: 18000, valor: 18000, valorSaldo: 90000 }]); return window.nube.lote(ops); });
     await esp(400); await secInv('existencias');
@@ -1814,6 +1842,8 @@ try {
     await t.page.click('#acCampos [data-accion="traer"]'); await esp(300);
     log('«Traer de Bogotá» abre el traslado ya llenado: destino Riohacha y una cantidad lista', await hasta(t.page, () => /Trasladar a otra bodega/.test(document.getElementById('acT').textContent) && /Botas de seguridad talla 40/.test(document.getElementById('acSub').textContent) && document.getElementById('acDest').value === 'Riohacha' && Number(document.getElementById('acCant').value) >= 1));
     await cerrarHoja();
+    log('cambia a Carolina Castillo (Jefe) para ver el Panorama y el Resumen', await cambiar(t.page, 'jefe'));
+    await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
     // Resumen: una tarjeta por bodega y el filtro Bogotá cambia el valor
     await secInv('panorama');
     log('el Panorama trae las 3 tarjetas por bodega', await hasta(t.page, () => [...document.querySelectorAll('#invContenido .card-bodega')].map(c => c.dataset.bodega).join() === 'Riohacha,Guamal,Bogotá'));
@@ -1839,6 +1869,8 @@ try {
     if (dxK) { const ruta = path.join(CAPTURAS, 'excel-kardex-bodegas.xlsx'); await dxK.saveAs(ruta); const hs = await excelInfo(ruta); log('el Excel del kárdex trae la columna Bodega y su título dice «(Bodega Bogotá)»', hs.length === 1 && hs[0].titulos.includes('Bodega') && /^Kárdex: Botas de seguridad talla 40 \(Bodega Bogotá\)$/.test(hs[0].titulo) && hs[0].filas.every(f => f[hs[0].titulos.indexOf('Bodega')] === 'Bogotá'), JSON.stringify([hs[0].titulo, hs[0].titulos])); }
     else log('el Excel del kárdex se descarga', false, 'sin descarga');
     await cerrarHoja();
+    log('cambia a Andrés Beltrán (Bodega) para contar', await cambiar(t.page, 'asistente'));
+    await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
     // Un conteo en Bogotá deja ajustes de Bogotá y no toca las otras bodegas
     await secInv('conteo');
     const ajRioAntes = Object.values((await datosApp()).movimientos).filter(m => m.motivo === 'conteo' && m.bodega === 'Riohacha').length;
@@ -1868,7 +1900,7 @@ try {
     await t.page.evaluate(() => window.nube.lote([['borrar', 'movimientos', 'mo-viejo'], ['borrar', 'solicitudes', 'so-viejo']]));
     log('cambia a Oscar Muñoz (Gerente general)', await cambiar(t.page, 'gerente'));
     await tocar(t.page, '.tab[data-vista="inventario"]'); await secInv('resumen');
-    log('el Gerente ve las tarjetas por bodega en el Resumen y no ve la sección Movimientos', await hasta(t.page, () => document.querySelectorAll('#invContenido .card-bodega').length === 3 && !document.querySelector('#invSecciones [data-sec="movimientos"]')));
+    log('el Gerente ve su Resumen del mes simple y no ve la sección Movimientos ni tarjetas por bodega', await hasta(t.page, () => /Resumen del mes/.test(document.getElementById('invContenido').textContent) && !document.querySelector('#invSecciones [data-sec="movimientos"]') && document.querySelectorAll('#invContenido .card-bodega').length === 0));
     log('cambia a Carolina Castillo (Jefe) otra vez', await cambiar(t.page, 'jefe'));
   }
 
@@ -1907,7 +1939,9 @@ try {
     const tm = await titulosH();
     log('«Mantenimiento y llantas» del DEF 456 trae la novedad de la llanta y el cambio de aceite', tm.some(x => /^Novedad: /.test(x)) && tm.some(x => /^Mantenimiento hecho: Cambio de aceite/.test(x)) && tm.every(x => /^(Novedad|Mantenimiento|Plan de mantenimiento)/.test(x)), JSON.stringify(tm));
     await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
-    // Un tanqueo nuevo aparece arriba del historial y no escribe en la hoja de vida del carro
+    // Un tanqueo nuevo aparece arriba del historial y no escribe en la hoja de vida del carro (Transporte)
+    log('cambia a Wilson Muñoz (Transporte) para registrar un tanqueo y revisar el historial', await cambiar(t.page, 'carros'));
+    await tocar(t.page, '.tab[data-vista="vehiculos"]'); await esp(400); await tocar(t.page, '#vehSecciones [data-sec="carros"]');
     await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]'); await abiertaVeh();
     const h1 = (await datosApp()).vehiculos['ve-abc123'].historial.length;
     await t.page.click('#veCampos [data-accion="tanqueo"]'); await abiertaVeh();
@@ -1924,12 +1958,12 @@ try {
       log('el Excel del historial del carro baja con sus hojas «Historial» y «Quién lo ha tenido», con formato y todos los registros', /^Historial ABC 123 .*\.xlsx$/.test(dxH.suggestedFilename()) && hs.map(h => h.nombre).join() === 'Historial,Quién lo ha tenido' && hs.every(bienFormado) && h0.filas.length === tN.length && h0.filas.some(f => /^Salió con Oscar Farfán/.test(f[2])) && hs[1].filas.some(f => f[0] === 'Oscar Farfán'), JSON.stringify(hs.map(h => [h.nombre, h.filas.length])));
     } else log('el Excel del historial del carro se descarga', false, 'sin descarga');
     await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
-    // El Gerente lo ve, pero sin botones para cambiar nada
-    log('cambia a Oscar Muñoz (Gerente general)', await cambiar(t.page, 'gerente'));
+    // El Administrador lo ve, pero sin botones para cambiar nada
+    log('cambia a Andrea Rincón (Administrador)', await cambiar(t.page, 'admin'));
     await tocar(t.page, '.tab[data-vista="vehiculos"]'); await esp(400); await tocar(t.page, '#vehSecciones [data-sec="carros"]');
     await t.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]'); await abiertaVeh(); await esp(300);
     const gB = await t.page.evaluate(() => ({ acc: [...document.querySelectorAll('#veCampos [data-accion]')].map(b => b.dataset.accion).filter(a => !['ver', 'lineafiltro', 'lineaorden', 'excelhist'].includes(a)), hist: /Historial completo/.test(document.getElementById('veCampos').textContent) && /Quién lo ha tenido/.test(document.getElementById('veCampos').textContent) }));
-    log('el Gerente ve el historial completo y «Quién lo ha tenido», sin botones de acción (solo filtros y Excel)', gB.hist && gB.acc.length === 0, JSON.stringify(gB));
+    log('el Administrador ve el historial completo y «Quién lo ha tenido», sin botones de acción (solo filtros y Excel)', gB.hist && gB.acc.length === 0, JSON.stringify(gB));
     await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shVeh').hidden);
     log('cambia a Carolina Castillo (Jefe) otra vez', await cambiar(t.page, 'jefe'));
   }
@@ -1990,11 +2024,11 @@ try {
   await t.page.click('#btnPersona'); await t.page.waitForSelector('#shPersona:not([hidden])');
   log('la Jefe de prueba tampoco tiene «Personas y permisos» (su clave es pública)', !(await visible(t.page, '#ajustesGente')));
   await t.page.keyboard.press('Escape');
-  // Jeiler crea a mano en Firebase el primer código de Jefe (así lo haría en la consola).
-  await t.page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')); d.codigosDireccion = { 'JEF-PRUE-BA23': { rol: 'jefe', activo: true, por: 'consola', en: new Date().toISOString() }, 'GER-PRUE-BA23': { rol: 'gerente', activo: true, por: 'consola', en: new Date().toISOString() } }; localStorage.setItem('__fb_datos', JSON.stringify(d)); });
+  // Jeiler crea a mano en Firebase los códigos de dirección (Administrador, Jefe y Gerente, así lo haría en la consola).
+  await t.page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')); d.codigosDireccion = { 'ADN-PRUE-BA23': { rol: 'admin', activo: true, por: 'consola', en: new Date().toISOString() }, 'JEF-PRUE-BA23': { rol: 'jefe', activo: true, por: 'consola', en: new Date().toISOString() }, 'GER-PRUE-BA23': { rol: 'gerente', activo: true, por: 'consola', en: new Date().toISOString() } }; localStorage.setItem('__fb_datos', JSON.stringify(d)); });
   await salir();
 
-  // --- La primera Jefe: clave de 10 o más, correo confirmado ---
+  // --- La primera Jefe: clave de 10 o más, correo confirmado, ya NO maneja cuentas ---
   await crearCuenta('jefa.real@ejemplo.test', 'corta-123', { nombre: 'Jefa Real', codigo: 'JEF-PRUE-BA23' });
   await t.page.screenshot({ path: path.join(CAPTURAS, '08a-entrada-crear-cuenta.png'), fullPage: true });
   log('una clave de menos de 10 caracteres no se acepta', await hasta(t.page, () => /10 caracteres/.test(document.getElementById('ctErr').textContent) && !document.getElementById('ctErr').hidden));
@@ -2009,9 +2043,15 @@ try {
   await confirmar('jefa.real@ejemplo.test');
   log('al confirmar el correo, el código de Jefe la deja entrar como Jefe', await enApp('Jefe'));
   log('el código de Jefe se gastó (sirve una sola vez)', !((await fb()).codigosDireccion || {})['JEF-PRUE-BA23']);
-  log('la Jefe con cuenta propia no tiene «Reiniciar los datos de prueba»', await (async () => { await t.page.click('#btnPersona'); await t.page.waitForSelector('#shPersona:not([hidden])'); const r = !(await visible(t.page, '#ajustesJefe')); await t.page.keyboard.press('Escape'); return r; })());
-  log('el panel «Personas y permisos» no se descarga hasta que la Jefe lo abre', await t.page.evaluate(() => !window.Gente && ![...document.scripts].some(s => /gente\.js/.test(s.src))));
-  log('la Jefe abre «Personas y permisos»', await abrirPanel());
+  log('la Jefe con cuenta propia no tiene «Reiniciar los datos de prueba» ni «Personas y permisos»', await (async () => { await t.page.click('#btnPersona'); await t.page.waitForSelector('#shPersona:not([hidden])'); const r = !(await visible(t.page, '#ajustesJefe')) && !(await visible(t.page, '#ajustesGente')); await t.page.keyboard.press('Escape'); return r; })());
+  await salir();
+
+  // --- El Administrador: entra con código de consola ADN y maneja «Personas y permisos» ---
+  await crearCuenta('admin.real@ejemplo.test', 'clave-admin-12345', { nombre: 'Admin Real', codigo: 'ADN-PRUE-BA23' });
+  await pideConfirmar(); await confirmar('admin.real@ejemplo.test');
+  log('al confirmar el correo, el código ADN lo deja entrar como Administrador y se gasta', await enApp('Administrador') && !((await fb()).codigosDireccion || {})['ADN-PRUE-BA23'], JSON.stringify([await texto(t.page, '#rolTop'), Object.keys((await fb()).codigosDireccion || {})]));
+  log('el panel «Personas y permisos» no se descarga hasta que el Administrador lo abre', await t.page.evaluate(() => !window.Gente && ![...document.scripts].some(s => /gente\.js/.test(s.src))));
+  log('el Administrador abre «Personas y permisos»', await abrirPanel());
   log('al abrirlo se descarga una sola vez y queda listo', await t.page.evaluate(() => !!window.Gente && [...document.scripts].filter(s => /gente\.js/.test(s.src)).length === 1));
   log('el panel trae el Excel, las personas, los códigos y la seguridad', await t.page.evaluate(() => { const x = document.getElementById('genteCuerpo').textContent; return /Descargar plantilla/.test(x) && /Subir Excel/.test(x) && /Personas registradas/.test(x) && /Códigos por rol/.test(x) && /Personas de prueba: encendidas/.test(x); }));
 
@@ -2023,7 +2063,7 @@ try {
     const ruta = path.join(CAPTURAS, 'plantilla-descPlantillada.xlsx'); await descPlantilla.saveAs(ruta); const hs = await excelInfo(ruta), p = hs.find(h => h.nombre === 'Personas');
     log('la plantilla trae las hojas Personas, Ayuda, Roles y una de listas oculta', ['Personas', 'Ayuda', 'Roles', 'Listas'].every(n => hs.some(h => h.nombre === n)) && hs.find(h => h.nombre === 'Listas').oculta && !p.oculta, JSON.stringify(hs.map(h => h.nombre)));
     log('la hoja Personas tiene título en negrilla, columnas en negrilla con color y cuadros, y la primera fila fija', !!p && bienFormado(p) && p.titulo === 'Plantilla de personas' && p.titulos.join() === 'Nombre,Correo,Rol,Equipos,Inventario,Vehículos,Reuniones,Permisos extra,Estado', JSON.stringify(p && p.titulos));
-    log('trae a la Jefe que ya está (Ya registrada) y 2 filas de ejemplo, y debajo filas vacías con cuadros', !!p && p.filas.some(f => /jefa\.real@ejemplo\.test/.test(f[1]) && f[8] === 'Ya registrada') && p.filas.filter(f => /^Ejemplo/.test(f[8])).length === 2 && p.filas.filter(f => f.every(x => x === '')).length >= 10);
+    log('trae al Administrador y a la Jefe que ya están (Ya registrada) y 2 filas de ejemplo, y debajo filas vacías con cuadros', !!p && p.filas.some(f => /admin\.real@ejemplo\.test/.test(f[1]) && f[8] === 'Ya registrada') && p.filas.some(f => /jefa\.real@ejemplo\.test/.test(f[1]) && f[8] === 'Ya registrada') && p.filas.filter(f => /^Ejemplo/.test(f[8])).length === 2 && p.filas.filter(f => f.every(x => x === '')).length >= 10);
     log('Rol, Equipos, Inventario, Vehículos, Reuniones y Permisos extra tienen lista desplegable', await t.page.evaluate(async b64 => { const E = await window.Excel.cargar(), wb = new E.Workbook(); await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer); const ws = wb.getWorksheet('Personas'), fila = ws.rowCount; return [3, 4, 5, 6, 7, 8].every(c => { const v = ws.getCell(fila, c).dataValidation; return v && v.type === 'list'; }) && !ws.getCell(fila, 1).dataValidation; }, fs.readFileSync(ruta).toString('base64')));
     plantillaBajada = ruta;
   }
@@ -2040,7 +2080,7 @@ try {
   ], rutaXlsx);
   await t.page.setInputFiles('#genteArchivo', rutaXlsx);
   log('al subir el Excel muestra lo que entendió: 4 listas y 4 con problema', await hasta(t.page, () => /4 listas para guardar/.test(document.getElementById('genteCuerpo').textContent) && /4 con problema/.test(document.getElementById('genteCuerpo').textContent)), await texto(t.page, '#genteCuerpo'));
-  log('marca el correo repetido, el rol que no entiende y el nombre con fórmula', await t.page.evaluate(() => { const x = document.getElementById('genteCuerpo').textContent; return /repetido en el Excel/.test(x) && /No entendí el rol «Presidente»/.test(x) && /no puede empezar con/.test(x) && /Los Gerentes y las Jefes se crean desde la consola de Firebase/.test(x); }));
+  log('marca el correo repetido, el rol que no entiende y el nombre con fórmula', await t.page.evaluate(() => { const x = document.getElementById('genteCuerpo').textContent; return /repetido en el Excel/.test(x) && /No entendí el rol «Presidente»/.test(x) && /no puede empezar con/.test(x) && /Los Administradores, Gerentes y Jefes se crean desde la consola de Firebase/.test(x); }));
   log('todavía no guardó nada', !Object.keys((await fb()).invitaciones || {}).length);
   log('el cargo «Coord. Compras» del Excel es Coordinador de compras (no Compras) y el nivel «Coordina compras» se entiende', await t.page.evaluate(() => { const r = window.Gente.entender([{ Nombre: 'Coral Compras', Correo: 'coral.compras@ejemplo.test', Cargo: 'Coord. Compras', Inventario: 'Coordina compras' }, { Nombre: 'Carlos Compras', Correo: 'carlos.compras@ejemplo.test', Cargo: 'Auxiliar Compras', Inventario: 'Hace las compras' }]); return r[0].rol === 'coordcompras' && r[0].permisos.inventario === 'coordina' && !r[0].errores.length && r[1].rol === 'compras' && r[1].permisos.inventario === 'compra' && !r[1].errores.length; }));
   await t.page.screenshot({ path: path.join(CAPTURAS, '07-panel-excel.png'), fullPage: true });
@@ -2100,20 +2140,20 @@ try {
   await t.page.fill('#ctCorreo', 'mario.prueba@ejemplo.test'); await t.page.click('#ctOlvide');
   log('«Olvidé mi clave» manda el correo de cambio de clave', await hasta(t.page, () => JSON.parse(localStorage.getItem('__fb_correos') || '[]').some(c => c.tipo === 'clave' && c.correo === 'mario.prueba@ejemplo.test')));
 
-  // --- La Jefe cambia permisos por persona, pausa y apaga las personas de prueba ---
-  await entrarCuenta('jefa.real@ejemplo.test', 'clave-jefa-12345'); await enApp('Jefe'); await abrirPanel();
+  // --- El Administrador cambia permisos por persona, pausa y apaga las personas de prueba ---
+  await entrarCuenta('admin.real@ejemplo.test', 'clave-admin-12345'); await enApp('Administrador'); await abrirPanel();
   const uidBruno = pBruno.id, uidMario = (await perfilDe('mario.prueba@ejemplo.test')).id, uidGerardo = (await perfilDe('gerardo.direccion@ejemplo.test')).id;
-  log('la Jefe ve a las personas registradas', await hasta(t.page, () => /Bruno Bodega/.test(document.getElementById('genteCuerpo').textContent) && /Mario Prueba/.test(document.getElementById('genteCuerpo').textContent) && /Nora Admin/.test(document.getElementById('genteCuerpo').textContent)));
+  log('el Administrador ve a las personas registradas', await hasta(t.page, () => /Bruno Bodega/.test(document.getElementById('genteCuerpo').textContent) && /Mario Prueba/.test(document.getElementById('genteCuerpo').textContent) && /Nora Admin/.test(document.getElementById('genteCuerpo').textContent)));
   log('al Gerente no se le cambia nada desde la app', await t.page.evaluate(i => !document.querySelector(`#genteCuerpo [data-g="rol"][data-id="${i}"]`) && !document.querySelector(`#genteCuerpo [data-g="pausar"][data-id="${i}"]`) && !document.querySelector(`#genteCuerpo [data-g="permiso"][data-id="${i}"]`), uidGerardo));
   log('cada persona (no Gerente) trae un nivel para cada módulo', await t.page.evaluate(i => ['equipos', 'inventario', 'vehiculos', 'reuniones'].every(m => !!document.getElementById(`pm-${i}-${m}`)), uidBruno));
   await t.page.selectOption(`#pm-${uidBruno}-inventario`, 'ver');
-  log('la Jefe le pone a Bruno «Inventario: solo ver» y queda guardado junto al de Equipos', await hasta(t.page, i => { const p = JSON.parse(localStorage.getItem('__fb_datos')).usuarios[i].permisos; return p && p.inventario === 'ver' && p.equipos === 'ver'; }, uidBruno));
+  log('el Administrador le pone a Bruno «Inventario: solo ver» y queda guardado junto al de Equipos', await hasta(t.page, i => { const p = JSON.parse(localStorage.getItem('__fb_datos')).usuarios[i].permisos; return p && p.inventario === 'ver' && p.equipos === 'ver'; }, uidBruno));
   await t.page.waitForTimeout(250);   // el panel termina de guardar el cambio anterior antes de aceptar otro
   await t.page.selectOption(`#pm-${uidBruno}-equipos`, '');
   log('«Como su rol» le quita el permiso de Equipos y deja el otro', await hasta(t.page, i => { const p = JSON.parse(localStorage.getItem('__fb_datos')).usuarios[i].permisos; return p && p.inventario === 'ver' && !('equipos' in p); }, uidBruno));
   await t.page.waitForTimeout(250);   // el panel termina de guardar el cambio anterior antes de aceptar otro
   await t.page.selectOption(`#pm-${uidBruno}-inventario`, '');
-  log('la Jefe le devuelve a Bruno «Inventario: como su rol» (Bodega)', await hasta(t.page, i => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).usuarios[i].permisos || {}).length === 0, uidBruno));
+  log('el Administrador le devuelve a Bruno «Inventario: como su rol» (Bodega)', await hasta(t.page, i => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).usuarios[i].permisos || {}).length === 0, uidBruno));
   const uidNora = (await perfilDe('nora.admin@ejemplo.test')).id;
   await t.page.waitForTimeout(250);   // el panel termina de guardar el cambio anterior antes de aceptar otro
   await t.page.selectOption(`#pm-${uidNora}-inventario`, 'ver');
@@ -2123,7 +2163,7 @@ try {
   log('también le marca «También hace y recibe compras»', await hasta(t.page, i => JSON.stringify(JSON.parse(localStorage.getItem('__fb_datos')).usuarios[i].extras) === '["compra"]', uidBruno));
   await t.page.screenshot({ path: path.join(CAPTURAS, '07b-permisos-por-persona.png'), fullPage: true });
   await t.page.click(`#genteCuerpo [data-g="pausar"][data-id="${uidMario}"]`); await t.page.click('#cfSi');
-  log('la Jefe pausa el acceso de Mario', await hasta(t.page, i => JSON.parse(localStorage.getItem('__fb_datos')).usuarios[i].activo === false, uidMario));
+  log('el Administrador pausa el acceso de Mario', await hasta(t.page, i => JSON.parse(localStorage.getItem('__fb_datos')).usuarios[i].activo === false, uidMario));
   // --- La misma plantilla, con una persona nueva agregada, se vuelve a subir: solo se guarda lo nuevo ---
   const rutaIda = path.join(CAPTURAS, 'plantilla-con-nueva.xlsx');
   fs.writeFileSync(rutaIda, Buffer.from(await t.page.evaluate(async b64 => {
@@ -2143,10 +2183,10 @@ try {
   await t.page.evaluate(() => { document.getElementById('genteCodigos').open = true; });
   await t.page.click('#genteCuerpo [data-g="crear"][data-rol="logistica"]');
   const codLog = await (async () => (await hasta(t.page, () => !!document.querySelector('#genteCuerpo [data-g="copiar"][data-id^="LOG-"]'))) ? t.page.evaluate(() => document.querySelector('#genteCuerpo [data-g="copiar"][data-id^="LOG-"]').dataset.id) : '')();
-  log('la Jefe crea el código de Logística (LOG-XXXX-XXXX)', /^LOG-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(codLog), codLog);
-  log('la Jefe no ve cómo crear códigos de Jefe ni de Gerente (esos se crean en la consola)', await t.page.evaluate(() => !document.querySelector('#genteCuerpo [data-g="crear"][data-rol="jefe"], #genteCuerpo [data-g="crear"][data-rol="gerente"], #genteCuerpo [data-g="cambiar"][data-rol="jefe"], #genteCuerpo [data-g="cambiar"][data-rol="gerente"]')));
+  log('el Administrador crea el código de Logística (LOG-XXXX-XXXX)', /^LOG-[A-Z2-9]{4}-[A-Z2-9]{4}$/.test(codLog), codLog);
+  log('el Administrador no ve cómo crear códigos de Administrador, Jefe ni de Gerente (esos se crean en la consola)', await t.page.evaluate(() => !document.querySelector('#genteCuerpo [data-g="crear"][data-rol="admin"], #genteCuerpo [data-g="crear"][data-rol="jefe"], #genteCuerpo [data-g="crear"][data-rol="gerente"], #genteCuerpo [data-g="cambiar"][data-rol="admin"], #genteCuerpo [data-g="cambiar"][data-rol="jefe"], #genteCuerpo [data-g="cambiar"][data-rol="gerente"]')));
   await t.page.click('#genteCuerpo [data-g="pruebas"]'); await t.page.click('#cfSi');
-  log('la Jefe apaga las personas de prueba y queda guardado', await hasta(t.page, () => { const a = (JSON.parse(localStorage.getItem('__fb_datos')).ajustesApp || {}).seguridad; return a && a.personasPrueba === false && /Personas de prueba: apagadas/.test(document.getElementById('genteCuerpo').textContent); }));
+  log('el Administrador apaga las personas de prueba y queda guardado', await hasta(t.page, () => { const a = (JSON.parse(localStorage.getItem('__fb_datos')).ajustesApp || {}).seguridad; return a && a.personasPrueba === false && /Personas de prueba: apagadas/.test(document.getElementById('genteCuerpo').textContent); }));
   await t.page.click('#genteCuerpo [data-g="pruebas"]'); await t.page.click('#cfSi');
   log('y las vuelve a encender', await hasta(t.page, () => (JSON.parse(localStorage.getItem('__fb_datos')).ajustesApp || {}).seguridad.personasPrueba === true));
   await t.page.keyboard.press('Escape'); await salir();
@@ -2179,17 +2219,17 @@ try {
   log('al confirmar entra como Logística', await enApp('Logística'));
   await t.page.click('#btnPersona'); await t.page.waitForSelector('#shPersona:not([hidden])'); await t.page.click('#btnSalir'); await hasta(t.page, () => !document.getElementById('vEntrada').hidden);
 
-  // --- Plantillas de rol y auditoría de permisos (la Jefe con cuenta propia) ---
+  // --- Plantillas de rol y auditoría de permisos (el Administrador con cuenta propia) ---
   console.log('5b2. Plantillas de rol y auditoría de permisos');
-  await entrarCuenta('jefa.real@ejemplo.test', 'clave-jefa-12345'); await enApp('Jefe'); await abrirPanel();
-  const uidJefa = (await perfilDe('jefa.real@ejemplo.test')).id, uidCon = (await perfilDe('con.codigo@ejemplo.test')).id;
+  await entrarCuenta('admin.real@ejemplo.test', 'clave-admin-12345'); await enApp('Administrador'); await abrirPanel();
+  const uidAdmin = (await perfilDe('admin.real@ejemplo.test')).id, uidJefa = (await perfilDe('jefa.real@ejemplo.test')).id, uidCon = (await perfilDe('con.codigo@ejemplo.test')).id;
   const bd = async col => Object.entries((await fb())[col] || {}).map(([id, d]) => Object.assign({ id }, d));
   // Se marca con un clic de JavaScript: en una hoja con barra de botones fija abajo, un clic con el mouse puede caer sobre la barra.
   const marcar = sel => t.page.evaluate(q => { const x = document.querySelector(q); if (x && !x.checked) x.click(); }, sel);
   log('el panel trae la sección «Plantillas de rol» con «Nueva plantilla» y «Ver historial de cambios»', await hasta(t.page, () => /Plantillas de rol/.test(document.getElementById('genteCuerpo').textContent) && !!document.querySelector('#genteCuerpo [data-g="plnueva"]') && !!document.querySelector('#genteCuerpo [data-g="historial"]')));
   await t.page.click('#genteCuerpo [data-g="plnueva"]');
   log('«Nueva plantilla» abre la hoja con nombre, rol base, un nivel por módulo y la descripción', await hasta(t.page, () => !document.getElementById('shGenteAcc').hidden && !!document.getElementById('plNombre') && !!document.getElementById('plRol') && !!document.getElementById('plDesc') && ['equipos', 'inventario', 'vehiculos', 'reuniones'].every(m => !!document.getElementById('plm-' + m))));
-  log('el rol base no ofrece Jefe ni Gerente', await t.page.evaluate(() => !Array.from(document.querySelectorAll('#plRol option')).some(o => ['jefe', 'gerente'].includes(o.value))));
+  log('el rol base no ofrece Administrador, Jefe ni Gerente', await t.page.evaluate(() => !Array.from(document.querySelectorAll('#plRol option')).some(o => ['admin', 'jefe', 'gerente'].includes(o.value))));
   await t.page.fill('#plNombre', 'ab'); await t.page.click('#genteAccOk');
   log('con un nombre de 2 letras no guarda y lo dice', await hasta(t.page, () => !document.getElementById('genteAccErr').hidden && /mínimo 3/.test(document.getElementById('genteAccErr').textContent)) && (await bd('plantillasRol')).length === 0);
   await t.page.fill('#plNombre', 'Almacenista de prueba'); await t.page.selectOption('#plRol', 'asistente');
@@ -2205,7 +2245,7 @@ try {
   log('no deja repetir el nombre de otra plantilla (sin importar mayúsculas)', await hasta(t.page, () => /Ya hay otra plantilla/.test(document.getElementById('genteAccErr').textContent)) && (await bd('plantillasRol')).length === 1);
   await t.page.click('#genteAccCerrar'); await hasta(t.page, () => document.getElementById('shGenteAcc').hidden);
   await t.page.click(`#genteCuerpo [data-g="plaplicar"][data-id="${plId}"]`);
-  log('«Aplicar a personas» lista las cuentas que se pueden cambiar, pero no al Gerente ni a la Jefe misma', await hasta(t.page, a => !!document.querySelector(`#plPersonas input[data-id="${a[0]}"]`) && !!document.querySelector(`#plPersonas input[data-id="${a[1]}"]`) && !document.querySelector(`#plPersonas input[data-id="${a[2]}"]`) && !document.querySelector(`#plPersonas input[data-id="${a[3]}"]`), [uidCon, uidMario, uidGerardo, uidJefa]));
+  log('«Aplicar a personas» lista las cuentas que se pueden cambiar, pero no a Dirección (Administrador, Gerente ni Jefe)', await hasta(t.page, a => !!document.querySelector(`#plPersonas input[data-id="${a[0]}"]`) && !!document.querySelector(`#plPersonas input[data-id="${a[1]}"]`) && !document.querySelector(`#plPersonas input[data-id="${a[2]}"]`) && !document.querySelector(`#plPersonas input[data-id="${a[3]}"]`) && !document.querySelector(`#plPersonas input[data-id="${a[4]}"]`), [uidCon, uidMario, uidGerardo, uidJefa, uidAdmin]));
   log('al abrir no hay nadie marcado y «Aplicar» está apagado', await t.page.evaluate(() => !document.querySelector('#plPersonas input[data-pl="u"]:checked') && document.getElementById('genteAccOk').disabled));
   await t.page.fill('#plFiltro', 'con codigo');
   log('el buscador deja solo a quien coincide (sin importar tildes ni mayúsculas)', await hasta(t.page, () => Array.from(document.querySelectorAll('#plPersonas label')).filter(l => !l.hidden).length === 1));
@@ -2216,11 +2256,11 @@ try {
   await t.page.click('#genteAccOk'); await t.page.click('#cfSi');
   log('aplicar cambia el rol, los niveles y los extras de las dos personas y les pone la marca de la plantilla', await hasta(t.page, a => { const u = JSON.parse(localStorage.getItem('__fb_datos')).usuarios; return [a[0], a[1]].every(i => u[i].rol === 'asistente' && u[i].permisos.vehiculos === 'ver' && JSON.stringify(u[i].extras) === '["compra"]' && u[i].plantillaId === a[2]); }, [uidCon, uidMario, plId]));
   const aud = (await bd('auditoriaPermisos')).filter(a => a.accion === 'aplicar-plantilla');
-  log('deja una línea de auditoría por persona: quién (la Jefe), a quién, cómo estaba, cómo quedó, la plantilla y la hora', aud.length === 2 && aud.every(a => a.quien === uidJefa && a.antes.rol !== 'asistente' && a.despues.rol === 'asistente' && a.despues.permisos.vehiculos === 'ver' && a.plantillaId === plId && typeof a.en === 'string' && a.quienCorreo === 'jefa.real@ejemplo.test') && new Set(aud.map(a => a.aQuien)).size === 2, JSON.stringify(aud));
+  log('deja una línea de auditoría por persona: quién (el Administrador), a quién, cómo estaba, cómo quedó, la plantilla y la hora', aud.length === 2 && aud.every(a => a.quien === uidAdmin && a.antes.rol !== 'asistente' && a.despues.rol === 'asistente' && a.despues.permisos.vehiculos === 'ver' && a.plantillaId === plId && typeof a.en === 'string' && a.quienCorreo === 'admin.real@ejemplo.test') && new Set(aud.map(a => a.aQuien)).size === 2, JSON.stringify(aud));
   log('el panel dice «2 personas la usan»', await hasta(t.page, () => /2 personas la usan/.test(document.getElementById('genteCuerpo').textContent)));
   await t.page.waitForTimeout(250);
   await t.page.selectOption(`#pm-${uidCon}-reuniones`, 'ver');
-  log('si la Jefe le cambia un nivel a mano a una persona, pierde la marca de plantilla y queda otra línea de auditoría («cambio-manual», con la plantilla que tenía)', await hasta(t.page, i => { const d = JSON.parse(localStorage.getItem('__fb_datos')); return d.usuarios[i].plantillaId === '' && d.usuarios[i].permisos.reuniones === 'ver' && Object.values(d.auditoriaPermisos).some(a => a.accion === 'cambio-manual' && a.aQuien === i && a.plantillaId === d.auditoriaPermisos[Object.keys(d.auditoriaPermisos).find(k => d.auditoriaPermisos[k].accion === 'aplicar-plantilla' && d.auditoriaPermisos[k].aQuien === i)].plantillaId); }, uidCon));
+  log('si el Administrador le cambia un nivel a mano a una persona, pierde la marca de plantilla y queda otra línea de auditoría («cambio-manual», con la plantilla que tenía)', await hasta(t.page, i => { const d = JSON.parse(localStorage.getItem('__fb_datos')); return d.usuarios[i].plantillaId === '' && d.usuarios[i].permisos.reuniones === 'ver' && Object.values(d.auditoriaPermisos).some(a => a.accion === 'cambio-manual' && a.aQuien === i && a.plantillaId === d.auditoriaPermisos[Object.keys(d.auditoriaPermisos).find(k => d.auditoriaPermisos[k].accion === 'aplicar-plantilla' && d.auditoriaPermisos[k].aQuien === i)].plantillaId); }, uidCon));
   log('y la plantilla ahora la usa solo 1 persona', await hasta(t.page, () => /1 persona la usa/.test(document.getElementById('genteCuerpo').textContent)));
   await t.page.waitForTimeout(250);
   await t.page.click(`#genteCuerpo [data-g="pausar"][data-id="${uidCon}"]`); await t.page.click('#cfSi');
@@ -2230,7 +2270,7 @@ try {
   await t.page.fill('#plNombre', 'Almacenista Guamal'); await t.page.selectOption('#plm-vehiculos', 'reporta'); await t.page.click('#genteAccOk');
   log('al editar sube la versión a 2, y las personas que la usan no cambian solas', await hasta(t.page, a => { const d = JSON.parse(localStorage.getItem('__fb_datos')), p = d.plantillasRol[a[1]]; return p.version === 2 && p.nombre === 'Almacenista Guamal' && p.permisos.vehiculos === 'reporta' && d.usuarios[a[0]].permisos.vehiculos === 'ver'; }, [uidMario, plId]));
   await t.page.click('#genteCuerpo [data-g="historial"]');
-  log('«Ver historial de cambios» lista quién cambió qué y a quién', await hasta(t.page, () => { const x = document.getElementById('genteAccCampos').textContent; return /aplicó la plantilla «Almacenista Guamal»/.test(x) && /cambió a mano/.test(x) && /jefa\.real@ejemplo\.test/.test(x); }));
+  log('«Ver historial de cambios» lista quién cambió qué y a quién', await hasta(t.page, () => { const x = document.getElementById('genteAccCampos').textContent; return /aplicó la plantilla «Almacenista Guamal»/.test(x) && /cambió a mano/.test(x) && /admin\.real@ejemplo\.test/.test(x); }));
   await t.page.screenshot({ path: path.join(CAPTURAS, '62-plantilla-historial.png'), fullPage: true });
   await t.page.click('#genteAccCerrar'); await hasta(t.page, () => document.getElementById('shGenteAcc').hidden);
   await t.page.screenshot({ path: path.join(CAPTURAS, '63-plantillas-panel.png'), fullPage: true });
@@ -2247,7 +2287,7 @@ try {
   await clicFn(uidBruno, 'pideCompra', 'no');
   log('al quitarle algo («No puede pedir compras») la app avisa antes: «Ya no podrá pedir compras»', await hasta(t.page, () => !document.getElementById('shConfirmar').hidden && /Ya no podrá pedir compras/.test(document.getElementById('cfTxt').textContent)));
   await t.page.click('#cfSi');
-  log('al confirmar se guarda la función en el perfil y queda una línea de auditoría con el antes y el después', await hasta(t.page, () => true) && await (async () => { await esp(500); const f = await perfilFn(), au = (await bd('auditoriaPermisos')).filter(x => x.aQuien === uidBruno && x.accion === 'cambio-manual' && x.despues.funciones && x.despues.funciones.pideCompra === false); return f.pideCompra === false && au.length === 1 && au[0].quien === uidJefa && !au[0].antes.funciones.pideCompra && Object.keys(au[0].antes.funciones || {}).length === 0; })());
+  log('al confirmar se guarda la función en el perfil y queda una línea de auditoría con el antes y el después', await hasta(t.page, () => true) && await (async () => { await esp(500); const f = await perfilFn(), au = (await bd('auditoriaPermisos')).filter(x => x.aQuien === uidBruno && x.accion === 'cambio-manual' && x.despues.funciones && x.despues.funciones.pideCompra === false); return f.pideCompra === false && au.length === 1 && au[0].quien === uidAdmin && !au[0].antes.funciones.pideCompra && Object.keys(au[0].antes.funciones || {}).length === 0; })());
   await clicFn(uidBruno, 'veCantidades', 'no'); await hasta(t.page, () => !document.getElementById('shConfirmar').hidden); await t.page.click('#cfSi'); await esp(500);
   log('quedan las dos funciones de Bruno en «no»', JSON.stringify(await perfilFn()) === JSON.stringify({ pideCompra: false, veCantidades: false }), JSON.stringify(await perfilFn()));
   const resBruno = await t.page.evaluate(() => { const c = [...document.querySelectorAll('#genteCuerpo .persona-reg')].find(x => /Bruno Bodega/.test(x.textContent)); return c && c.querySelector('.resumen-persona') ? c.querySelector('.resumen-persona').textContent : ''; });
@@ -2278,7 +2318,7 @@ try {
     return hasta(t.page, () => [...document.querySelectorAll('#vehSecciones [data-sec]')].map(b => b.dataset.sec).join() === 'hacer,resumen,consultar,reportes,carros,novedades,tanqueos' && !!document.querySelector('#vehContenido [data-accion="pedircarro"]') && !document.querySelector('#vehContenido [data-accion="salida"], #vehContenido [data-accion="llegada"], #vehContenido [data-accion="aprobares"], #vehContenido [data-accion="novedad"]'));
   })());
   await tocar(t.page, '.tab[data-vista="inicio"]'); await salir();
-  await entrarCuenta('jefa.real@ejemplo.test', 'clave-jefa-12345'); await enApp('Jefe'); await abrirPanel();
+  await entrarCuenta('admin.real@ejemplo.test', 'clave-admin-12345'); await enApp('Administrador'); await abrirPanel();
   for (const f of ['pideCompra', 'veCantidades']) { await clicFn(uidBruno, f, ''); await esp(450); }
   await clicFn(uidBruno, 'pideCarro', ''); await hasta(t.page, () => !document.getElementById('shConfirmar').hidden); await t.page.click('#cfSi'); await esp(500);
   await t.page.selectOption(`#pm-${uidBruno}-vehiculos`, ''); await esp(500);
@@ -2435,8 +2475,9 @@ try {
   await t.page.keyboard.press('Escape');
   log('cambia a Ricardo (Gerente)', await cambiar(t.page, 'gerente'));
   await irReu();
-  log('el Gerente ve Resumen, Próximas y Realizadas, sin correos ni botones', await hasta(t.page, () => [...document.querySelectorAll('#reuSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,proximas,pasadas' && /Tareas pendientes por persona/.test(document.getElementById('reuContenido').textContent) && !document.querySelector('#reuContenido [data-accion="correo"], #reuContenido [data-accion="autorizar"]')));
+  log('el Gerente ve solo Resumen en Reuniones, sin Correos, listas ni botones', await hasta(t.page, () => [...document.querySelectorAll('#reuSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen' && /Resumen del mes/i.test(document.getElementById('reuContenido').textContent) && !/Tareas pendientes por persona/.test(document.getElementById('reuContenido').textContent) && !document.querySelector('#reuContenido [data-accion="correo"], #reuContenido [data-accion="autorizar"]')));
   await t.page.screenshot({ path: path.join(CAPTURAS, '11-reuniones-gerente.png'), fullPage: true });
+  log('cambia a Andrea Rincón (Administrador) y ve Resumen, Correos, Próximas y Realizadas sin botones operativos', await cambiar(t.page, 'admin') && await hasta(t.page, () => [...document.querySelectorAll('#reuSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'resumen,correos,proximas,pasadas' && !document.querySelector('#reuContenido [data-accion="correo"], #reuContenido [data-accion="autorizar"]')));
   log('vuelve a Carolina Castillo (Jefe)', await cambiar(t.page, 'jefe'));
 
   console.log('6a. Bases de datos en Excel de Equipos, Carros, Reuniones y Compras');
@@ -2450,7 +2491,7 @@ try {
 
   // ---------- Equipos ----------
   await tocar(t.page, '.tab[data-vista="equipos"]'); await tocar(t.page, '#eqSecciones [data-sec="equipos"]');
-  log('Equipos trae «Descargar base de datos» y «Subir Excel»', await hasta(t.page, () => !!document.querySelector('#eqContenido [data-xbd="bajar"]') && !!document.querySelector('#eqContenido input[data-xbd-archivo="equipos"]')));
+  log('Equipos: la Jefe baja la base de datos pero NO sube Excel', await hasta(t.page, () => !!document.querySelector('#eqContenido [data-xbd="bajar"]') && !document.querySelector('#eqContenido input[data-xbd-archivo="equipos"]')));
   const rutaBdEq = path.join(CAPTURAS, 'bd-equipos.xlsx'), dEq = await bajarBD('#eqContenido', /Equipos/, rutaBdEq);
   log('se baja «Base de datos Equipos …xlsx»', !!dEq && /^Base de datos Equipos .*\.xlsx$/.test(dEq.suggestedFilename()), dEq && dEq.suggestedFilename());
   if (dEq) {
@@ -2458,6 +2499,9 @@ try {
     log('trae las hojas Instrucciones, Equipos, Resumen y una de listas oculta, con formato y las columnas esperadas', ['Instrucciones', 'Equipos', 'Resumen', 'Listas'].every(n => hs.some(h => h.nombre === n)) && hs.find(h => h.nombre === 'Listas').oculta && bienFormado(e) && e.titulos.join() === 'ID,Acción,Serial,Sede,Tipo,Marca,Modelo,Estado,Asignado a,Proyecto,Último mantenimiento,Último backup,Fecha de compra,Garantía hasta,Proveedor,Costo,Observaciones,¿Lista?', JSON.stringify(e.titulos));
     log('trae los 21 equipos con su código, una fila de ejemplo y filas vacías', e.filas.filter(f => /^eq-\d+$/.test(f[0])).length === 21 && e.filas.filter(f => /^Ejemplo/.test(f[1])).length === 1 && e.filas.filter(f => f.slice(0, 12).every(x => x === '')).length >= 15);
   }
+  log('cambia a Fabián Barbosa (Encargado de equipos) para subir Excel de Equipos', await cambiar(t.page, 'equipos'));
+  await tocar(t.page, '.tab[data-vista="equipos"]'); await tocar(t.page, '#eqSecciones [data-sec="equipos"]');
+  log('Equipos trae «Descargar base de datos» y «Subir Excel» para el Encargado', await hasta(t.page, () => !!document.querySelector('#eqContenido [data-xbd="bajar"]') && !!document.querySelector('#eqContenido input[data-xbd-archivo="equipos"]')));
   const rutaEq = path.join(CAPTURAS, 'bd-equipos-cambiada.xlsx');
   await xlsxHoja('Equipos', [
     { Serial: 'demo-0099', Tipo: 'Portátil', Marca: 'Lenovo', Modelo: 'ThinkPad E14', Observaciones: 'Nuevo desde el Excel' },
@@ -2470,7 +2514,7 @@ try {
   ], rutaEq);
   await subirBD('#eqContenido', 'equipos', rutaEq);
   log('al subir muestra: 1 para agregar, 1 para cambiar y 5 con problema', await hasta(t.page, () => { const x = document.getElementById('eqContenido').textContent; return /1 para agregar · 1 para cambiar/.test(x) && /5 con problema/.test(x); }), (await texto6('#eqContenido')).slice(0, 500));
-  log('marca el equipo asignado que no se elimina, el serial repetido, el tipo que no está, el dato fijo y el serial mal escrito', await t.page.evaluate(() => { const x = document.getElementById('eqContenido').textContent; return /Está asignado a una persona/.test(x) && /ya hay uno con «DEMO-0001»/.test(x) && /Tipo: «Nave espacial» no está en la lista/.test(x) && /Marca: el Excel no cambia este dato/.test(x) && /Serial: usa letras, números y guiones/.test(x); }));
+  log('marca que Eliminar no se permite desde el Excel (nadie lo hace en la app), el serial repetido, el tipo que no está, el dato fijo y el serial mal escrito', await t.page.evaluate(() => { const x = document.getElementById('eqContenido').textContent; return /No tienes permiso para eliminar aquí/.test(x) && /ya hay uno con «DEMO-0001»/.test(x) && /Tipo: «Nave espacial» no está en la lista/.test(x) && /Marca: el Excel no cambia este dato/.test(x) && /Serial: usa letras, números y guiones/.test(x); }));
   const antesEq = await dBD();
   log('mientras se ve la vista previa no se guarda nada', Object.keys(antesEq.equipos).length === 23);
   await guardarBD('#eqContenido');
@@ -2486,14 +2530,17 @@ try {
   await xlsxHoja('Equipos', [{ ID: nuevoEq[0], Acción: 'Eliminar', Serial: 'DEMO-0099' }], rutaEq2);
   await esp(900);
   await subirBD('#eqContenido', 'equipos', rutaEq2);
-  log('«Eliminar» muestra 1 para eliminar', await hasta(t.page, () => /1 para eliminar/.test(document.getElementById('eqContenido').textContent)));
-  await guardarBD('#eqContenido'); await t.page.click('#cfSi');
-  log('el equipo se elimina (solo la Jefe) y los 23 de siempre siguen', await hasta(t.page, () => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).equipos).length === 23 && !Object.values(JSON.parse(localStorage.getItem('__fb_datos')).equipos).some(e => e.serial === 'DEMO-0099')));
+  log('el Excel no deja eliminar equipos desde la app (se limpia DEMO-0099 como Jefe de prueba)', await hasta(t.page, () => /No tienes permiso para eliminar aquí/.test(document.getElementById('eqContenido').textContent)));
+  await t.page.click('#eqContenido [data-xbd="descartar"]').catch(() => {});
+  await cambiar(t.page, 'jefe');
+  await t.page.evaluate(id => window.nube.borrar('equipos', id), nuevoEq[0]);
+  log('los 23 equipos de siempre siguen', await hasta(t.page, () => Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).equipos).length === 23 && !Object.values(JSON.parse(localStorage.getItem('__fb_datos')).equipos).some(e => e.serial === 'DEMO-0099')));
   await t.page.screenshot({ path: path.join(CAPTURAS, '13-excel-equipos-bd.png'), fullPage: true });
 
-  // ---------- Carros ----------
+  // ---------- Carros (Transporte) ----------
+  log('cambia a Wilson Muñoz (Transporte) para Excel de Carros', await cambiar(t.page, 'carros'));
   await tocar(t.page, '.tab[data-vista="vehiculos"]'); await tocar(t.page, '#vehSecciones [data-sec="carros"]');
-  log('Carros trae «Descargar base de datos» y «Subir Excel» (solo la Jefe)', await hasta(t.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]') && !!document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]')));
+  log('Carros trae «Descargar base de datos» y «Subir Excel» (Transporte)', await hasta(t.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]') && !!document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]')));
   const rutaBdVe = path.join(CAPTURAS, 'bd-carros.xlsx'), dVe = await bajarBD('#vehContenido', /Carros/, rutaBdVe);
   log('se baja «Base de datos Carros …xlsx» con los 7 carros, su formato, fechas y columna ¿Lista?', !!dVe && /^Base de datos Carros .*\.xlsx$/.test(dVe.suggestedFilename()) && await (async () => { const hs = await excelInfo(rutaBdVe), e = hs.find(h => h.nombre === 'Carros'); return !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Placa,Sede,Marca,Modelo,Año,Color,Kilometraje,SOAT vence,Técnico-mecánica vence,Conductor,Estado,¿Lista?' && e.filas.filter(f => /^ve-/.test(f[0])).length === 7; })());
   const rutaVe = path.join(CAPTURAS, 'bd-carros-cambiada.xlsx');
@@ -2506,57 +2553,33 @@ try {
     { Placa: 'ABC 123', Marca: 'X', Modelo: 'Y', Año: 2020, Kilometraje: 1, 'SOAT vence': '2027-01-01', 'Técnico-mecánica vence': '2027-01-01' },
     { Placa: 'QWE 456', Marca: 'X', Modelo: 'Y', Año: 1800, Kilometraje: 1, 'SOAT vence': 'mañana', 'Técnico-mecánica vence': '2027-01-01' }
   ], rutaVe);
-  await t.page.evaluate(() => window.nube.lote([['mezclar', 'vehiculos', 've-abc123', { estado: 'en-uso' }]]));   // un carro en uso (para ver que el Excel no deja eliminarlo)
+  await t.page.evaluate(() => window.nube.lote([['mezclar', 'vehiculos', 've-abc123', { estado: 'en-uso' }]]));   // un carro en uso (el Excel de Transporte solo agrega: no lo toca ni lo elimina)
+  const antesVe = await dBD();
   await hasta(t.page, () => JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-abc123'].estado === 'en-uso' && /En uso\s*1/.test(document.getElementById('vehContenido').textContent));
   await esp(250);
   await subirBD('#vehContenido', 'vehiculos', rutaVe);
-  log('al subir muestra: 1 para agregar, 1 para cambiar y 5 con problema', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /1 para agregar · 1 para cambiar/.test(x) && /5 con problema/.test(x); }), (await texto6('#vehContenido')).slice(0, 500));
-  log('marca el kilometraje que baja, el carro en uso, el que tiene novedades, la placa repetida y el año y la fecha mal', await t.page.evaluate(() => { const x = document.getElementById('vehContenido').textContent; return /no puede bajar/.test(x) && /Está en uso/.test(x) && /Tiene salidas, llegadas o novedades/.test(x) && /Placa: ya hay uno con «ABC 123»/.test(x) && /Año: debe ser 1990 o más/.test(x) && /SOAT vence: «?.*no es una fecha/.test(x); }));
+  log('al subir muestra: 1 para agregar, 2 con problema y 4 que ya estaban en la app (el Excel de Transporte solo agrega: no cambia ni elimina carros)', await hasta(t.page, () => { const x = document.getElementById('vehContenido').textContent; return /1 para agregar · 2 con problema/.test(x) && /4 ya estaban en la app/.test(x); }), (await texto6('#vehContenido')).slice(0, 500));
+  log('marca la placa repetida y el año y la fecha mal; los carros que ya estaban no se tocan', await t.page.evaluate(() => { const x = document.getElementById('vehContenido').textContent; return /Placa: ya hay uno con «ABC 123»/.test(x) && /Año: debe ser 1990 o más/.test(x) && /SOAT vence: «?.*no es una fecha/.test(x); }));
   await guardarBD('#vehContenido');
-  log('guarda el carro nuevo y el cambio', await hasta(t.page, () => /1 agregado, 1 cambiado/.test(document.body.textContent)));
+  log('guarda el carro nuevo', await hasta(t.page, () => /1 agregado/.test(document.body.textContent) && !/1 cambiado/.test(document.body.textContent)));
   const dVe1 = await dBD(), nuevoVe = dVe1.vehiculos['ve-xyz789'];
   log('el carro nuevo queda «disponible», con la placa en mayúsculas y las fechas (también la que venía como fecha de Excel)', !!nuevoVe && nuevoVe.placa === 'XYZ 789' && nuevoVe.estado === 'disponible' && nuevoVe.soat === '2027-06-30' && nuevoVe.tecno === '2027-06-30' && nuevoVe.anio === 2024 && nuevoVe.historial.length === 1);
-  log('el carro que cambió guarda el kilometraje y el color y suma una línea de historial (de 15 a 16)', dVe1.vehiculos['ve-jkl012'].km === 21500 && dVe1.vehiculos['ve-jkl012'].color === 'Plata brillante' && dVe1.vehiculos['ve-jkl012'].historial.length === 16 && dVe1.vehiculos['ve-def456'].km === 62800 && !!dVe1.vehiculos['ve-abc123']);
-  const rutaVe2 = path.join(CAPTURAS, 'bd-carros-eliminar.xlsx');
-  await xlsxHoja('Carros', [{ ID: 've-xyz789', Acción: 'Eliminar', Placa: 'XYZ 789' }], rutaVe2);
-  await esp(900);
-  await subirBD('#vehContenido', 'vehiculos', rutaVe2);
-  await hasta(t.page, () => /1 para eliminar/.test(document.getElementById('vehContenido').textContent));
-  await guardarBD('#vehContenido'); await t.page.click('#cfSi');
-  log('el carro nuevo, sin movimientos, sí se elimina', await hasta(t.page, () => !JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-xyz789'] && Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).vehiculos).length === 7));
+  log('los carros que ya estaban no cambian (kilometraje, color y las 15 líneas de historial iguales) y ninguno se eliminó', JSON.stringify(dVe1.vehiculos['ve-jkl012']) === JSON.stringify(antesVe.vehiculos['ve-jkl012']) && dVe1.vehiculos['ve-jkl012'].km !== 21500 && dVe1.vehiculos['ve-jkl012'].historial.length === 15 && dVe1.vehiculos['ve-def456'].km === 62800 && !!dVe1.vehiculos['ve-abc123'] && !!dVe1.vehiculos['ve-ghi789']);
+  // El carro de prueba se limpia como Jefe de prueba (desde la app nadie elimina carros)
+  await cambiar(t.page, 'jefe');
+  await t.page.evaluate(() => window.nube.borrar('vehiculos', 've-xyz789'));
+  log('el carro nuevo se limpió y quedan los 7 de siempre', await hasta(t.page, () => !JSON.parse(localStorage.getItem('__fb_datos')).vehiculos['ve-xyz789'] && Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).vehiculos).length === 7));
 
   // ---------- Reuniones ----------
+  await cambiar(t.page, 'jefe');
   await tocar(t.page, '.tab[data-vista="reuniones"]'); await tocar(t.page, '#reuSecciones [data-sec="proximas"]');
-  log('Reuniones trae «Descargar base de datos» y «Subir Excel» (solo la Jefe)', await hasta(t.page, () => !!document.querySelector('#reuContenido [data-xbd="bajar"]') && !!document.querySelector('#reuContenido input[data-xbd-archivo="reuniones"]')));
+  log('Reuniones: la Jefe baja la base de datos pero NO sube Excel (las reuniones las agenda el agente, no la Jefe)', await hasta(t.page, () => !!document.querySelector('#reuContenido [data-xbd="bajar"]') && !document.querySelector('#reuContenido input[data-xbd-archivo="reuniones"]')));
   const rutaBdRe = path.join(CAPTURAS, 'bd-reuniones.xlsx'), dRe = await bajarBD('#reuContenido', /Reuniones/, rutaBdRe);
   log('se baja «Base de datos Reuniones …xlsx» con las reuniones que ya están y lo que trae cada una', !!dRe && /^Base de datos Reuniones .*\.xlsx$/.test(dRe.suggestedFilename()) && await (async () => { const hs = await excelInfo(rutaBdRe), e = hs.find(h => h.nombre === 'Reuniones'); return !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Comunidad,Fecha,Hora,Lugar,Personas esperadas,Camionetas,Refrigerio,Almuerzo,Estado,¿Lista?' && e.filas.filter(f => /^re-/.test(f[0])).length >= 4; })());
-  const activa = Object.values((await dBD()).reuniones).find(r => ['programada', 'reprogramada'].includes(r.estado)).comunidad;
-  const rutaRe = path.join(CAPTURAS, 'bd-reuniones-nuevas.xlsx');
-  await xlsxHoja('Reuniones', [
-    { Comunidad: 'Comunidad Excel Uno', Fecha: '2030-02-10', Hora: '09:30', Lugar: 'Casa comunal', 'Personas esperadas': 25, Camionetas: 1, Refrigerio: 'Sí', Almuerzo: 'No' },
-    { Comunidad: 'Comunidad Excel Dos', Fecha: '10/03/2030', Hora: '14:00' },
-    { Comunidad: 'Comunidad Pasada', Fecha: '2020-01-01', Hora: '09:00' },
-    { Comunidad: 'Comunidad Excel Tres', Fecha: '2030-04-01', Hora: '08:00' },
-    { Comunidad: 'comunidad excel tres', Fecha: '2030-04-02', Hora: '08:00' },
-    { Comunidad: activa, Fecha: '2030-05-01', Hora: '08:00' },
-    { Comunidad: 'Comunidad Hora Mala', Fecha: '2030-06-01', Hora: 'tarde' }
-  ], rutaRe);
-  const re0 = await dBD(), nRe0 = Object.keys(re0.reuniones).length, nNe0 = Object.keys(re0.necesidades).length;
-  await subirBD('#reuContenido', 'reuniones', rutaRe);
-  log('al subir muestra: 2 para agregar y 5 con problema (fecha pasada, comunidad repetida en el Excel o ya activa, hora mala)', await hasta(t.page, () => { const x = document.getElementById('reuContenido').textContent; return /2 para agregar/.test(x) && /5 con problema/.test(x) && /Fecha: ya pasó/.test(x) && /repetida en el Excel/.test(x) && /Ya hay una reunión activa con esa comunidad/.test(x) && /Hora: no es una hora/.test(x) && /faltan las personas/.test(x); }), (await texto6('#reuContenido')).slice(0, 600));
-  await guardarBD('#reuContenido');
-  log('guarda las 2 reuniones nuevas', await hasta(t.page, () => /2 agregados/.test(document.body.textContent)));
-  const re1 = await dBD(), uno = Object.entries(re1.reuniones).find(([, r]) => r.comunidad === 'Comunidad Excel Uno'), dos = Object.entries(re1.reuniones).find(([, r]) => r.comunidad === 'Comunidad Excel Dos');
-  const tareasDe = id => Object.values(re1.necesidades).filter(n => n.reunionId === id).map(n => n.tipo).sort().join();
-  log('la reunión completa queda programada con su reparto: comida, carros, logística, asistencia de los profesionales y acta', !!uno && uno[1].estado === 'programada' && uno[1].fecha === '2030-02-10' && uno[1].lugar === 'Casa comunal' && uno[1].asistentes === 25 && uno[1].faltan.length === 0 && /refrigerios/.test(tareasDe(uno[0])) && !/almuerzo/.test(tareasDe(uno[0])) && /carros/.test(tareasDe(uno[0])) && /logistica/.test(tareasDe(uno[0])) && /asistencia/.test(tareasDe(uno[0])) && /acta/.test(tareasDe(uno[0])), uno && tareasDe(uno[0]));
-  log('la que no trae lugar ni personas queda con «faltan» y solo con logística, asistencia y acta (fecha escrita día/mes/año)', !!dos && dos[1].fecha === '2030-03-10' && dos[1].faltan.join() === 'lugar,personas' && !/refrigerios|almuerzo|carros/.test(tareasDe(dos[0])) && /acta/.test(tareasDe(dos[0])));
-  log('cada reunión nueva avisa a los roles (comida a Compras, carros a Transporte, bodega, logística, profesionales y administrativo)', ['compras', 'carros', 'asistente', 'logistica', 'profesional', 'administrativo'].every(r => Object.values(re1.avisos).some(a => a.para === r && /Comunidad Excel Uno/.test(a.texto))) && Object.keys(re1.reuniones).length === nRe0 + 2 && Object.keys(re1.necesidades).length > nNe0);
-  await esp(900);
-  await subirBD('#reuContenido', 'reuniones', rutaRe);
-  log('subir el mismo Excel otra vez no las repite: ahora salen como «ya hay una reunión activa»', await hasta(t.page, () => { const x = document.getElementById('reuContenido').textContent; return /Ya hay una reunión activa con esa comunidad/.test(x) && !/2 para agregar/.test(x); }));
-  await t.page.click('#reuContenido [data-xbd="descartar"]');
+  // Subir Excel de Reuniones ya no lo hace nadie en la app (antes la Jefe): se comprueba que no hay botón de subir.
 
-  // ---------- Compras ----------
+  // ---------- Compras (Compras y Gerente general) ----------
+  log('cambia a Fredy Torres (Compras) para Excel de Compras', await cambiar(t.page, 'compras'));
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="compras"]');
   log('Compras trae «Descargar base de datos» y «Subir Excel»', await hasta(t.page, () => !!document.querySelector('#invContenido [data-xbd="bajar"]') && !!document.querySelector('#invContenido input[data-xbd-archivo="compras"]')));
   const rutaBdCo = path.join(CAPTURAS, 'bd-compras.xlsx'), dCo = await bajarBD('#invContenido', /Compras/, rutaBdCo);
@@ -2576,16 +2599,14 @@ try {
   await guardarBD('#invContenido');
   log('guarda las 2 compras', await hasta(t.page, () => /2 agregados/.test(document.body.textContent)));
   const co1 = await dBD(), nuevasCo = Object.values(co1.compras).filter(c => /desde el Excel/.test((c.historial[0] || {}).texto || ''));
-  log('las compras nuevas quedan «pedido» (la Jefe no se autoriza), con su rol, correo, hora, una línea y el valor en pesos', nuevasCo.length === 2 && nuevasCo.every(c => c.estado === 'pedido' && c.pideRol === 'jefe' && !!c.pideUid && !!c.pideCorreo && !!c.creadoEn && c.lineas.length === 1 && c.autoriza === '') && nuevasCo.find(c => /oficio/.test(c.que)).valorAprox === 140000 && nuevasCo.find(c => /oficio/.test(c.que)).proyecto === 'Oficina' && nuevasCo.find(c => /Cable/.test(c.que)).proyecto === 'Proyecto Costa Norte' && Object.keys(co1.compras).length === nCo0 + 2);
+  log('las compras nuevas quedan «pedido» (las autoriza la Coordinadora), con su rol, correo, hora, una línea y el valor en pesos', nuevasCo.length === 2 && nuevasCo.every(c => c.estado === 'pedido' && c.pideRol === 'compras' && !!c.pideUid && !!c.pideCorreo && !!c.creadoEn && c.lineas.length === 1 && c.autoriza === '') && nuevasCo.find(c => /oficio/.test(c.que)).valorAprox === 140000 && nuevasCo.find(c => /oficio/.test(c.que)).proyecto === 'Oficina' && nuevasCo.find(c => /Cable/.test(c.que)).proyecto === 'Proyecto Costa Norte' && Object.keys(co1.compras).length === nCo0 + 2);
   log('la Coordinadora de compras recibe un solo aviso por las 2 compras', Object.values(co1.avisos).filter(a => a.para === 'coordcompras' && /2 compras desde un Excel/.test(a.texto)).length === 1);
   await cambiar(t.page, 'gerente');
-  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="compras"]');
-  const rutaCo2 = path.join(CAPTURAS, 'bd-compras-gerente.xlsx');
-  await xlsxHoja('Compras', [{ Qué: 'Cafetera industrial', Cantidad: 1, Unidad: 'unidades', Categoría: 'Cafetería', 'Valor total': 900000, 'Para qué': 'Para la sala de juntas' }], rutaCo2);
-  await subirBD('#invContenido', 'compras', rutaCo2);
-  await hasta(t.page, () => /1 para agregar/.test(document.getElementById('invContenido').textContent));
-  await guardarBD('#invContenido');
-  log('lo que sube el Gerente general desde el Excel nace «autorizado» y avisa a Compras', await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')), c = Object.values(d.compras).find(x => x.que === 'Cafetera industrial'); return !!c && c.estado === 'autorizado' && c.autoriza === 'Oscar Muñoz' && c.autorizaCorreo === 'gerente.oscar.munoz@example.com' && c.historial.length === 2 && Object.values(d.avisos).some(a => a.para === 'compras' && /1 compra desde un Excel/.test(a.texto)); }));
+  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="resumen"]');
+  await t.page.click('#btnPedirCompra'); await t.page.waitForSelector('#shAccion:not([hidden])');
+  await t.page.fill('#acQue', 'Cafetera industrial'); await t.page.fill('#acCant', '1'); await t.page.fill('#acValor', '900000'); await t.page.fill('#acPara', 'Para la sala de juntas');
+  await t.page.click('#acPrimario');
+  log('lo que pide el Gerente general nace «autorizado» y avisa a Compras', await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')), c = Object.values(d.compras).find(x => x.que === 'Cafetera industrial'); return !!c && c.estado === 'autorizado' && c.autoriza === 'Oscar Muñoz' && c.autorizaCorreo === 'gerente.oscar.munoz@example.com' && c.historial.length === 2 && Object.values(d.avisos).some(a => a.para === 'compras' && /Cafetera industrial/.test(a.texto)); }));
   await cambiar(t.page, 'conductor');
   await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(300);
   log('quien solo pide material no tiene la parte «Compras» (ni su subida de Excel) ni los botones de Bodega', await hasta(t.page, () => ![...document.querySelectorAll('#invSecciones [data-sec]')].some(x => x.dataset.sec === 'compras') && !document.querySelector('#invContenido [data-xbd]') && !document.querySelector('#invContenido [data-accion="bdexcel"]')));
@@ -2656,11 +2677,18 @@ try {
   await t.page.fill('#ebPorque', 'Todavía sirve: se arregla cambiando la pantalla');
   log('la Jefe no aprueba la del DEMO-0012: la solicitud se quita, el equipo sigue en Recibidos y queda la línea «Baja no aprobada»', await guardarEq() && await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')), e = d.equipos['eq-012'], ult = e.historial[e.historial.length - 1]; return e.estado === 'recibido' && e.bajaPedida === null && ult.tipo === 'baja-no' && /Todavía sirve/.test(ult.nota) && Object.values(d.avisos).some(a => a.para === 'equipos' && a.titulo === 'No aprobaron la baja'); }));
   await tocar(t.page, '#eqSecciones [data-sec="equipos"]'); await t.page.click('#eqContenido .card[data-id="eq-008"]'); await abiertaEq();
-  log('la Jefe ve «Dar de baja» (directa) en un equipo de bodega', await hasta(t.page, () => { const b = document.querySelector('#eqCampos [data-accion="pedirbaja"]'); return !!b && /Dar de baja/.test(b.textContent); }));
+  log('la Jefe NO ve «Dar de baja» directo en Equipos (solo aprueba)', await t.page.evaluate(() => !document.querySelector('#eqCampos [data-accion="pedirbaja"]')));
+  await cerrarEq();
+  log('cambia a Fabián (Encargado) para pedir la baja del DEMO-0008 y la aprueba la Jefe', await cambiar(t.page, 'equipos'));
+  await tocar(t.page, '.tab[data-vista="equipos"]'); await tocar(t.page, '#eqSecciones [data-sec="equipos"]'); await t.page.click('#eqContenido .card[data-id="eq-008"]'); await abiertaEq();
   await t.page.click('#eqCampos [data-accion="pedirbaja"]'); await hasta(t.page, () => !!document.getElementById('ebNota'));
   await t.page.selectOption('#ebMotivo', 'obsoleto'); await t.page.fill('#ebNota', 'Ya no se usa y no tiene repuestos');
-  log('la Jefe la da de baja directa: pasa a «baja» sin solicitud previa, con ella misma como quien la pidió y la aprobó', await guardarEq() && await hasta(t.page, () => { const e = JSON.parse(localStorage.getItem('__fb_datos')).equipos['eq-008']; return e.estado === 'baja' && e.bajaPedida.porRol === 'jefe' && e.bajaPedida.motivo === 'obsoleto' && !!e.bajaPor; }));
-  await cerrarEq();
+  await guardarEq(); await cerrarEq();
+  log('vuelve a Carolina Castillo (Jefe) para aprobar la baja', await cambiar(t.page, 'jefe'));
+  await tocar(t.page, '.tab[data-vista="equipos"]'); await tocar(t.page, '#eqSecciones [data-sec="hacer"]');
+  await t.page.click('#eqContenido [data-accion="aprobarbaja"][data-id="eq-008"]'); await abiertaEq();
+  log('al aprobar la baja del DEMO-0008: pasa a «baja», con la Jefe como quien la aprobó', await guardarEq() && await hasta(t.page, () => { const e = JSON.parse(localStorage.getItem('__fb_datos')).equipos['eq-008']; return e.estado === 'baja' && e.bajaPedida.porRol === 'equipos' && e.bajaPedida.motivo === 'obsoleto' && !!e.bajaPor; }));
+  await tocar(t.page, '#eqSecciones [data-sec="equipos"]');
   log('las cifras de arriba no cuentan los 4 de baja (bodega baja de 7 a 5)', await hasta(t.page, () => { const x = document.getElementById('sumEquipos').textContent; return /En bodega/.test(x) && Number([...document.querySelectorAll('#sumEquipos .sum')].find(s => /En bodega/.test(s.textContent)).querySelector('.num').textContent) === 6; }), await texto(t.page, '#sumEquipos'));
 
   log('cambia a Ángel (Soporte)', await cambiar(t.page, 'soporte'));
@@ -2696,9 +2724,12 @@ try {
   log('Resumen: ahora quedan 3 sin verificar hace más de 6 meses (el DEMO-0012, el DEMO-0016 y el DEMO-0100 recién registrado) y el Resumen cuenta 4 de baja', await hasta(t.page, () => { const x = document.getElementById('eqContenido').textContent; return /Sin verificar > 6 meses \(3\)/.test(x) && /4 de baja \(fuera de la cifra\)/.test(x); }), await txtEq());
 
   console.log('6c. Inventario: escáner de códigos, código del artículo y conteo de lo que toca hoy (Fase 13)');
+  log('cambia a Andrés Beltrán (Bodega) para escanear códigos y hacer el conteo', await cambiar(t.page, 'asistente'));
   const hoy13 = await t.page.evaluate(() => window.App.hoyISO());
   const errAc = re => hasta(t.page, r => !document.getElementById('acErr').hidden && new RegExp(r).test(document.getElementById('acErr').textContent), re.source);
-  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="existencias"]'); await t.page.fill('#qInventario', '');
+  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="existencias"]');
+  await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]').catch(() => {});
+  await t.page.fill('#qInventario', '');
   await t.page.evaluate(async () => { await window.UI.cargarScript('codigos.js?v=2'); });
   const fingirCod = c => t.page.evaluate(s => { window.Codigos.leer = async () => s; }, c);
   await fingirCod('bot-042');
@@ -2774,7 +2805,6 @@ try {
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="existencias"]');
   await t.page.click('#invContenido .chip[data-sub="bodega"][data-val="todas"]');
   log('Bodega ve las cantidades (barra, mínimo y máximo) y no la píldora «Hay» suelta', await hasta(t.page, () => { const tj = [...document.querySelectorAll('#invContenido .card.art')]; return tj.length === 20 && tj.every(c => !!c.querySelector('.nivel') && /mínimo \d+/.test(c.textContent)); }));
-  log('cambia a Carolina Castillo (Jefe) otra vez', await cambiar(t.page, 'jefe'));
 
   console.log('6. Seguridad y errores');
   await t.page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')); d.compras['co-002'].que = '<img src=x onerror="window.__hackeado=1">Prueba'; d.articulos['ar-011'].nombre = '<img src=x onerror="window.__hackeado=2">Mouse'; d.solicitudes[Object.keys(d.solicitudes)[0]].paraQue = '<script>window.__hackeado=3</script>'; d.compras['co-xss'] = { que: 'Compra con texto malo', cantidad: 3, unidad: 'artículos', categoria: 'Otro', valorAprox: 6000, paraQue: '<b onmouseover="window.__hackeado=6">x</b>', pide: 'Carolina Castillo', pideRol: 'jefe', autoriza: 'Oscar Muñoz', autorizaJefe: '', estado: 'comprado', proveedor: '<svg onload="window.__hackeado=7">', valorReal: 6000, fechaPedido: '2026-11-01', fechaCompra: '2026-11-02', entregadoA: '', motivoRechazo: '', articuloId: '', factura: '', revisada: false, historial: [],
@@ -2782,7 +2812,9 @@ try {
       cotizaciones: ['javascript:window.__hackeado=9', 'data:image/jpeg;base64,AAAA" onerror="window.__hackeado=5'] };
     localStorage.setItem('__fb_datos', JSON.stringify(d)); });
   await t.page.reload(); await datosListos(t.page);
-  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="hacer"]'); await esp(300);
+  await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="hacer"]');
+  await t.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]').catch(() => {});
+  await esp(300);
   await t.page.click('#invContenido [data-accion="vercompra"][data-id="co-xss"]'); await hasta(t.page, () => !document.getElementById('shAccion').hidden);
   log('el detalle de una compra con líneas, proveedor y cotizaciones maliciosas se ve como texto y no se ejecuta', !(await t.page.evaluate(() => window.__hackeado)) && /<img src=x/.test(await texto(t.page, '#acCampos')) && (await t.page.locator('#acCampos .cot-mini img').count()) === 0, await texto(t.page, '#acCampos'));
   await t.page.keyboard.press('Escape');
@@ -2888,8 +2920,15 @@ try {
     await m.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]');
     log('Andrés no tiene «Recibir» en la compra que él mismo registró (ni en «Llegó una compra»)', await hasta(m.page, () => !!document.querySelector('#invContenido [data-accion="vercompra"][data-id="co-f5"]') && !document.querySelector('#invContenido [data-accion="recibir"][data-id="co-f5"]'), null, 4000));
     await cambiar(m.page, 'jefe'); await tocar(m.page, '.tab[data-vista="inventario"]'); await tocar(m.page, '#invSecciones [data-sec="hacer"]');
-    log('la Jefe sí puede recibirla (la Jefe puede todo)', await hasta(m.page, () => !!document.querySelector('#invContenido [data-accion="recibir"][data-id="co-f5"]'), null, 4000));
-    log('recorrido por los 15 roles: sin errores de consola', m.errores.length === 0, m.errores.join(' | '));
+    log('la Jefe NO tiene botón «Recibir» en co-f5 (no opera bodega)', await m.page.evaluate(() => !document.querySelector('#invContenido [data-accion="recibir"][data-id="co-f5"]')));
+    await m.page.click('#btnPersona'); await m.page.waitForSelector('#shPersona:not([hidden])');
+    await m.page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+    await m.page.click('#personaLista [data-correo="asistente.riohacha.daniela.gomez@example.com"]');
+    await hasta(m.page, () => document.getElementById('avatarTop').classList.contains('av-asistente') && document.getElementById('shPersona').hidden);
+    await tocar(m.page, '.tab[data-vista="inventario"]'); await tocar(m.page, '#invSecciones [data-sec="hacer"]');
+    await m.page.click('#invContenido .chip[data-sub="bodHacer"][data-val="todas"]').catch(() => {});
+    log('otra encargada de Bodega (Daniela Gómez) sí puede recibirla', await hasta(m.page, () => !!document.querySelector('#invContenido [data-accion="recibir"][data-id="co-f5"]'), null, 4000));
+    log('recorrido por los 16 roles: sin errores de consola', m.errores.length === 0, m.errores.join(' | '));
     await m.ctx.close();
   }
 
@@ -2909,11 +2948,11 @@ try {
     await abrirEjemplos(s.page);
     await s.page.waitForSelector('#entradaLista .agrupar-personas');
     await s.page.selectOption('#entradaLista .agrupar-personas', 'sede');
-    log('Sedes entrada: «Agrupar por: Sede» muestra 3 grupos (Bogotá, Riohacha, Guamal) con las 57 personas y cada tarjeta dice qué ve',
+    log('Sedes entrada: «Agrupar por: Sede» muestra 3 grupos (Bogotá, Riohacha, Guamal) con las 58 personas y cada tarjeta dice qué ve',
       await hasta(s.page, () => {
         const gs = [...document.querySelectorAll('#entradaLista details.grupo-personas')].map(d => d.dataset.grupo);
         const cs = [...document.querySelectorAll('#entradaLista .persona-card')];
-        return gs.join(',') === 'Bogotá,Riohacha,Guamal' && cs.length === 57
+        return gs.join(',') === 'Bogotá,Riohacha,Guamal' && cs.length === 58
           && cs.every(c => (c.querySelector('.pc-ve')?.textContent || '').trim().length > 0)
           && /Ve solo su carro/.test(document.querySelector('#entradaLista [data-correo="conductor.riohacha.hernan.brito@example.com"] .pc-ve').textContent)
           && /Ve los carros de Riohacha/.test(document.querySelector('#entradaLista [data-correo="carros.riohacha.ana.fuentes@example.com"] .pc-ve').textContent)
@@ -3073,7 +3112,8 @@ try {
     await f2.page.goto(URL);
     await entrar(f2.page, 'jefe'); await datosListos(f2.page);
 
-    // 10.1 Revisión rápida en salida y llegada (Todo bien / Limpiar / contador)
+    // 10.1 Revisión rápida en salida y llegada (Todo bien / Limpiar / contador — Conductor del ABC 123)
+    await cambiar(f2.page, 'conductor');
     await tocar(f2.page, '.tab[data-vista="vehiculos"]');
     await tocar(f2.page, '#vehSecciones [data-sec="carros"]');
     await f2.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]');
@@ -3121,7 +3161,10 @@ try {
     if (await visible(f2.page, '#cfSi')) await f2.page.click('#cfSi');
     await hasta(f2.page, () => document.getElementById('shVeh').hidden);
 
-    // 10.2 Desplegables (≥5 opciones) y chips (≤4 opciones + pestañas)
+    // 10.2 Desplegables (≥5 opciones) y chips (≤4 opciones + pestañas) — Jefe
+    await cambiar(f2.page, 'jefe');
+    await tocar(f2.page, '.tab[data-vista="vehiculos"]');
+    await tocar(f2.page, '#vehSecciones [data-sec="carros"]');
     log('Fase 2 desplegables Vehículos: el filtro de carros (estado) sigue como chips y el historial (7 opciones) es desplegable',
       await f2.page.evaluate(() => !document.querySelector('#vehContenido details.filtro-desp') && document.querySelectorAll('#vehContenido .chip[data-accion="filtroveh"]').length === 5));
     await f2.page.click('#vehContenido [data-accion="ver"][data-id="ve-abc123"]');
@@ -3152,10 +3195,11 @@ try {
       await hasta(f2.page, () => /Estado:\s*En curso/.test(document.querySelector('#invContenido details.filtro-desp summary')?.textContent || '')
         && document.querySelectorAll('#invContenido .chips .chip[data-sub="bodCom"]').length === 4));
 
-    // 10.3 Equipos más simple (código grande, estado, sede, quién lo tiene, Entregar / Recibir y «Más»)
+    // 10.3 Equipos más simple (Encargado de equipos: código grande, estado, sede, quién lo tiene, Entregar / Recibir y «Más»)
+    await cambiar(f2.page, 'equipos');
     await tocar(f2.page, '.tab[data-vista="equipos"]');
     await tocar(f2.page, '#eqSecciones [data-sec="equipos"]');
-    await hasta(f2.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length === 21);
+    await hasta(f2.page, () => document.querySelectorAll('#eqContenido .card.eq-card').length >= 12);
     log('Fase 2 Equipos: código grande (≥ 18 px), estado, sede, quién lo tiene, «Entregar» en bodega, «Recibir» en asignado y menú «Más»',
       await f2.page.evaluate(() => {
         const bod = document.querySelector('#eqContenido .card.eq-card[data-id="eq-007"]');
@@ -3183,14 +3227,24 @@ try {
     if (await visible(f2.page, '#cfSi')) await f2.page.click('#cfSi');
     await hasta(f2.page, () => document.getElementById('shEq').hidden);
     await f2.page.click('#eqContenido .card.eq-card[data-id="eq-007"] details.menu-mas summary');
-    log('Fase 2 Equipos: el menú «Más» trae Hoja de vida, Compra y garantía, Dar de baja y Cambiar de sede',
+    log('Fase 2 Equipos: el menú «Más» para el Encargado trae Hoja de vida, Compra y garantía y Pedir la baja',
       await hasta(f2.page, () => {
         const m = document.querySelector('#eqContenido .card.eq-card[data-id="eq-007"] details.menu-mas');
-        return m && m.open && !!m.querySelector('[data-accion="ver"]') && !!m.querySelector('[data-accion="datoscompra"]') && !!m.querySelector('[data-accion="pedirbaja"]') && !!m.querySelector('[data-accion="cambiarsede"]');
+        return m && m.open && !!m.querySelector('[data-accion="ver"]') && !!m.querySelector('[data-accion="datoscompra"]') && !!m.querySelector('[data-accion="pedirbaja"]');
       }));
     await f2.page.keyboard.press('Escape');
     log('Fase 2 Equipos: Escape cierra el menú «Más» y no abre ni cierra nada más',
       await hasta(f2.page, () => document.querySelector('#eqContenido .card.eq-card[data-id="eq-007"] details.menu-mas').open === false));
+    await cambiar(f2.page, 'jefe');
+    await tocar(f2.page, '.tab[data-vista="equipos"]');
+    await tocar(f2.page, '#eqSecciones [data-sec="equipos"]');
+    await f2.page.click('#eqContenido .card.eq-card[data-id="eq-007"] details.menu-mas summary');
+    log('Fase 2 Equipos: el menú «Más» para la Jefe trae Hoja de vida y Cambiar de sede (sin Pedir la baja)',
+      await hasta(f2.page, () => {
+        const m = document.querySelector('#eqContenido .card.eq-card[data-id="eq-007"] details.menu-mas');
+        return m && m.open && !!m.querySelector('[data-accion="ver"]') && !!m.querySelector('[data-accion="cambiarsede"]') && !m.querySelector('[data-accion="pedirbaja"]');
+      }));
+    await f2.page.keyboard.press('Escape');
     // 360 px sin desborde
     await f2.page.setViewportSize({ width: 360, height: 800 }); await esp(200);
     log('Fase 2: en 360 px Equipos con desplegable y tarjetas nuevas no se sale de la pantalla',
@@ -3383,7 +3437,7 @@ try {
       !(await inf.page.$('#vehContenido [data-accion="informe"]')));
 
     await cambiarInf('gerente.oscar.munoz@example.com');
-    await irVeh('carros');
+    await irVeh('resumen');
     log('Informes Vehículos: Oscar Muñoz (Gerente) SÍ ve el botón «Informe»',
       await hasta(inf.page, () => !!document.querySelector('#vehContenido [data-accion="informe"]')));
 
@@ -3604,7 +3658,7 @@ try {
       ['coordcompras.mauricio.giraldo@example.com', 'Mauricio Giraldo (Coordinador de compras)', 'resumen'],
       ['compras.fredy.torres@example.com', 'Fredy Torres (Compras)', 'resumen'],
       ['financiero.adriana.patino@example.com', 'Adriana Patiño (Financiero)', 'resumen'],
-      ['gerente.oscar.munoz@example.com', 'Oscar Muñoz (Gerente)', 'panorama']
+      ['gerente.oscar.munoz@example.com', 'Oscar Muñoz (Gerente)', 'resumen']
     ]) {
       await cambiarInf2(correo);
       await irVista('inventario', '#invSecciones', sec);
@@ -3897,7 +3951,8 @@ try {
       return hojas;
     }, fs.readFileSync(ruta).toString('base64'));
 
-    // --- 12a. Vehículos: descargar, revisar Instrucciones, Resumen con fórmulas, ¿Lista?, ayuda, fechas y colores ---
+    // --- 12a. Vehículos (Transporte): descargar, revisar Instrucciones, Resumen con fórmulas, ¿Lista?, ayuda, fechas y colores ---
+    await cambiar(bd3.page, 'carros');
     await irVista('vehiculos', '#vehSecciones [data-sec="carros"]');
     await hasta(bd3.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]'));
     const rutaCarrosC = path.join(CAPTURAS, 'bd-faseC-carros.xlsx');
@@ -3953,7 +4008,7 @@ try {
     log('12. Vehículos: subir el mismo Excel bajado sin cambios no propone cambios (ignora ¿Lista? y lee fechas dd/mm/yyyy)',
       await hasta(bd3.page, () => {
         const x = document.getElementById('vehContenido').textContent;
-        return /nada para guardar/.test(x) && !/con problema/.test(x) && /7 ya estaban iguales/.test(x) && /1 fila de ejemplo/.test(x) && !!document.querySelector('#vehContenido [data-xbd="guardar"][disabled]');
+        return /nada para guardar/.test(x) && !/con problema/.test(x) && /7 ya estaban en la app/.test(x) && /1 fila de ejemplo/.test(x) && !!document.querySelector('#vehContenido [data-xbd="guardar"][disabled]');
       }),
       (await texto(bd3.page, '#vehContenido')).slice(0, 400));
     await bd3.page.click('#vehContenido [data-xbd="descartar"]');
@@ -3980,7 +4035,8 @@ try {
     await bd3.page.screenshot({ path: path.join(CAPTURAS, '81-bd-vista-previa-error.png'), fullPage: true });
     await bd3.page.click('#vehContenido [data-xbd="descartar"]');
 
-    // --- 12d. Equipos, Reuniones y Compras también traen Instrucciones, Resumen con fórmulas y ¿Lista? ---
+    // --- 12d. Equipos, Reuniones y Compras también traen Instrucciones, Resumen con fórmulas y ¿Lista? (Jefe) ---
+    await cambiar(bd3.page, 'jefe');
     await irVista('equipos', '#eqSecciones [data-sec="equipos"]');
     const rutaEqC = path.join(CAPTURAS, 'bd-faseC-equipos.xlsx');
     const [dlEqC] = await Promise.all([bd3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bd3.page.click('#eqContenido [data-xbd="bajar"]')]);
@@ -4015,30 +4071,39 @@ try {
       && hsComC.find(h => h.nombre === 'Resumen')?.formulas.some(f => /^COUNTIFS?\(/i.test(f.formula)),
       JSON.stringify(hsComC.map(h => h.nombre)));
 
-    // --- 12e. Gerente ve «Descargar base de datos» pero NO «Subir Excel» (Vehículos, Equipos, Reuniones y Bodega) ---
-    await cambiar(bd3.page, 'gerente');
+    // --- 12e. Administrador ve «Descargar base de datos» pero NO «Subir Excel» (Vehículos, Equipos, Reuniones y Bodega); Gerente ve «Informe» ---
+    await cambiar(bd3.page, 'admin');
     await irVista('vehiculos', '#vehSecciones [data-sec="carros"]');
-    log('12. Gerente en Vehículos: ve «Descargar base de datos» e «Informe», pero NO «Subir Excel»',
+    log('12. Administrador en Vehículos: ve «Descargar base de datos» e «Informe», pero NO «Subir Excel»',
       await hasta(bd3.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]') && !document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]') && !!document.querySelector('#vehContenido [data-accion="informe"]')));
     await bd3.page.screenshot({ path: path.join(CAPTURAS, '82-bd-gerente-solo-bajar.png'), fullPage: true });
-    const [dlGer] = await Promise.all([bd3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bd3.page.click('#vehContenido [data-xbd="bajar"]')]);
-    log('12. Gerente en Vehículos: puede descargar la base de datos', !!dlGer && /^Base de datos Carros .*\.xlsx$/.test(dlGer.suggestedFilename()));
+    const [dlAdm] = await Promise.all([bd3.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), bd3.page.click('#vehContenido [data-xbd="bajar"]')]);
+    log('12. Administrador en Vehículos: puede descargar la base de datos', !!dlAdm && /^Base de datos Carros .*\.xlsx$/.test(dlAdm.suggestedFilename()));
 
     await irVista('equipos', '#eqSecciones [data-sec="equipos"]');
-    log('12. Gerente en Equipos: ve «Descargar base de datos» pero NO «Subir Excel»',
+    log('12. Administrador en Equipos: ve «Descargar base de datos» pero NO «Subir Excel»',
       await hasta(bd3.page, () => !!document.querySelector('#eqContenido [data-xbd="bajar"]') && !document.querySelector('#eqContenido input[data-xbd-archivo="equipos"]')));
 
     await irVista('reuniones', '#reuSecciones [data-sec="proximas"]');
-    log('12. Gerente en Reuniones: ve «Descargar base de datos» pero NO «Subir Excel»',
+    log('12. Administrador en Reuniones: ve «Descargar base de datos» pero NO «Subir Excel»',
       await hasta(bd3.page, () => !!document.querySelector('#reuContenido [data-xbd="bajar"]') && !document.querySelector('#reuContenido input[data-xbd-archivo="reuniones"]')));
 
     await irVista('inventario', '#invSecciones [data-sec="existencias"]');
-    log('12. Gerente en Bodega: ve «Descargar base de datos» pero NO «Subir Excel»',
+    log('12. Administrador en Bodega: ve «Descargar base de datos» pero NO «Subir Excel»',
       await hasta(bd3.page, () => !!document.querySelector('#invContenido [data-accion="bdexcel"]') && !document.getElementById('invArchivo')));
+
+    await cambiar(bd3.page, 'gerente');
+    await irVista('vehiculos', '#vehSecciones [data-sec="resumen"]');
+    log('12. Gerente en Vehículos: ve «Informe» en Resumen, sin «Subir Excel»',
+      await hasta(bd3.page, () => !!document.querySelector('#vehContenido [data-accion="informe"]') && !document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]')));
 
     await cambiar(bd3.page, 'carros');
     await irVista('vehiculos', '#vehSecciones [data-sec="carros"]');
-    log('12. Transporte en Vehículos: ve «Descargar base de datos» pero NO «Subir Excel»',
+    log('12. Transporte en Vehículos: ve «Descargar base de datos» y «Subir Excel» (agrega carros nuevos)',
+      await hasta(bd3.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]') && !!document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]')));
+    await cambiar(bd3.page, 'jefe');
+    await irVista('vehiculos', '#vehSecciones [data-sec="carros"]');
+    log('12. Jefe en Vehículos: baja la base de datos pero NO sube Excel (ya no opera)',
       await hasta(bd3.page, () => !!document.querySelector('#vehContenido [data-xbd="bajar"]') && !document.querySelector('#vehContenido input[data-xbd-archivo="vehiculos"]')));
 
     log('12. Base de datos en Excel: sin errores de consola ni salidas a internet', bd3.errores.length === 0, bd3.errores.join(' | '));
@@ -4335,20 +4400,18 @@ try {
     }, [contId, reSec.source, reBarra ? reBarra.source : null]);
 
     await d2.page.goto(URL);
-    // Primero entra la Jefe para sembrar los datos de ejemplo en este contexto limpio; luego cambia a Gerente.
+    // Entra la Jefe para sembrar los datos de ejemplo y revisar el detalle de los resúmenes.
     await entrar(d2.page, 'jefe');
     await datosListos(d2.page);
-    await cambiar(d2.page, 'gerente');
-    await datosListos(d2.page);
 
-    // 14.1 Gerente en Inventario › Resumen: barra «EPP» en «Compras › Ver por Categoría» -> abre Detalle -> Excel -> abrir compra -> Escape y foco
+    // 14.1 Jefe en Inventario › Resumen: barra «EPP» en «Compras › Ver por Categoría» -> abre Detalle -> Excel -> abrir compra -> Escape y foco
     await irVistaD2('inventario', '#invSecciones', 'resumen');
     await hasta(d2.page, () => document.querySelectorAll('#invContenido button.bf-btn[data-det]').length >= 3);
     await d2.page.click('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]');
     await hasta(d2.page, () => document.querySelector('#invContenido [data-graf="inv-com"] [data-graf-op="categoria"]')?.getAttribute('aria-pressed') === 'true');
     await d2.page.screenshot({ path: path.join(CAPTURAS, '88-resumen-inventario-gerente.png'), fullPage: true });
     const barEpp = await barraDeSeccion('invContenido', /Compras \(/, /^EPP$/);
-    log('14. Inventario Resumen (Gerente): existe la barra «EPP» en «Compras › Ver por Categoría» como botón con aria-label',
+    log('14. Inventario Resumen (Jefe): existe la barra «EPP» en «Compras › Ver por Categoría» como botón con aria-label',
       !!barEpp && /Ver detalle: EPP/i.test(barEpp.aria), JSON.stringify(barEpp));
     if (barEpp) {
       await d2.page.click(`#invContenido button.bf-btn[data-det="${barEpp.det}"]`);
@@ -4666,9 +4729,22 @@ try {
     const exGenD3 = await bajarExcelD3('#infCuerpo [data-inf="excel"]', 'd3-informe-general-coordinadores.xlsx');
     const hCoord = exGenD3.hojas.find(h => h.nombre === 'Coordinadores');
     const hTemas = exGenD3.hojas.find(h => h.nombre === 'Temas para decidir');
-    log('15. Excel del informe general trae la hoja «Coordinadores» (4 filas) y «Temas para decidir»',
-      !!hCoord && hCoord.filas.length === 4 && !!hTemas && hTemas.filas.length === 4,
+    log('15. Excel del informe general del Gerente es simple: Resumen y Alertas, sin las hojas de detalle (Coordinadores, Temas para decidir)',
+      !hCoord && !hTemas && exGenD3.hojas.some(h => h.nombre === 'Resumen general'),
       JSON.stringify(exGenD3.hojas.map(h => [h.nombre, h.filas.length])));
+    await d3.page.keyboard.press('Escape');
+    await hasta(d3.page, () => document.getElementById('shInforme').hidden);
+    // El detalle (hojas de Coordinadores y Temas) lo baja la Jefe, que ve todo
+    await cambiarD3('jefe.carolina.castillo@example.com');
+    await d3.page.click('#btnInformeGeneral');
+    await hasta(d3.page, () => !document.getElementById('shInforme').hidden && !!document.querySelector('#infCuerpo [data-inf-area="coordinadores"]'));
+    await d3.page.click('#infCuerpo [data-inf="ver"]');
+    await hasta(d3.page, () => !!document.querySelector('#infCuerpo .inf-area[data-area="coordinadores"]'));
+    const exJefD3 = await bajarExcelD3('#infCuerpo [data-inf="excel"]', 'd3-informe-general-coordinadores-jefe.xlsx');
+    const hCoordJ = exJefD3.hojas.find(h => h.nombre === 'Coordinadores'), hTemasJ = exJefD3.hojas.find(h => h.nombre === 'Temas para decidir');
+    log('15. Excel del informe general de la Jefe trae la hoja «Coordinadores» (4 filas) y «Temas para decidir»',
+      !!hCoordJ && hCoordJ.filas.length === 4 && !!hTemasJ && hTemasJ.filas.length === 4,
+      JSON.stringify(exJefD3.hojas.map(h => [h.nombre, h.filas.length])));
     await d3.page.keyboard.press('Escape');
     await hasta(d3.page, () => document.getElementById('shInforme').hidden);
 
@@ -4784,7 +4860,7 @@ try {
     await d3.page.keyboard.press('Escape');
     await hasta(d3.page, () => document.getElementById('shSemanal').hidden);
 
-    // 15.5 La Jefe (cuenta propia) pone y quita el permiso informeSemanal y la tarjeta aparece y desaparece
+    // 15.5 El Administrador (cuenta propia) pone y quita el permiso informeSemanal y la tarjeta aparece y desaparece
     const salirD3 = async () => {
       await d3.page.click('#btnPersona');
       await d3.page.waitForSelector('#shPersona:not([hidden])');
@@ -4792,15 +4868,15 @@ try {
       await hasta(d3.page, () => !document.getElementById('vEntrada').hidden);
     };
     await salirD3();
-    // Siembra una cuenta propia de Jefe y una cuenta propia de Colaborador (sin informeSemanal)
+    // Siembra una cuenta propia de Administrador y una cuenta propia de Colaborador (sin informeSemanal)
     await d3.page.evaluate(() => {
       const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
       d.usuarios = d.usuarios || {};
-      d.usuarios['uid-d3-jefe'] = { nombre: 'Jefa D3', correo: 'jefa.d3@ejemplo.test', rol: 'jefe', codigo: 'X', activo: true, en: new Date().toISOString() };
+      d.usuarios['uid-d3-admin'] = { nombre: 'Admin D3', correo: 'admin.d3@ejemplo.test', rol: 'admin', codigo: 'X', activo: true, en: new Date().toISOString() };
       d.usuarios['uid-d3-col'] = { nombre: 'Colaborador D3', correo: 'col.d3@ejemplo.test', rol: 'colaborador', codigo: 'X', activo: true, en: new Date().toISOString() };
       localStorage.setItem('__fb_datos', JSON.stringify(d));
       const us = JSON.parse(localStorage.getItem('__fb_usuarios') || '{}');
-      us['jefa.d3@ejemplo.test'] = { uid: 'uid-d3-jefe', correo: 'jefa.d3@ejemplo.test', clave: 'clave-d3-12345', verificado: true };
+      us['admin.d3@ejemplo.test'] = { uid: 'uid-d3-admin', correo: 'admin.d3@ejemplo.test', clave: 'clave-d3-12345', verificado: true };
       us['col.d3@ejemplo.test'] = { uid: 'uid-d3-col', correo: 'col.d3@ejemplo.test', clave: 'clave-d3-12345', verificado: true };
       localStorage.setItem('__fb_usuarios', JSON.stringify(us));
     });
@@ -4816,8 +4892,8 @@ try {
     const antesD3 = await d3.page.evaluate(() => document.getElementById('inicioMiInforme').hidden && !document.getElementById('btnMiInformeSemanal'));
     await salirD3();
 
-    // Jefe activa informeSemanal al colaborador
-    await entrarRealD3('jefa.d3@ejemplo.test');
+    // Administrador activa informeSemanal al colaborador
+    await entrarRealD3('admin.d3@ejemplo.test');
     await d3.page.click('#btnPersona'); await d3.page.waitForSelector('#shPersona:not([hidden])');
     await d3.page.click('#btnGente');
     await hasta(d3.page, () => !document.getElementById('shGente').hidden && !!document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="si"]'));
@@ -4833,8 +4909,8 @@ try {
     const conPermD3 = await hasta(d3.page, () => !document.getElementById('inicioMiInforme').hidden && !!document.getElementById('btnMiInformeSemanal'));
     await salirD3();
 
-    // Jefe quita informeSemanal al colaborador
-    await entrarRealD3('jefa.d3@ejemplo.test');
+    // Administrador quita informeSemanal al colaborador
+    await entrarRealD3('admin.d3@ejemplo.test');
     await d3.page.click('#btnPersona'); await d3.page.waitForSelector('#shPersona:not([hidden])');
     await d3.page.click('#btnGente');
     await hasta(d3.page, () => !document.getElementById('shGente').hidden && !!document.querySelector('#genteCuerpo input[data-g="funcion"][data-id="uid-d3-col"][data-f="informeSemanal"][value="no"]'));
@@ -4850,7 +4926,7 @@ try {
 
     await entrarRealD3('col.d3@ejemplo.test');
     const sinPermOtraVez = await d3.page.evaluate(() => document.getElementById('inicioMiInforme').hidden && !document.getElementById('btnMiInformeSemanal'));
-    log('15. La Jefe pone y quita el permiso «informeSemanal» en Personas y permisos y la tarjeta aparece y desaparece',
+    log('15. El Administrador pone y quita el permiso «informeSemanal» en Personas y permisos y la tarjeta aparece y desaparece',
       antesD3 && conPermD3 && sinPermOtraVez, JSON.stringify({ antesD3, conPermD3, sinPermOtraVez }));
 
     log('15. Informe de los coordinadores (Fase D3): sin errores de consola ni salidas a internet', d3.errores.length === 0, d3.errores.join(' | '));
@@ -4878,17 +4954,15 @@ try {
     await e1.page.goto(URL);
     await entrar(e1.page, 'jefe');
     await datosListos(e1.page);
-    await cambiar(e1.page, 'gerente');
-    await datosListos(e1.page);
 
-    // 16.1 Inventario (Gerente): 3 gráficas con selector, altura ≥ 40 % más corta a 390 px, y Entradas › Proveedor cuadra con tarjeta «Entró a bodega»
+    // 16.1 Jefe en Inventario (Resumen): 3 gráficas con selector, altura ≥ 40 % más corta a 390 px, y Entradas › Proveedor cuadra con tarjeta «Entró a bodega»
     await irVistaE1('inventario', '#invSecciones', 'resumen');
     await hasta(e1.page, () => document.querySelectorAll('#invContenido [data-graf]').length === 3);
     await esp(200);
     await e1.page.screenshot({ path: path.join(CAPTURAS, '98-resumen-inventario-compacto-390.png'), fullPage: true });
     const hDespues390 = await e1.page.evaluate(() => document.documentElement.scrollHeight);
     const reduccionPct = Math.round((1 - hDespues390 / ALTURA_ANTES_390) * 100);
-    log(`16. Inventario Resumen (Gerente) a 390 px es al menos 40 % más corto (${hDespues390} px vs ${ALTURA_ANTES_390} px, -${reduccionPct} %)`,
+    log(`16. Inventario Resumen (Jefe) a 390 px es al menos 40 % más corto (${hDespues390} px vs ${ALTURA_ANTES_390} px, -${reduccionPct} %)`,
       hDespues390 <= Math.round(ALTURA_ANTES_390 * 0.60), `antes=${ALTURA_ANTES_390} despues=${hDespues390} red=${reduccionPct}%`);
 
     const nGrafInv = await e1.page.evaluate(() => document.querySelectorAll('#invContenido [data-graf]').length);
@@ -5060,10 +5134,8 @@ try {
     await f1.page.goto(URL);
     await entrar(f1.page, 'jefe');
     await datosListos(f1.page);
-    await cambiar(f1.page, 'gerente');
-    await datosListos(f1.page);
 
-    // 17.1 Inventario (Gerente): Consultar existe; en «Este mes» Entró y Salió cuadran con Resumen; Salidas + Proyecto Ruta Alta = barra del Resumen
+    // 17.1 Inventario (Jefe): Consultar existe; en «Este mes» Entró y Salió cuadran con Resumen; Salidas + Proyecto Ruta Alta = barra del Resumen
     await irVistaF1('inventario', '#invSecciones', 'resumen');
     await hasta(f1.page, () => !!document.querySelector('#invSecciones [data-sec="consultar"]'));
     const resInvMes = await f1.page.evaluate(() => {
@@ -5376,8 +5448,8 @@ try {
       /Riohacha/.test(sedeAna.fijo) && sedeAna.sinSelect && sedeAna.nFilas >= 1 && sedeAna.otrasSedes === 0,
       JSON.stringify(sedeAna));
 
-    // 17.10 Teléfono (390 px): panel se abre y se cierra con «Filtros»; 360 px y oscuro sin desbordes
-    await cambiar(f1.page, 'gerente');
+    // 17.10 Teléfono (390 px): panel se abre y se cierra con «Filtros»; 360 px y oscuro sin desbordes (Jefe)
+    await cambiar(f1.page, 'jefe');
     await datosListos(f1.page);
     await irVistaF1('inventario', '#invSecciones', 'consultar');
     await f1.page.setViewportSize({ width: 390, height: 844 });
@@ -5480,8 +5552,6 @@ try {
     log('18. Panorama de la Jefe (Inventario): línea «Cuadre: todo cuadra» lleva a Consultar',
       /Cuadre: todo cuadra/i.test(linInvTxt) && saltoInvCuadre, linInvTxt);
 
-    await cambiar(f2.page, 'gerente');
-    await datosCargadosF2();
     await irVistaF2('vehiculos', '#vehSecciones', 'resumen');
     await hasta(f2.page, () => !!document.querySelector('#vehContenido [data-cuadre-ir="vehiculos"]'));
     await f2.page.click('#vehContenido [data-cuadre-ir="vehiculos"]');
@@ -5490,7 +5560,7 @@ try {
     await hasta(f2.page, () => !!document.querySelector('#eqContenido [data-cuadre-ir="equipos"]'));
     await f2.page.click('#eqContenido [data-cuadre-ir="equipos"]');
     const saltoEqCuadre = await hasta(f2.page, () => !!document.querySelector('#eqContenido [data-cons-root="equipos"]'));
-    log('18. Resumen del Gerente (Vehículos y Equipos): la línea «Cuadre» lleva a Consultar',
+    log('18. Resumen de la Jefe (Vehículos y Equipos): la línea «Cuadre» lleva a Consultar',
       saltoVehCuadre && saltoEqCuadre, JSON.stringify({ saltoVehCuadre, saltoEqCuadre }));
 
     // 18.3 Pruebas unitarias con datos inventados (window.Cuadre): cada revisión falla cuando debe y da 0 problemas cuando está limpia

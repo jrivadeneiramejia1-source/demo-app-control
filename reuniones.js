@@ -17,16 +17,18 @@
   const miRol = () => (persona() ? persona().rol : '');
   const perm = () => A().permiso('reuniones');
   const esJefe = () => perm() === 'jefe';
+  const esGerente = () => miRol() === 'gerente';
+  const esAdminRol = () => miRol() === 'admin';
   // La asistencia y el viaje son POR PERSONA: llevan el correo de a quién le toca (responsableCorreo) y solo esa persona los decide.
   // Las tareas viejas sin correo las decide cualquiera de ese rol.
   const correoMio = () => (persona() ? String(persona().correo || '').toLowerCase() : '');
   const esDeOtro = n => !!n.responsableCorreo && String(n.responsableCorreo).toLowerCase() !== correoMio();
-  // Con el nivel «Solo ver» (la Jefe se lo puso a esa persona) no se informa ni se decide nada, aunque su rol sí lo hiciera.
+  // Con el nivel «Solo ver» no se informa ni se decide nada. La Jefe solo autoriza sus tareas (comida y carros), no opera las de otros roles.
   const soloVer = () => perm() === 'ver';
-  const puedoHacerTarea = n => !soloVer() && (esJefe() || (miRol() === n.responsableRol && !esDeOtro(n)));
+  const puedoHacerTarea = n => !soloVer() && miRol() === n.responsableRol && !esDeOtro(n);
   // Administrativa con el permiso extra «encargada»: ve todas las tareas y la bandeja de correos (sin autorizar).
   const esEncargada = () => miRol() === 'administrativo' && A().tieneExtra('encargada');
-  const puedeInforme = () => esJefe() || esEncargada() || (miRol() === 'gerente' && perm() !== 'no');
+  const puedeInforme = () => esJefe() || esEncargada() || ((esGerente() || esAdminRol()) && perm() !== 'no');
   const btnInforme = () => (puedeInforme() ? '<button class="btn small" type="button" data-accion="informe"><span data-ico="hojas"></span>Informe</button>' : '');
   const ahora = () => new Date().toISOString();
   const num = v => Number(v) || 0;
@@ -52,7 +54,7 @@
   const HECHO = ['autorizado', 'listo', 'cancelado'];
   // Quiénes informan lo que hay en cada tarea (la Jefe decide con esa información). Debe coincidir con firestore.rules.
   const INFORMAN = { refrigerios: ['compras', 'asistente'], almuerzo: ['compras', 'asistente'], carros: ['carros'], logistica: ['asistente'] };
-  let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], fotoActa = '', fotoActaInfo = null;
+  let seccion = '', rolPintado = '', perRes = 'mes', guardando = false, accion = null, pushPendientes = [], fotoActa = '', fotoActaInfo = null;
 
   /* ---------- datos derivados ---------- */
   const reunionPorId = id => window.UI.indice(D().reuniones).get(id) || null;
@@ -96,12 +98,13 @@
   /* ---------- pintar ---------- */
   function secciones() {
     if (!persona() || perm() === 'no') return [];
-    if (soloVer()) return [['resumen', 'Resumen'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']];
+    if (esGerente()) return [['resumen', 'Resumen']];
+    if (soloVer()) return esAdminRol() ? [['resumen', 'Resumen'], ['correos', 'Correos'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']] : [['resumen', 'Resumen'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']];
     const s = [['hacer', 'Lo que me toca'], ['proximas', 'Próximas'], ['pasadas', 'Realizadas y canceladas']];
     if (esJefe() || esEncargada()) s.splice(1, 0, ['correos', 'Correos']), s.push(['resumen', 'Resumen']);
     return s;
   }
-  window.addEventListener('app:persona-cambio', () => { rolPintado = ''; seccion = ''; });
+  window.addEventListener('app:persona-cambio', () => { rolPintado = ''; seccion = ''; perRes = 'mes'; });
   function iniciarRol() {
     const p = persona(); if (!p) return;
     const claveP = [p.rol, p.correo, perm(), esEncargada() ? '1' : '0'].join('/');
@@ -157,6 +160,7 @@
       { k: 'r-hech', n: rs.filter(r => r.estado === 'realizada').length, lbl: 'Realizadas', icono: 'checkCirculo', tono: 'disco', filtro: 'realizada' }
     ]);
     $('reuSecciones').innerHTML = secciones().map(([k, t]) => `<button type="button" class="chip" data-sec="${k}" aria-pressed="${seccion === k}">${esH(t)}${k === 'hacer' && n.mias ? ` <span class="n">${n.mias}</span>` : ''}</button>`).join('');
+    $('btnExcelReu').hidden = esGerente();
     const c = $('reuContenido');
     if (['reuniones', 'necesidades'].some(App.cargando)) { UI.poner(c, UI.esqueleto(3)); return; }
     if (UI.poner(c, ({ hacer: () => htmlTareas(f), correos: htmlCorreos, proximas: () => htmlLista(true), pasadas: () => htmlLista(false), resumen: htmlResumen })[seccion]())) window.llenarIconos(c);
@@ -176,7 +180,7 @@
       const orden = ['jefe', 'conductor', 'logistica', 'profesional', 'administrativo'];
       const grupos = {};
       lista.forEach(t => { (grupos[t.responsableRol] = grupos[t.responsableRol] || []).push(t); });
-      if (esJefe() && Object.keys(grupos).some(r => r !== 'jefe')) h += '<p class="meta">Como Jefe puedes hacer cualquier paso aunque le toque a otra persona.</p>';
+      if (esJefe() && Object.keys(grupos).some(r => r !== 'jefe')) h += '<p class="meta">Ves lo que le toca a cada quien. Tú autorizas la comida y los carros.</p>';
       if (!esJefe()) h += '<p class="meta">Como encargada ves lo que le toca a cada quien. Lo que se autoriza lo hace la Jefe.</p>';
       const titulo = rol => rol === miRol() ? 'Te toca a ti' : rol === 'jefe' ? (esJefe() ? 'Te toca autorizar' : 'Lo autoriza ' + esH(nombreRol('jefe'))) : 'Le toca a ' + esH(nombreRol(rol));
       h += Object.keys(grupos).sort((a, b) => orden.indexOf(a) - orden.indexOf(b)).map(rol =>
@@ -295,6 +299,31 @@
   /* --- Resumen (Jefe y Gerente) --- */
   function htmlResumen() {
     const App = A(), ts = tareas(), rs = D().reuniones, n = resumen();
+    if (esGerente()) {
+      const Det = window.Detalle;
+      const kMes = perRes === 'mesAnt' ? 'mesAnt' : 'mes';
+      const perM = Det.rango(kMes, {});
+      const enMes = r => { const f = String(r.fecha || '').slice(0, 10); return !!f && f >= perM.desde && f <= perM.hasta; };
+      const delMes = rs.filter(r => r.estado === 'realizada' && enMes(r));
+      const progMes = rs.filter(r => ACTIVA.includes(r.estado) && enMes(r));
+      const cancMes = rs.filter(r => r.estado === 'cancelada' && enMes(r));
+      const asistentesM = delMes.reduce((s, r) => { const a = necDe(r.id).find(x => x.tipo === 'acta'); return s + num(a && a.acta && a.acta.asistentes); }, 0);
+      const filasEst = [
+        { etiqueta: 'Realizadas', valor: delMes.length, tono: 'disco' },
+        { etiqueta: 'Programadas', valor: progMes.length, tono: 'listo' },
+        { etiqueta: 'Canceladas', valor: cancMes.length, tono: 'peligro' }
+      ].filter(x => x.valor > 0);
+      let hg = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
+      hg += `<div class="section-label">Resumen del mes</div>` + Det.periodosHtml(kMes, 'data-res-per', { soloMes: true })
+        + `<p class="meta res-rango">${esH(perM.etiqueta)}</p>`;
+      hg += `<div class="resumen-grid">
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Reuniones próximas', valor: String(n.proximas), valorMono: false, metas: [`${n.conPend} con algo pendiente`] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: `Realizadas ${perM.sufijo}`, valor: String(delMes.length), valorMono: false, metas: [`${asistentesM} asistentes en las actas`] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Actas por registrar', valor: String(n.actas), valorMono: false, extraHtml: n.actas ? App.pill('Pendientes', 's-peligro', 'aviso') : App.pill('Al día', 's-disco', 'check') })}
+      </div>`;
+      hg += `<div class="section-label">Reuniones ${perM.sufijo} por estado</div><div class="card">${Det.barrasHtml(filasEst, { fmt: v => `${v} ${v === 1 ? 'reunión' : 'reuniones'}`, sinCantidad: true, vacio: 'Sin reuniones en este mes.' })}</div>`;
+      return hg;
+    }
     const orden = ['jefe', 'compras', 'carros', 'asistente', 'conductor', 'logistica', 'profesional', 'administrativo'];
     const rolTxt = rol => { const r = window.DEMO.rolDe(rol); return r ? r.rolTxt : rol; };
     const cortoDe = nombre => {
@@ -875,6 +904,8 @@
     try { await window.nube.borrar('buzon', b.id); A().toast('Listo: correo borrado de la bandeja.'); } catch (e) { A().toast(window.nube.explicar(e)); }
   }
   function alTocar(e) {
+    const rp = e.target.closest('[data-res-per]');
+    if (rp) { perRes = rp.dataset.resPer === 'mesAnt' ? 'mesAnt' : 'mes'; A().pintarTodo(); return; }
     const b = e.target.closest('[data-accion]'); if (!b) return;
     const id = b.dataset.id, n = necPorId(id), r = reunionPorId(id);
     const conRol = (fn, informa) => { if (!(n && (informa ? puedeInformar(n) : puedeDecidir(n)))) return null; const x = fn(n); if (accion) accion.base = Object.assign({}, n); return x === undefined ? true : x; };
@@ -900,7 +931,7 @@
   /* ---------- base de datos en Excel (excel-bd.js): la Jefe agrega muchas reuniones a la vez (cada una con su reparto) ---------- */
   const cfgReuniones = () => ({
     clave: 'reuniones', hoja: 'Reuniones', titulo: 'Base de datos: reuniones', sub: 'Una fila por reunión', archivo: 'Base de datos Reuniones',
-    acciones: ['Agregar'], puedeSubir: esJefe, puedeBajar: puedeInforme,
+    acciones: ['Agregar'], puedeSubir: () => false, puedeBajar: puedeInforme,
     columnas: [
       { t: 'Comunidad', k: 'comunidad', clave: true, obligatoria: true, max: 80, ancho: 34, ayuda: 'Nombre de la comunidad. Obligatorio en una fila nueva.' },
       { t: 'Fecha', k: 'fecha', tipo: 'fecha', obligatoria: true, ayuda: 'Fecha de la reunión: día/mes/año (de hoy en adelante). Obligatorio en una fila nueva.' },
@@ -1174,12 +1205,6 @@
   function acciones() {
     if (!persona() || perm() === 'no') return [];
     const out = [];
-    if (esJefe()) {
-      out.push({
-        k: 'correo', n: 'Registrar reunión (desde correo)', ico: 'correo',
-        hacer: () => { if (A().irA) A().irA('reuniones', 'correos'); else irSeccion('correos'); }
-      });
-    }
     const actasPend = tareas().filter(t => t.tipo === 'acta' && puedeDecidir(t));
     if (actasPend.length) {
       out.push({
@@ -1199,7 +1224,7 @@
     return out;
   }
   function buscarGlobal(q) {
-    if (!persona() || perm() === 'no') return [];
+    if (!persona() || perm() === 'no' || esGerente()) return [];
     const qn = normal(q);
     if (!qn) return [];
     const palabras = qn.split(' ');

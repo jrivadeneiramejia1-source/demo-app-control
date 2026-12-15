@@ -77,9 +77,22 @@
   .persona-btn { padding: 3px; }
   /* El tema queda en «Más» del menú: así cabe la marca completa. */
   body.en-app #btnTema { display: none; }
-  /* «Datos de prueba» se ve en la entrada; dentro de la app le quitaba espacio a la marca. */
+  /* «Datos de ejemplo» se ve en la entrada y en la franja superior; dentro de la app le quitaba espacio a la marca. */
   body.en-app .brand p { display: none; }
-  body.en-app .top-der { gap: 6px; }
-  body.en-app .marca { width: 34px; height: 34px; border-radius: 10px; }
-  body.en-app .brand h1 { font-size: 1.1rem; }
+  body.en-app .top-der { gap: 4px; }
+  body.en-app .brand { gap: 6px; min-width: 0; }
+  body.en-app .marca { width: 32px; height: 32px; border-radius: 10px; }
+  body.en-app .brand h1 { font-size: 1.06rem; }
+}
+@media (max-width: 400px) {
+  body.en-app .top {
+    padding-left: max(6px, env(safe-area-inset-left, 0px));
+    padding-right: max(6px, env(safe-area-inset-right, 0px));
+  }
+  body.en-app .top-in { gap: 4px; }
+  body.en-app .top-der { gap: 2px; }
+  body.en-app .brand { gap: 4px; }
+  body.en-app .marca { width: 26px; height: 26px; border-radius: 8px; }
+  body.en-app .brand h1 { font-size: .94rem; }
+  body.en-app .demo-pill { font-size: .58rem; padding: 1px 5px; letter-spacing: .04em; }
 }

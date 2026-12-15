@@ -61,6 +61,12 @@ async function cambiar(rol) {
   await page.click(`#personaLista [data-rol="${rol}"]`);
   return hasta(page, r => document.getElementById('avatarTop').classList.contains('av-' + r) && document.getElementById('shPersona').hidden, rol);
 }
+async function cambiarCorreo(correo, rolEsperado) {
+  await page.click('#btnPersona'); await page.waitForSelector('#shPersona:not([hidden])');
+  await page.evaluate(() => document.querySelectorAll('#personaLista details.grupo-personas').forEach(d => { d.open = true; }));
+  await page.click(`#personaLista [data-correo="${correo}"]`);
+  return hasta(page, r => document.getElementById('avatarTop').classList.contains('av-' + r) && document.getElementById('shPersona').hidden, rolEsperado);
+}
 const fb = () => page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos') || '{}'));
 const lotesHechos = () => page.evaluate(() => window.__fbEscrituras || 0);
 const datosListos = () => hasta(page, () => window.App && window.App.S.datos.articulos.length > 0 && window.App.S.datos.equipos.length > 0);
@@ -193,7 +199,7 @@ try {
   // --- 8. Carros: el costo de una novedad no se guarda en silencio como $ 0 ---
   await page.keyboard.press('Escape'); await hasta(page, () => document.getElementById('shEq').hidden || !document.getElementById('shConfirmar').hidden);
   if (!(await page.evaluate(() => document.getElementById('shConfirmar').hidden))) await page.click('#cfSi');
-  log('cambia a la Jefe', await cambiar('jefe'));
+  log('cambia a Transporte (Wilson Muñoz)', await cambiar('carros'));
   await tocar(page, '.tab[data-vista="vehiculos"]'); await tocar(page, '#vehSecciones [data-sec="novedades"]').catch(() => {});
   await page.click('#vehContenido [data-accion="novedad"]'); await page.waitForSelector('#shVeh:not([hidden])');
   await page.selectOption('#vnVeh', 've-jkl012'); await page.selectOption('#vnTipo', 'llanta'); await page.fill('#vnKm', '21340'); await page.fill('#vnDesc', 'Llanta con corte en el costado');
@@ -233,7 +239,7 @@ try {
   });
   const lee = (...seriales) => page.evaluate(s => { window.__lecturas.push(s.map(x => ({ rawValue: x }))); }, seriales);
   const pildora = () => texto(page, '.cod-pildora');
-  log('cambia a la Jefe y abre «Verificar equipos»', await cambiar('jefe'));
+  log('cambia a Soporte y abre «Verificar equipos»', await cambiar('soporte'));
   await tocar(page, '.tab[data-vista="equipos"]');
   await tocar(page, '#eqSecciones [data-sec="hacer"]').catch(() => {});
   await page.click('#eqContenido [data-accion="verificar"]'); await page.waitForSelector('#shEq:not([hidden])');
@@ -646,7 +652,7 @@ try {
   const cerrarEq = async () => { await page.keyboard.press('Escape'); await hasta(page, () => document.getElementById('shEq').hidden || !document.getElementById('shConfirmar').hidden); if (!(await page.evaluate(() => document.getElementById('shConfirmar').hidden))) await page.click('#cfSi'); await hasta(page, () => document.getElementById('shEq').hidden); };
   const errEq = () => hasta(page, () => !document.getElementById('eqErr').hidden && document.getElementById('eqErr').textContent.length > 3);
   // --- Equipos: verificación con avance guardado, ×, fuera de alcance ---
-  log('cambia a la Jefe', await cambiar('jefe'));
+  log('cambia a Soporte', await cambiar('soporte'));
   await tocar(page, '.tab[data-vista="equipos"]'); await tocar(page, '#eqSecciones [data-sec="hacer"]').catch(() => {});
   await page.evaluate(() => localStorage.removeItem('equipos.verificacion'));
   await page.click('#eqContenido [data-accion="verificar"]'); await page.waitForSelector('#shEq:not([hidden])');
@@ -728,7 +734,8 @@ try {
   log('tocar la foto de una novedad la abre a pantalla completa', await hasta(page, () => !!document.querySelector('.visor .visor-img') && document.querySelector('.visor-pie').textContent.length > 3));
   await page.keyboard.press('Escape');
   log('Escape cierra solo el visor', await hasta(page, () => !document.querySelector('.visor')) && await visible(page, '#vehContenido'));
-  // Corregir y borrar un tanqueo (Jefe)
+  // Corregir y borrar un tanqueo y plan de mantenimiento (Transporte)
+  log('cambia a Transporte (Wilson Muñoz)', await cambiar('carros'));
   const idsT = ['ta-pr-1', 'ta-pr-2', 'ta-pr-3', 'ta-pr-4', 'ta-pr-5', 'ta-pr-6'];
   const tq = (id, km, gal, valor, extra) => ['set', 'tanqueos', id, Object.assign({ vehiculoId: 've-ghi789', placa: 'GHI 789', fecha: new Date(Date.now() - 86400000 * (20 - km / 1000)).toISOString(), km, galones: gal, valor, lleno: true, foto: JPG, por: 'Prueba', porRol: 'conductor' }, extra || {})];
   await inyectar([tq('ta-pr-1', 1000, 10, 100000), tq('ta-pr-2', 1300, 10, 100000), tq('ta-pr-3', 1600, 10, 100000), tq('ta-pr-4', 1900, 10, 100000), tq('ta-pr-5', 3100, 10, 100000), tq('ta-pr-6', 3400, 10, 100000)]);
@@ -738,13 +745,13 @@ try {
   log('y ese tramo no estropea lo «normal»: el tanqueo siguiente (30 km por galón otra vez) NO sale como consumo raro', await page.evaluate(() => { const c = [...document.querySelectorAll('#vehContenido .card.tarea')].find(x => /3\.400 km/.test(x.textContent)); return !!c && !/Consumo raro/.test(c.textContent); }));
   await page.click('#vehContenido [data-accion="edtan"][data-id="ta-pr-6"]'); await page.waitForSelector('#vqValor');
   await page.fill('#vqValor', '120000'); await page.fill('#vqGal', '10,5'); await page.click('#vePrimario');
-  log('la Jefe corrige un tanqueo (valor y galones) y queda guardado', await hasta(page, () => { const t = JSON.parse(localStorage.getItem('__fb_datos')).tanqueos['ta-pr-6']; return t && t.valor === 120000 && t.galones === 10.5; }));
+  log('Transporte corrige un tanqueo (valor y galones) y queda guardado', await hasta(page, () => { const t = JSON.parse(localStorage.getItem('__fb_datos')).tanqueos['ta-pr-6']; return t && t.valor === 120000 && t.galones === 10.5; }));
   await page.click('#vehContenido [data-accion="edtan"][data-id="ta-pr-6"]'); await page.waitForSelector('#vqKm');
   await page.fill('#vqKm', '2000'); await page.click('#vePrimario');
   log('no deja un kilometraje menor que el del tanqueo anterior', await errVeh() && /menor que el tanqueo anterior/.test(await texto(page, '#veErr')));
   await cerrarVeh();
   await page.click('#vehContenido [data-accion="bortan"][data-id="ta-pr-6"]'); await page.waitForSelector('#vePrimario:not([hidden])'); await page.click('#vePrimario');
-  log('la Jefe borra un tanqueo', await hasta(page, () => !JSON.parse(localStorage.getItem('__fb_datos')).tanqueos['ta-pr-6']));
+  log('Transporte borra un tanqueo', await hasta(page, () => !JSON.parse(localStorage.getItem('__fb_datos')).tanqueos['ta-pr-6']));
   await inyectar(['ta-pr-1', 'ta-pr-2', 'ta-pr-3', 'ta-pr-4', 'ta-pr-5'].map(id => ['borrar', 'tanqueos', id]).concat([['borrar', 'novedades', 'no-prueba-foto']]));
   // Plan de mantenimiento: editar y «Toca ya»
   const hoyMenos30 = masD(hoyIso, -30);
@@ -798,8 +805,8 @@ try {
   log('aprobar un carro cuyo conductor ya tiene otro viaje ese día no se deja', await errVeh() && /Rafael Ospino ya tiene otro viaje ese día/.test(await texto(page, '#veErr')), await texto(page, '#veErr'));
   await cerrarVeh();
   await inyectar([['borrar', 'reservas', 'rs-prueba-a'], ['borrar', 'reservas', 'rs-prueba-b'], ['borrar', 'reservas', 'rs-prueba-zombi'], ['borrar', 'necesidades', 'ne-prueba-rafael']]);
-  // Excel: hoja Reservas y carro con tanqueos no se borra
-  log('cambia a la Jefe', await cambiar('jefe'));
+  // Excel: hoja Reservas y carro con tanqueos no se borra (Transporte)
+  log('cambia a Transporte', await cambiar('carros'));
   await tocar(page, '.tab[data-vista="vehiculos"]');
   await inyectar([['set', 'vehiculos', 've-solo-tan', { placa: 'TAN 001', marca: 'X', modelo: 'Y', anio: 2020, color: '', conductor: '', km: 10, soat: masD(hoyIso, 200), tecno: masD(hoyIso, 200), estado: 'disponible', mttos: [], historial: [] }], tq('ta-solo-1', 5, 10, 100000, { vehiculoId: 've-solo-tan', placa: 'TAN 001' })]);
   await esp(400);
@@ -816,8 +823,9 @@ try {
   const rutaR = path.join(TMP, 'mejoras-reportes-carros.xlsx'); await dlR.saveAs(rutaR);
   const hojasR = (await leerXlsx(rutaR)).map(h => h.nombre);
   log('el Excel de reportes de Vehículos trae la hoja «Reservas»', hojasR.includes('Reservas'), hojasR.join());
-  // Revisión antes de salir: contador, foto del problema
-  await tocar(page, '#vehSecciones [data-sec="carros"]'); await page.click('#vehContenido [data-accion="ver"][data-id="ve-def456"]'); await page.waitForSelector('#shVeh:not([hidden])');
+  // Revisión antes de salir: contador, foto del problema (el Conductor asignado al DEF 456: Hernán Brito)
+  log('cambia a Hernán Brito (Conductor del DEF 456)', await cambiarCorreo('conductor.riohacha.hernan.brito@example.com', 'conductor'));
+  await tocar(page, '.tab[data-vista="vehiculos"]'); await tocar(page, '#vehSecciones [data-sec="carros"]'); await page.click('#vehContenido [data-accion="ver"][data-id="ve-def456"]'); await page.waitForSelector('#shVeh:not([hidden])');
   const haySalida = await visible(page, '#veCampos [data-accion="salida"]');
   if (haySalida) {
     await page.click('#veCampos [data-accion="salida"]'); await page.waitForSelector('#vsFalta');
@@ -838,6 +846,7 @@ try {
 
   await esp(900); if (!(await page.evaluate(() => document.getElementById('shVeh').hidden))) await cerrarVeh();
   // --- Reuniones: gráfico del resumen, «Solo ver», «¿Salir sin guardar?» ---
+  log('cambia a la Jefe para ver el resumen de Reuniones', await cambiar('jefe'));
   await tocar(page, '.tab[data-vista="reuniones"]'); await tocar(page, '#reuSecciones [data-sec="resumen"]');
   await hasta(page, () => !!document.querySelector('#reuContenido .barras .bf'));
   const bf = await page.evaluate(() => { const f = document.querySelector('#reuContenido .barras .bf'); return f ? { orden: [...f.children].map(c => c.className).join(','), valor: f.querySelector('.bf-v').textContent, nombre: f.querySelector('.bf-n').textContent } : null; });
@@ -948,7 +957,7 @@ try {
   log('con «Solo ver» en Reuniones, la insignia de la pestaña queda en 0', await page.evaluate(() => document.querySelector('[data-badge="reuniones"]').hidden));
 
   // 3. Vehículos: corregir tanqueo con km digitado muy alto permite bajarlo al valor correcto (orden cronológico por fecha).
-  log('cambia a la Jefe', await cambiar('jefe'));
+  log('cambia a Transporte', await cambiar('carros'));
   await page.evaluate(() => {
     const d = JSON.parse(localStorage.getItem('__fb_datos'));
     const f1 = new Date(Date.now() - 86400000 * 6).toISOString(), f2 = new Date(Date.now() - 86400000 * 4).toISOString(), f3 = new Date(Date.now() - 86400000 * 2).toISOString();

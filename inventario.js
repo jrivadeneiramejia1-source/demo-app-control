@@ -32,7 +32,7 @@
     pide: [['hacer', 'Lo mío']].concat(sec('existencias', 'solicitudes', 'compras')),
     ver: sec('existencias', 'movimientos', 'solicitudes', 'compras', 'resumen', 'consultar'),
     finanzas: sec('existencias', 'movimientos', 'solicitudes', 'compras', 'proveedores', 'resumen', 'consultar'),
-    gerente: sec('resumen', 'consultar', 'compras', 'proveedores', 'existencias', 'solicitudes')
+    gerente: sec('resumen')
   };
   const PROYECTOS = ['Proyecto Costa Norte', 'Proyecto Ruta Alta', 'Oficina'];
   const CATEGORIAS = ['EPP', 'Eléctricos', 'Cómputo', 'Accesorios', 'Papelería', 'Aseo', 'Cafetería', 'Refrigerios', 'Herramientas', 'Otro'];
@@ -124,10 +124,17 @@
   const perm = () => A().permiso('inventario');
   const esJefe = () => perm() === 'jefe';
   const esGerente = () => perm() === 'gerente';
-  const esBodega = () => perm() === 'bodega' || esJefe();       // la Jefe también puede mover la bodega
+  const esAdminRol = () => !!(persona() && persona().rol === 'admin');
+  const esBodega = () => perm() === 'bodega';                     // la Jefe no opera la bodega
   // Quien solo pide material no ve «Compras» si no puede pedir compras ni tiene compras suyas de antes (en ese caso, solo las lee). Lo que no puede usar no se muestra.
   const secciones = () => {
     if (!persona() || perm() === 'no') return [];
+    if (esGerente()) {
+      const s = [['resumen', 'Resumen']];
+      if (D().solicitudes.some(esMio) || D().compras.some(esMio)) s.push(['hacer', 'Lo mío']);
+      return s;
+    }
+    if (esAdminRol()) return sec('existencias', 'movimientos', 'solicitudes', 'compras', 'proveedores', 'resumen', 'consultar');
     const s = SECCIONES_NIVEL[perm()] || SECCIONES_NIVEL.ver;
     return perm() === 'pide' && !puedoPedirCompra() && !D().compras.some(esMio) ? s.filter(x => x[0] !== 'compras') : s;
   };
@@ -145,21 +152,21 @@
   const puedoDecidir = c => esPorAutorizar(c) && !esMiaLaCompra(c) && puedoHacer(autorizadorDe(c));
   // Quien registró la compra no la recibe (compra uno, recibe otro). La Jefe sí puede todo. Las compras de antes, sin quién compró, las recibe quien le toque.
   const comproYo = c => !!c.compradaPorCorreo && String(c.compradaPorCorreo).toLowerCase() === String((persona() || {}).correo || '').toLowerCase();
-  const puedoRecibir = c => puedoHacer('asistente') && (esJefe() || !comproYo(c));
+  const puedoRecibir = c => puedoHacer('asistente') && !comproYo(c);
   // Qué papel hace la persona en el flujo, según su NIVEL (no su rol): así sirve también cuando la Jefe le sube o le baja el nivel.
   const miFuncion = () => (esJefe() ? 'jefe' : esGerenteGeneral() ? 'gerente' : esGerente() ? '' : perm() === 'bodega' ? 'asistente' : perm() === 'compra' ? 'compras' : perm() === 'coordina' ? 'coordina' : '');
   // Bodega con el permiso extra «compra» también hace y registra compras (como Compras).
   const hagoCompras = () => perm() === 'compra' || (perm() === 'bodega' && A().tieneExtra('compra'));
-  // Quién puede hacer una tarea: la persona con ese papel; el Gerente general también hace lo de la Coordinadora (acceso total); la Jefe hace todo menos autorizar (ni lo del Gerente ni lo de la Coordinadora).
-  const puedoHacer = rol => miFuncion() === rol || (rol === 'compras' && hagoCompras()) || (rol === 'coordina' && esGerenteGeneral()) || (esJefe() && rol !== 'gerente' && rol !== 'coordina');
+  // Quién puede hacer una tarea: la persona con ese papel; el Gerente general también hace lo de la Coordinadora. La Jefe no opera en Inventario.
+  const puedoHacer = rol => miFuncion() === rol || (rol === 'compras' && hagoCompras()) || (rol === 'coordina' && esGerenteGeneral());
   const esMia = t => !(t.tipo === 'autorizar' && t.compra && esMiaLaCompra(t.compra)) && !(t.tipo === 'recibir' && t.compra && !puedoRecibir(t.compra)) && (miFuncion() === t.rol || (t.rol === 'compras' && hagoCompras()));
   const veTodo = () => perm() !== 'pide';                                       // quien solo pide ve solo lo suyo
   const veMovs = () => veTodo() && !esGerente();                                // el Gerente ve el resumen, no cada movimiento
-  const puedeInforme = () => ['bodega', 'coordina', 'compra', 'finanzas', 'jefe', 'gerente'].includes(perm());
+  const puedeInforme = () => ['bodega', 'coordina', 'compra', 'finanzas', 'jefe', 'gerente'].includes(perm()) || (esAdminRol() && perm() !== 'no');
   const btnInforme = () => (puedeInforme() ? boton('informe', 'Informe', 'hojas') : '');
-  const puedoPedirMaterial = () => ['pide', 'finanzas', 'coordina', 'compra', 'bodega', 'gerente', 'jefe'].includes(perm());   // el Gerente también pide material (las reglas ya lo dejan)
-  // Piden COMPRAS: la Jefe, los Gerentes, Bodega, Compras y la Coordinadora. Los demás solo piden MATERIAL.
-  const puedoPedirCompra = () => window.DEMO.funcionDe(persona(), 'pideCompra');
+  const puedoPedirMaterial = () => ['pide', 'finanzas', 'coordina', 'compra', 'bodega', 'gerente'].includes(perm());   // la Jefe no opera; el Gerente sí pide material
+  // Piden COMPRAS: los Gerentes, Bodega, Compras y la Coordinadora (la Jefe no opera). Los demás solo piden MATERIAL.
+  const puedoPedirCompra = () => !esJefe() && window.DEMO.funcionDe(persona(), 'pideCompra');
   // Marcas que exigen las reglas al pedir: la cuenta, su correo y la hora del servidor (no se pueden inventar).
   const misMarcas = () => ({ pideUid: window.nube.uid(), pideCorreo: window.nube.correo(), creadoEn: window.nube.ahoraServidor() });
   const ahora = () => new Date().toISOString();
@@ -282,7 +289,7 @@
   const recorta = (t, max) => (String(t).length > max ? String(t).slice(0, max - 1) + '…' : String(t));
   const provPorNombre = n => provs().find(p => normNom(p.nombre) === normNom(n)) || null;
   const nitSolo = n => String(n || '').split('-')[0];
-  const veProv = () => ['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(perm());
+  const veProv = () => ['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(perm()) || esAdminRol();
   // Agrega y cambia proveedores quien hace las compras (Compras, la Jefe y Bodega con el extra «compra»: lo mismo que piden las reglas).
   const gestionaProv = () => puedoHacer('compras');
   const HECHAS = ['comprado', 'recibido', 'sin-autorizar'];
@@ -400,12 +407,8 @@
     const secs = secciones();
     if (!secs.length) return;
     const f = S.filtro.inventario;
-    // Al tocar una cifra, al Gerente se le abre su lista ya filtrada; al soltar la cifra, el filtro vuelve a como estaba (antes se quedaba pegado).
-    const activaG = esGerente() && f === 'entregar' ? 'solicitudes' : esGerente() && f === 'compras' ? 'compras' : '';
-    Object.keys(filtroGerente).filter(k => k !== activaG).forEach(k => { sub[k] = filtroGerente[k]; delete filtroGerente[k]; });
+    Object.keys(filtroGerente).forEach(k => { sub[k] = filtroGerente[k]; delete filtroGerente[k]; });
     if (f === 'agotado' || f === 'bajo') seccion = 'existencias';
-    else if (activaG === 'solicitudes') { seccion = 'solicitudes'; if (!('solicitudes' in filtroGerente)) filtroGerente.solicitudes = sub.solicitudes; sub.solicitudes = 'pendiente'; }
-    else if (activaG === 'compras') { seccion = 'compras'; if (!('compras' in filtroGerente)) filtroGerente.compras = sub.compras; sub.compras = 'curso'; }
     else if (f === 'entregar' || f === 'compras' || f === 'mios') seccion = 'hacer';
     if (!secs.some(x => x[0] === seccion)) seccion = secs[0][0];
     $('btnPedirMaterial').hidden = !puedoPedirMaterial(); $('btnPedirCompra').hidden = !puedoPedirCompra();
@@ -431,7 +434,7 @@
     const c = $('invContenido');
     if (['articulos', 'disponibilidad', 'compras', 'solicitudes', 'movimientos'].some(App.cargando) || (seccion === 'proveedores' && App.cargando('proveedores'))) { UI.poner(c, UI.esqueleto(seccion === 'movimientos' ? 5 : 3, true, seccion === 'movimientos' ? 'fila' : undefined)); return; }
     $('vInventario').classList.toggle('ancha', seccion === 'consultar' || (seccion === 'existencias' && vistaTabla() && ancho()));
-    const html = { panorama: htmlPanorama, hacer: perm() === 'pide' ? htmlMios : () => htmlTareas(f), existencias: () => htmlExistencias(f), movimientos: htmlMovimientos, solicitudes: htmlSolicitudes, compras: htmlCompras, proveedores: htmlProveedores, conteo: htmlConteo, resumen: htmlResumen, consultar: htmlConsultar }[seccion];
+    const html = { panorama: htmlPanorama, hacer: (perm() === 'pide' || esGerente()) ? htmlMios : () => htmlTareas(f), existencias: () => htmlExistencias(f), movimientos: htmlMovimientos, solicitudes: htmlSolicitudes, compras: htmlCompras, proveedores: htmlProveedores, conteo: htmlConteo, resumen: htmlResumen, consultar: htmlConsultar }[seccion];
     if (UI.poner(c, html())) window.llenarIconos(c);
   }
 
@@ -453,15 +456,15 @@
     const filtroTxt = f === 'entregar' ? ' (solo pedidos por entregar)' : f === 'compras' ? ' (solo compras en curso)' : '';
     let h = '';
     // Con dos o más artículos por reponer, una sola compra con todos (en vez de una por artículo).
-    const nBajos = (esJefe() ? sinBodega : sinBodega.filter(esMia)).filter(t => t.tipo === 'pedir').length;
+    const nBajos = sinBodega.filter(esMia).filter(t => t.tipo === 'pedir').length;
     if (nBajos >= 2 && puedoPedirCompra() && !f) h += barraBotones([boton('pedirbajo', `Pedir compra de todo lo bajo (${nBajos})`, 'carrito', '', 'primary')]);
     h += chips;
     if (esJefe()) {
-      // La Jefe ve todo agrupado por quién tiene que hacerlo, y puede hacer cualquier paso ella misma.
+      // La Jefe ve todo agrupado por quién tiene que hacerlo (solo lectura).
       const grupos = {};
       lista.forEach(t => { (grupos[t.rol] = grupos[t.rol] || []).push(t); });
       const orden = ['jefe', 'coordina', 'compras', 'asistente', 'gerente'];
-      if (Object.keys(grupos).some(r => r !== 'jefe' && r !== 'gerente' && r !== 'coordina')) h += '<p class="meta">Como Jefe puedes hacer cualquier paso aunque le toque a otra persona, menos autorizar compras (eso es del Coordinador de compras y del Gerente general).</p>';
+      if (lista.length) h += '<p class="meta">Ves lo que le toca a cada área (solo lectura).</p>';
       h += Object.keys(grupos).sort((a, b) => orden.indexOf(a) - orden.indexOf(b)).map(rol =>
         `<div class="section-label">${rol === 'jefe' ? 'Te toca a ti' : 'Le toca a ' + esH(nombreRol(rol))} (${grupos[rol].length})${esH(filtroTxt)}</div>
          <div class="list">${grupos[rol].map(tarjeta).join('')}</div>`).join('');
@@ -604,8 +607,8 @@
     let h = `<div class="row acciones-inv barra-vista">${boton('escanear', 'Escanear código', 'codigo', ' data-id=""')}${soloHay() ? '' : vistaToggle(tabla)}</div>`;
     const btsEx = esBodega()
       ? [boton('nuevoart', 'Agregar artículo', 'mas'), boton('entrada', 'Registrar entrada', 'importar'), boton('salida', 'Registrar salida', 'entrega'),
-          boton('bdexcel', 'Descargar base de datos', 'excel')].concat(esJefe() ? [boton('recalcdisp', 'Recalcular «Hay» y «No hay»', 'historial', '', 'ghost small')] : [],
-          [`<label class="btn small foto-btn"><span data-ico="importar"></span>Subir Excel<input id="invArchivo" class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv"></label>`])
+          boton('bdexcel', 'Descargar base de datos', 'excel'),
+          `<label class="btn small foto-btn"><span data-ico="importar"></span>Subir Excel<input id="invArchivo" class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv"></label>`]
       : (puedeInforme() ? [boton('bdexcel', 'Descargar base de datos', 'excel')] : []);
     if (puedeInforme()) btsEx.push(btnInforme());
     h += barraBotones(btsEx);
@@ -1085,6 +1088,32 @@
       barraOpts: { fmt: v => pl(v, 'pedido', 'pedidos'), sinCantidad: true, unidad: ['pedido', 'pedidos'], vacio: 'Sin pedidos de material en este período.' }
     });
 
+    if (esGerente()) {
+      const kMes = sub.perRes === 'mesAnt' ? 'mesAnt' : 'mes';
+      const perM = Det.rango(kMes, {});
+      const artsM = articulos();
+      const valorBodM = artsM.reduce((s, a) => s + num(a.cantidad) * num(a.costo), 0);
+      const comprasM = d.compras.filter(c => HECHAS.includes(c.estado) && enPerInv(c.fechaCompra, perM));
+      const totalComM = comprasM.reduce((s, c) => s + num(c.valorReal || c.valorAprox), 0);
+      const movsM = d.movimientos.filter(m => enPerInv(m.fecha, perM));
+      const salM = movsM.filter(m => m.tipo === 'salida' && m.motivo !== 'traslado');
+      const totalSalM = salM.reduce((s, m) => s + costoDe(m), 0);
+      const solsPendM = d.solicitudes.filter(s => s.estado === 'pendiente');
+      const porCat = agruparConLista(comprasM, c => c.categoria || 'Otro', c => num(c.valorReal || c.valorAprox)).slice(0, 6);
+      const filasGraf = porCat.map(g => ({ etiqueta: g.etiqueta, valor: g.valor, valorTxt: cop(g.valor) }));
+      let hg = puedeInforme() ? barraBotones([btnInforme()]) : '';
+      hg += `<div class="section-label">Resumen del mes</div>` + Det.periodosHtml(kMes, 'data-res-per', { soloMes: true })
+        + `<p class="meta res-rango">${esH(perM.etiqueta)}</p>`;
+      hg += `<div class="resumen-grid">
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Valor en bodega (hoy)', valor: cop(valorBodM), metas: [pl(artsM.length, 'artículo', 'artículos')] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: `Comprado ${perM.sufijo}`, valor: cop(totalComM), metas: [pl(comprasM.length, 'compra', 'compras')] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: `Salió de bodega ${perM.sufijo}`, valor: cop(totalSalM), metas: [pl(salM.length, 'salida', 'salidas')] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Pedidos pendientes', valor: String(solsPendM.length), valorMono: false, extraHtml: App.pill(solsPendM.length ? 'En espera' : 'Al día', solsPendM.length ? 's-listo' : 's-disco', 'check') })}
+      </div>`;
+      hg += `<div class="section-label">Compras por categoría ${perM.sufijo}</div><div class="card">${Det.barrasHtml(filasGraf, { fmt: cop, sinCantidad: true, vacio: 'Sin compras registradas en este mes.' })}</div>`;
+      return hg;
+    }
+
     let h = barraBotones((perm() !== 'pide' ? [boton('excel', 'Descargar Excel', 'excel', '', 'primary')] : []).concat(puedeInforme() ? [btnInforme()] : []));
     if (!esPanorama) {
       const etapa = (estado, lbl, quien) => {
@@ -1111,7 +1140,7 @@
     const idSolPend = detReg.poner(() => abrirDetalleSolicitudes('Pedidos de material pendientes (hoy)', solsPend, 'Foto de hoy', bodTxt, 'Pedidos pendientes'));
 
     const desgloseBod = bod === 'todas' ? BODEGAS.map(b => `${b}: ${cop(articulos().filter(a => bodegaDe(a) === b).reduce((x, a) => x + num(a.cantidad) * num(a.costo), 0))}`).join(' · ') : '';
-    if ((esJefe() || esGerente()) && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
+    if ((esJefe() || esAdminRol()) && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
       const resC = window.Cuadre.revisarInventario({ articulos: articulos(), movimientos: d.movimientos, compras: d.compras }, { bodega: bod === 'todas' ? '' : bod });
       h += window.Cuadre.lineaResumenHtml(resC, { alcance: bodTxt });
     }
@@ -1201,7 +1230,7 @@
       h += `<div class="card"><b>Compras que decides tú</b><span class="meta">Las de más de ${esH(cop(App.montoGerente()))} (la Coordinadora las autoriza antes y te las pasa) y las que pide la Coordinadora. Lo que pides tú nace autorizado. También puedes decidir cualquier pedido sin esperar.</span>
         ${persona().real ? `<div class="row">${boton('monto', 'Cambiar el monto', 'lapiz', '', 'small')}</div>` : '<span class="meta">El monto lo cambia el Gerente general con su cuenta propia (la persona de prueba no puede).</span>'}</div>`;
     } else if (esGerente()) {
-      h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autoriza el Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves los resúmenes y el detalle de cada cosa.</span></div>`;
+      h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autoriza el Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves el resumen del mes; si necesitas el detalle, consúltalo con la Jefe.</span></div>`;
     }
     return h + htmlResumenComun({ esPanorama: false });
   }
@@ -2228,7 +2257,6 @@
     const App = A(), st = statsProv(p), precios = preciosProv(st.cs);
     const botones = [];
     if (gestionaProv()) botones.push(boton('editprov', 'Editar', 'lapiz', ` data-id="${esH(p.id)}"`));
-    if (esJefe() && !st.n) botones.push(boton('borrarprov', 'Borrar', 'borrar', ` data-id="${esH(p.id)}"`, 'ghost small'));
     const cambio = x => { if (!x.previo) return '<span class="meta">Una sola compra</span>'; const pct = Math.round((x.cada / x.previo - 1) * 100);
       return pct > 0 ? `<span class="err-txt">Subió ${pct} %</span><span class="meta">antes ${esH(App.cop(x.previo))}</span>` : pct < 0 ? `<span>Bajó ${-pct} %</span><span class="meta">antes ${esH(App.cop(x.previo))}</span>` : `<span class="meta">Igual que antes</span>`; };
     abrirAccion({
@@ -2275,14 +2303,6 @@
       const t = e.target.value.replace(/[.\s]/g, '');
       if (/^\d{6,16}$/.test(t) && Number(t.slice(-1)) === dvNit(t.slice(0, -1))) e.target.value = `${t.slice(0, -1)}-${t.slice(-1)}`;
     };
-  }
-  function borrarProv(p) {
-    abrirAccion({
-      titulo: 'Borrar proveedor', sub: `${p.nombre} no tiene compras. Si lo borras, se pierden sus datos de contacto.`,
-      campos: '<div class="note">Un proveedor con compras no se puede borrar: así no se pierde de dónde salió lo que se compró.</div>',
-      primario: 'Borrar el proveedor', icono: 'borrar', listo: 'Listo: proveedor borrado.',
-      ops: () => (comprasDe(p).length ? fallar('Ya tiene compras: no se puede borrar.') : [['borrar', 'proveedores', p.id]])
-    });
   }
 
   /* ---------- acciones: bodega ---------- */
@@ -2480,17 +2500,6 @@
     editarArticulo(null, '', a, faltan[0], faltan);
     return true;
   }
-  /** Elimina un artículo (solo la Jefe), con los mismos seguros del Excel: nada de compras ni pedidos en curso. Sus movimientos quedan en el historial. */
-  async function eliminarArticulo(a) {
-    if (compraAbierta(a.id)) { A().toast('Tiene una compra en curso. Termínala antes de eliminarlo.'); return true; }
-    if (D().solicitudes.some(s => s.estado === 'pendiente' && s.articuloId === a.id)) { A().toast('Tiene pedidos de material esperando. Entrégalos o ciérralos antes.'); return true; }
-    const hay = num(a.cantidad);
-    const ok = await A().confirmar(`¿Eliminar «${a.nombre}»?`, `Se borra de la bodega de ${bodegaDe(a)}${hay > 0 ? `, y todavía hay ${cantTxt(hay, a.unidad)}` : ''}. Sus movimientos quedan en el historial. No se puede deshacer.`, 'Eliminar artículo');
-    if (!ok) return true;
-    try { await window.nube.lote(conDisponibilidad([['borrar', 'articulos', a.id]])); A().cerrarHoja('shAccion'); accion = null; A().toast('Listo: artículo eliminado.'); }
-    catch (e) { A().toast(window.nube.explicar(e)); }
-    return true;
-  }
   /** `copia`: un artículo del que se copian los datos (para crearlo en otra bodega); `bodIni`/`bodsPosibles`: las bodegas que se pueden escoger en ese caso. */
   function editarArticulo(a, codigoInicial, copia, bodIni, bodsPosibles) {
     const nuevo = !a, base = a || copia || null;
@@ -2622,7 +2631,7 @@
     const abierta = compraAbierta(a.id), clase = verAbc() ? abcDe().get(a.id) : null, ultC = ultimoConteoDe(a);
     const botones = (esBodega()
       ? [boton('entrada', 'Entrada', 'importar', ` data-id="${esH(a.id)}"`)].concat(num(a.cantidad) > 0 ? [boton('salida', 'Salida', 'entrega', ` data-id="${esH(a.id)}"`), boton('trasladar', 'Trasladar', 'entrega', ` data-id="${esH(a.id)}"`)] : [],   // sin existencias no hay qué sacar ni trasladar
-        [boton('editart', 'Editar', 'lapiz', ` data-id="${esH(a.id)}"`)], gemelos(a).length < BODEGAS.length - 1 ? [boton('copiaart', 'Crear en otra bodega', 'mas', ` data-id="${esH(a.id)}"`)] : [], esJefe() ? [boton('eliminarart', 'Eliminar artículo', 'borrar', ` data-id="${esH(a.id)}"`, 'ghost small')] : []).concat(abierta || !puedoPedirCompra() ? [] : [boton('pedir', 'Pedir compra', 'carrito', ` data-id="${esH(a.id)}"`)]).concat(e !== 'bien' && sobraEnOtras(a).length ? [botonesTraer(a)] : [])
+        [boton('editart', 'Editar', 'lapiz', ` data-id="${esH(a.id)}"`)], gemelos(a).length < BODEGAS.length - 1 ? [boton('copiaart', 'Crear en otra bodega', 'mas', ` data-id="${esH(a.id)}"`)] : []).concat(abierta || !puedoPedirCompra() ? [] : [boton('pedir', 'Pedir compra', 'carrito', ` data-id="${esH(a.id)}"`)]).concat(e !== 'bien' && sobraEnOtras(a).length ? [botonesTraer(a)] : [])
       : puedoPedirMaterial() ? [boton('pedirmat', 'Pedir de este artículo', 'mas', ` data-id="${esH(a.id)}"`, 'primary small')] : [])
       .concat(veMovs() ? [boton('kardex', 'Kárdex', 'historial', ` data-id="${esH(a.id)}"`)] : []);
     abrirAccion({
@@ -2634,17 +2643,6 @@
         ${botones.length ? `<div class="tarea-pie">${botones.join('')}</div>` : ''}
         ${veMovs() ? `<div class="section-label">Historial completo</div><div id="artHist">${htmlHistArt(a)}</div>` : ''}`
     });
-  }
-  /** La Jefe rehace «Hay / No hay» de todos los artículos con lo que dice la bodega hoy (y quita los de artículos que ya no existen), por tandas de 15 (un lote solo puede mirar 20 documentos). */
-  async function recalcularDisponibilidad(b) {
-    const ok = await A().confirmar('¿Recalcular «Hay» y «No hay»?', 'Se vuelve a escribir, para cada artículo, si hay o no hay, con lo que dice la bodega hoy. Sirve si alguien ve un «Hay» que no es cierto. No cambia ninguna cantidad.', 'Recalcular');
-    if (!ok) return;
-    if (b) b.disabled = true;
-    const arts = D().articulos, ids = new Set(arts.map(a => a.id));
-    const ops = arts.map(a => ['set', 'disponibilidad', a.id, dispDe(a)]).concat((D().disponibilidad || []).filter(d => !ids.has(d.id)).map(d => ['borrar', 'disponibilidad', d.id]));
-    try { for (let i = 0; i < ops.length; i += 15) await window.nube.lote(ops.slice(i, i + 15)); A().toast(`Listo: «Hay» y «No hay» de ${arts.length} artículos al día.`); }
-    catch (e) { A().toast(window.nube.explicar(e)); }
-    finally { if (b) b.disabled = false; }
   }
   /** Kárdex: todas las entradas y salidas de un artículo, con su saldo, y el Excel de ese artículo. */
   function kardex(a) {
@@ -2846,7 +2844,7 @@
       if (r.id) vistos.add(r.id);
       if (acc === 'eliminar') {
         r.tipo = 'eliminar';
-        if (!esJefe()) errores.push('Solo la Jefe puede eliminar artículos.');
+        if (!esJefe()) errores.push('Desde el Excel no se eliminan artículos.');
         else if (compraAbierta(r.id)) errores.push('Tiene una compra en curso. Termínala antes de eliminarlo.');
         else if (D().solicitudes.some(s => s.estado === 'pendiente' && s.articuloId === r.id)) errores.push('Tiene pedidos de material esperando. Entrégalos o ciérralos antes.');
         else avisos.push('Se elimina el artículo. Sus movimientos quedan en el historial.');
@@ -3210,6 +3208,8 @@
   }
   const botonEscanear = modo => `<div class="acc-rap">${boton('escanearform', 'Escanear código del artículo', 'codigo', ` data-modo="${modo}" data-id=""`)}</div>`;
   function alTocar(e) {
+    const rp = e.target.closest('[data-res-per]');
+    if (rp) { sub.perRes = rp.dataset.resPer === 'mesAnt' ? 'mesAnt' : 'mes'; pintar(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
       abrirConsultarCon({ per: sub.perRes, dia: sub.diaRes, desde: sub.desdeRes, hasta: sub.hastaRes, valores: { bodega: sub.bodRes === 'todas' ? '' : sub.bodRes } });
@@ -3232,11 +3232,11 @@
       comprar: () => c && registrarCompra(c), imprimirorden: () => c && imprimirOrden(c), recibir: () => c && puedoRecibir(c) && recibir(c), revisada: () => c && marcarRevisada(c), vercompra: () => c && verCompra(c),
       entregar: () => s && entregar(s, b.dataset.desde || ''), versol: () => s && (verSolicitud(s), true), traer: () => a && esBodega() && (trasladar(a, b.dataset.dest, Number(b.dataset.cant) || 0), true), noentregar: () => s && noEntregar(s), sinaut: () => registrarCompra(null, true),
       entrada: () => entradaSalida('entrada', a ? a.id : ''), entdev: () => entradaSalida('entrada', a ? a.id : '', true), entcompra: () => (entradaCompras(), true), salida: () => entradaSalida('salida', a ? a.id : ''),
-      nuevoart: () => editarArticulo(null), editart: () => a && editarArticulo(a), copiaart: () => a && esBodega() && copiarArticulo(a), eliminarart: () => a && esJefe() && eliminarArticulo(a), recalcdisp: () => esJefe() ? (recalcularDisponibilidad(b), true) : null, verart: () => a && verArticulo(a), pedirmat: () => a && pedirMaterial(a.id),
+      nuevoart: () => editarArticulo(null), editart: () => a && editarArticulo(a), copiaart: () => a && esBodega() && copiarArticulo(a), eliminarart: () => null, recalcdisp: () => null, verart: () => a && verArticulo(a), pedirmat: () => a && pedirMaterial(a.id),
       historden: () => a && (histOrden = b.dataset.val === 'viejo' ? 'viejo' : 'nuevo', repintarHist(a)), histotras: () => a && (histOtras = !histOtras, repintarHist(a)),
       trasladar: () => a && trasladar(a), conteo: () => conteo(), volverconteo: () => (conteoEst ? conteoContar(conteoEst.bod, conteoEst.cat, conteoEst.solo) : conteo()), contarhoy: () => { const ids = contarHoyDe(b.dataset.bod); if (!ids.length) { A().toast('Ya no queda nada por contar hoy en esa bodega.'); return true; } return conteoContar(b.dataset.bod, '', ids); }, borrarborrador: () => { borrarBorrador(b.dataset.bod); conteo(b.dataset.bod); }, excel: () => descargarExcel(b), bdexcel: () => (esBodega() || puedeInforme() ? descargarBase(b) : null), informe: () => (puedeInforme() ? (abrirInforme(), true) : null), exguardar: () => guardarExcelExistencias(), exdescartar: () => { previaEx = null; errorEx = ''; pintar(); }, monto: () => cambiarMonto(), kardex: () => a && kardex(a), excelkardex: () => a && descargarKardex(b, a),
       escanear: () => escanearArt(), escancodigo: () => escanearParaCampo(), escanearform: () => escanearEnForm(b.dataset.modo || ''),
-      verprov: () => pv && verProv(pv), nuevoprov: () => gestionaProv() && (formProv(null), true), editprov: () => pv && gestionaProv() && (formProv(pv), true), borrarprov: () => pv && esJefe() && (borrarProv(pv), true),
+      verprov: () => pv && verProv(pv), nuevoprov: () => gestionaProv() && (formProv(null), true), editprov: () => pv && gestionaProv() && (formProv(pv), true), borrarprov: () => null,
       quitarq: () => { $('qInventario').value = ''; pintar(); return true; },
       vista: () => { guardarVista(id); pintar(); return true; },
       ordenar: () => { ordenT = ordenT.col === id ? { col: id, dir: -ordenT.dir } : { col: id, dir: 1 }; pintar(); return true; },

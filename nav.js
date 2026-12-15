@@ -74,10 +74,35 @@
     if (typeof A.puedeVer === 'function') return A.puedeVer(k);
     return A.permiso ? A.permiso(k) !== 'no' : false;
   }
+  function puedeGestionarCuentas(p) {
+    const A = App();
+    if (!p) return false;
+    if (A && typeof A.gestionaCuentas === 'function') return A.gestionaCuentas(p);
+    if (window.DEMO && typeof window.DEMO.gestionaCuentas === 'function') return window.DEMO.gestionaCuentas(p);
+    return p.rol === 'admin';
+  }
   function modSecciones(m) {
+    const A = App();
+    const p = A && A.S ? A.S.persona : null;
     const o = m.get();
     if (!o || typeof o.secciones !== 'function') return [];
-    try { const r = o.secciones(); return Array.isArray(r) ? r : []; } catch (e) { return []; }
+    let r;
+    try { const raw = o.secciones(); r = Array.isArray(raw) ? raw : []; } catch (e) { r = []; }
+    if (p && p.rol === 'gerente') {
+      if (m.k !== 'inventario') {
+        const res = r.find(x => x && x[0] === 'resumen');
+        return [res || ['resumen', 'Resumen']];
+      }
+      const sinRecortar = r.some(x => x && ['consultar', 'existencias', 'proveedores', 'movimientos'].includes(x[0]));
+      if (sinRecortar) {
+        const solo = [['resumen', 'Resumen']];
+        if (A && typeof A.tieneExtra === 'function' && A.tieneExtra('general')) solo.push(['compras', 'Compras']);
+        return solo;
+      }
+      const ok = r.filter(x => x && ['resumen', 'hacer', 'compras', 'solicitudes'].includes(x[0]));
+      return ok.length ? ok : [['resumen', 'Resumen']];
+    }
+    return r;
   }
   function modSeccionActual(m) {
     const o = m.get();
@@ -85,6 +110,9 @@
     try { return String(o.seccion() || ''); } catch (e) { return ''; }
   }
   function modAcciones(m) {
+    const A = App();
+    const p = A && A.S ? A.S.persona : null;
+    if (p && p.rol === 'admin') return [];
     const o = m.get();
     if (!o || typeof o.acciones !== 'function') return [];
     try { const r = o.acciones(); return Array.isArray(r) ? r.filter(a => a && typeof a.hacer === 'function') : []; } catch (e) { return []; }
@@ -99,6 +127,11 @@
     if (!A || !A.S || !A.S.persona || typeof A.pendientes !== 'function') return { grupo: {}, hacer: {} };
     try {
       const n = A.pendientes(), rol = A.S.persona.rol || '';
+      if (rol === 'admin') return { grupo: {}, hacer: {} };
+      if (rol === 'gerente') {
+        const porAut = typeof A.tieneExtra === 'function' && A.tieneExtra('general') ? (Number(n.inv && n.inv.porAutorizarMias) || 0) : 0;
+        return { grupo: { inventario: porAut }, hacer: { inventario: porAut } };
+      }
       return {
         grupo: {
           equipos: Number(n.eq && n.eq.mias) || 0,
@@ -319,7 +352,7 @@
       secs: modSecciones(m),
       secAct: vista === m.k ? modSeccionActual(m) : ''
     }));
-    const verGente = !!(p.real && p.rol === 'jefe');
+    const verGente = puedeGestionarCuentas(p);
     const verAyuda = vista !== 'inicio';
     const tm = temaActual();
 
@@ -501,6 +534,9 @@
     const permitidos = MODS.filter(m => puedeVerMod(m.k));
 
     const irA = [{ titulo: 'Inicio', sub: 'Resumen y módulos', ico: 'inicio', buscarTxt: 'inicio resumen modulos', abrir: () => A.irA('inicio') }];
+    if (puedeGestionarCuentas(A.S.persona) && typeof A.abrirGente === 'function') {
+      irA.push({ titulo: 'Personas y permisos', sub: 'Cuentas, roles y accesos', ico: 'llave', buscarTxt: 'personas permisos cuentas usuarios roles claves invitaciones', abrir: () => A.abrirGente() });
+    }
     permitidos.forEach(m => {
       const secs = modSecciones(m);
       if (secs.length) {

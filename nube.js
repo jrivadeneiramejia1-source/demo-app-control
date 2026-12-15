@@ -6,7 +6,7 @@
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
   const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'compras', 'articulos', 'disponibilidad', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
-  let A = null, FS = null, auth = null, db = null;
+  let AppMod = null, A = null, FS = null, auth = null, db = null;
 
   /** ¿config.js ya tiene los datos del proyecto? (si no, la app explica qué falta en vez de fallar). */
   function configLista() {
@@ -36,7 +36,9 @@
       'auth/account-exists-with-different-credential': 'Ese correo ya tiene cuenta con otra forma de entrar. Entra con tu correo y tu clave.',
       'auth/unauthorized-domain': 'En Firebase falta autorizar esta dirección de la app (Authentication > Settings > Authorized domains).',
       'auth/email-already-in-use': 'Ese correo ya tiene cuenta. Toca «Entrar» y escribe tu clave.',
-      'codigo-malo': 'Ese código no sirve. Pídele a tu jefe el código de tu rol y escríbelo tal cual (ejemplo: LOG-7KQ4-M2XP).',
+      'cuenta-ya-existe': 'Ese correo ya tiene cuenta: usa "Mandar correo para nueva clave".',
+      'auth/requires-recent-login': 'Por seguridad, sal y vuelve a entrar con tu clave temporal para cambiarla.',
+      'codigo-malo': 'Ese código no sirve. Pídele al Administrador el código de tu rol y escríbelo tal cual (ejemplo: LOG-7KQ4-M2XP).',
       'permission-denied': 'Firebase no dejó hacer este cambio. Puede que otra persona ya lo cambió (revisa la lista otra vez) o que falte pegar las reglas de firestore.rules en Firestore Database, pestaña Reglas.',
       'articulo-cambio': 'Otra persona movió este artículo mientras lo hacías. No se guardó nada: mira la cantidad que hay ahora y vuelve a intentar.',
       'sin-senal-mov': 'Sin señal: para mover una cantidad la app revisa primero que nadie más la haya cambiado. No se guardó nada; vuelve a intentar cuando tengas señal.',
@@ -53,7 +55,7 @@
   async function iniciar(alCambiarSesion) {
     if (!configLista()) { const e = new Error('Falta la configuración de Firebase'); e.code = 'sin-config'; throw e; }
     const [App, Au, F] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
-    A = Au; FS = F;
+    AppMod = App; A = Au; FS = F;
     const app = App.initializeApp(window.FIREBASE_CONFIG);
     auth = A.getAuth(app);
     // Caché en disco: lo que se guardó sin señal sobrevive si se cierra la app, y entre pestañas no se pelean. En modo incógnito
@@ -66,7 +68,7 @@
     alCambiarSesionFn = alCambiarSesion;
     A.onAuthStateChanged(auth, u => abrirSesion(u));
   }
-  let alCambiarSesionFn = null, oyentePerfil = null;
+  let alCambiarSesionFn = null, oyentePerfil = null, ingresoMarcado = '';
   const yaProbeInvitacion = new Set();
   const conClave = u => (u.providerData || []).length > 0 && u.providerData.every(x => x.providerId === 'password');
 
@@ -74,7 +76,7 @@
   function abrirSesion(u) {
     const alCambiarSesion = alCambiarSesionFn;
     if (oyentePerfil) { oyentePerfil(); oyentePerfil = null; }
-    if (!u) { yaProbeInvitacion.clear(); alCambiarSesion(null); return; }
+    if (!u) { yaProbeInvitacion.clear(); ingresoMarcado = ''; alCambiarSesion(null); return; }
     const prueba = window.DEMO.porCorreo(u.email);
     if (prueba) { alCambiarSesion(prueba); return; }
     // Cuenta real con correo y clave: tiene que confirmar el correo (el enlace que le llega). Con Google ya viene confirmado.
@@ -94,8 +96,9 @@
       }
       const p = !d ? { sinPerfil: true, correo: u.email, sinInvitacion: true }
         : d.activo !== true ? { sinAcceso: true, correo: u.email, nombre: d.nombre }
-        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, sede: d.sede, extras: d.extras, permisos: d.permisos, funciones: d.funciones }) || { sinPerfil: true, correo: u.email });
-      const firma = JSON.stringify([p.rol, p.nombre, p.sede || '', !!p.sinPerfil, !!p.sinAcceso, p.extras || [], p.ajustes || {}, p.funciones || {}]);
+        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, sede: d.sede, extras: d.extras, permisos: d.permisos, funciones: d.funciones, debeCambiarClave: d.debeCambiarClave === true }) || { sinPerfil: true, correo: u.email });
+      if (p.real && ingresoMarcado !== u.uid) { ingresoMarcado = u.uid; marcarIngreso(); }
+      const firma = JSON.stringify([p.rol, p.nombre, p.sede || '', !!p.sinPerfil, !!p.sinAcceso, !!p.debeCambiarClave, p.extras || [], p.ajustes || {}, p.funciones || {}]);
       if (firma !== ultimo) { ultimo = firma; alCambiarSesion(p); }
     }, e => alCambiarSesion({ sinPerfil: true, correo: u.email, error: e && e.code === 'permission-denied' ? '' : explicar(e) }));
   }
@@ -107,8 +110,15 @@
       const s = await FS.getDoc(ref);
       if (!s.exists()) return false;
       const d = s.data(), b = FS.writeBatch(db);
-      b.set(FS.doc(db, 'usuarios', u.uid), Object.assign({ nombre: d.nombre, correo: u.email, rol: d.rol, codigo: 'invitacion', activo: true, en: new Date().toISOString(),
-        permisos: d.permisos && typeof d.permisos === 'object' ? d.permisos : {}, extras: Array.isArray(d.extras) ? d.extras : [] }, d.sede ? { sede: window.DEMO.sedeDe(d) } : {}));
+      const perfil = {
+        nombre: d.nombre, correo: u.email, rol: d.rol, codigo: 'invitacion', activo: true, en: new Date().toISOString(),
+        permisos: d.permisos && typeof d.permisos === 'object' ? d.permisos : {},
+        extras: Array.isArray(d.extras) ? d.extras : []
+      };
+      if (d.sede) perfil.sede = window.DEMO.sedeDe(d);
+      if (d.claveTemporal === true) perfil.debeCambiarClave = true;
+      if (d.creadaPor) perfil.creadaPor = String(d.creadaPor);
+      b.set(FS.doc(db, 'usuarios', u.uid), perfil);
       b.delete(ref);
       await b.commit();
       return true;
@@ -158,15 +168,75 @@
     const c = await A.createUserWithEmailAndPassword(auth, String(correo || '').trim(), clave);
     try { await A.sendEmailVerification(c.user); } catch (e) { /* si falla, en la pantalla de confirmar está el botón para reenviarlo */ }
   }
+  /** Genera una clave temporal de 12 caracteres (letras y números, sin parecidos 0/O/o ni 1/l/I/i) con crypto.getRandomValues. */
+  function claveTemporalNueva() {
+    const MAY = 'ABCDEFGHJKMNPQRSTUVWXYZ', MIN = 'abcdefghjkmnpqrstuvwxyz', NUM = '23456789', TODO = MAY + MIN + NUM;
+    const azar = new Uint32Array(24);
+    crypto.getRandomValues(azar);
+    const chars = [MAY[azar[0] % MAY.length], MIN[azar[1] % MIN.length], NUM[azar[2] % NUM.length]];
+    for (let i = 3; i < 12; i++) chars.push(TODO[azar[i] % TODO.length]);
+    for (let i = chars.length - 1; i > 0; i--) {
+      const j = azar[12 + i] % (i + 1);
+      const t = chars[i]; chars[i] = chars[j]; chars[j] = t;
+    }
+    return chars.join('');
+  }
+  /** Crea una cuenta con clave temporal en una segunda instancia de Firebase (el Administrador no pierde su sesión),
+      manda el correo de invitación (verificación con la dirección de la app), cierra esa sesión y devuelve la clave. */
+  async function crearCuentaTemporal(correo) {
+    if (!auth || !AppMod || !A) { const e = new Error('Firebase no cargó'); e.code = 'sin-sdk'; throw e; }
+    const dir = String(correo || '').trim().toLowerCase();
+    if (window.DEMO && window.DEMO.porCorreo(dir)) { const e = new Error('prueba'); e.code = 'cuenta-ya-existe'; throw e; }
+    const clave = claveTemporalNueva();
+    const existente = typeof AppMod.getApps === 'function' ? AppMod.getApps().find(x => x.name === 'crear') : null;
+    const appCrear = existente || AppMod.initializeApp(window.FIREBASE_CONFIG, 'crear');
+    const authCrear = A.getAuth(appCrear);
+    authCrear.languageCode = 'es';
+    if (typeof A.setPersistence === 'function' && A.inMemoryPersistence) {
+      try { await A.setPersistence(authCrear, A.inMemoryPersistence); } catch (e) {}
+    }
+    try {
+      const c = await A.createUserWithEmailAndPassword(authCrear, dir, clave);
+      const url = typeof location !== 'undefined' && /^https?:/.test(location.origin || '') ? location.origin + location.pathname : '';
+      try { await (url ? A.sendEmailVerification(c.user, { url }) : A.sendEmailVerification(c.user)); }
+      catch (e) { try { await A.sendEmailVerification(c.user); } catch (e2) {} }
+      return clave;
+    } catch (e) {
+      if (e && e.code === 'auth/email-already-in-use') {
+        const x = new Error('Ese correo ya tiene cuenta: usa "Mandar correo para nueva clave".');
+        x.code = 'cuenta-ya-existe';
+        throw x;
+      }
+      throw e;
+    } finally {
+      try { await A.signOut(authCrear); } catch (e) {}
+      if (typeof AppMod.deleteApp === 'function') { try { await AppMod.deleteApp(appCrear); } catch (e) {} }
+    }
+  }
+  /** Escribe la fecha del último ingreso en el propio perfil (cuentas reales). */
+  async function marcarIngreso() {
+    const u = auth && auth.currentUser;
+    if (!u || !FS || !db || (window.DEMO && window.DEMO.porCorreo(u.email))) return;
+    try { await FS.updateDoc(FS.doc(db, 'usuarios', u.uid), { ultimoIngreso: new Date().toISOString() }); }
+    catch (e) {}
+  }
+  /** Cambia la clave temporal inicial por la clave propia de la persona y apaga `debeCambiarClave`. */
+  async function cambiarClaveInicial(nueva) {
+    const u = auth && auth.currentUser;
+    if (!u || !A || !FS || !db) { const e = new Error('sin sesión'); e.code = 'sin-sdk'; throw e; }
+    await A.updatePassword(u, String(nueva || ''));
+    await FS.updateDoc(FS.doc(db, 'usuarios', u.uid), { debeCambiarClave: false });
+  }
   /** Guarda el perfil con el rol del código. Firebase revisa que el código exista, esté activo y sea de ese rol. */
   async function usarCodigo(nombre, codigo) {
     const u = auth && auth.currentUser;
     const c = limpiarCodigo(codigo), rol = window.DEMO.rolDeCodigo(c);
     if (!u || !rol) { const e = new Error('Código'); e.code = 'codigo-malo'; throw e; }
-    // Los códigos de Gerente y Jefe son de un solo uso: se borran en la misma escritura que crea el perfil.
+    // Los códigos de Administrador, Gerente y Jefe son de un solo uso: se borran en la misma escritura que crea el perfil.
     const b = FS.writeBatch(db);
     b.set(FS.doc(db, 'usuarios', u.uid), { nombre: String(nombre || '').trim().slice(0, 60), correo: String(u.email || ''), rol, codigo: c, activo: true, en: new Date().toISOString() });
-    if (['gerente', 'jefe'].includes(rol)) b.delete(FS.doc(db, 'codigosDireccion', c));
+    const esDir = window.DEMO.esDireccion ? window.DEMO.esDireccion(rol) : ['admin', 'gerente', 'jefe'].includes(rol);
+    if (esDir) b.delete(FS.doc(db, 'codigosDireccion', c));
     try { await b.commit(); }
     catch (e) { if (e && e.code === 'permission-denied') { const x = new Error('Código'); x.code = 'codigo-malo'; throw x; } throw e; }
   }
@@ -206,14 +276,20 @@
     return p;
   }
 
-  const salir = () => { yaProbeInvitacion.clear(); return auth ? A.signOut(auth) : Promise.resolve(); };
+  const salir = () => { yaProbeInvitacion.clear(); ingresoMarcado = ''; return auth ? A.signOut(auth) : Promise.resolve(); };
 
-  /** La Jefe sube la lista de personas: una invitación por correo (el documento se llama como el correo, en minúscula). */
+  /** El Administrador sube la lista de personas o crea una cuenta: una invitación por correo (el documento se llama como el correo, en minúscula). */
   async function invitar(lista, por) {
     const ahora = new Date().toISOString();
     for (let i = 0; i < lista.length; i += 450) {
       const b = FS.writeBatch(db);
-      lista.slice(i, i + 450).forEach(x => b.set(FS.doc(db, 'invitaciones', x.correo), Object.assign({ nombre: x.nombre, rol: x.rol, permisos: x.permisos || {}, extras: x.extras || [], por: String(por || ''), en: ahora }, x.sede ? { sede: window.DEMO.sedeDe(x) } : {})));
+      lista.slice(i, i + 450).forEach(x => {
+        const doc = { nombre: x.nombre, rol: x.rol, permisos: x.permisos || {}, extras: x.extras || [], por: String(por || ''), en: ahora };
+        if (x.sede) doc.sede = window.DEMO.sedeDe(x);
+        if (x.claveTemporal === true) doc.claveTemporal = true;
+        if (x.creadaPor) doc.creadaPor = String(x.creadaPor);
+        b.set(FS.doc(db, 'invitaciones', String(x.correo || '').trim().toLowerCase()), doc);
+      });
       await b.commit();
     }
   }
@@ -305,5 +381,5 @@
   }
 
   window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, leer, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
-    uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
+    uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, crearCuentaTemporal, claveTemporalNueva, marcarIngreso, cambiarClaveInicial, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
 })();
