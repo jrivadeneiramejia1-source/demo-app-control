@@ -26,7 +26,7 @@
   font-family: var(--f-display); font-weight: 760; font-size: .82rem; letter-spacing: .02em; color: #fff; background: var(--av, var(--accent));
 }
 .avatar.grande { width: 46px; height: 46px; font-size: 1rem; }
-.av-gerente { --av: #3A4A5C; } .av-jefe { --av: #0B7563; } .av-compras { --av: #8F5200; } .av-carros { --av: #1D5BA6; } .av-conductor { --av: #6B4FA0; } .av-asistente { --av: #A3364F; }
+.av-admin { --av: #2B4C6F; } .av-gerente { --av: #3A4A5C; } .av-jefe { --av: #0B7563; } .av-compras { --av: #8F5200; } .av-carros { --av: #1D5BA6; } .av-conductor { --av: #6B4FA0; } .av-asistente { --av: #A3364F; }
 
 /* Tarjetas de persona (entrada y cambio de persona) */
 .persona-card { flex-direction: row; align-items: center; gap: 12px; min-height: 72px; cursor: pointer; }
@@ -1537,7 +1537,60 @@ body.con-cajon { overflow: hidden; }
   .backdrop:not(.confirm):not([hidden]) > .sheet, #shBuscar:not([hidden]) > .sheet-buscar, .panel-ejemplo { animation: none; }
 }
 
+/* Marca DEMO (solo con PERSONAS_PRUEBA !== false): franja superior y píldora al lado de «Control» */
+.demo-franja {
+  background: var(--sol, #F2A93B);
+  color: var(--sol-ink, #2A1A00);
+  font-family: var(--f-display);
+  font-size: .78rem;
+  font-weight: 800;
+  letter-spacing: .04em;
+  text-align: center;
+  padding: max(4px, env(safe-area-inset-top, 0px)) 12px 4px;
+  line-height: 1.3;
+  border-bottom: 1px solid rgba(42, 26, 0, .16);
+}
+body.es-demo .top {
+  padding-top: 12px;
+}
+.brand-linea {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+.entrada-titulo-linea {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.demo-pill {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 7px;
+  border-radius: 999px;
+  background: var(--sol, #F2A93B);
+  color: var(--sol-ink, #2A1A00);
+  font-family: var(--f-display);
+  font-size: .68rem;
+  font-weight: 850;
+  letter-spacing: .06em;
+  line-height: 1.2;
+  text-transform: uppercase;
+}
+.clave-ico {
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  background: var(--accent-soft);
+  color: var(--accent-txt, var(--accent));
+}
+.clave-ico .ph { width: 24px; height: 24px; }
+
 @media print {
   body.en-app { padding-left: 0 !important; }
-  #navLateral, #navFondo, #menuNuevo, #shBuscar { display: none !important; }
+  #franjaDemo, .demo-pill, #navLateral, #navFondo, #menuNuevo, #shBuscar { display: none !important; }
 }

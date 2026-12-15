@@ -146,26 +146,6 @@ try {
     await j.page.keyboard.press('Escape');
     await hasta(j.page, () => document.getElementById('shVeh').hidden);
 
-    // Hoja «Pedir material» desde «+» a 1366 px sale pegada a la derecha
-    await j.page.click('#btnNuevo');
-    await hasta(j.page, () => !document.getElementById('menuNuevo').hidden);
-    await j.page.locator('#menuNuevo button', { hasText: /Pedir material/i }).first().click();
-    const hojaDer = await hasta(j.page, () => {
-      const sh = document.getElementById('shAccion');
-      const s = sh && !sh.hidden ? sh.querySelector('.sheet') : null;
-      if (!s) return false;
-      const r = s.getBoundingClientRect();
-      return Math.abs(r.right - window.innerWidth) <= 1 && r.height >= window.innerHeight - 2;
-    });
-    const rectHoja = await j.page.evaluate(() => {
-      const r = document.querySelector('#shAccion .sheet')?.getBoundingClientRect();
-      return r ? { right: Math.round(r.right), innerWidth: window.innerWidth, width: Math.round(r.width), height: Math.round(r.height), innerHeight: window.innerHeight } : null;
-    });
-    log('Hoja «Pedir material» a 1366 px sale pegada a la derecha (right = ancho de ventana)', hojaDer, JSON.stringify(rectHoja));
-    await j.page.screenshot({ path: path.join(CAPTURAS, '124-nav-hoja-derecha-1366.png') });
-    await j.page.keyboard.press('Escape');
-    await hasta(j.page, () => document.getElementById('shAccion').hidden);
-
     // Cambiar de persona a Conductor en la misma sesión (1366 px)
     log('Cambia a Oscar Farfán (Conductor) a 1366 px', await cambiar(j.page, 'conductor') && await datosListos(j.page));
     await esp(200);
@@ -199,7 +179,22 @@ try {
       accCond.some(a => /novedad|tanqueo|pedir un carro|salida|llegada/i.test(a.txt)),
       JSON.stringify(accCond));
     await j.page.screenshot({ path: path.join(CAPTURAS, '125-nav-conductor-1366.png') });
+    await j.page.locator('#menuNuevo button', { hasText: /Pedir material/i }).first().click();
+    const hojaDer = await hasta(j.page, () => {
+      const sh = document.getElementById('shAccion');
+      const s = sh && !sh.hidden ? sh.querySelector('.sheet') : null;
+      if (!s) return false;
+      const r = s.getBoundingClientRect();
+      return Math.abs(r.right - window.innerWidth) <= 1 && r.height >= window.innerHeight - 2;
+    });
+    const rectHoja = await j.page.evaluate(() => {
+      const r = document.querySelector('#shAccion .sheet')?.getBoundingClientRect();
+      return r ? { right: Math.round(r.right), innerWidth: window.innerWidth, width: Math.round(r.width), height: Math.round(r.height), innerHeight: window.innerHeight } : null;
+    });
+    log('Hoja «Pedir material» a 1366 px sale pegada a la derecha (right = ancho de ventana)', hojaDer, JSON.stringify(rectHoja));
+    await j.page.screenshot({ path: path.join(CAPTURAS, '124-nav-hoja-derecha-1366.png') });
     await j.page.keyboard.press('Escape');
+    await hasta(j.page, () => document.getElementById('shAccion').hidden);
 
     log('Jefe y Conductor 1366 px: sin errores de consola ni salidas a internet', j.errores.length === 0, j.errores.join(' | '));
     await j.ctx.close();

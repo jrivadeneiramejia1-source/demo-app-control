@@ -11,7 +11,7 @@ const reglas = {
 };
 
 export default [
-  { ignores: ['node_modules/**', 'lib/**', 'capturas/**', 'pruebas/firebase-*.js'] },
+  { ignores: ['node_modules/**', 'lib/**', 'capturas/**', '_revisar/**','pruebas/firebase-*.js'] },
   js.configs.recommended,
   {
     files: ['*.js'],

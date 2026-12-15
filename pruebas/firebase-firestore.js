@@ -150,7 +150,7 @@ function revisarPerfilNuevo(datos, ref, data) {
     if (!inv || inv.rol !== data.rol || inv.nombre !== data.nombre || data.activo !== true) throw crearError('permission-denied', 'Missing or insufficient permissions.');
     return;
   }
-  const col = data && ['gerente', 'jefe'].includes(data.rol) ? 'codigosDireccion' : 'codigos';
+  const col = data && ['admin', 'gerente', 'jefe'].includes(data.rol) ? 'codigosDireccion' : 'codigos';
   const c = (datos[col] || {})[data && data.codigo];
   if (!c || c.activo !== true || c.rol !== data.rol || data.activo !== true) throw crearError('permission-denied', 'Missing or insufficient permissions.');
 }

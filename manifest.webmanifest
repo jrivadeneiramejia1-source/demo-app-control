@@ -1,6 +1,6 @@
 {
-  "name": "Control (demo)",
-  "short_name": "Control",
+  "name": "Control Demo",
+  "short_name": "Control Demo",
   "description": "Demo de la app de control con datos de prueba",
   "lang": "es",
   "start_url": "./",

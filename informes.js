@@ -13,6 +13,8 @@
   const $ = id => document.getElementById(id);
   const esH = v => (A() ? A().esH(v) : String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'));
   const ico = n => (window.ico ? window.ico(n) : '');
+  const esGerente = () => !!(A() && A().S && A().S.persona && A().S.persona.rol === 'gerente');
+  const partesPermitidas = () => (esGerente() ? PARTES.filter(([k]) => k !== 'detalle') : PARTES);
 
   /* ---------- fechas en hora de Colombia (America/Bogota, UTC-5 todo el año) ---------- */
   const COL_MS = 5 * 3600000;
@@ -358,7 +360,7 @@
     const mas = items.length > MAX_FILAS_DETALLE
       ? `<button type="button" class="btn small ghost inf-det-mas" data-gdet-mas="${esH(uid)}" aria-expanded="${r.todos ? 'true' : 'false'}">${r.todos ? 'Ver menos' : `Ver todos (${items.length})`}</button>`
       : '';
-    const cons = r.irCons ? `<button type="button" class="btn small ghost inf-det-cons" data-gdet-cons="${esH(uid)}">Ver en Consultar</button>` : '';
+    const cons = r.irCons && !esGerente() ? `<button type="button" class="btn small ghost inf-det-cons" data-gdet-cons="${esH(uid)}">Ver en Consultar</button>` : '';
     return `<p class="meta inf-det-total">${esH(totalDetalle(g, d, fmt))}</p>
       ${items.length ? `<ul class="inf-det-lista">${filas}</ul>` : '<p class="meta">Esta barra no tiene registros en el período.</p>'}
       ${mas || cons ? `<div class="inf-det-acc">${mas}${cons}</div>` : ''}`;
@@ -414,8 +416,8 @@
         <text class="inf-svg-val" x="${lblW + barW + 8}" y="${y + 18}">${esH(fmt(v))}</text>
       </g>`;
     }).join('');
-    // Con registros detrás de cada barra: «Ver detalle». Si la gráfica no los tiene, queda la tablita de siempre. Al imprimir no va ninguna de las dos.
-    const tablaAlt = modoImpresion ? '' : tieneDetalle(g)
+    // Con registros detrás de cada barra: «Ver detalle». Si la gráfica no los tiene, queda la tablita de siempre. Al imprimir o para el Gerente no va ninguna de las dos.
+    const tablaAlt = (modoImpresion || esGerente()) ? '' : tieneDetalle(g)
       ? htmlDetalleGrafica(g, fmt)
       : `<details class="inf-graf-alt"><summary>Ver datos en tabla</summary><table class="inf-tabla inf-tabla-mini"><thead><tr><th>Concepto</th><th class="num">Valor</th></tr></thead><tbody>${datos.map(d => `<tr><td>${esH(d.t)}</td><td class="num">${esH(fmt(d.n))}</td></tr>`).join('')}</tbody></table></details>`;
     return `<figure class="inf-graf">
@@ -988,7 +990,7 @@
       const bloqueIncluir = incOp.length
         ? grupoMulti('Qué incluir', 'Qué incluir en el informe', incOp, estado.incluir, 'data-inf-inc', 'incluir')
         : '';
-      const bloquePartes = `<div class="section-label">Partes</div><div class="chips sub inf-multi" role="group" aria-label="Partes del informe">${PARTES.map(([k, t]) =>
+      const bloquePartes = `<div class="section-label">Partes</div><div class="chips sub inf-multi" role="group" aria-label="Partes del informe">${partesPermitidas().map(([k, t]) =>
         `<button type="button" class="chip" data-inf-parte="${esH(k)}" aria-pressed="${estado.partes.includes(k)}">${esH(t)}</button>`).join('')}</div>`;
       const avisoSel = `<p class="meta inf-aviso-sel" id="infAvisoSel" role="status"${estado.avisoSel ? '' : ' hidden'}>${esH(estado.avisoSel || '')}</p>`;
       cont.innerHTML = `${chipsPer}${fechas}
@@ -1017,7 +1019,8 @@
 
   function abrir(cfg) {
     if (!cfg || typeof cfg.construir !== 'function') return;
-    const def = periodo('semana'), sedes = sedesValidas(cfg);
+    const claveDef = esGerente() ? 'mes' : 'semana';
+    const def = periodo(claveDef), sedes = sedesValidas(cfg);
     const sedeDef = cfg.sedeDefecto && sedes.includes(cfg.sedeDefecto) ? cfg.sedeDefecto : (sedes[0] || 'Todas');
     const mod = cfg.modulo || 'control';
     const guardado = leerSel(mod);
@@ -1025,13 +1028,13 @@
     const incOp = Array.isArray(cfg.incluirOpciones) ? cfg.incluirOpciones : [];
     estado = {
       cfg,
-      clave: 'semana',
+      clave: claveDef,
       desde: def.desde,
       hasta: def.hasta,
       sede: sedeDef,
       areas: areasOp.length ? filtrarOpciones(guardado && guardado.areas, areasOp) : [],
       incluir: incOp.length ? filtrarOpciones(guardado && guardado.incluir, incOp) : [],
-      partes: filtrarOpciones(guardado && guardado.partes, PARTES),
+      partes: filtrarOpciones(guardado && guardado.partes, partesPermitidas()),
       avisoSel: '',
       vista: 'config',
       informe: null,
@@ -1098,7 +1101,7 @@
       }
       const bPa = e.target.closest('[data-inf-parte]');
       if (bPa) {
-        alternarMulti('partes', bPa.dataset.infParte, TODAS_PARTES, 'Deja al menos una parte marcada.');
+        alternarMulti('partes', bPa.dataset.infParte, partesPermitidas().map(x => x[0]), 'Deja al menos una parte marcada.');
         return;
       }
       const ba = e.target.closest('[data-inf]');

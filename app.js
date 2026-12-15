@@ -63,6 +63,29 @@
   /** ¿La persona tiene este permiso extra? (los marca el Gerente o la Jefe en «Personas y códigos») */
   const tieneExtra = id => !!(S.persona && Array.isArray(S.persona.extras) && S.persona.extras.includes(id));
   const puedeVer = mod => permiso(mod) !== 'no';
+  const hayPrueba = () => window.PERSONAS_PRUEBA !== false;
+  /** Quién maneja cuentas («Personas y permisos»): solo el Administrador (cuenta propia o de prueba en la demo). */
+  const gestionaCuentas = p => (window.DEMO && typeof window.DEMO.gestionaCuentas === 'function'
+    ? window.DEMO.gestionaCuentas(p)
+    : !!(p && p.rol === 'admin' && (p.real || (hayPrueba() && p.prueba))));
+  const pideClaveDemo = p => {
+    if (!p || !p.prueba || !hayPrueba()) return false;
+    try { return localStorage.getItem('demo.claveTemporal') === '1'; } catch (e) { return false; }
+  };
+  const debeCambiarClave = p => !!(p && ((p.real && p.debeCambiarClave === true) || pideClaveDemo(p)));
+  /** Marca DEMO: solo cuando PERSONAS_PRUEBA !== false (la app real la apaga con false y no cambia). */
+  function aplicarMarcaDemo() {
+    const conDemo = hayPrueba();
+    document.title = conDemo ? 'Control Demo' : 'Control';
+    document.body.classList.toggle('es-demo', conDemo);
+    if ($('franjaDemo')) $('franjaDemo').hidden = !conDemo;
+    if ($('pildoraDemo')) $('pildoraDemo').hidden = !conDemo;
+    if ($('pildoraDemoEntrada')) $('pildoraDemoEntrada').hidden = !conDemo;
+    if ($('subtitulo')) {
+      $('subtitulo').textContent = conDemo ? 'Datos de ejemplo' : '';
+      $('subtitulo').hidden = !conDemo;
+    }
+  }
   /** Desde cuánto una compra también la autoriza el Gerente (lo guarda el Gerente en Firebase; por defecto 1.000.000). */
   const MONTO_POR_DEFECTO = 5000000;
   const montoGerente = () => { const d = S.datos.ajustesApp.find(x => x.id === 'compras'); return d && Number.isInteger(d.montoGerente) && d.montoGerente >= 0 ? d.montoGerente : MONTO_POR_DEFECTO; };
@@ -86,7 +109,7 @@
     return null;
   }
   function mostrar(cual) {
-    ['vCarga', 'vConfig', 'vEntrada', 'vCuenta'].forEach(id => { $(id).hidden = id !== cual; });
+    ['vCarga', 'vConfig', 'vEntrada', 'vCuenta', 'vClave'].forEach(id => { if ($(id)) $(id).hidden = id !== cual; });
     const dentro = cual === 'app';
     const enMod = dentro && S.vista !== 'inicio';
     Object.values(VISTAS).forEach(id => { $(id).hidden = !dentro || id !== VISTAS[S.vista]; });
@@ -143,7 +166,6 @@
       d.hidden = n === 0; if (q && n) d.open = true;
     });
   }
-  const hayPrueba = () => window.PERSONAS_PRUEBA !== false;
   const CLAVE_EJEMPLO = 'cp_ejemplo';
   let ejOps = [];
   function leerEjemplo() {
@@ -203,6 +225,7 @@
     pintarPersonasEjemplo(guardado.correo);
   }
   function pintarEntrada() {
+    aplicarMarcaDemo();
     const conPrueba = hayPrueba();
     $('ejemploBloque').hidden = !conPrueba;
     $('panelEjemplo').hidden = true;
@@ -228,7 +251,7 @@
       el.className = 'ct-rol-estado ok';
       el.hidden = false;
     } else {
-      el.textContent = 'Ese código no es de ningún rol: revísalo con tu jefe';
+      el.textContent = 'Ese código no es de ningún rol: revísalo con el Administrador';
       el.className = 'ct-rol-estado mal';
       el.hidden = false;
     }
@@ -282,13 +305,13 @@
       mostrarCuenta({ sinPerfil: true, correo: p.correo }, nube.explicar(e));
     }
   }
-  // Cuenta sin rol todavía (código malo o sin escribir) o con el acceso quitado por el Jefe.
+  // Cuenta sin rol todavía (código malo o sin escribir) o con el acceso pausado por el Administrador.
   function mostrarCuenta(p, msg) {
     const sin = !!p.sinAcceso, conf = !!p.sinConfirmar;
     $('tCuenta').textContent = conf ? 'Confirma tu correo' : sin ? 'Tu acceso está pausado' : 'Tu correo no está en la lista';
     $('cuentaTxt').textContent = conf ? `Te mandamos un correo a ${p.correo} con un enlace. Tócalo y vuelve aquí. Si no lo ves, revisa el correo no deseado (spam).`
-      : sin ? `La cuenta ${p.correo} está pausada. Habla con tu jefe para que te devuelva el acceso.`
-      : `Entraste como ${p.correo}, pero la Jefe no te ha invitado con ese correo, así que todavía no tienes rol. Pídele que te agregue. Si te dieron un código de rol, escríbelo aquí.`;
+      : sin ? `La cuenta ${p.correo} está pausada. Habla con el Administrador para que te devuelva el acceso.`
+      : `Entraste como ${p.correo}, pero el Administrador no te ha invitado con ese correo, así que todavía no tienes rol. Pídele que te agregue. Si te dieron un código de rol, escríbelo aquí.`;
     $('cuentaConfirmar').hidden = !conf;
     $('cuConfErr').hidden = true;
     $('cuentaForm').hidden = sin || conf;
@@ -297,6 +320,55 @@
     const m = sin ? '' : S.errCuenta || '';
     $('cuErr').textContent = m; $('cuErr').hidden = !m;
     mostrar('vCuenta');
+  }
+  // Primera entrada con clave temporal: obliga a poner una clave propia (mínimo 12) antes de entrar a la app.
+  function mostrarClave(p) {
+    S.personaClave = p;
+    if ($('claveSub')) {
+      $('claveSub').textContent = p && p.prueba
+        ? `Entraste como ${p.correo} con una clave temporal (modo demo). Antes de seguir, inventa una clave que solo tú sepas.`
+        : `Entraste como ${(p && p.correo) || ''} con una clave temporal. Antes de seguir, inventa una clave que solo tú sepas.`;
+    }
+    if ($('clNueva')) $('clNueva').value = '';
+    if ($('clRepite')) $('clRepite').value = '';
+    if ($('clErr')) { $('clErr').textContent = ''; $('clErr').hidden = true; }
+    mostrar('vClave');
+  }
+  async function guardarClaveInicial() {
+    if (S.entrando) return;
+    const err = $('clErr'), btn = $('clBoton');
+    const nueva = $('clNueva') ? $('clNueva').value : '';
+    const repite = $('clRepite') ? $('clRepite').value : '';
+    const falla = (msg, id) => {
+      err.textContent = msg; err.hidden = false;
+      UI.marcarInvalido(id ? $(id) : null, 'clErr');
+      if (id && $(id)) $(id).focus();
+    };
+    err.hidden = true;
+    if (!nueva || nueva.length < 12) return falla('La clave debe tener al menos 12 caracteres. Inventa una que solo tú sepas.', 'clNueva');
+    if (nueva !== repite) return falla('Las dos claves no coinciden. Escríbelas igual.', 'clRepite');
+    const pend = S.personaClave;
+    S.entrando = true; if (btn) btn.disabled = true;
+    try {
+      if (pend && pend.prueba) {
+        try { localStorage.removeItem('demo.claveTemporal'); } catch (e) {}
+        if ($('clNueva')) $('clNueva').value = '';
+        if ($('clRepite')) $('clRepite').value = '';
+        S.personaClave = null;
+        toast('Listo: guardaste tu nueva clave (modo demo)');
+        alCambiarSesion(pend);
+        return;
+      }
+      if (typeof nube.cambiarClaveInicial !== 'function') throw { code: 'sin-sdk' };
+      await nube.cambiarClaveInicial(nueva);
+      if ($('clNueva')) $('clNueva').value = '';
+      if ($('clRepite')) $('clRepite').value = '';
+      toast('Listo: tu clave nueva quedó guardada');
+    } catch (e) {
+      falla(nube.explicar(e));
+    } finally {
+      S.entrando = false; if (btn) btn.disabled = false;
+    }
   }
   async function guardarCodigo() {
     const nombre = $('cuNombre').value.trim(), codigo = nube.limpiarCodigo($('cuCodigo').value), err = $('cuErr');
@@ -339,7 +411,8 @@
     cerrarHoja('shPersona');
     // Otra persona, cierre de sesión, acceso pausado o cambio de permisos: se cierran las hojas y se borran los datos restringidos en memoria.
     const quien = p ? String(p.correo || '').toLowerCase() : '';
-    const bloqueada = !p || !!(p.sinPerfil || p.sinAcceso || p.sinConfirmar);
+    const faltaClave = debeCambiarClave(p);
+    const bloqueada = !p || !!(p.sinPerfil || p.sinAcceso || p.sinConfirmar || faltaClave);
     const claveAcceso = bloqueada ? '' : JSON.stringify([quien, p.rol, window.DEMO.sedeDe(p), p.permisos || null, p.extras || null, p.funciones || null]);
     if (quien !== S.quien || claveAcceso !== S.claveAcceso) {
       cerrarTodasLasHojas();
@@ -356,9 +429,9 @@
       $('entradaErr').textContent = ''; $('entradaErr').hidden = true;
       modoCuenta = 'entrar';
     }
-    if (!p) { S.persona = null; S.registrando = null; S.pendienteCodigo = null; error(S.motivoSalida || ''); S.motivoSalida = ''; pintarEntrada(); mostrar('vEntrada'); return; }
+    if (!p) { S.persona = null; S.personaClave = null; S.ingresoMarcadoUid = ''; S.registrando = null; S.pendienteCodigo = null; error(S.motivoSalida || ''); S.motivoSalida = ''; pintarEntrada(); mostrar('vEntrada'); return; }
     if (p.sinPerfil || p.sinAcceso || p.sinConfirmar) {
-      S.persona = null;
+      S.persona = null; S.personaClave = null;
       if (p.sinAcceso && window.Push && Push.estado() === 'activo') Push.desactivar().catch(() => {});
       if (p.sinPerfil && S.registrando) return;   // se está guardando el código recién escrito: espera el perfil
       // Correo ya confirmado y había un código guardado al crear la cuenta: se aplica ahora.
@@ -366,12 +439,25 @@
       if (p.sinPerfil && pend && String(p.correo || '').toLowerCase() === pend.correo) { aplicarCodigoPendiente(p, pend, mia); return; }
       mostrarCuenta(p, p.error || ''); return;
     }
+    if (faltaClave) {
+      S.persona = null;
+      mostrarClave(p);
+      return;
+    }
+    S.personaClave = null;
     S.registrando = null;
     const cambio = S.persona && S.persona.rol !== p.rol;
     // Al cambiar de persona, la ruta #/modulo/seccion es la de la persona anterior: no se usa (cada rol empieza en su
     // primera parte, como antes). Los enlaces de los avisos (#modulo) sí se usan siempre.
     const otraPersona = !!(S.persona && S.persona.correo !== p.correo);
     S.persona = p;
+    if (p.real && typeof nube.marcarIngreso === 'function') {
+      const claveIng = p.uid || p.correo || 'real';
+      if (S.ingresoMarcadoUid !== claveIng) {
+        S.ingresoMarcadoUid = claveIng;
+        nube.marcarIngreso().catch(() => {});
+      }
+    }
     // Enlace directo desde una notificación (./#inventario) o ruta (#/modulo/seccion): abre esa vista si la persona puede verla.
     const leido = leerHash(location.hash);
     const destino = leido && (leido.aviso || !otraPersona) ? leido : null;
@@ -411,18 +497,18 @@
   };
   const errorVisible = () => S.errorFijo || Object.values(S.erroresLectura || {})[0] || '';
   function escucharTodo() {
-    // Las personas, los códigos, las invitaciones y las plantillas de rol solo los lee la Jefe con cuenta propia (panel «Personas y permisos»).
-    const p = S.persona, panel = p.real && p.rol === 'jefe' ? ['usuarios', 'codigos', 'invitaciones', 'plantillasRol'] : [];
-    // La bandeja de correos (Gmail de prueba) solo la leen la Jefe y la Administrativa encargada.
-    if (p.rol === 'jefe' || (p.rol === 'administrativo' && tieneExtra('encargada'))) panel.push('buzon');
+    // Las personas, los códigos, las invitaciones y las plantillas de rol solo los lee el Administrador con cuenta propia (en la demo, el de prueba usa modo muestra en memoria).
+    const p = S.persona, panel = p.real && p.rol === 'admin' ? ['usuarios', 'codigos', 'invitaciones', 'plantillasRol'] : [];
+    // La bandeja de correos (Gmail de prueba) la leen la Jefe, el Administrador y la Administrativa encargada.
+    if (p.rol === 'jefe' || p.rol === 'admin' || (p.rol === 'administrativo' && tieneExtra('encargada'))) panel.push('buzon');
     S.errBuzon = '';
     // Cada persona se suscribe solo a lo de los módulos que puede ver (las reglas de Firebase hacen lo mismo).
     const ve = m => permiso(m) !== 'no';
     // Funciones sueltas: sin la de «ve cantidades» solo se lee «disponibilidad» (Hay / No hay); sin la de «ve todos los carros» solo se lee lo del carro asignado.
     const soloHayInv = !window.DEMO.funcionDe(p, 'veCantidades'), soloSuyoVeh = !window.DEMO.funcionDe(p, 'veTodosCarros');
-    const veInfSem = p.rol === 'jefe' || p.rol === 'gerente' || window.DEMO.funcionDe(p, 'informeSemanal');
+    const veInfSem = ['jefe', 'gerente', 'admin'].includes(p.rol) || window.DEMO.funcionDe(p, 'informeSemanal');
     const cols = ['avisos', 'ajustesApp']
-      .concat(veInfSem ? ['informesSemanales'] : [], ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], ['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) ? ['proveedores'] : []) : [],
+      .concat(veInfSem ? ['informesSemanales'] : [], ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], (['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) || p.rol === 'admin') ? ['proveedores'] : []) : [],
         ve('vehiculos') ? ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'] : [], ve('reuniones') ? ['reuniones', 'necesidades'] : [], panel);
     // Quien solo pide material (cuenta propia o persona de prueba) solo puede leer SUS pedidos y compras (las reglas lo exigen): se piden filtrados por su correo
     // y, en una cuenta propia, también por su id de cuenta (lo que se pidió antes de que los pedidos llevaran el correo).
@@ -436,7 +522,7 @@
       if (soloMiCarro && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col)) return ['conductorCorreo', miCorreo];
       if (soloSedeVeh && ['vehiculos', 'novedades', 'entregas', 'tanqueos'].includes(col)) return ['sede', miSede];
       if (soloSedeEq && ['equipos', 'hojas', 'tareasEq'].includes(col)) return ['sede', miSede];
-      if (col === 'informesSemanales' && !['jefe', 'gerente'].includes(p.rol)) return ['autor', miCorreo];
+      if (col === 'informesSemanales' && !['jefe', 'gerente', 'admin'].includes(p.rol)) return ['autor', miCorreo];
       return null;
     };
     const entradas = [];
@@ -482,7 +568,10 @@
     $('btnPersona').setAttribute('aria-label', `${p.nombre}, ${p.rolTxt}, ${sede}. Cambiar de persona`);
     // Las pestañas de los módulos sin permiso no se muestran.
     document.querySelectorAll('.tab[data-vista]').forEach(t => { const k = t.dataset.vista; t.hidden = k !== 'inicio' && !puedeVer(k); });
-    MODULOS.forEach(m => { const el = $('perm' + m.k[0].toUpperCase() + m.k.slice(1)); if (el) el.textContent = window.DEMO.PERMISO_TXT[permiso(m.k)]; });
+    MODULOS.forEach(m => {
+      const el = $('perm' + m.k[0].toUpperCase() + m.k.slice(1));
+      if (el) el.textContent = p.rol === 'gerente' ? 'Resumen del mes' : window.DEMO.PERMISO_TXT[permiso(m.k)];
+    });
     if (window.Nav && window.Nav.repintar) window.Nav.repintar();
   }
   function abrirPersona() {
@@ -491,12 +580,15 @@
     $('personaLista').innerHTML = porUnidad(p.prueba ? p.correo : '', false);
     $('cuentaPropia').hidden = !p.real;
     if (p.real) $('cuentaPropiaTxt').textContent = `${p.nombre} · ${p.correo} · ${p.rolTxt} · ${sede}. Si tocas una persona de prueba, sales de tu cuenta.`;
-    // El panel solo sale con cuentas propias: las personas de prueba tienen la clave pública.
-    $('ajustesGente').hidden = !(p.real && p.rol === 'jefe');
+    // El panel de cuentas es solo del Administrador (en la demo el de prueba entra en modo muestra).
+    $('ajustesGente').hidden = !gestionaCuentas(p);
     if (!hayPrueba()) $('personaLista').innerHTML = '';
     $('permNombre').textContent = p.nombre;
     $('permTabla').innerHTML = `<div><span>Sede</span>${pill(sede, 's-disco')}</div>` +
-      MODULOS.map(m => `<div><span>${esH(m.n)}</span>${pill(window.DEMO.PERMISO_TXT[permiso(m.k)], permiso(m.k) === 'no' ? 'none' : 's-disco')}</div>`).join('') +
+      MODULOS.map(m => {
+        const txt = p.rol === 'gerente' && puedeVer(m.k) ? 'Resumen del mes' : window.DEMO.PERMISO_TXT[permiso(m.k)];
+        return `<div><span>${esH(m.n)}</span>${pill(txt, permiso(m.k) === 'no' ? 'none' : 's-disco')}</div>`;
+      }).join('') +
       window.DEMO.EXTRAS.filter(e => tieneExtra(e.id)).map(e => `<div><span>Permiso extra</span>${pill(e.txt, 's-disco', 'check')}</div>`).join('') +
       (window.DEMO.funcionDe(p, 'informeSemanal') ? `<div><span>Reunión semanal</span>${pill('Da informe semanal', 's-disco', 'check')}</div>` : '');
     // Reiniciar los datos es para presentar: solo con la Jefe de prueba (no con cuentas propias).
@@ -508,33 +600,69 @@
   /* ---------- ayuda de cada sección: qué hace, quién la ve y por qué (según la persona que tiene la sesión) ---------- */
   function textoAyuda(mod) {
     const p = S.persona, nv = permiso(mod), fn = id => window.DEMO.funcionDe(p, id), T = window.DEMO.PERMISO_TXT[nv] || nv, sede = window.DEMO.sedeDe(p);
-    const por = `Lo ves así porque tu nivel en este módulo es «${T}»${p.rolTxt ? ` (${p.rolTxt} · ${sede})` : ''}.`;
+    const por = `Lo ves así porque tu nivel en este módulo es «${p.rol === 'gerente' ? 'Resumen del mes' : T}»${p.rolTxt ? ` (${p.rolTxt} · ${sede})` : ''}.`;
     if (mod === 'vehiculos') {
+      if (p.rol === 'gerente') {
+        return ['Aquí ves el resumen del mes de los vehículos: cifras clave y gráfica sencilla de las 3 sedes.',
+          'Si necesitas el detalle de un carro, un viaje o un gasto, pídeselo a la Jefe.',
+          por];
+      }
+      if (p.rol === 'admin') {
+        return ['Como Administrador ves todos los carros, novedades, tanqueos, salidas y reportes de las 3 sedes solo para revisar y ayudar (sin botones de registrar ni aprobar).', por];
+      }
       const solo = !fn('veTodosCarros'), todas = window.DEMO.veSede(p, 'vehiculos') === 'todas';
       return [nv === 'reporta' ? 'Aquí manejas tu carro: reportas novedades con foto, registras tanqueos y la salida y la llegada, y miras tu resumen (sin costos en pesos).'
-          : nv === 'autoriza' ? `Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro y asignas el conductor (cada conductor tiene un solo carro). ${fn('registraSalidas') ? 'La Jefe te dio la función de registrar salidas y llegadas de cualquier carro.' : 'La salida y la llegada las registra el Conductor de ese carro (Transporte aprueba y no las registra).'}`
-          : nv === 'jefe' ? 'Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro, asignas el conductor y puedes registrar la salida y la llegada de cualquier carro.'
+          : nv === 'autoriza' ? `Aquí revisas las novedades, los documentos y los mantenimientos de los carros, apruebas los pedidos de carro y asignas el conductor (cada conductor tiene un solo carro). ${fn('registraSalidas') ? 'El Administrador te dio la función de registrar salidas y llegadas de cualquier carro.' : 'La salida y la llegada las registra el Conductor de ese carro (Transporte aprueba y no las registra).'}`
+          : nv === 'jefe' ? 'Aquí ves el detalle de los carros, novedades, tanqueos, documentos y reportes de las 3 sedes, revisas novedades y apruebas pedidos de carro (el día a día lo registran Transporte y los Conductores).'
           : 'Aquí ves el estado de los carros, sus novedades, tanqueos y reportes, sin botones de trabajo.',
         solo ? 'Solo ves lo del carro que tienes asignado (sus novedades, tanqueos y salidas) y, si no tienes carro, la lista queda vacía hasta que Transporte te lo asigne. Lo hace cumplir Firebase, no solo la pantalla.'
           : todas ? 'Sedes: ves las 3 sedes (Bogotá, Riohacha y Guamal), puedes filtrar por sede y agrupar por carro o por conductor. Transporte sin el extra «Ve las 3 sedes» ve solo su sede; el Conductor ve solo su carro.'
-          : `Sedes: ves solo los carros, novedades, tanqueos, salidas y reservas de tu sede (${sede}). Quien tiene el extra «Ve las 3 sedes», la Jefe, Gerente y Consulta ven las 3 sedes. Lo hace cumplir Firebase, no solo la pantalla.`,
-        solo ? `Solo ves tu carro porque ${nv === 'reporta' ? 'eres conductor' : 'la Jefe te quitó la función «Ve todos los carros»'}.` : por];
+          : `Sedes: ves solo los carros, novedades, tanqueos, salidas y reservas de tu sede (${sede}). Quien tiene el extra «Ve las 3 sedes», la Jefe, Gerente, el Administrador y Consulta ven las 3 sedes. Lo hace cumplir Firebase, no solo la pantalla.`,
+        solo ? `Solo ves tu carro porque ${nv === 'reporta' ? 'eres conductor' : 'el Administrador te quitó la función «Ve todos los carros»'}.` : por];
     }
     if (mod === 'inventario') {
+      if (p.rol === 'gerente') {
+        return ['Aquí ves el resumen del mes de la bodega y las compras, y puedes pedir material o compras.',
+          tieneExtra('general') ? 'Como Gerente general también autorizas las compras grandes que pasan del monto. Si necesitas el detalle de movimientos o facturas, pídeselo a la Jefe.'
+            : 'Si necesitas el detalle de movimientos, bodegas o facturas, pídeselo a la Jefe.',
+          por];
+      }
+      if (p.rol === 'admin') {
+        return ['Como Administrador ves las 3 bodegas, los pedidos y las compras solo para revisar y ayudar (sin botones de registrar ni aprobar).', por];
+      }
       const hay = !fn('veCantidades'), compras = fn('pideCompra');
-      return [nv === 'pide' ? 'Aquí pides material a la bodega y sigues tus pedidos.' : ['bodega', 'jefe'].includes(nv) ? 'Aquí manejas la bodega: entradas, salidas, traslados, conteos, entrega de pedidos y recibo de compras.' : 'Aquí ves la bodega, los pedidos y las compras según tu nivel.',
-        hay ? `De cada artículo ves solo «Hay» o «No hay». No ves cantidades porque tu nivel es «${T}»: las ven quienes manejan el inventario (o a quien la Jefe le dé la función «Ve las cantidades de la bodega»).`
+      return [nv === 'pide' ? 'Aquí pides material a la bodega y sigues tus pedidos.'
+          : nv === 'bodega' ? 'Aquí manejas la bodega: entradas, salidas, traslados, conteos, entrega de pedidos y recibo de compras.'
+          : nv === 'jefe' ? 'Aquí ves a detalle las 3 bodegas, movimientos, pedidos, compras, informes y el Cuadre, y apruebas o revisas lo que corresponde (el manejo diario de la bodega lo hace Bodega).'
+          : 'Aquí ves la bodega, los pedidos y las compras según tu nivel.',
+        hay ? `De cada artículo ves solo «Hay» o «No hay». No ves cantidades porque tu nivel es «${T}»: las ven quienes manejan el inventario (o a quien el Administrador le dé la función «Ve las cantidades de la bodega»).`
           : `Ves las 3 bodegas (Riohacha, Guamal y Bogotá) con sus cantidades, mínimos y máximos.${nv === 'bodega' ? ` La app abre filtrada en tu sede (${sede}) y puedes cambiar a «Todas las bodegas».` : ''}`,
-        compras ? 'Puedes pedir compras; las autoriza la Coordinadora de compras (y el Gerente general si pasan del monto).' : 'Pides MATERIAL a la bodega. Las compras las piden la Jefe, los Gerentes, Bodega, Compras y la Coordinadora (o quien tenga la función «Puede pedir compras»).'];
+        compras ? 'Puedes pedir compras; las autoriza la Coordinadora de compras (y el Gerente general si pasan del monto).' : 'Pides MATERIAL a la bodega. Las compras las piden los Gerentes, Bodega, Compras y la Coordinadora (o quien tenga la función «Puede pedir compras»).'];
     }
     if (mod === 'equipos') {
+      if (p.rol === 'gerente') {
+        return ['Aquí ves el resumen del mes de los equipos: cifras clave y gráfica sencilla de las 3 sedes.',
+          'Si necesitas el detalle de un equipo o un acta, pídeselo a la Jefe.',
+          por];
+      }
+      if (p.rol === 'admin') {
+        return ['Como Administrador ves los equipos, actas y tareas de las 3 sedes solo para revisar y ayudar (sin botones de entregar, recibir ni aprobar).', por];
+      }
       const todas = window.DEMO.veSede(p, 'equipos') === 'todas';
       return ['Aquí se llevan los equipos (computadores, celulares): entregas y devoluciones con acta firmada, mantenimiento, backup, bajas y verificación.',
         todas ? 'Sedes: ves los equipos, actas y tareas de las 3 sedes (Bogotá, Riohacha y Guamal) y puedes filtrar por sede. El Encargado sin el extra «Ve las 3 sedes» ve solo su sede.'
-          : `Sedes: ves y manejas solo los equipos, actas y tareas de tu sede (${sede}). Soporte, la Jefe, Gerente y quien tenga el extra «Ve las 3 sedes» ven las 3 sedes. Lo hace cumplir Firebase.`,
-        `${por} ${['encargado', 'jefe'].includes(nv) ? 'Puedes entregar, recibir y registrar mantenimientos.' : ['soporte'].includes(nv) ? 'Recibes los registros y sigues las entregas.' : 'Solo miras: no hay botones de trabajo.'}`];
+          : `Sedes: ves y manejas solo los equipos, actas y tareas de tu sede (${sede}). Soporte, la Jefe, Gerente, el Administrador y quien tenga el extra «Ve las 3 sedes» ven las 3 sedes. Lo hace cumplir Firebase.`,
+        `${por} ${nv === 'encargado' ? 'Puedes entregar, recibir y registrar mantenimientos.' : nv === 'jefe' ? 'Ves todo con detalle, revisas actas y apruebas bajas (las entregas y mantenimientos los hace el Encargado de equipos).' : nv === 'soporte' ? 'Recibes los registros y sigues las entregas.' : 'Solo miras: no hay botones de trabajo.'}`];
     }
-    return ['Aquí se ven las reuniones que llegan por correo y lo que cada rol tiene que hacer: comida, carros, logística, asistencia y acta.', por, nv === 'jefe' ? 'Como Jefe revisas, repartes y autorizas.' : 'Solo ves y haces lo que le toca a tu rol; lo demás es de otras personas.'];
+    if (p.rol === 'gerente') {
+      return ['Aquí ves el resumen del mes de las reuniones con comunidades.',
+        'Si necesitas el detalle de una reunión o sus tareas, pídeselo a la Jefe.',
+        por];
+    }
+    if (p.rol === 'admin') {
+      return ['Como Administrador ves todas las reuniones y sus necesidades solo para revisar y ayudar (sin botones de registrar ni autorizar).', por];
+    }
+    return ['Aquí se ven las reuniones que llegan por correo y lo que cada rol tiene que hacer: comida, carros, logística, asistencia y acta.', por, nv === 'jefe' ? 'Como Jefe ves todas las reuniones, revisas los informes y autorizas lo que necesita cada reunión.' : 'Solo ves y haces lo que le toca a tu rol; lo demás es de otras personas.'];
   }
   function abrirAyuda(mod) {
     if (!S.persona || !MODULOS.some(m => m.k === mod)) return;
@@ -625,44 +753,157 @@
     return { inv, reu, veh, eq, docsPorVencer, novedades, recibidos, proximas };
   }
 
+  const CIFRAS_GERENTE = {
+    inventario: ['compras', 'salidas', 'agotados', 'pedidos'],
+    vehiculos: ['costo', 'salidas', 'novedades', 'documentos'],
+    equipos: ['actas', 'mttos', 'recibidos', 'tareasVenc'],
+    reuniones: ['realizadas', 'comunidades', 'programadas', 'actasFaltan']
+  };
+  function resumenCuentasAdmin() {
+    if (S.persona && S.persona.prueba && window.Gente && typeof window.Gente.resumenMuestra === 'function') {
+      try { return window.Gente.resumenMuestra(); } catch (e) {}
+    }
+    const us = Array.isArray(S.datos.usuarios) ? S.datos.usuarios : [];
+    const invs = Array.isArray(S.datos.invitaciones) ? S.datos.invitaciones : [];
+    return {
+      activas: us.filter(u => u && u.activo === true).length,
+      pausadas: us.filter(u => u && u.activo !== true).length,
+      sinCambiar: us.filter(u => u && u.activo === true && u.debeCambiarClave === true).length,
+      invSinUsar: invs.length
+    };
+  }
+  function pintarResumenGerente(box) {
+    if (!box) return;
+    const p = S.persona;
+    const esGer = !!(p && p.rol === 'gerente');
+    box.hidden = !esGer;
+    if (!esGer) { UI.poner(box, ''); return; }
+    const per = window.Informes ? window.Informes.periodo('mes') : null;
+    const sub = per ? `${per.etiqueta} · cifras clave por módulo` : 'Cifras clave del mes por módulo';
+    const cab = `<div class="pan-cab"><h3 class="pan-titulo" id="gerResumenT">Resumen del mes</h3><p class="meta">${esH(sub)}</p></div>`;
+    const carg = ['equipos', 'compras', 'articulos', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
+    if (carg) {
+      UI.poner(box, `<section class="ger-res" aria-labelledby="gerResumenT">${cab}${UI.esqueleto(2, false, 'fila')}</section>`);
+      return;
+    }
+    const fmt = (val, tipo) => (window.Informes && typeof window.Informes.formatoValor === 'function'
+      ? window.Informes.formatoValor(val, tipo)
+      : (val == null ? '—' : String(val)));
+    const bloques = MODULOS.filter(m => puedeVer(m.k)).map(m => {
+      const obj = moduloDe(m.k);
+      let inf = null;
+      if (obj && typeof obj.informe === 'function' && per) {
+        try { inf = obj.informe({ periodo: per, sede: 'Todas' }); } catch (e) { inf = null; }
+      }
+      const todasC = (inf && Array.isArray(inf.cifras)) ? inf.cifras : [];
+      const pref = CIFRAS_GERENTE[m.k] || [];
+      const elegidas = [];
+      pref.forEach(k => { const c = todasC.find(x => x && x.k === k); if (c) elegidas.push(c); });
+      todasC.forEach(c => { if (elegidas.length < 4 && c && !elegidas.includes(c)) elegidas.push(c); });
+      const tarjetas = elegidas.slice(0, 4).map(c => {
+        const sem = c.semaforo === 'rojo' ? 'sem-rojo' : c.semaforo === 'naranja' ? 'sem-naranja' : 'sem-verde';
+        const exp = c.explicacion || c.detalle || '';
+        return `<div class="ger-cifra ${sem}">
+          <span class="ger-cifra-t">${esH(c.t || '')}</span>
+          <span class="ger-cifra-v">${esH(fmt(c.valor, c.formato))}</span>
+          ${exp ? `<p class="ger-cifra-exp">${esH(exp)}</p>` : ''}
+        </div>`;
+      }).join('');
+      return `<div class="card ger-mod">
+        <div class="ger-mod-cab">
+          <div class="ger-mod-t"><span class="pan-mod-ico" aria-hidden="true">${ico(m.ico)}</span><h4>${esH(m.n)}</h4></div>
+          <button type="button" class="pan-ver" data-ger-mod="${esH(m.k)}">Ver resumen</button>
+        </div>
+        ${tarjetas ? `<div class="ger-cifras">${tarjetas}</div>` : '<p class="meta">Sin datos registrados este mes.</p>'}
+      </div>`;
+    }).join('');
+    UI.poner(box, `<section class="ger-res" aria-labelledby="gerResumenT">${cab}${bloques}</section>`);
+  }
+  function textoModuloInicio(m, p) {
+    if (p.rol === 'gerente') {
+      if (m.k === 'inventario') return tieneExtra('general') ? 'Resumen del mes, pedir material o compras y autorizar compras grandes' : 'Resumen del mes y pedir material o compras';
+      return `Resumen del mes de ${m.n.toLowerCase()}`;
+    }
+    if (m.k === 'vehiculos' && permiso('vehiculos') === 'reporta') return 'Tu carro: novedades, tanqueos, salida y llegada';
+    return m.txt;
+  }
+
   function pintarInicio() {
     const p = S.persona; if (!p) return;
     $('tInicio').textContent = `Hola, ${p.nombre.split(' ')[0]}`;
     $('inicioSub').textContent = (p.cargo && p.cargo !== p.rolTxt ? `${p.cargo} · ${p.rolTxt}` : p.rolTxt) + ` · ${window.DEMO.sedeDe(p)}`;
-    const n = pendientes();
-    const todas = [
-      { mod: 'inventario', k: 'i-bod', n: n.inv.faltan, lbl: 'Artículos agotados o bajos', icono: 'caja', tono: 'peligro', roles: () => ['gerente', 'jefe', 'bodega', 'coordina', 'ver'].includes(permiso('inventario')) },
-      { mod: 'inventario', k: 'i-ent', n: n.inv.porEntregar, lbl: 'Pedidos de material por entregar', icono: 'entrega', tono: 'listo', roles: () => ['jefe', 'bodega'].includes(permiso('inventario')) },
-      { mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'coordina' || (permiso('inventario') === 'gerente' && tieneExtra('general')) },
-      { mod: 'inventario', k: 'i-com', n: n.inv.porComprar, lbl: 'Compras autorizadas por hacer', icono: 'carrito', tono: 'listo', roles: () => permiso('inventario') === 'compra' || (permiso('inventario') === 'bodega' && tieneExtra('compra')) },
-      { mod: 'inventario', k: 'i-cur', n: n.inv.enCurso, lbl: 'Compras en curso', icono: 'carrito', tono: 'listo', roles: () => ['gerente', 'coordina', 'finanzas', 'ver'].includes(permiso('inventario')) },
-      { mod: 'inventario', k: 'i-sin', n: n.inv.sinAutorizar, lbl: 'Compras sin autorizar', icono: 'aviso', tono: 'peligro', roles: () => ['gerente', 'jefe', 'coordina', 'compra', 'finanzas', 'ver'].includes(permiso('inventario')) },
-      { mod: 'inventario', k: 'i-mis', n: n.inv.misPedidos, lbl: 'Tus pedidos de material en espera', icono: 'caja', tono: 'listo', roles: () => ['pide', 'finanzas'].includes(permiso('inventario')) },
-      { mod: 'vehiculos', k: 'i-nov', n: n.novedades, lbl: 'Novedades de carros sin revisar', icono: 'carro', tono: 'org', roles: () => ['jefe', 'autoriza'].includes(permiso('vehiculos')) },
-      { mod: 'vehiculos', k: 'i-via', n: n.veh.mias, lbl: 'Viajes por registrar', icono: 'llave', tono: 'listo', roles: () => permiso('vehiculos') === 'reporta' },
-      { mod: 'vehiculos', k: 'i-doc', n: n.docsPorVencer, lbl: 'SOAT o técnico-mecánica por vencer o vencidos', icono: 'calendario', tono: 'peligro', roles: () => ['gerente', 'jefe', 'autoriza', 'ver'].includes(permiso('vehiculos')) },
-      { mod: 'reuniones', k: 'i-reu', n: n.reu.conPend, lbl: 'Reuniones con algo pendiente', icono: 'reunion', tono: 'org', roles: () => permiso('reuniones') === 'jefe' },
-      { mod: 'reuniones', k: 'i-act', n: n.reu.actas, lbl: 'Actas por registrar', icono: 'hojas', tono: 'peligro', roles: () => ['jefe', 'actas'].includes(permiso('reuniones')) },
-      { mod: 'reuniones', k: 'i-rmi', n: n.reu.mias, lbl: 'Tareas de reuniones para ti', icono: 'reunion', tono: 'listo', roles: () => ['informa', 'asiste', 'logistica'].includes(permiso('reuniones')) },
-      { mod: 'reuniones', k: 'i-prox', n: n.reu.proximas, lbl: 'Próximas reuniones', icono: 'calendario', tono: 'listo', roles: () => ['ver', 'logistica', 'asiste', 'actas'].includes(permiso('reuniones')) && p.rol !== 'conductor' },
-      { mod: 'equipos', k: 'i-rec', n: n.recibidos, lbl: 'Equipos en Recibidos', icono: 'recibidos', tono: 'listo', roles: () => ['jefe', 'encargado'].includes(permiso('equipos')) },
-      { mod: 'equipos', k: 'i-eac', n: n.eq.actas, lbl: 'Actas de equipos por revisar', icono: 'hojas', tono: 'org', roles: () => ['jefe', 'soporte', 'ver'].includes(permiso('equipos')) },
-      { mod: 'equipos', k: 'i-eta', n: n.eq.tareas, lbl: 'Mantenimientos y backups programados', icono: 'mantenimiento', tono: n.eq.atrasadas ? 'peligro' : 'listo', roles: () => ['encargado', 'soporte'].includes(permiso('equipos')) }
-    ].filter(c => (typeof c.roles === 'function' ? c.roles() : c.roles.includes(p.rol)) && puedeVer(c.mod));
-    const sum = $('sumInicio');
-    const algoCargando = ['equipos', 'compras', 'articulos', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
+    const sum = $('sumInicio'), pendT = $('pendT');
+    let todas = [];
+    let algoCargando;
+    if (p.rol === 'admin') {
+      const cta = resumenCuentasAdmin();
+      todas = [
+        { mod: 'gente', k: 'a-act', n: cta.activas, lbl: 'Cuentas activas', icono: 'grupo', tono: 'disco' },
+        { mod: 'gente', k: 'a-pau', n: cta.pausadas, lbl: 'Cuentas pausadas', icono: 'candado', tono: cta.pausadas ? 'peligro' : 'listo' },
+        { mod: 'gente', k: 'a-cla', n: cta.sinCambiar, lbl: 'Falta cambiar clave', icono: 'llave', tono: cta.sinCambiar ? 'org' : 'disco' },
+        { mod: 'gente', k: 'a-inv', n: cta.invSinUsar, lbl: 'Invitaciones sin usar', icono: 'correo', tono: 'listo' }
+      ];
+      algoCargando = p.real && (cargando('usuarios') || cargando('invitaciones'));
+      if (pendT) { pendT.textContent = 'Cuentas y accesos'; pendT.hidden = false; }
+    } else if (p.rol === 'gerente') {
+      const n = pendientes();
+      if (puedeVer('inventario') && tieneExtra('general')) {
+        todas = [{ mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org' }];
+      }
+      algoCargando = todas.length > 0 && ['compras', 'articulos', 'disponibilidad', 'solicitudes'].some(cargando);
+      if (pendT) { pendT.textContent = 'Por autorizar'; pendT.hidden = !todas.length; }
+    } else {
+      const n = pendientes();
+      todas = [
+        { mod: 'inventario', k: 'i-bod', n: n.inv.faltan, lbl: 'Artículos agotados o bajos', icono: 'caja', tono: 'peligro', roles: () => ['jefe', 'bodega', 'coordina', 'ver'].includes(permiso('inventario')) },
+        { mod: 'inventario', k: 'i-ent', n: n.inv.porEntregar, lbl: 'Pedidos de material por entregar', icono: 'entrega', tono: 'listo', roles: () => ['jefe', 'bodega'].includes(permiso('inventario')) },
+        { mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'coordina' },
+        { mod: 'inventario', k: 'i-com', n: n.inv.porComprar, lbl: 'Compras autorizadas por hacer', icono: 'carrito', tono: 'listo', roles: () => permiso('inventario') === 'compra' || (permiso('inventario') === 'bodega' && tieneExtra('compra')) },
+        { mod: 'inventario', k: 'i-cur', n: n.inv.enCurso, lbl: 'Compras en curso', icono: 'carrito', tono: 'listo', roles: () => ['coordina', 'finanzas', 'ver'].includes(permiso('inventario')) },
+        { mod: 'inventario', k: 'i-sin', n: n.inv.sinAutorizar, lbl: 'Compras sin autorizar', icono: 'aviso', tono: 'peligro', roles: () => ['jefe', 'coordina', 'compra', 'finanzas', 'ver'].includes(permiso('inventario')) },
+        { mod: 'inventario', k: 'i-mis', n: n.inv.misPedidos, lbl: 'Tus pedidos de material en espera', icono: 'caja', tono: 'listo', roles: () => ['pide', 'finanzas'].includes(permiso('inventario')) },
+        { mod: 'vehiculos', k: 'i-nov', n: n.novedades, lbl: 'Novedades de carros sin revisar', icono: 'carro', tono: 'org', roles: () => ['jefe', 'autoriza'].includes(permiso('vehiculos')) },
+        { mod: 'vehiculos', k: 'i-via', n: n.veh.mias, lbl: 'Viajes por registrar', icono: 'llave', tono: 'listo', roles: () => permiso('vehiculos') === 'reporta' },
+        { mod: 'vehiculos', k: 'i-doc', n: n.docsPorVencer, lbl: 'SOAT o técnico-mecánica por vencer o vencidos', icono: 'calendario', tono: 'peligro', roles: () => ['jefe', 'autoriza', 'ver'].includes(permiso('vehiculos')) },
+        { mod: 'reuniones', k: 'i-reu', n: n.reu.conPend, lbl: 'Reuniones con algo pendiente', icono: 'reunion', tono: 'org', roles: () => permiso('reuniones') === 'jefe' },
+        { mod: 'reuniones', k: 'i-act', n: n.reu.actas, lbl: 'Actas por registrar', icono: 'hojas', tono: 'peligro', roles: () => ['jefe', 'actas'].includes(permiso('reuniones')) },
+        { mod: 'reuniones', k: 'i-rmi', n: n.reu.mias, lbl: 'Tareas de reuniones para ti', icono: 'reunion', tono: 'listo', roles: () => ['informa', 'asiste', 'logistica'].includes(permiso('reuniones')) },
+        { mod: 'reuniones', k: 'i-prox', n: n.reu.proximas, lbl: 'Próximas reuniones', icono: 'calendario', tono: 'listo', roles: () => ['ver', 'logistica', 'asiste', 'actas'].includes(permiso('reuniones')) && p.rol !== 'conductor' },
+        { mod: 'equipos', k: 'i-rec', n: n.recibidos, lbl: 'Equipos en Recibidos', icono: 'recibidos', tono: 'listo', roles: () => ['jefe', 'encargado'].includes(permiso('equipos')) },
+        { mod: 'equipos', k: 'i-eac', n: n.eq.actas, lbl: 'Actas de equipos por revisar', icono: 'hojas', tono: 'org', roles: () => ['jefe', 'soporte', 'ver'].includes(permiso('equipos')) },
+        { mod: 'equipos', k: 'i-eta', n: n.eq.tareas, lbl: 'Mantenimientos y backups programados', icono: 'mantenimiento', tono: n.eq.atrasadas ? 'peligro' : 'listo', roles: () => ['encargado', 'soporte'].includes(permiso('equipos')) }
+      ].filter(c => (typeof c.roles === 'function' ? c.roles() : c.roles.includes(p.rol)) && puedeVer(c.mod));
+      algoCargando = ['equipos', 'compras', 'articulos', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
+      if (pendT) { pendT.textContent = 'Lo pendiente'; pendT.hidden = !todas.length; }
+    }
+    sum.hidden = !todas.length;
     sum.className = 'summary' + (todas.length === 2 || todas.length === 4 ? ' dos' : '');
-    sum.innerHTML = algoCargando ? UI.esqueletoCifras(todas.length) : todas.map(c => UI.cifra({ k: c.k, n: c.n, lbl: c.lbl, icono: c.icono, tono: c.tono, filtro: c.mod, activo: false })).join('');
-    UI.contar(sum);
+    sum.innerHTML = !todas.length ? '' : (algoCargando ? UI.esqueletoCifras(todas.length) : todas.map(c => UI.cifra({ k: c.k, n: c.n, lbl: c.lbl, icono: c.icono, tono: c.tono, filtro: c.mod, activo: false })).join(''));
+    if (todas.length) UI.contar(sum);
+    const boxAdmin = $('inicioAdmin');
+    if (boxAdmin) {
+      const verAdmin = gestionaCuentas(p);
+      boxAdmin.hidden = !verAdmin;
+      UI.poner(boxAdmin, verAdmin ? `<div class="section-label">Administración de cuentas</div>
+        <button type="button" class="card clic inf-general-card" id="btnInicioGente" data-accion="abrir-gente">
+          <span class="ico">${ico('llave')}</span>
+          <span class="ig-t"><b>Personas y permisos</b><span class="meta">Crea cuentas con clave temporal, cambia roles, permisos o sedes y pausa o reactiva el acceso${p.prueba ? ' (modo demo)' : ''}</span></span>
+          <span class="ig-ir" aria-hidden="true">${ico('flecha')}</span>
+        </button>` : '');
+    }
+    pintarResumenGerente($('inicioGerente'));
     if (window.Panorama && $('inicioPanorama')) window.Panorama.pintar($('inicioPanorama'));
     const boxInf = $('inicioInforme');
     if (boxInf) {
       const verInf = puedeInformeGeneral();
       boxInf.hidden = !verInf;
+      const subInf = p.rol === 'gerente'
+        ? 'Vehículos, Inventario, Equipos, Reuniones y Coordinadores en un solo informe (ver y descargar en PDF)'
+        : 'Vehículos, Inventario, Equipos, Reuniones y Coordinadores en un solo informe (ver, PDF y Excel)';
       UI.poner(boxInf, verInf ? `<div class="section-label">Reunión de los miércoles</div>
         <button type="button" class="card clic inf-general-card" id="btnInformeGeneral" data-accion="informe-general">
           <span class="ico">${ico('hojas')}</span>
-          <span class="ig-t"><b>Informe para la reunión del miércoles</b><span class="meta">Vehículos, Inventario, Equipos, Reuniones y Coordinadores en un solo informe (ver, PDF y Excel)</span></span>
+          <span class="ig-t"><b>Informe para la reunión del miércoles</b><span class="meta">${esH(subInf)}</span></span>
           <span class="ig-ir" aria-hidden="true">${ico('flecha')}</span>
         </button>${window.Semanal ? window.Semanal.htmlTarjetaDireccion() : ''}` : '');
     }
@@ -675,8 +916,8 @@
     // En Inicio salen SOLO los módulos que la persona puede usar (lo que no puede usar no se muestra: ni tarjeta con candado ni aviso de «sin permiso»).
     UI.poner($('modulosLista'), MODULOS.filter(m => puedeVer(m.k)).map(m => `<button type="button" class="card modulo" data-ir="${m.k}">
         <span class="ico">${ico(m.ico)}</span><b>${esH(m.n)}</b>
-        <span class="meta">${esH(m.k === 'vehiculos' && permiso('vehiculos') === 'reporta' ? 'Tu carro: novedades, tanqueos, salida y llegada' : m.txt)}</span>
-        ${pill(window.DEMO.PERMISO_TXT[permiso(m.k)], 's-disco')}
+        <span class="meta">${esH(textoModuloInicio(m, p))}</span>
+        ${pill(p.rol === 'gerente' ? 'Resumen del mes' : window.DEMO.PERMISO_TXT[permiso(m.k)], 's-disco')}
       </button>`).join(''));
   }
 
@@ -749,12 +990,16 @@
   /* ---------- insignias de las pestañas ---------- */
   function pintarInsignias() {
     const n = pendientes(), rol = S.persona ? S.persona.rol : '';
-    const b = {
-      equipos: n.eq.mias,
-      inventario: n.inv.mias,
-      vehiculos: n.veh.mias,
-      reuniones: rol === 'jefe' ? n.reu.conPend : n.reu.mias
-    };
+    const b = rol === 'admin'
+      ? { equipos: 0, inventario: 0, vehiculos: 0, reuniones: 0 }
+      : rol === 'gerente'
+        ? { equipos: 0, inventario: tieneExtra('general') ? n.inv.porAutorizarMias : 0, vehiculos: 0, reuniones: 0 }
+        : {
+          equipos: n.eq.mias,
+          inventario: n.inv.mias,
+          vehiculos: n.veh.mias,
+          reuniones: rol === 'jefe' ? n.reu.conPend : n.reu.mias
+        };
     Object.entries(b).forEach(([k, v]) => UI.insignia(document.querySelector(`[data-badge="${k}"]`), puedeVer(k) ? v : 0));
     if (window.Nav && window.Nav.repintarInsignias) window.Nav.repintarInsignias();
   }
@@ -821,8 +1066,9 @@
     await nube.salir();
   }
   function abrirGente() {
+    if (!gestionaCuentas(S.persona)) return;
     cerrarHoja('shPersona');
-    UI.cargarScript('gente.js?v=17').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
+    UI.cargarScript('gente.js?v=19').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
   }
 
   /* ---------- eventos ---------- */
@@ -847,7 +1093,7 @@
     $('btnPersona').onclick = abrirPersona;
     $('btnAvisos').onclick = abrirAvisos;
     $('btnSalir').onclick = salirConLimpieza;
-    // «Personas y permisos» (gente.js, 34 KB) solo lo usa la Jefe: se descarga la primera vez que lo abre.
+    // «Personas y permisos» (gente.js) solo lo usa el Administrador: se descarga la primera vez que lo abre.
     $('btnGente').onclick = abrirGente;
     $('ctPestanas').addEventListener('click', e => {
       const b = e.target.closest('[data-modo]'); if (!b) return;
@@ -890,6 +1136,8 @@
     $('ctForm').addEventListener('submit', e => { e.preventDefault(); enviarCuenta(); });
     $('cuentaForm').addEventListener('submit', e => { e.preventDefault(); guardarCodigo(); });
     $('cuSalir').onclick = salirConLimpieza;
+    if ($('claveForm')) $('claveForm').addEventListener('submit', e => { e.preventDefault(); guardarClaveInicial(); });
+    if ($('clSalir')) $('clSalir').onclick = salirConLimpieza;
     $('ctGoogle').onclick = async () => {
       if (S.entrando) return;
       S.entrando = true; $('ctErr').hidden = true; $('ctGoogle').disabled = true;
@@ -929,6 +1177,13 @@
       finally { b.disabled = false; S.entrando = false; document.querySelectorAll('#personaLista .persona-card').forEach(x => x.removeAttribute('aria-disabled')); }
     };
     $('tabs').addEventListener('click', e => { const t = e.target.closest('.tab[data-vista]'); if (t) irA(t.dataset.vista); });
+    if ($('inicioAdmin')) $('inicioAdmin').addEventListener('click', e => {
+      if (e.target.closest('[data-accion="abrir-gente"]')) abrirGente();
+    });
+    if ($('inicioGerente')) $('inicioGerente').addEventListener('click', e => {
+      const b = e.target.closest('[data-ger-mod]');
+      if (b) irA(b.dataset.gerMod, 'resumen');
+    });
     if ($('inicioInforme')) $('inicioInforme').addEventListener('click', e => {
       if (e.target.closest('[data-accion="informe-general"]')) abrirInformeGeneral();
       else if (e.target.closest('[data-accion="lista-coordinadores"]') && window.Semanal) window.Semanal.abrirListaCoordinadores();
@@ -940,11 +1195,15 @@
       const b = e.target.closest('[data-ir]'); if (!b) return;
       irA(b.dataset.ir);   // (irA no deja entrar a un módulo sin permiso: solo pasa si alguien llega por un enlace)
     });
-    // Cifras del tablero: en Inicio llevan al módulo; en los módulos filtran la lista.
+    // Cifras del tablero: en Inicio llevan al módulo (o a Personas y permisos para el Administrador); en los módulos filtran la lista.
     document.addEventListener('click', e => {
       const c = e.target.closest('button.sum[data-filtro]'); if (!c) return;
       const caja = c.closest('.summary');
-      if (caja.id === 'sumInicio') { irA(c.dataset.filtro); return; }
+      if (caja.id === 'sumInicio') {
+        if (c.dataset.filtro === 'gente') abrirGente();
+        else irA(c.dataset.filtro);
+        return;
+      }
       const mod = caja.dataset.mod; if (!mod) return;
       S.filtro[mod] = S.filtro[mod] === c.dataset.filtro ? '' : c.dataset.filtro;
       pintarTodo();
@@ -1011,8 +1270,8 @@
     };
   };
 
-  /* ---------- informe general para la reunión del miércoles (Jefe y Gerente) ---------- */
-  const puedeInformeGeneral = () => !!S.persona && ['jefe', 'gerente'].includes(S.persona.rol);
+  /* ---------- informe general para la reunión del miércoles (Jefe, Gerente y Administrador) ---------- */
+  const puedeInformeGeneral = () => !!S.persona && ['jefe', 'gerente', 'admin'].includes(S.persona.rol);
   const AREAS_GENERAL = [
     ['vehiculos', 'Vehículos'],
     ['inventario', 'Inventario'],
@@ -1075,13 +1334,14 @@
 
   /* ---------- ayudas para inventario.js ---------- */
   window.App = Object.freeze({
-    S, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, puedeVer, tablero, cargando, iniciales, montoGerente,
+    S, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, puedeVer, gestionaCuentas, aplicarMarcaDemo, tablero, cargando, iniciales, montoGerente,
     abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, irA, abrirAyuda, abrirPersona, abrirGente, salir: salirConLimpieza, pendientes,
     diasHasta, lineaTiempo, informeGeneral: construirInformeGeneral, abrirInformeGeneral
   });
 
   /* ---------- arranque ---------- */
   async function arrancar() {
+    aplicarMarcaDemo();
     $('cargaLista').innerHTML = UI.esqueleto(3, false);
     conectarEventos();
     if (!nube.configLista()) { mostrar('vConfig'); return; }

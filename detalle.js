@@ -57,10 +57,15 @@
   }
 
   function periodosHtml(actual, attr, opts) {
-    const k = PERIODOS_RES.some(([c]) => c === actual) ? actual : 'mes';
-    const a = attr || 'data-res-per';
-    void a;   // el período ahora es una lista desplegable (select data-res-persel): se atiende con el evento «change»
     const o = opts || {};
+    const a = attr || 'data-res-per';
+    if (o.soloMes) {
+      const km = actual === 'mesAnt' ? 'mesAnt' : 'mes';
+      const opsMes = [['mes', 'Este mes'], ['mesAnt', 'Mes anterior']];
+      return `<div class="res-per-fila"><div class="chips sub" role="group" aria-label="Período">${opsMes.map(([c, t]) => `<button type="button" class="chip" ${a}="${c}" aria-pressed="${km === c}">${esH(t)}</button>`).join('')}</div></div>`;
+    }
+    const k = PERIODOS_RES.some(([c]) => c === actual) ? actual : 'mes';
+    void a;   // el período ahora es una lista desplegable (select data-res-persel): se atiende con el evento «change»
     const fAttr = o.fechaAttr || 'data-res-fecha';
     const hoy = hoyCol();
     const chips = window.UI.selectDesp({ etiqueta: 'Período', id: 'resPerSel', ops: PERIODOS_RES.map(([c, t]) => ({ k: c, t })), actual: k, attrs: 'data-res-persel', clase: 'res-per-sel' });
@@ -98,11 +103,15 @@
   }
 
   function tarjetaHtml(o) {
+    const metas = Array.isArray(o.metas) ? o.metas.filter(Boolean) : (o.meta ? [o.meta] : []);
+    if (o.sinDetalle || (!o.detId && !o.attrs)) {
+      const clase = 'card card-cifra' + (o.clase ? ' ' + o.clase : '');
+      return `<div class="${clase}"><span class="cifra-cab"><span class="meta">${esH(o.titulo)}</span></span><span class="rm-n${o.valorMono === false ? '' : ' valor'}">${esH(o.valor)}</span>${metas.map(m => `<span class="meta">${esH(m)}</span>`).join('')}${o.extraHtml || ''}</div>`;
+    }
     const det = o.detId ? ` data-det="${esH(o.detId)}"` : '';
     const extraAttr = o.attrs ? ' ' + o.attrs : '';
     const aria = o.aria || `Ver detalle: ${o.titulo}, ${o.valor}`;
     const clase = 'card card-cifra clic' + (o.clase ? ' ' + o.clase : '');
-    const metas = Array.isArray(o.metas) ? o.metas.filter(Boolean) : (o.meta ? [o.meta] : []);
     return `<button type="button" class="${clase}"${det}${extraAttr} aria-label="${esH(aria)}"><span class="cifra-cab"><span class="meta">${esH(o.titulo)}</span><span class="cifra-ir" aria-hidden="true">${ico('flecha')}</span></span><span class="rm-n${o.valorMono === false ? '' : ' valor'}">${esH(o.valor)}</span>${metas.map(m => `<span class="meta">${esH(m)}</span>`).join('')}${o.extraHtml || ''}</button>`;
   }
 

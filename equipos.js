@@ -21,13 +21,15 @@
   const perm = () => A().permiso('equipos');
   const esJefe = () => perm() === 'jefe';
   const esGerente = () => miRol() === 'gerente';
-  const esEncargado = () => perm() === 'encargado' || esJefe();          // actas, devoluciones, mantenimiento
-  const apruebaBajas = () => esJefe() && miRol() === 'jefe';          // las reglas dejan dar de baja solo al ROL Jefe (no a quien tenga el permiso «jefe» con otro rol)
+  const esAdminRol = () => miRol() === 'admin';
+  const soloVer = () => perm() === 'ver';
+  const esEncargado = () => perm() === 'encargado';                        // actas, devoluciones, mantenimiento (la Jefe no opera)
+  const apruebaBajas = () => esJefe() && miRol() === 'jefe';          // las reglas dejan aprobar bajas solo al ROL Jefe (no a quien tenga el permiso «jefe» con otro rol)
   const esSoporte = () => perm() === 'soporte';
   const revisaActas = () => esJefe() || (esSoporte() && A().tieneExtra('actas'));
   const puedeRevisar = h => revisaActas() && h.revision === 'pendiente' && h.porRol !== miRol();   // nadie revisa lo suyo
-  const programa = () => esJefe() || esSoporte();                          // programa tareas al Encargado
-  const puedeInforme = () => ['encargado', 'soporte', 'jefe'].includes(perm()) || (esGerente() && perm() !== 'no');
+  const programa = () => esSoporte();                                      // programa tareas al Encargado y verifica equipos
+  const puedeInforme = () => ['encargado', 'soporte', 'jefe'].includes(perm()) || ((esGerente() || esAdminRol()) && perm() !== 'no');
   const btnInforme = () => (puedeInforme() ? '<button class="btn small" type="button" data-accion="informe"><span data-ico="hojas"></span>Informe</button>' : '');
   const SEDES = window.DEMO.SEDES;
   const sedeDe = x => window.DEMO.sedeDe(x);
@@ -106,7 +108,8 @@
 
   /* ---------- pintar ---------- */
   function secciones() {
-    if (esGerente()) return [['resumen', 'Resumen'], ['consultar', 'Consultar'], ['equipos', 'Equipos'], ['actas', 'Actas'], ['personas', 'Personas']];
+    if (esGerente()) return [['resumen', 'Resumen']];
+    if (soloVer()) return [['resumen', 'Resumen'], ['consultar', 'Consultar'], ['equipos', 'Equipos'], ['actas', 'Actas'], ['agenda', 'Agenda'], ['personas', 'Personas']];
     const s = [['hacer', 'Lo que me toca'], ['equipos', 'Equipos'], ['actas', 'Actas'], ['agenda', 'Agenda'], ['personas', 'Personas']];
     if (esJefe()) s.push(['resumen', 'Resumen'], ['consultar', 'Consultar']);
     else if (esSoporte() || esEncargado()) s.push(['consultar', 'Consultar']);
@@ -177,10 +180,11 @@
     $('eqSecciones').innerHTML = secciones().map(([k, t]) => `<button type="button" class="chip" data-sec="${k}" aria-pressed="${seccion === k}">${esH(t)}${k === 'hacer' && n.mias ? ` <span class="n">${n.mias}</span>` : ''}</button>`).join('');
     $('eqBotones').hidden = !esEncargado();
     $('btnNuevoEq').hidden = !esEncargado();
+    $('btnExcelEq').hidden = esGerente();
     const c = $('eqContenido');
     if (['equipos', 'hojas', 'tareasEq'].some(App.cargando)) { UI.poner(c, UI.esqueleto(3)); return; }
     $('vEquipos').classList.toggle('ancha', seccion === 'consultar');
-    const controlSede = seccion === 'consultar' ? '' : htmlFiltroSede();
+    const controlSede = (seccion === 'consultar' || esGerente()) ? '' : htmlFiltroSede();
     if (UI.poner(c, controlSede + ({ hacer: htmlHacer, equipos: () => htmlEquipos(f), actas: () => htmlActas(f), agenda: htmlAgenda, personas: htmlPersonas, resumen: htmlResumen, consultar: htmlConsultar })[seccion]())) window.llenarIconos(c);
   }
   const boton = (acc, txt, icono, id, clase, extra) => `<button class="btn ${clase || 'small'}" type="button" data-accion="${acc}" data-id="${esH(id)}"${extra || ''}>${icono ? `<span data-ico="${icono}"></span>` : ''}${esH(txt)}</button>`;
@@ -201,7 +205,7 @@
   function htmlHacer() {
     let h = '';
     if (programa()) h += `<div class="barra-botones">${botonVerificar('small')}</div>`;
-    if (esEncargado()) {
+    if (esEncargado() || apruebaBajas()) {
       const bs = bajasPend().filter(pasaSede);
       if (bs.length) h += `<div class="section-label">${apruebaBajas() ? 'Bajas por aprobar' : 'Bajas que pediste (esperan a la Jefe)'} (${bs.length})</div><div class="list">${bs.map(tarjetaBaja).join('')}</div>`;
     }
@@ -446,6 +450,29 @@
     const sv = act.filter(sinVerificar);
     const g90 = act.filter(garantia90).sort((a, b) => String(a.garantiaHasta).localeCompare(String(b.garantiaHasta)));
 
+    if (esGerente()) {
+      const kMes = perRes === 'mesAnt' ? 'mesAnt' : 'mes';
+      const perM = Det.rango(kMes, {});
+      const actM = activos(), hsM = D().hojas;
+      const asigM = actM.filter(e => e.estado === 'asignado'), bodM = actM.filter(e => e.estado === 'bodega');
+      const revM = hsM.filter(h => h.revision === 'pendiente'), probM = hsM.filter(h => h.revision === 'problema');
+      const entM = hsM.filter(h => enPerEq(h.fecha || h.en, perM));
+      const devM = hsM.flatMap(h => lista(h.devoluciones).filter(d => enPerEq(d.fecha || d.en, perM)));
+      const alDia = actM.length - actM.filter(viejoMtto).length;
+      const pctMtto = actM.length ? Math.round((alDia / actM.length) * 100) : 100;
+      const filasSede = SEDES.map(s => ({ etiqueta: s, valor: actM.filter(e => sedeDe(e) === s).length })).filter(f => f.valor > 0).sort((a, b) => b.valor - a.valor);
+      let hg = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
+      hg += `<div class="section-label">Resumen del mes</div>` + Det.periodosHtml(kMes, 'data-res-per', { soloMes: true })
+        + `<p class="meta res-rango">${esH(perM.etiqueta)}</p>`;
+      hg += `<div class="resumen-grid">
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Equipos activos', valor: String(actM.length), valorMono: false, metas: [`${asigM.length} asignados · ${bodM.length} en bodega`] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: `Actas ${perM.sufijo}`, valor: String(entM.length + devM.length), valorMono: false, metas: [`${entM.length} entregas · ${devM.length} devoluciones`] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Mantenimiento al día', valor: `${pctMtto}%`, valorMono: false, metas: [`${alDia} de ${actM.length} equipos`] })}
+        ${Det.tarjetaHtml({ sinDetalle: true, titulo: 'Actas por revisar', valor: String(revM.length), valorMono: false, extraHtml: probM.length ? App.pill(`${probM.length} con problema`, 's-peligro', 'aviso') : App.pill('Sin problemas', 's-disco', 'check') })}
+      </div>`;
+      hg += `<div class="section-label">Equipos activos por sede</div><div class="card">${Det.barrasHtml(filasSede, { fmt: v => `${v} ${v === 1 ? 'equipo' : 'equipos'}`, sinCantidad: true, vacio: 'Sin equipos registrados.' })}</div>`;
+      return hg;
+    }
     const idEqCard = detReg.poner(() => abrirDetEquipos('Equipos activos (hoy)', act, 'Foto de hoy', sedeTxt, 'Equipos activos'));
     const idActasPer = detReg.poner(() => Det.abrir({
       titulo: `Actas ${per.sufijo}`,
@@ -549,7 +576,7 @@
     let h = puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '';
     h += `<div class="section-label">Período (para actas)</div>` + Det.periodosHtml(perRes, 'data-res-per', { dia: diaRes, desde: desdeRes, hasta: hastaRes, filtrarAttr: secciones().some(x => x[0] === 'consultar') ? 'data-res-filtrar="1"' : '' })
       + `<p class="meta res-rango">${esH(per.etiqueta)}</p>`;
-    if ((esJefe() || esGerente()) && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
+    if ((esJefe() || esAdminRol()) && window.Cuadre && secciones().some(x => x[0] === 'consultar')) {
       const resC = window.Cuadre.revisarEquipos({ equipos: D().equipos, hojas: D().hojas }, { sede: sedeCons });
       h += window.Cuadre.lineaResumenHtml(resC, { alcance: sedeTxt });
     }
@@ -1561,6 +1588,8 @@
     irSeccion(b.dataset.sec);
   });
   function alTocar(e) {
+    const rp = e.target.closest('[data-res-per]');
+    if (rp) { perRes = rp.dataset.resPer === 'mesAnt' ? 'mesAnt' : 'mes'; A().pintarTodo(); return; }
     const fl = e.target.closest('[data-res-filtrar]');
     if (fl) {
       abrirConsultarCon({
@@ -1682,7 +1711,7 @@
   /* ---------- base de datos en Excel (excel-bd.js): agregar equipos y cambiar fechas y observaciones ---------- */
   const cfgEquipos = () => ({
     clave: 'equipos', hoja: 'Equipos', titulo: 'Base de datos: equipos', sub: 'Una fila por equipo', archivo: 'Base de datos Equipos',
-    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esEncargado, puedeBajar: puedeInforme, puedeEliminar: esJefe,
+    acciones: ['Agregar', 'Cambiar', 'Eliminar'], puedeSubir: esEncargado, puedeBajar: puedeInforme, puedeEliminar: () => false,
     columnas: [
       { t: 'Serial', k: 'serial', clave: true, obligatoria: true, fija: true, unico: true, mayus: true, max: 30, ancho: 18, ayuda: 'Letras, números y guiones (4 a 30 caracteres). Obligatorio en una fila nueva; no cambia después.',
         normaliza: normSerial, tambien: () => equipos().filter(e => e.estado === 'baja').map(e => e.serial) },   // «DEMO-0001» y «DEMO0001» son el mismo, y el serial de un equipo de baja no se vuelve a registrar
@@ -1704,7 +1733,7 @@
     ejemplo: { serial: 'DEMO-0099', sede: 'Bogotá', tipo: 'Portátil', marca: 'Lenovo', modelo: 'ThinkPad E14', obs: 'Equipo de ejemplo' },
     ayuda: [['Equipo nuevo', 'Queda en bodega, listo para entregar. Obligatorios: Serial (letras, números y guiones), Tipo y Marca.'],
       ['Qué se puede cambiar', 'Solo la fecha del último mantenimiento, la del último backup, la compra y garantía (fecha de compra, garantía hasta, proveedor y costo) y las observaciones (queda una línea en su historial). El serial, la sede, el tipo, la marca y el modelo no cambian en un equipo ya registrado. Entregar o recibir equipos se hace con el acta, en la app.'],
-      ['Eliminar', 'Solo la Jefe, y solo un equipo que no esté asignado, sin actas ni tareas pendientes.']],
+      ['Eliminar', 'Desde el Excel no se eliminan equipos. Para sacar uno, pide la baja en la app.']],
     revisar: (x, { nuevo }) => {
       if (nuevo && !/^[A-Z0-9-]{4,30}$/.test(String(x.v.serial))) x.errores.push('Serial: usa letras, números y guiones (de 4 a 30).');
       if (nuevo && !veTodasSedes() && x.v.sede && x.v.sede !== sedeDe(persona())) x.errores.push(`Sede: solo puedes registrar equipos en tu sede (${sedeDe(persona())}).`);
@@ -2042,7 +2071,7 @@
     return out;
   }
   function buscarItems(q) {
-    if (!persona() || perm() === 'no') return [];
+    if (!persona() || perm() === 'no' || esGerente()) return [];
     const nq = normE(q);
     if (!nq) return [];
     const ns = normSerial(q);
