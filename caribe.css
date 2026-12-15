@@ -27,7 +27,15 @@
   --focus: #23332C;
   --shadow-sm: 0 1px 2px rgba(28, 33, 30, .05);
   --shadow-md: 0 1px 2px rgba(28, 33, 30, .05), 0 6px 16px rgba(28, 33, 30, .07);
-  --relieve: none;
+  --sombra-reposo: 0 1px 2px rgba(28, 33, 30, .09), 0 4px 10px rgba(28, 33, 30, .08);
+  --sombra-elevada: 0 2px 4px rgba(28, 33, 30, .12), 0 9px 20px rgba(28, 33, 30, .13);
+  --sombra-presion: 0 1px 1px rgba(28, 33, 30, .08), 0 2px 4px rgba(28, 33, 30, .07);
+  --filo-luz: transparent;
+  --ico-equipos: #21666D; --ico-inventario: #486421; --ico-vehiculos: #745300; --ico-reuniones: #87492F;
+  --subir-tarjeta: translateY(-2px);
+  --presionar-tarjeta: translateY(0) scale(.99);
+  --presionar-control: translateY(1px);
+  --transicion-relieve: transform 150ms, box-shadow 150ms, border-color 150ms, background-color 150ms;
   --r-control: 8px; --r-card: 12px; --r-sheet: 16px;
   --avatar: #2F3E36;
   --f-display: 'Bricolage', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
@@ -52,7 +60,11 @@
     --focus: #62BCDD;
     --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 6px rgba(0, 0, 0, .25);
     --shadow-md: 0 2px 4px rgba(0, 0, 0, .35), 0 10px 24px rgba(0, 0, 0, .4);
-    --relieve: none;
+    --sombra-reposo: 0 1px 3px rgba(0, 0, 0, .38), 0 4px 12px rgba(0, 0, 0, .28);
+    --sombra-elevada: 0 2px 5px rgba(0, 0, 0, .46), 0 10px 22px rgba(0, 0, 0, .43);
+    --sombra-presion: 0 1px 1px rgba(0, 0, 0, .32), 0 2px 5px rgba(0, 0, 0, .24);
+    --filo-luz: rgba(255, 255, 255, .05);
+    --ico-equipos: #8BDDE5; --ico-inventario: #B8D785; --ico-vehiculos: #F4CF68; --ico-reuniones: #EAB292;
     --avatar: #1E5A78;
   }
 }
@@ -74,8 +86,21 @@
   --focus: #62BCDD;
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 6px rgba(0, 0, 0, .25);
   --shadow-md: 0 2px 4px rgba(0, 0, 0, .35), 0 10px 24px rgba(0, 0, 0, .4);
-  --relieve: none;
+  --sombra-reposo: 0 1px 3px rgba(0, 0, 0, .38), 0 4px 12px rgba(0, 0, 0, .28);
+  --sombra-elevada: 0 2px 5px rgba(0, 0, 0, .46), 0 10px 22px rgba(0, 0, 0, .43);
+  --sombra-presion: 0 1px 1px rgba(0, 0, 0, .32), 0 2px 5px rgba(0, 0, 0, .24);
+  --filo-luz: rgba(255, 255, 255, .05);
+  --ico-equipos: #8BDDE5; --ico-inventario: #B8D785; --ico-vehiculos: #F4CF68; --ico-reuniones: #EAB292;
   --avatar: #1E5A78;
+}
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --subir-tarjeta: none;
+    --presionar-tarjeta: none;
+    --presionar-control: none;
+    --transicion-relieve: box-shadow 150ms, border-color 150ms, background-color 150ms;
+  }
+  .tabs .tab:active .tab-ico { transform: none; }
 }
 
 /* Marca del logo solo en el encabezado (.top) y el menú lateral (.nav-lateral); --hero queda intacto para chat y grupos. */
@@ -122,41 +147,140 @@
 }
 .titulo-vista, .sheet h2, .sheet h3 { font-weight: 700; }
 
-.card, .sum, .modulo { border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
-.modulo .ico { background: var(--surface-2); color: var(--fg); }
+.card, .sum { border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
 .modulo.bloqueado { box-shadow: none; }
+
+/* El color del módulo identifica tanto su acceso en Inicio como el título de su vista. */
+:is(.modulo[data-ir="equipos"], #vEquipos) {
+  --mod-color: #54C0CC; --mod-placa: rgba(84, 192, 204, .14); --mod-icono: var(--ico-equipos);
+}
+:is(.modulo[data-ir="inventario"], #vInventario) {
+  --mod-color: #84A848; --mod-placa: rgba(132, 168, 72, .14); --mod-icono: var(--ico-inventario);
+}
+:is(.modulo[data-ir="vehiculos"], #vVehiculos) {
+  --mod-color: #E4B430; --mod-placa: rgba(228, 180, 48, .14); --mod-icono: var(--ico-vehiculos);
+}
+:is(.modulo[data-ir="reuniones"], #vReuniones) {
+  --mod-color: #A8603C; --mod-placa: rgba(168, 96, 60, .14); --mod-icono: var(--ico-reuniones);
+}
+.modulo:not(.bloqueado) .ico, .titulo-vista .mod-ico {
+  background: var(--mod-placa, var(--accent-soft));
+  color: var(--mod-icono, var(--accent-txt));
+}
+.vista-cab .titulo-vista { display: flex; align-items: center; gap: 10px; }
+.titulo-vista .mod-ico { width: 40px; height: 40px; border-radius: 10px; }
 
 #vInicio .saludo { padding-bottom: 4px; background: transparent; color: var(--fg); }
 #vInicio .saludo .meta { color: var(--muted); }
+#vInicio .saludo .fecha-inicio { font-weight: 700; }
+#vInicio .saludo::after {
+  content: '';
+  width: 48px; height: 3px; margin-top: 6px; border-radius: 2px;
+  background: var(--franja-logo);
+}
 
 .tabs { background: var(--surface); border-top: 1px solid var(--line-2); -webkit-backdrop-filter: none; backdrop-filter: none; }
+.tabs .tab, .nav-lateral :is(.nav-item, .nav-grupo-cab) { transition: background-color 150ms; }
+@media (hover: hover) {
+  .tabs .tab:hover { background-color: var(--surface-2); }
+  .nav-lateral :is(.nav-item:not([aria-current="page"]), .nav-grupo-cab):hover { background-color: rgba(255, 255, 255, .08); }
+}
 
 .sum { border-radius: var(--r-card); }
 .sum::before { display: none; }
 .sum .num { color: var(--fg); font-weight: 700; font-variant-numeric: tabular-nums; }
 .sum.cero .num { color: var(--muted); }
-.sum.t-rojo, .sum.t-peligro { box-shadow: inset 3px 0 0 var(--danger), var(--shadow-sm); }
+
+/* Dos sombras exteriores y un filo superior. Las franjas de estado y de selección se conservan. */
+:is(button.card, a.card, .card.clic, .card.rec, .modulo, .sum, .bf-btn, .list > :is(button, a), .fila-nombre, .pan-fila, .pan-act):not(:where(.bloqueado, :disabled)) {
+  --sombra-tarjeta: var(--sombra-reposo);
+  --franja-estado: inset 0 0 0 transparent;
+  --franja-seleccion: inset 0 0 0 transparent;
+  --filo-tarjeta: inset 0 1px 0 var(--filo-luz);
+  --borde-hover: var(--c, var(--tono-estado, var(--accent)));
+  box-shadow: var(--franja-estado), var(--franja-seleccion), var(--filo-tarjeta), var(--sombra-tarjeta);
+  transition: var(--transicion-relieve);
+}
+.card.st-peligro { --tono-estado: var(--danger); }
+.card.st-org { --tono-estado: var(--org); }
+.card.st-listo { --tono-estado: var(--listo); }
+.card.st-disco { --tono-estado: var(--disco); }
+.card.st-pend { --tono-estado: var(--line-2); }
+.card:is(.st-peligro, .st-org, .st-listo, .st-disco, .st-pend, .rec) {
+  --franja-estado: inset 4px 0 0 var(--tono-estado, var(--line-2));
+}
+.sum:is(.t-rojo, .t-peligro) { --franja-estado: inset 3px 0 0 var(--danger); }
+.sum.cero:is(.t-rojo, .t-peligro) { --franja-estado: inset 0 0 0 transparent; }   /* en 0 no hay problema: sin franja roja */
+.modulo:not(.bloqueado) { --borde-hover: var(--mod-color, var(--accent)); }
+button.sum[aria-pressed="true"] {
+  --franja-seleccion: inset 0 -3px 0 var(--sol);
+  background: var(--surface);
+  border-color: var(--fg);
+}
+.pan-lista .pan-fila, .pan-act-lista .pan-act, .bf-btn, button.fila-nombre {
+  background-color: var(--surface);
+  border: 1px solid var(--line);
+}
+button.fila-nombre { padding: 2px 6px; border-radius: var(--r-control); }
+.pan-lista, .pan-act-lista { gap: 6px; }
+.pan-col :is(.pan-lista, .pan-act-lista) li + li { border-top: 0; }
+
 @media (hover: hover) {
-  button.card:hover, .card.rec:hover, .card.clic:hover, .modulo:not(.bloqueado):hover, button.sum:hover {
-    border-color: var(--line-2); box-shadow: var(--shadow-md);
+  :is(button.card, a.card, .card.clic, .card.rec, .modulo, button.sum, .bf-btn, .list > :is(button, a), .fila-nombre, .pan-fila, .pan-act):not(:where(.bloqueado, :disabled)):hover {
+    --sombra-tarjeta: var(--sombra-elevada);
+    border-color: var(--line-2);
+    border-color: color-mix(in srgb, var(--borde-hover) 48%, var(--line));
+    transform: var(--subir-tarjeta);
   }
-  button.sum.t-rojo:hover, button.sum.t-peligro:hover { box-shadow: inset 3px 0 0 var(--danger), var(--shadow-md); }
+  button.sum[aria-pressed="true"]:hover { border-color: var(--fg); }
+  .modulo:not(.bloqueado):hover { --filo-tarjeta: inset 0 3px 0 var(--mod-color, var(--accent)); }
 }
-button.sum[aria-pressed="true"] { background: var(--surface); border-color: var(--fg); box-shadow: inset 0 -3px 0 var(--sol); }
-button.sum.t-rojo[aria-pressed="true"], button.sum.t-peligro[aria-pressed="true"] {
-  box-shadow: inset 3px 0 0 var(--danger), inset 0 -3px 0 var(--sol);
+:is(button.card, a.card, .card.clic, .card.rec, .modulo, button.sum, .bf-btn, .list > :is(button, a), .fila-nombre, .pan-fila, .pan-act):not(:where(.bloqueado, :disabled)):active {
+  --sombra-tarjeta: var(--sombra-presion);
+  transform: var(--presionar-tarjeta);
 }
+
+/* Estado vacío compartido, incluido el panorama de Inicio. */
+.empty-state {
+  padding: 24px 16px;
+  background: var(--surface);
+  border: 1px dashed var(--line-2);
+  border-radius: var(--r-card);
+  box-shadow: inset 0 1px 0 var(--filo-luz), var(--sombra-reposo);
+}
+.empty-state .vacio-ico {
+  width: 64px; height: 64px; margin-bottom: 8px; border-radius: 50%;
+  background: var(--accent-soft); color: var(--accent-txt);
+  box-shadow: 0 0 0 3px var(--surface), 0 0 0 4px var(--line);
+}
+.empty-state .vacio-t { font-weight: 800; }
+.empty-state p { color: var(--muted); }
 
 .avatar { background: var(--avatar); color: #fff; }
 
 .cons-badge, .btn.primary .cons-badge { background: var(--sol); color: var(--sol-ink); }
 .chip { border-radius: var(--r-control); }
 .chip[aria-pressed="true"], .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+:is(.btn, .secciones .chip, .combo-btn):not(:disabled) { transition: var(--transicion-relieve); }
 @media (hover: hover) {
-  .btn.primary:not(:disabled):hover {
-    background: var(--accent);
-    background: color-mix(in srgb, var(--accent) 88%, #fff);
+  :is(.btn, .secciones .chip, .combo-btn):not(:disabled, [aria-invalid="true"]):hover {
+    box-shadow: var(--shadow-sm);
   }
+  .btn:not(:disabled, .primary, .ok, .danger):hover,
+  .secciones .chip:not(:disabled, [aria-pressed="true"]):hover,
+  .combo-btn:not(:disabled):hover {
+    background-color: var(--surface-2);
+    background-color: color-mix(in srgb, var(--surface-2) 90%, var(--fg));
+  }
+  :is(.btn.primary, .secciones .chip[aria-pressed="true"]):not(:disabled):hover {
+    background-color: var(--accent);
+    background-color: color-mix(in srgb, var(--accent) 88%, #fff);
+    border-color: var(--accent);
+  }
+}
+:is(.btn, .secciones .chip, .combo-btn):not(:disabled):active { transform: var(--presionar-control); }
+:is(.btn, .secciones .chip, .combo-btn):not(:disabled, [aria-invalid="true"]):active {
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, .18);
 }
 
 .field input, .field select, .field textarea, .search, td input, td select { border-radius: var(--r-control); }

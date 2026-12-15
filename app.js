@@ -832,6 +832,9 @@
     const p = S.persona; if (!p) return;
     $('tInicio').textContent = `Hola, ${p.nombre.split(' ')[0]}`;
     $('inicioSub').textContent = (p.cargo && p.cargo !== p.rolTxt ? `${p.cargo} · ${p.rolTxt}` : p.rolTxt) + ` · ${window.DEMO.sedeDe(p)}`;
+    const fecha = $('inicioFecha');
+    fecha.dateTime = hoyISO();
+    fecha.textContent = new Date().toLocaleDateString('es-CO', { dateStyle: 'full' });
     const sum = $('sumInicio'), pendT = $('pendT');
     let todas = [];
     let algoCargando;

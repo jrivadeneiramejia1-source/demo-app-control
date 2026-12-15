@@ -18,7 +18,7 @@
 <script>try { var t = localStorage.getItem('cp_tema'); if (t === 'light' || t === 'dark') document.documentElement.setAttribute('data-theme', t); } catch (e) {}</script>
 <link rel="stylesheet" href="comun.css?v=4">
 <link rel="stylesheet" href="demo.css?v=54">
-<link rel="stylesheet" href="caribe.css?v=6">
+<link rel="stylesheet" href="caribe.css?v=8">
 <link rel="stylesheet" href="nav.css?v=5">
 <link rel="stylesheet" href="panorama.css?v=3">
 <link rel="stylesheet" href="combo.css?v=3">
@@ -213,6 +213,7 @@
     <div class="saludo">
       <h2 class="titulo-vista" id="tInicio">Hola</h2>
       <p class="meta" id="inicioSub"></p>
+      <time class="meta fecha-inicio" id="inicioFecha"></time>
     </div>
     <div class="aviso info" id="avisoActivar" hidden><span id="avisoActivarTxt">Activa los avisos para que te llegue una notificación al teléfono cuando algo te toque.</span><span class="row"><button class="btn small ghost" type="button" id="btnActivarNo">Ahora no</button><button class="btn small primary" type="button" id="btnActivarSi"><span data-ico="campana"></span>Activar</button></span></div>
     <div class="section-label" id="pendT">Lo pendiente</div>
@@ -228,7 +229,7 @@
 
   <!-- EQUIPOS -->
   <section class="view" id="vEquipos" aria-labelledby="tEquipos" hidden>
-    <div class="vista-cab"><h2 class="titulo-vista" id="tEquipos">Equipos</h2><span class="vista-der"><span class="pill s-pend" id="permEquipos"></span><button type="button" class="btn small ghost btn-ayuda" data-ayuda="equipos" aria-label="Ayuda de Equipos"><span data-ico="info"></span>Ayuda</button></span></div>
+    <div class="vista-cab"><h2 class="titulo-vista" id="tEquipos"><span class="ico mod-ico" data-ico="equipos" aria-hidden="true"></span>Equipos</h2><span class="vista-der"><span class="pill s-pend" id="permEquipos"></span><button type="button" class="btn small ghost btn-ayuda" data-ayuda="equipos" aria-label="Ayuda de Equipos"><span data-ico="info"></span>Ayuda</button></span></div>
     <div class="summary cuatro" id="sumEquipos"></div>
     <div class="dos-botones" id="eqBotones" hidden>
       <button class="btn primary big" type="button" id="btnEntregar"><span data-ico="entrega"></span>Entregar</button>
@@ -242,7 +243,7 @@
 
   <!-- INVENTARIO (consumibles y bodega, con las compras adentro) -->
   <section class="view" id="vInventario" aria-labelledby="tInventario" hidden>
-    <div class="vista-cab"><h2 class="titulo-vista" id="tInventario">Inventario</h2><span class="vista-der"><span class="pill s-pend" id="permInventario"></span><button type="button" class="btn small ghost btn-ayuda" data-ayuda="inventario" aria-label="Ayuda de Inventario"><span data-ico="info"></span>Ayuda</button></span></div>
+    <div class="vista-cab"><h2 class="titulo-vista" id="tInventario"><span class="ico mod-ico" data-ico="caja" aria-hidden="true"></span>Inventario</h2><span class="vista-der"><span class="pill s-pend" id="permInventario"></span><button type="button" class="btn small ghost btn-ayuda" data-ayuda="inventario" aria-label="Ayuda de Inventario"><span data-ico="info"></span>Ayuda</button></span></div>
     <div class="summary cuatro" id="sumInventario"></div>
     <div class="dos-botones">
       <button class="btn primary big" type="button" id="btnPedirMaterial"><span data-ico="caja"></span>Pedir material</button>
@@ -255,7 +256,7 @@
 
   <!-- VEHÍCULOS -->
   <section class="view" id="vVehiculos" aria-labelledby="tVehiculos" hidden>
-    <div class="vista-cab"><h2 class="titulo-vista" id="tVehiculos">Vehículos</h2><span class="vista-der"><span class="pill s-pend" id="permVehiculos"></span><button type="button" class="btn small ghost btn-ayuda" data-ayuda="vehiculos" aria-label="Ayuda de Vehículos"><span data-ico="info"></span>Ayuda</button></span></div>
+    <div class="vista-cab"><h2 class="titulo-vista" id="tVehiculos"><span class="ico mod-ico" data-ico="carro" aria-hidden="true"></span>Vehículos</h2><span class="vista-der"><span class="pill s-pend" id="permVehiculos"></span><button type="button" class="btn small ghost btn-ayuda" data-ayuda="vehiculos" aria-label="Ayuda de Vehículos"><span data-ico="info"></span>Ayuda</button></span></div>
     <div class="summary cuatro" id="sumVehiculos"></div>
     <div class="chips secciones" id="vehSecciones" role="group" aria-label="Partes de vehículos"></div>
     <div id="vehContenido" class="inv-contenido" tabindex="-1"></div>
@@ -263,7 +264,7 @@
 
   <!-- REUNIONES -->
   <section class="view" id="vReuniones" aria-labelledby="tReuniones" hidden>
-    <div class="vista-cab"><h2 class="titulo-vista" id="tReuniones">Reuniones</h2><span class="vista-der"><span class="pill s-pend" id="permReuniones"></span><button type="button" class="btn small ghost btn-ayuda" data-ayuda="reuniones" aria-label="Ayuda de Reuniones"><span data-ico="info"></span>Ayuda</button></span></div>
+    <div class="vista-cab"><h2 class="titulo-vista" id="tReuniones"><span class="ico mod-ico" data-ico="reunion" aria-hidden="true"></span>Reuniones</h2><span class="vista-der"><span class="pill s-pend" id="permReuniones"></span><button type="button" class="btn small ghost btn-ayuda" data-ayuda="reuniones" aria-label="Ayuda de Reuniones"><span data-ico="info"></span>Ayuda</button></span></div>
     <div class="summary cuatro" id="sumReuniones"></div>
     <div class="chips secciones" id="reuSecciones" role="group" aria-label="Partes de reuniones"></div>
     <div id="reuContenido" class="inv-contenido" tabindex="-1"></div>
@@ -515,6 +516,6 @@
 <script src="equipos.js?v=31"></script>
 <script src="nav.js?v=5"></script>
 <script src="panorama.js?v=3"></script>
-<script src="app.js?v=45"></script>
+<script src="app.js?v=46"></script>
 </body>
 </html>
