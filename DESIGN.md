@@ -128,6 +128,14 @@ Las tarjetas tienen bordes finos y sombras leves. Los radios son 8 px en control
 - **Foco y errores:** `marcarInvalido`, `aria-invalid="true"` y `.focus()` sobre un `<select>` mejorado se dirigen al botón visible (`id + '-combo'`). El buscador del panel lleva `data-no-cambio` para que `UI.foto()` no dispare «¿Salir sin guardar?» al buscar.
 - **Posición y móvil:** el panel usa `position: fixed`, se monta en la hoja activa (`.backdrop`) o `document.body`, abre hacia abajo o hacia arriba según espacio, se recoloca con `visualViewport` y al terminar la animación de la hoja, y nunca enfoca el buscador automáticamente en táctil (`(pointer: coarse)`) para no abrir el teclado sin pedirlo. Filas de 36 px en escritorio y 44 px en teléfono; entrada de 120 ms desactivada con `prefers-reduced-motion`.
 
+### Relieve y estados vacíos
+
+- Las tarjetas que se tocan y las cifras tienen dos sombras, una de contacto y otra difusa. En azul noche también llevan un filo interior de luz arriba. Las franjas de estado y de selección se conservan.
+- Con mouse, las tarjetas suben 2 px, ganan sombra y toman un tinte de su estado o del acento en el borde. Al presionar vuelven a su sitio y se encogen al 99 %. Los controles cambian de fondo y sombra. Se conserva el foco visible. Con «reducir movimiento» queda la respuesta visual, sin desplazamiento.
+- Las placas de Inicio y de los títulos de módulo usan los colores del logo con un tinte del 14 %. Equipos usa celeste, Inventario verde, Vehículos amarillo y Reuniones café. El icono es oscuro en claro y claro en azul noche. En Inicio aparece una franja fina del mismo color en la parte superior de la tarjeta al pasar el mouse.
+- La cifra en cero usa texto gris y conserva el color de estado en su icono y la sombra de su tarjeta. El estado vacío usa una tarjeta con borde punteado, sombra, icono circular con tinte y anillo, título en tinta y texto en `--muted`.
+- El saludo muestra la fecha del día y una línea corta con los cuatro colores del logo.
+
 ### Barras de datos vs barras de estado
 - **Barras de dato** (cantidades por persona, bodega, sede, proveedor, categoría, carro, proyecto o día): usan `--barra-dato` (`#494D4B` en claro, `#A9C3D1` en oscuro; clases `.bf-dato` en resúmenes y `.inf-bar-dato` en informes). Un solo tono neutro para no dar falsas señales de alerta.
 - **Barras de estado** (solo cuando cada fila dice un estado como Entregado, En espera, No se entregó, Agotado, Bajo, Disponible, En taller o Vencido): usan sus colores semánticos (`.bf-estado.t-disco|t-org|t-peligro|t-listo` y `.inf-bar-verde|naranja|rojo|azul`).
