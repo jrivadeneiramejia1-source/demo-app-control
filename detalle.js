@@ -62,7 +62,8 @@
     if (o.soloMes) {
       const km = actual === 'mesAnt' ? 'mesAnt' : 'mes';
       const opsMes = [['mes', 'Este mes'], ['mesAnt', 'Mes anterior']];
-      return `<div class="res-per-fila"><div class="chips sub" role="group" aria-label="Período">${opsMes.map(([c, t]) => `<button type="button" class="chip" ${a}="${c}" aria-pressed="${km === c}">${esH(t)}</button>`).join('')}</div></div>`;
+      const selMes = window.UI.selectDesp({ etiqueta: 'Período', id: 'resPerSel', ops: opsMes.map(([c, t]) => ({ k: c, t })), actual: km, attrs: 'data-res-persel', clase: 'res-per-sel' });
+      return `<div class="res-per-fila">${selMes}</div>`;
     }
     const k = PERIODOS_RES.some(([c]) => c === actual) ? actual : 'mes';
     void a;   // el período ahora es una lista desplegable (select data-res-persel): se atiende con el evento «change»
@@ -132,9 +133,9 @@
       const derTxt = f.cantTxt != null ? `${vTxt} · ${f.cantTxt}` : (n != null && opts.sinCantidad !== true ? `${vTxt} · ${n}` : vTxt);
       const unid = opts.unidad ? (n === 1 ? opts.unidad[0] : opts.unidad[1]) : (n === 1 ? 'registro' : 'registros');
       const aria = f.aria || `Ver detalle: ${f.etiqueta}, ${vTxt}${n != null ? `, ${n} ${unid}` : ''}`;
-      const tono = ['disco', 'org', 'peligro', 'listo'].includes(f.tono) ? ` t-${f.tono}` : '';
+      const tono = ['disco', 'org', 'peligro', 'listo'].includes(f.tono) ? `bf-estado t-${f.tono}` : 'bf-dato';
       const det = f.detId ? ` data-det="${esH(f.detId)}"` : '';
-      const bar = `<span class="bf-b"><i class="${tono.trim()}" style="width:${w}%"></i></span>`;
+      const bar = `<span class="bf-b"><i class="${tono}" style="width:${w}%"></i></span>`;
       if (!f.detId) {
         return `<div class="bf"><span class="bf-n">${esH(f.etiqueta)}</span><span class="bf-der"><span class="bf-v">${esH(derTxt)}</span></span>${bar}${f.subTxt ? `<span class="bf-sub meta">${esH(f.subTxt)}</span>` : ''}</div>`;
       }
@@ -199,12 +200,7 @@
     if (ops.length <= 1) return '';
     const lbl = cfg.opcionLabel || 'Ver por';
     const ariaLbl = `${cfg.titulo || 'Gráfica'}: ${lbl}`;
-    // 5 opciones o más: lista desplegable; con 4 o menos, botones.
-    if (ops.length >= 5) {
-      return `<div class="graf-fila">${window.UI.selectDesp({ etiqueta: lbl, ops: ops.map(o => ({ k: o.k, t: o.t })), actual: opActual.k, attrs: `data-graf-opsel aria-label="${esH(ariaLbl)}"`, clase: 'desp-bloque' })}</div>`;
-    }
-    return `<div class="graf-fila"><span class="graf-lbl">${esH(lbl)}</span><div class="chips sub graf-chips" role="group" aria-label="${esH(ariaLbl)}">${ops.map(o =>
-      `<button type="button" class="chip" data-graf-op="${esH(o.k)}" aria-pressed="${opActual.k === o.k}">${esH(o.t)}</button>`).join('')}</div></div>`;
+    return `<div class="graf-fila">${window.UI.selectDesp({ etiqueta: lbl, ops: ops.map(o => ({ k: o.k, t: o.t })), actual: opActual.k, attrs: `data-graf-opsel aria-label="${esH(ariaLbl)}"`, clase: 'desp-bloque' })}</div>`;
   }
 
   function htmlCuerpoGraf(cfg, st, op) {
@@ -231,11 +227,8 @@
     const def = Object.assign({}, cfg, { grupos, top: Math.max(1, Number(cfg.top) || 5) });
     grafDefs.set(def.id, def);
     const { st, g, op } = leerEstadoGraf(def.id, grupos);
-    const filaGrupos = grupos.length > 4
+    const filaGrupos = grupos.length > 1
       ? `<div class="graf-fila graf-fila-tipo">${window.UI.selectDesp({ etiqueta: def.grupoLabel || 'Tipo', ops: grupos.map(gr => ({ k: gr.k, t: gr.t })), actual: g.k, attrs: `data-graf-gruposel aria-label="${esH(`${def.titulo || 'Gráfica'}: ${def.grupoLabel || 'Tipo'}`)}"`, clase: 'desp-bloque' })}</div>`
-      : grupos.length > 1
-      ? `<div class="graf-fila graf-fila-tipo"><span class="graf-lbl">${esH(def.grupoLabel || 'Tipo')}</span><div class="chips sub graf-chips" role="group" aria-label="${esH(`${def.titulo || 'Gráfica'}: ${def.grupoLabel || 'Tipo'}`)}">${grupos.map(gr =>
-        `<button type="button" class="chip" data-graf-grupo="${esH(gr.k)}" aria-pressed="${g.k === gr.k}">${esH(gr.t)}</button>`).join('')}</div></div>`
       : '';
     return `<section class="graf-box" data-graf="${esH(def.id)}" aria-label="${esH(def.titulo || 'Gráfica')}">
       ${def.titulo ? `<div class="section-label">${esH(def.titulo)}</div>` : ''}

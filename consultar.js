@@ -316,12 +316,10 @@
     const activos = filtrosActivos(cfg, st);
     const bloques = [];
 
-    // 1. Fechas (primer filtro siempre)
-    const esOtro = PERIODOS_OTROS.some(([k]) => k === st.per);
-    const opsOtro = [{ k: '', t: 'Escoger…', disabled: true }].concat(PERIODOS_OTROS.map(([k, t]) => ({ k, t })));
-    const otroPerHtml = window.UI && window.UI.selectDesp
-      ? window.UI.selectDesp({ etiqueta: 'Otro periodo', id: `cons-${cfg.clave}-otro-per`, ops: opsOtro, actual: esOtro ? st.per : '', attrs: 'data-cons-per-sel', clase: 'cons-otro-per' })
-      : `<div class="desp-sel cons-otro-per"><label for="cons-${esH(cfg.clave)}-otro-per">Otro periodo</label><select id="cons-${esH(cfg.clave)}-otro-per" data-cons-per-sel>${opsOtro.map(o => `<option value="${esH(o.k)}"${o.k === (esOtro ? st.per : '') ? ' selected' : ''}${o.disabled ? ' disabled' : ''}>${esH(o.t)}</option>`).join('')}</select></div>`;
+    // 1. Fechas (primer filtro siempre) — un solo desplegable «Período» (R2)
+    const perHtml = window.UI && window.UI.selectDesp
+      ? window.UI.selectDesp({ etiqueta: 'Período', id: `cons-${cfg.clave}-per`, ops: PERIODOS.map(([k, t]) => ({ k, t })), actual: st.per, attrs: 'data-cons-per-sel', clase: 'cons-per-sel' })
+      : `<div class="desp-sel cons-per-sel"><label for="cons-${esH(cfg.clave)}-per">Período</label><select id="cons-${esH(cfg.clave)}-per" data-cons-per-sel>${PERIODOS.map(([k, t]) => `<option value="${esH(k)}"${k === st.per ? ' selected' : ''}>${esH(t)}</option>`).join('')}</select></div>`;
     const fechasInputs = st.per === 'fechas'
       ? `<div class="cons-fechas-box">
           <div class="res-fecha-campo"><label>Desde<input type="date" data-cons-fecha="desde" value="${esH(st.desde)}"></label></div>
@@ -330,10 +328,7 @@
       : '';
 
     bloques.push(`<div class="cons-grupo" role="group" aria-label="Fechas">
-      <span class="cons-grupo-lbl">Fechas</span>
-      <div class="cons-chips" role="group" aria-label="Período rápido">${PERIODOS_CHIPS.map(([k, t]) =>
-        `<button type="button" class="chip" data-cons-per="${k}" aria-pressed="${st.per === k}">${esH(t)}</button>`).join('')}</div>
-      ${otroPerHtml}
+      ${perHtml}
       ${fechasInputs}
       <p class="cons-fecha-rango" data-cons-rango>${esH(rango.etiqueta)}</p>
     </div>`);
@@ -353,11 +348,13 @@
       }
       if (f.tipo === 'chips') {
         const ops = opcionesDe(f, st);
-        bloques.push(`<div class="cons-grupo" role="group" aria-label="${esH(f.t)}">
-          <span class="cons-grupo-lbl">${esH(f.t)}</span>
-          <div class="cons-chips">${ops.map(o =>
-            `<button type="button" class="chip" data-cons-chip="${esH(f.k)}" data-val="${esH(o.k)}" aria-pressed="${val === o.k}">${esH(o.t)}</button>`).join('')}</div>
-        </div>`);
+        bloques.push(`<div class="cons-grupo">${window.UI.selectDesp({
+          etiqueta: f.t,
+          id: `cons-${cfg.clave}-${f.k}`,
+          ops: ops.map(o => ({ k: o.k, t: o.t })),
+          actual: val,
+          attrs: `data-cons-sel="${esH(f.k)}"`
+        })}</div>`);
       } else if (f.tipo === 'lista' || f.tipo === 'buscar') {
         bloques.push(htmlCombo(cfg, f, st));
       }
@@ -621,10 +618,7 @@
         <span class="cons-cuenta">${n} ${n === 1 ? 'registro' : 'registros'}</span>
       </div>
       <div class="cons-lista-der">
-        <div class="cons-orden" role="group" aria-label="Orden de la lista">
-          <button type="button" data-cons-orden="nuevo" aria-pressed="${st.orden === 'nuevo'}">Más nuevo arriba</button>
-          <button type="button" data-cons-orden="viejo" aria-pressed="${st.orden === 'viejo'}">Más viejo arriba</button>
-        </div>
+        ${window.UI.selectDesp({ etiqueta: 'Orden', id: `cons-${cfg.clave}-orden`, ops: [{ k: 'nuevo', t: 'Más nuevo arriba' }, { k: 'viejo', t: 'Más viejo arriba' }], actual: st.orden, attrs: 'data-cons-orden-sel', clase: 'cons-orden-sel' })}
         ${cfg.excel ? `<button type="button" class="btn small" data-cons-excel${n ? '' : ' disabled'}>${ico('excel')}Descargar Excel</button>` : ''}
       </div>
     </div>`;
@@ -1000,6 +994,13 @@
         actualizarDom(root, false);
         const nuevoSel = root.querySelector('[data-cons-per-sel]');
         if (nuevoSel) nuevoSel.focus();
+        return;
+      }
+      const ordSel = e.target.closest('[data-cons-orden-sel]');
+      if (ordSel) {
+        st.orden = ordSel.value === 'viejo' ? 'viejo' : 'nuevo';
+        guardarEstado(clave, st);
+        actualizarDom(root, true);
         return;
       }
       const sel = e.target.closest('[data-cons-sel]');

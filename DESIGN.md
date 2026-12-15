@@ -4,17 +4,22 @@ name: Demo app de control (mismo diseño de Equipos y Entregas)
 description: Tierra y tinta para el equipo de campo en La Guajira. Papel cálido, encabezado de tinta y tablero de cifras que filtra al tocar.
 
 colors:
-  encabezado: "#1F2A24"      # sólido (oscuro: #0D100E)
-  fondo: "#F5F3EE"           # papel cálido (oscuro: #111412)
-  superficie: "#FFFFFF"      # tarjetas (oscuro: #181C19)
-  superficie-2: "#EEEBE3"    # notas y superficies hundidas
-  linea: "#E2DDD2"
-  tinta: "#1C211E"          # texto (oscuro: #ECEDE8)
-  gris: "#5B615B"           # texto suave (oscuro: #A6ABA3)
-  acento: "#23332C"         # acción principal y filtro activo (oscuro: #E9E4D6)
-  sol: "#D39B32"            # insignias y marcas de selección (oscuro: #E2AE4C)
+  marca-encabezado-y-menu: "#0B5A8A" # azul del logo solo en .top y .nav-lateral (oscuro: #12405F); texto #FFFFFF / #EAF3F8
+  marca-franja: "#54C0CC, #84A848, #E4B430, #A8603C" # 4 bloques con cortes duros (4px bajo .top, 3px borde derecho de .nav-lateral)
+  encabezado-tinta: "#1F2A24"        # --hero: chat (.chat-cab) y avatares de grupo (oscuro: #0A2C3C)
+  fondo: "#F5F3EE"                   # papel cálido (oscuro: #0A161D, azul noche)
+  superficie: "#FFFFFF"              # tarjetas y barra de pestañas (oscuro: #112330)
+  superficie-2: "#EEEBE3"            # notas y superficies hundidas (oscuro: #172D3B)
+  campo: "#FCFBF8"                   # entradas de texto y desplegables (oscuro: #0E1F29)
+  linea: "#E2DDD2"                   # bordes suaves (oscuro: #22394A)
+  linea-2: "#CFC8B9"                 # bordes marcados (oscuro: #2F4B5E)
+  tinta: "#1C211E"                   # texto (oscuro: #E8F0F4)
+  gris: "#5B615B"                    # texto suave (oscuro: #A3B7C3)
+  acento: "#23332C"                  # acción principal y selección (oscuro: #62BCDD celeste, texto #04202A)
+  sol: "#D39B32"                     # insignias y marcas de selección (oscuro: #F4B54D; en marca: #E4B430 con texto #241800)
+  barra-dato: "#494D4B"              # --barra-dato: barras de cantidad sin estado (oscuro: #A9C3D1)
   estados:
-    pendiente: gris (#5E625C / #A1A59E)
+    pendiente: gris (#5E625C / #B0B5AD)
     en-espera: ámbar (#8A5300 / #E8B45C)
     parcial: pizarra (#3B5A78 / #9DB6CF)
     listo: verde (#2B6B47 / #7CC79A)
@@ -90,7 +95,39 @@ Una franja roja a la izquierda marca peligro en el tablero. Los colores de las e
 - **Fases por venir:** nota con borde punteado y fondo transparente, para que no se confunda con un aviso.
 
 
-## Estilo de la demo (caribe.css)
-Tierra y tinta usa papel cálido, un encabezado de tinta sólida y botones principales en tinta. El ocre destaca las insignias, la pestaña activa y la cifra seleccionada. Gris, ámbar, pizarra, verde y rojo identifican estados.
+## Estilo de la demo (caribe.css y combo.css)
+Tierra y tinta usa papel cálido, botones principales en tinta y superficies limpias. El ocre destaca insignias, la pestaña activa y la cifra seleccionada. Gris, ámbar, pizarra, verde y rojo identifican estados.
 
 Las tarjetas tienen bordes finos y sombras leves. Los radios son 8 px en controles y filtros, 12 px en tarjetas y 16 px en hojas. Bricolage se usa en títulos y cifras del tablero, Nunito en el cuerpo y JetBrains Mono en seriales, fechas y cifras de tabla. Se mantienen los colores originales del logo sobre blanco, con más margen en el ícono adaptable de Android.
+
+### Marca del logo (solo arriba y a la izquierda)
+- Las variables `--marca` (`#0B5A8A` en claro, `#12405F` en oscuro), `--marca-ink` (`#FFFFFF` / `#EAF3F8`), `--marca-suave` y `--marca-sol` (`#E4B430` con texto `#241800`) se aplican **solo** al encabezado superior (`.top`), al menú lateral (`.nav-lateral` / `--nav-*`) y a la barra del teléfono (`theme-color` y `manifest.webmanifest`).
+- `--hero` (`#1F2A24` / `#0D100E`) permanece intacto para el chat (`.chat-cab`) y los avatares de grupo, y el resto de la app sigue en Tierra y tinta.
+- Debajo del encabezado va una franja de **4 px** (`--franja-logo`) y en el borde derecho del menú lateral una franja vertical de **3 px** (`--franja-logo-v`) con los 4 colores del logo en bloques de cortes duros (sin degradado suave): celeste `#54C0CC`, verde `#84A848`, amarillo `#E4B430` y café `#A8603C`.
+- En el menú lateral los grupos llevan título pequeño en mayúsculas (`MÓDULOS`, `MÁS`), el ítem activo lleva fondo `rgba(255,255,255,.14)` con barrita lateral amarilla (`#E4B430`) e insignias amarillas con texto `#241800`.
+
+### Modo oscuro: azul noche (como antes de «Tierra y tinta»)
+- Jeiler (2026-12-15) prefirió el oscuro azul de la versión anterior al casi negro: `--bg #0A161D`, `--surface #112330`, `--surface-2 #172D3B`, `--field #0E1F29`, `--line #22394A`, `--line-2 #2F4B5E`, `--fg #E8F0F4`, `--muted #A3B7C3`, `--control-line #7A93A5`, botón principal celeste `--accent #62BCDD` con texto `#04202A`. El modo claro sigue «Tierra y tinta».
+- Contraste medido: texto 15,9; texto suave 6,9–7,7; borde de campos 5,0; botón 7,8.
+- El encabezado y el menú lateral en `--marca #12405F` con la franja del logo; se distinguen del fondo.
+
+### Reglas de controles y filtros (R1–R6)
+- **R1 Navegación:** las secciones de un módulo (`chips secciones`), las pestañas de abajo y el menú lateral se quedan como pestañas (no son elección de filtro).
+- **R2 Escoger una opción de una lista** (sede, bodega, estado, período, «Ver por», tipo, rol, persona, artículo, categoría, unidad, semana, orden…): siempre el **desplegable con buscador** (`combo.js`), tenga 2 o 40 opciones, con etiqueta visible arriba. El botón muestra el valor elegido (y sin filtro «Todas las sedes», «Todas las bodegas», «Todos los estados», etc.), con su cuenta `(n)` cuando aplica, y chulo (`check`) a la derecha de la opción elegida en la lista.
+- **R3 Escoger varias opciones:**
+  - Con **4 o menos opciones cortas** (por ejemplo «Qué incluir» o «Partes» del informe): casillas a la vista (`.multi-casillas`) en una o dos filas con la etiqueta del grupo arriba.
+  - Con **5 o más opciones** (por ejemplo «Áreas» del informe general): el mismo desplegable con casillas (`select[multiple]`); el botón dice «Todas» o «X de Y», el panel sigue abierto al marcar y trae «Todas» y «Ninguna» abajo. Cuando exige al menos una opción (`data-min="1"`), solo muestra «Todas» y avisa «Deja al menos una…» si se intenta desmarcar la última.
+- **R4 Un solo sí/no** (por ejemplo «Ver también las otras bodegas»): interruptor (`.switch-fila`), no chip.
+- **R5 Texto con sugerencias** (`input[list]`, por ejemplo proveedor, conductor o nombre de equipo): el campo se escribe libre y muestra sugerencias filtradas en el mismo panel; si lo escrito no coincide exacto, la primera fila ofrece «Usar "texto"».
+- **R6 Cifras del tablero (`.sum`):** no cambian; siguen filtrando al tocar.
+- Nunca mezclar en una misma barra de filtros botones y desplegables para el mismo tipo de elección. En listas con varios filtros (`.filtros-barra`), cada control lleva su etiqueta arriba y se envuelve limpiamente en teléfono.
+
+### Componente «desplegable con buscador» (`combo.js` y `combo.css`)
+- **Mejora progresiva:** el `<select>` (o `input[list]`) original permanece en el DOM con su mismo `id` y dispara `input`/`change`; un `MutationObserver` lo mejora automáticamente (salvo `data-combo="no"`).
+- **Buscador y teclado (ARIA 1.2 combobox):** filtra sin mayúsculas ni tildes («bogota» encuentra «Bogotá») y muestra «Nada coincide con "x"» si no hay resultados. Abre con ↓/↑/Enter/Espacio o escribiendo una letra; ↑/↓/Inicio/Fin navegan, Enter elige, Tab cierra y sigue, y Escape cierra **solo** el panel (sin cerrar la hoja de atrás) devolviendo el foco al botón `-combo`.
+- **Foco y errores:** `marcarInvalido`, `aria-invalid="true"` y `.focus()` sobre un `<select>` mejorado se dirigen al botón visible (`id + '-combo'`). El buscador del panel lleva `data-no-cambio` para que `UI.foto()` no dispare «¿Salir sin guardar?» al buscar.
+- **Posición y móvil:** el panel usa `position: fixed`, se monta en la hoja activa (`.backdrop`) o `document.body`, abre hacia abajo o hacia arriba según espacio, se recoloca con `visualViewport` y al terminar la animación de la hoja, y nunca enfoca el buscador automáticamente en táctil (`(pointer: coarse)`) para no abrir el teclado sin pedirlo. Filas de 36 px en escritorio y 44 px en teléfono; entrada de 120 ms desactivada con `prefers-reduced-motion`.
+
+### Barras de datos vs barras de estado
+- **Barras de dato** (cantidades por persona, bodega, sede, proveedor, categoría, carro, proyecto o día): usan `--barra-dato` (`#494D4B` en claro, `#A9C3D1` en oscuro; clases `.bf-dato` en resúmenes y `.inf-bar-dato` en informes). Un solo tono neutro para no dar falsas señales de alerta.
+- **Barras de estado** (solo cuando cada fila dice un estado como Entregado, En espera, No se entregó, Agotado, Bajo, Disponible, En taller o Vencido): usan sus colores semánticos (`.bf-estado.t-disco|t-org|t-peligro|t-listo` y `.inf-bar-verde|naranja|rojo|azul`).

@@ -141,7 +141,7 @@
     if (!veTodasSedes()) return `<div class="solo-sede">${A().pill('Solo tu sede: ' + sedeDe(persona()), 's-disco')}</div>`;
     const as = activos();
     const ops = [['todas', 'Todas las sedes', as.length]].concat(SEDES.map(s => [s, s, as.filter(e => sedeDe(e) === s).length]));
-    return `<div class="chips sub" role="group" aria-label="Filtrar por sede">${ops.map(([k, t, n]) => `<button type="button" class="chip" data-sede="${esH(k)}" aria-pressed="${filtroSede === k}">${esH(t)} <span class="n">${n}</span></button>`).join('')}</div>`;
+    return window.UI.selectDesp({ etiqueta: 'Sede', id: 'eqSedeSel', aria: 'Filtrar por sede', ops: ops.map(([k, t, n]) => ({ k, t, n })), actual: filtroSede, attrs: 'data-sede-sel' });
   }
   /** Tarjetas «Cómo está cada sede» (para quien ve las 3 sedes): tocar una abre los equipos de esa sede. */
   function tarjetasSede() {
@@ -324,8 +324,8 @@
       : (puedeInforme() ? `<div class="row acciones-inv">${btnInforme()}</div>` : '');
     if (programa()) h += `<div class="barra-botones">${botonVerificar('small')}</div>`;
     if (tipos.length > 1 || tipoEq) {
-      h += window.UI.filtroDesp({ etiqueta: 'Tipo', aria: 'Filtrar por tipo de equipo', actual: tipoEq, attrs: k => `data-accion="tipoeq" data-id="${esH(k)}"`,
-        ops: [{ k: '', t: 'Todos', n: base.length }].concat(tipos.map(t => ({ k: t, t, n: base.filter(e => e.tipo === t).length }))) });
+      h += window.UI.filtroDesp({ etiqueta: 'Tipo', id: 'eqTipoSel', aria: 'Filtrar por tipo de equipo', actual: tipoEq, attrs: 'data-tipoeq-sel',
+        ops: [{ k: '', t: 'Todos los tipos', n: base.length }].concat(tipos.map(t => ({ k: t, t, n: base.filter(e => e.tipo === t).length }))) });
     }
     if (filtros.length) h += `<div class="filtro-activo"><span>Filtro: <b>${esH(filtros.join(' · '))}</b></span>${boton('quitarfiltro', 'Quitar', 'x', '', 'ghost small')}</div>`;
     if (veTodasSedes() && !f && !q && !tipoEq && filtroSede === 'todas') h += tarjetasSede();
@@ -632,13 +632,11 @@
           lecturaEn: 'de las garantías que vencen en 90 días'
         }),
         opEq('mtto', `Sin mantenimiento > 6 meses (${viejos.length})`, agruparEq(viejos, e => e.tipo || 'Otro'), 'Sin mantenimiento > 6 meses', 'Sin mtto', {
-          tono: 'org',
           subFn: e => (e.ultimoMtto ? `Último mantenimiento: ${App.fechaCorta(e.ultimoMtto)}` : 'Nunca ha tenido mantenimiento'),
           vacio: 'Todos los equipos tienen mantenimiento reciente.',
           lecturaEn: 'de los equipos sin mantenimiento > 6 meses'
         }),
         opEq('verificar', `Sin verificar > 6 meses (${sv.length})`, agruparEq(sv, e => e.tipo || 'Otro'), 'Sin verificar > 6 meses', 'Sin verificar', {
-          tono: 'org',
           subFn: e => (e.verificadoEn ? `Verificado: ${App.fechaCorta(e.verificadoEn)}` : 'Nunca verificado'),
           vacio: 'Todos los equipos se verificaron en los últimos 6 meses.',
           lecturaEn: 'de los equipos sin verificar > 6 meses'
@@ -1672,6 +1670,18 @@
     cajaBuscando = id; buscarLuego();
   });
   $('eqContenido').addEventListener('change', e => {
+    const ss = e.target.closest('select[data-sede-sel]');
+    if (ss) {
+      if (ss.value === 'todas' || SEDES.includes(ss.value)) { filtroSede = ss.value; A().pintarTodo(); }
+      const n = $('eqContenido').querySelector('select[data-sede-sel]'); if (n) n.focus();
+      return;
+    }
+    const ts = e.target.closest('select[data-tipoeq-sel]');
+    if (ts) {
+      tipoEq = ts.value; A().pintarTodo();
+      const n = $('eqContenido').querySelector('select[data-tipoeq-sel]'); if (n) n.focus();
+      return;
+    }
     const ps = e.target.closest('select[data-res-persel]');
     if (ps) {
       // El período del Resumen es una lista desplegable: escoger una opción hace lo mismo que el botón de antes.
@@ -1920,7 +1930,7 @@
       graficas.push({
         titulo: 'Equipos activos por sede (hoy)', tipo: 'barras', formato: 'entero',
         lectura: totS && topS ? `${topS.sede} concentra la mayoría de equipos activos: ${topS.activos} de ${totS} (${Math.round((topS.activos / totS) * 100)} %).` : 'Sin equipos activos en las sedes.',
-        datos: porSede.map(x => ({ t: x.sede, n: x.activos, tono: 'azul', items: ordSerial(act.filter(e => sedeDe(e) === x.sede)) })),
+        datos: porSede.map(x => ({ t: x.sede, n: x.activos, items: ordSerial(act.filter(e => sedeDe(e) === x.sede)) })),
         unidad: ['equipo', 'equipos'], fila: filaEqInf
       });
     }
