@@ -873,7 +873,10 @@ try {
 
   /* ================= FASE 5 ================= */
   console.log('Fase 5: rendimiento, móvil, accesibilidad y pulido');
-  log('la barra del teléfono toma el azul Caribe del encabezado (#0B4058), no el verde de antes', await page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].some(m => /0B4058|0D3B37/i.test(m.getAttribute('content')) && !/0A5A4E/i.test(m.getAttribute('content')))), await page.evaluate(() => [...document.querySelectorAll('meta[name="theme-color"]')].map(m => m.getAttribute('content')).join()));
+  const coloresBarra = await page.locator('meta[name="theme-color"]').evaluateAll(metas => metas.map(meta => meta.content));
+  log('la barra del teléfono toma la tinta del encabezado (#1F2A24), no el azul de antes',
+    coloresBarra.length === 2 && coloresBarra.every(color => /^#(?:1F2A24|0D100E)$/i.test(color)) &&
+      !coloresBarra.some(color => /0B4058/i.test(color)), coloresBarra.join());
   const pesoLogo = await page.evaluate(async () => (await (await fetch('iconos/logo-empresa.png')).arrayBuffer()).byteLength);
   log('el logo de la empresa pesa menos de 40 KB (antes 142 KB) y sigue viéndose nítido', pesoLogo < 40000, pesoLogo + ' bytes');
   log('cambia a la Jefe', await cambiar('jefe'));

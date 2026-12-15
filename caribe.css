@@ -1,81 +1,119 @@
-/* caribe.css — Estilo de la demo: sobrio, para empresa. Un solo color de marca (azul mar) y profundidad con sombras
-   (relieve) en vez de muchos colores. Los colores de estado (rojo, naranja, verde) solo aparecen donde avisan algo.
-   Va después de comun.css y demo.css y solo cambia colores, letra y relieve: la estructura sigue igual.
-   Letra: Nunito (licencia SIL OFL 1.1), clara y fácil de leer. */
+/* caribe.css — Tierra y tinta. Capa visual de la demo sobre comun.css y demo.css. */
+@font-face {
+  font-family: 'Bricolage'; font-style: normal; font-display: swap; font-weight: 200 800;
+  src: url(fuentes/bricolage.woff2) format('woff2-variations'), url(fuentes/bricolage.woff2) format('woff2');
+}
 @font-face {
   font-family: 'Nunito'; font-style: normal; font-display: swap; font-weight: 200 1000;
   src: url(fuentes/nunito.woff2) format('woff2-variations'), url(fuentes/nunito.woff2) format('woff2');
 }
 :root {
-  --bg: #F1F4F7; --surface: #FFFFFF; --surface-2: #E8EEF2; --field: #F9FBFC; --line: #DCE3E9; --line-2: #C3CED7;
-  --fg: #102A38; --muted: #50626E; --control-line: #6B7F88;   /* borde de campos y botones: 4:1 sobre blanco (mínimo pedido: 3:1) */
-  --accent: #0B5E7E; --accent-ink: #FFFFFF; --accent-soft: #DCEBF2; --accent-txt: #084A63;
-  --hero: #0B4058; --hero-2: #156E8E; --hero-ink: #FFFFFF; --hero-suave: rgba(255, 255, 255, .82); --hero-vidrio: rgba(255, 255, 255, .14);
-  --f-display: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --bg: #F5F3EE; --surface: #FFFFFF; --surface-2: #EEEBE3; --field: #FCFBF8; --line: #E2DDD2; --line-2: #CFC8B9;
+  --fg: #1C211E; --muted: #5B615B; --control-line: #7A7E75;
+  --accent: #23332C; --accent-ink: #FFFFFF; --accent-soft: #E8E5DB; --accent-txt: #23332C;
+  --hero: #1F2A24; --hero-2: #1F2A24; --hero-ink: #FFFFFF; --hero-suave: rgba(255, 255, 255, .78); --hero-vidrio: rgba(255, 255, 255, .10);
+  --sol: #D39B32; --sol-ink: #241800;
+  --pend: #5E625C; --pend-bg: #ECEAE4;
+  --org: #8A5300; --org-bg: #F7E9CF;
+  --listo: #3B5A78; --listo-bg: #E3E9EF;
+  --disco: #2B6B47; --disco-bg: #DFEDE3;
+  --warn: #855400; --warn-bg: #FBEFD6;
+  --danger: #A8322A; --danger-bg: #F8E3DF;
+  --focus: #23332C;
+  --shadow-sm: 0 1px 2px rgba(28, 33, 30, .05);
+  --shadow-md: 0 1px 2px rgba(28, 33, 30, .05), 0 6px 16px rgba(28, 33, 30, .07);
+  --relieve: none;
+  --r-control: 8px; --r-card: 12px; --r-sheet: 16px;
+  --avatar: #2F3E36;
+  --f-display: 'Bricolage', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --f-body: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  /* Relieve: dos sombras (una de contacto y una difusa) y un borde de luz arriba */
-  --shadow-sm: 0 1px 2px rgba(16, 42, 56, .06), 0 2px 6px rgba(16, 42, 56, .05);
-  --shadow-md: 0 2px 4px rgba(16, 42, 56, .06), 0 10px 24px rgba(16, 42, 56, .09);
-  --relieve: inset 0 1px 0 rgba(255, 255, 255, .9);
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #0A161D; --surface: #112330; --surface-2: #172D3B; --field: #0E1F29; --line: #22394A; --line-2: #2F4B5E;
-    --fg: #E8F0F4; --muted: #9DB1BD; --control-line: #7A93A5;
-    --accent: #62BCDD; --accent-ink: #04202A; --accent-soft: #143A4B; --accent-txt: #8FD2EA;
-    --hero: #0A2C3C; --hero-2: #12506A; --hero-ink: #F1F8FB; --hero-vidrio: rgba(255, 255, 255, .1);
-    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 6px rgba(0, 0, 0, .25);
-    --shadow-md: 0 2px 4px rgba(0, 0, 0, .35), 0 10px 24px rgba(0, 0, 0, .4);
-    --relieve: inset 0 1px 0 rgba(255, 255, 255, .05);
+    --bg: #111412; --surface: #181C19; --surface-2: #20251F; --field: #141815; --line: #2A302B; --line-2: #39403A;
+    --fg: #ECEDE8; --muted: #A6ABA3; --control-line: #80877F;
+    --accent: #E9E4D6; --accent-ink: #151916; --accent-soft: #2A302B; --accent-txt: #E9E4D6;
+    --hero: #0D100E; --hero-2: #0D100E; --hero-ink: #ECEDE8; --hero-suave: rgba(236, 237, 232, .75); --hero-vidrio: rgba(255, 255, 255, .08);
+    --sol: #E2AE4C; --sol-ink: #241800;
+    --pend: #A1A59E; --pend-bg: #262A26;
+    --org: #E8B45C; --org-bg: #3A2C14;
+    --listo: #9DB6CF; --listo-bg: #1E2833;
+    --disco: #7CC79A; --disco-bg: #17301F;
+    --warn: #EBC163; --warn-bg: #352A12;
+    --danger: #F2988E; --danger-bg: #3A1C18;
+    --focus: #E2AE4C;
+    --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
+    --shadow-md: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 16px rgba(0, 0, 0, .35);
+    --relieve: none;
+    --avatar: #3A433D;
   }
 }
 :root[data-theme="dark"] {
-  --bg: #0A161D; --surface: #112330; --surface-2: #172D3B; --field: #0E1F29; --line: #22394A; --line-2: #2F4B5E;
-  --fg: #E8F0F4; --muted: #9DB1BD; --control-line: #7A93A5;
-  --accent: #62BCDD; --accent-ink: #04202A; --accent-soft: #143A4B; --accent-txt: #8FD2EA;
-  --hero: #0A2C3C; --hero-2: #12506A; --hero-ink: #F1F8FB; --hero-vidrio: rgba(255, 255, 255, .1);
-  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .35), 0 2px 6px rgba(0, 0, 0, .25);
-  --shadow-md: 0 2px 4px rgba(0, 0, 0, .35), 0 10px 24px rgba(0, 0, 0, .4);
-  --relieve: inset 0 1px 0 rgba(255, 255, 255, .05);
+  --bg: #111412; --surface: #181C19; --surface-2: #20251F; --field: #141815; --line: #2A302B; --line-2: #39403A;
+  --fg: #ECEDE8; --muted: #A6ABA3; --control-line: #80877F;
+  --accent: #E9E4D6; --accent-ink: #151916; --accent-soft: #2A302B; --accent-txt: #E9E4D6;
+  --hero: #0D100E; --hero-2: #0D100E; --hero-ink: #ECEDE8; --hero-suave: rgba(236, 237, 232, .75); --hero-vidrio: rgba(255, 255, 255, .08);
+  --sol: #E2AE4C; --sol-ink: #241800;
+  --pend: #A1A59E; --pend-bg: #262A26;
+  --org: #E8B45C; --org-bg: #3A2C14;
+  --listo: #9DB6CF; --listo-bg: #1E2833;
+  --disco: #7CC79A; --disco-bg: #17301F;
+  --warn: #EBC163; --warn-bg: #352A12;
+  --danger: #F2988E; --danger-bg: #3A1C18;
+  --focus: #E2AE4C;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-md: 0 1px 2px rgba(0, 0, 0, .4), 0 6px 16px rgba(0, 0, 0, .35);
+  --relieve: none;
+  --avatar: #3A433D;
 }
 
-/* Encabezado: azul mar con un brillo suave */
-.top { background-image: radial-gradient(110% 150% at 100% 0%, var(--hero-2) 0%, transparent 62%); box-shadow: 0 4px 16px rgba(8, 40, 56, .22); }
+.top { background: var(--hero); border-bottom: 1px solid rgba(255, 255, 255, .06); box-shadow: none; }
+.titulo-vista, .sheet h2, .sheet h3 { font-weight: 700; }
 
-/* Tarjetas con relieve: sombra en capas, borde fino y una línea de luz arriba */
-.card, .sum, .modulo { box-shadow: var(--relieve), var(--shadow-sm); border: 1px solid var(--line); }
-button.card:hover, .modulo:not(.bloqueado):hover { box-shadow: var(--relieve), var(--shadow-md); transform: translateY(-1px); }
-button.card, .modulo { transition: box-shadow .18s, transform .18s; }
-
-/* Saludo de Inicio: banda azul con relieve, sin adornos */
-#vInicio .saludo {
-  padding: 16px 18px; border-radius: var(--r-card); color: #fff;
-  background: linear-gradient(160deg, var(--hero-2) 0%, var(--hero) 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), var(--shadow-md);
-}
-#vInicio .saludo .titulo-vista { color: #fff; }
-#vInicio .saludo .meta { color: rgba(255, 255, 255, .86); font-weight: 650; }
-
-/* Módulos de Inicio: todos del mismo azul; el relieve los separa */
-.modulo .ico { background: var(--accent-soft); color: var(--accent-txt); box-shadow: var(--relieve); }
+.card, .sum, .modulo { border: 1px solid var(--line); box-shadow: var(--shadow-sm); }
+.modulo .ico { background: var(--surface-2); color: var(--fg); }
 .modulo.bloqueado { box-shadow: none; }
 
-/* Pestañas: el activo con pastilla azul suave en relieve */
-.tabs { box-shadow: 0 -4px 16px rgba(16, 42, 56, .08); }
-.tab[aria-current="page"] .tab-ico { box-shadow: var(--relieve), 0 1px 3px rgba(16, 42, 56, .12); }
-.tab[aria-current="page"] .tab-lbl { color: var(--accent-txt); font-weight: 800; }
+#vInicio .saludo { padding-bottom: 4px; background: transparent; color: var(--fg); }
+#vInicio .saludo .meta { color: var(--muted); }
 
-/* Cifras: fondo blanco, solo la franja de arriba lleva el color del estado */
-.sum::before { height: 3px; }
+.tabs { background: var(--surface); -webkit-backdrop-filter: none; backdrop-filter: none; }
 
-/* Persona y entrada: todos los avatares del mismo azul (el rol va escrito al lado) */
-.avatar { background: linear-gradient(160deg, #1A7A9C 0%, #0B4058 100%) !important; color: #fff; }
-.avatar.grande { box-shadow: var(--relieve), 0 2px 6px rgba(16, 42, 56, .18); }
-.chips.modo .chip[aria-pressed="true"] { box-shadow: var(--relieve), var(--shadow-sm); }
+.sum { border-radius: var(--r-card); }
+.sum::before { display: none; }
+.sum .num { color: var(--fg); font-weight: 700; font-variant-numeric: tabular-nums; }
+.sum.cero .num { color: var(--muted); }
+.sum.t-rojo, .sum.t-peligro { box-shadow: inset 3px 0 0 var(--danger), var(--shadow-sm); }
+@media (hover: hover) {
+  button.card:hover, .card.rec:hover, .card.clic:hover, .modulo:not(.bloqueado):hover, button.sum:hover {
+    border-color: var(--line-2); box-shadow: var(--shadow-md);
+  }
+  button.sum.t-rojo:hover, button.sum.t-peligro:hover { box-shadow: inset 3px 0 0 var(--danger), var(--shadow-md); }
+}
+button.sum[aria-pressed="true"] { background: var(--surface); border-color: var(--fg); box-shadow: inset 0 -3px 0 var(--sol); }
+button.sum.t-rojo[aria-pressed="true"], button.sum.t-peligro[aria-pressed="true"] {
+  box-shadow: inset 3px 0 0 var(--danger), inset 0 -3px 0 var(--sol);
+}
 
-/* Botón principal y campos con un relieve leve */
-.btn.primary { box-shadow: inset 0 1px 0 rgba(255, 255, 255, .18), 0 2px 6px rgba(11, 94, 126, .25); }
-.field input, .field select, .field textarea { box-shadow: inset 0 1px 2px rgba(16, 42, 56, .06); }
+.avatar { background: var(--avatar); color: #fff; }
+
+.cons-badge, .btn.primary .cons-badge { background: var(--sol); color: var(--sol-ink); }
+.chip { border-radius: var(--r-control); }
+.chip[aria-pressed="true"], .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+@media (hover: hover) {
+  .btn.primary:not(:disabled):hover {
+    background: var(--accent);
+    background: color-mix(in srgb, var(--accent) 88%, #fff);
+  }
+}
+
+.field input, .field select, .field textarea, .search, td input, td select { border-radius: var(--r-control); }
+.field input:focus, .field select:focus, .field textarea:focus, .filters select:focus, .search:focus,
+td input:focus, td select:focus, .con-scan > input:focus, .otro-fila input:focus, .conteo-f input:focus,
+.linea-extra input:focus, .linea-extra select:focus, #qGlobal:focus,
+.cons-grupo select:focus, .cons-grupo input:focus {
+  outline: 2px solid var(--focus); outline-offset: 1px; box-shadow: none;
+}
 
 /* Accesibilidad: el borde de campos y botones se ve (3:1 como mínimo) y los textos de ayuda no se aclaran de más */
 .field input, .field select, .field textarea, .search, td input, td select, .con-scan > input, .otro-fila input, .conteo-f input, .linea-extra input, .linea-extra select { border-color: var(--control-line); }

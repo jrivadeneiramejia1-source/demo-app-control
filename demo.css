@@ -314,7 +314,7 @@ button.card .card-title { text-align: left; }
 .acta-cab { display: grid; grid-template-columns: 64px 1fr 96px; border: 1px solid #13212b; align-items: stretch; }
 .acta-cab > * { padding: 6px; display: flex; align-items: center; }
 .acta-cab b { justify-content: center; text-align: center; font-size: .86rem; border-left: 1px solid #13212b; border-right: 1px solid #13212b; }
-.acta-logo { font-weight: 800; font-size: .7rem; line-height: 1.1; flex-direction: column; justify-content: center; color: #0b4058; }
+.acta-logo { font-weight: 800; font-size: .7rem; line-height: 1.1; flex-direction: column; justify-content: center; color: #1F2A24; }
 .acta-cod { font-size: .62rem; line-height: 1.3; }
 .acta-datos { display: grid; grid-template-columns: auto 1fr; gap: 3px 10px; margin: 10px 0; }
 .acta-datos dt { font-weight: 700; } .acta-datos dd { margin: 0; border-bottom: 1px solid #13212b; min-height: 1.2em; }
@@ -322,7 +322,7 @@ button.card .card-title { text-align: left; }
 .acta-tabla th, .acta-tabla td { border: 1px solid #13212b; padding: 2px 4px; text-align: left; vertical-align: top; height: 1.35em; }
 .acta-tabla th, .acta-tabla .sep td { background: #d9dee2; font-weight: 700; text-align: center; }
 .acta-tabla .sep td { text-align: left; }
-.acta-tabla tr.llena td { font-weight: 700; color: #0b2f5b; }
+.acta-tabla tr.llena td { font-weight: 700; color: #1C211E; }
 .acta-tabla td:nth-child(3) { text-align: center; width: 64px; }
 .acta-firma { display: flex; align-items: flex-end; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
 .acta-firma img { width: 180px; height: 56px; object-fit: contain; border-bottom: 1px solid #13212b; }
@@ -375,7 +375,7 @@ button.card .card-title { text-align: left; }
   body:not(.imprimiendo):has(#shInforme.con-vista:not([hidden])) > *:not(#shInforme),
   body.imprimiendo-informe > *:not(#impresion) { display: none !important; }
   body:not(.imprimiendo):has(#shInforme.con-vista:not([hidden])),
-  body.imprimiendo-informe { background: #fff !important; color: #102A38 !important; padding: 0 !important; overflow: visible !important; color-scheme: light; }
+  body.imprimiendo-informe { background: #fff !important; color: #1C211E !important; padding: 0 !important; overflow: visible !important; color-scheme: light; }
   body:not(.imprimiendo) #shInforme.con-vista:not([hidden]) {
     position: static !important; inset: auto !important; display: block !important; background: #fff !important; padding: 0 !important; overflow: visible !important;
   }
@@ -386,11 +386,11 @@ button.card .card-title { text-align: left; }
   #shInforme.con-vista .grab, #shInforme.con-vista > .sheet > h2, #shInforme.con-vista > .sheet > .sub,
   #shInforme.con-vista .sheet-actions, .inf-barra, .inf-nota-vista, .inf-graf-alt { display: none !important; }
   .inf-doc {
-    --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEF3F6; --line: #C7D2DA; --line-2: #9EB0BC;
-    --fg: #102A38; --muted: #4A5E6A; --accent: #0B5E7E; --accent-soft: #DCEBF2; --accent-txt: #084A63;
+    --bg: #FFFFFF; --surface: #FFFFFF; --surface-2: #EEEBE3; --line: #E2DDD2; --line-2: #CFC8B9;
+    --fg: #1C211E; --muted: #5B615B; --accent: #23332C; --accent-soft: #E8E5DB; --accent-txt: #23332C;
     --disco: #136A42; --disco-bg: #D8EFE1; --org: #8F5200; --org-bg: #FBEBD0;
-    --listo: #1D5BA6; --listo-bg: #DFE9F7; --danger: #B0281F; --danger-bg: #FBE4E1;
-    color: #102A38 !important; background: #FFFFFF !important; border: 0 !important; padding: 0 !important; font-size: 9.5pt;
+    --listo: #3B5A78; --listo-bg: #E3E9EF; --danger: #B0281F; --danger-bg: #FBE4E1;
+    color: #1C211E !important; background: #FFFFFF !important; border: 0 !important; padding: 0 !important; font-size: 9.5pt;
     -webkit-print-color-adjust: exact; print-color-adjust: exact;
   }
   .inf-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
@@ -399,7 +399,7 @@ button.card .card-title { text-align: left; }
   .inf-cifra-exp { font-size: 7.5pt; }
   .inf-area-salto { break-before: page; page-break-before: always; }
   .inf-area { border-top: 0; padding-top: 0; }
-  .inf-indice-link { text-decoration: none; color: #102A38 !important; }
+  .inf-indice-link { text-decoration: none; color: #1C211E !important; }
   .inf-cifras { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; gap: 6px !important; }
   .inf-graficas { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; gap: 8px !important; }
   .inf-tabla { font-size: 8pt; }
@@ -481,14 +481,14 @@ main:has(> #vInventario.ancha:not([hidden]), > #vVehiculos.ancha:not([hidden]), 
 .hoy-n .meta { font-weight: 400; }
 /* Tarjetas que se tocan para ir a otra pantalla (por ejemplo, «Cómo está cada bodega» abre sus existencias). */
 .card.clic { cursor: pointer; transition: box-shadow .2s, border-color .15s; }
-.card.clic:hover { border-color: var(--control-line, #6b7f88); box-shadow: 0 2px 8px rgba(11, 64, 88, .12); }
-.card.clic:focus-visible { outline: 3px solid var(--focus, #1c6e93); outline-offset: 2px; }
+.card.clic:hover { border-color: var(--control-line, #7A7E75); box-shadow: 0 2px 8px rgba(28, 33, 30, .10); }
+.card.clic:focus-visible { outline: 3px solid var(--focus, #23332C); outline-offset: 2px; }
 
 /* Quitar un equipo de la lista de verificados */
 .ver-lista li { display: flex; align-items: center; gap: 6px; }
 .ver-lista li .meta { flex: 1; min-width: 0; }
-.btn-x { min-width: 36px; min-height: 36px; border: 1px solid var(--control-line, #6b7f88); background: transparent; color: inherit; border-radius: 10px; font-size: 1.1rem; line-height: 1; cursor: pointer; }
-.btn-x:focus-visible { outline: 3px solid var(--focus, #1c6e93); outline-offset: 2px; }
+.btn-x { min-width: 36px; min-height: 36px; border: 1px solid var(--control-line, #7A7E75); background: transparent; color: inherit; border-radius: 10px; font-size: 1.1rem; line-height: 1; cursor: pointer; }
+.btn-x:focus-visible { outline: 3px solid var(--focus, #23332C); outline-offset: 2px; }
 
 /* Visor de fotos a pantalla completa */
 .nov-foto, .ent-foto, img.factura { cursor: zoom-in; }
@@ -1280,13 +1280,13 @@ button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: va
   position: fixed; inset: 0; z-index: 48; background: var(--overlay);
 }
 .nav-lateral {
-  --nav-bg: var(--hero, #0B4058);
+  --nav-bg: var(--hero);
   --nav-ink: #FFFFFF;
-  --nav-muted: #C4DCE6;
+  --nav-muted: #B9C0B8;
   --nav-hover: rgba(255, 255, 255, .12);
-  --nav-activo: rgba(255, 255, 255, .2);
-  --nav-borde: rgba(255, 255, 255, .14);
-  --nav-barra: var(--sol, #F2A93B);
+  --nav-activo: rgba(255, 255, 255, .08);
+  --nav-borde: rgba(255, 255, 255, .08);
+  --nav-barra: var(--sol);
   position: fixed; top: 0; bottom: 0; left: 0; z-index: 49;
   width: min(320px, 86vw); max-width: 100%;
   height: 100vh; height: 100dvh;
@@ -1303,15 +1303,15 @@ button.det-card:hover .det-ir, button.det-card:focus-visible .det-ir { color: va
   transition: transform .22s cubic-bezier(.2, .9, .3, 1), visibility 0s;
 }
 :root[data-theme="dark"] .nav-lateral {
-  --nav-bg: #112330; --nav-ink: #E8F0F4; --nav-muted: #A8C2D1;
-  --nav-hover: rgba(255, 255, 255, .08); --nav-activo: #143A4B;
-  --nav-borde: #22394A; --nav-barra: #62BCDD;
+  --nav-bg: #0D100E; --nav-ink: #ECEDE8; --nav-muted: #A6ABA3;
+  --nav-hover: rgba(255, 255, 255, .08); --nav-activo: #20251F;
+  --nav-borde: #2A302B; --nav-barra: #E2AE4C;
 }
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) .nav-lateral {
-    --nav-bg: #112330; --nav-ink: #E8F0F4; --nav-muted: #A8C2D1;
-    --nav-hover: rgba(255, 255, 255, .08); --nav-activo: #143A4B;
-    --nav-borde: #22394A; --nav-barra: #62BCDD;
+    --nav-bg: #0D100E; --nav-ink: #ECEDE8; --nav-muted: #A6ABA3;
+    --nav-hover: rgba(255, 255, 255, .08); --nav-activo: #20251F;
+    --nav-borde: #2A302B; --nav-barra: #E2AE4C;
   }
 }
 body.con-cajon { overflow: hidden; }
@@ -1378,9 +1378,9 @@ body.con-cajon { overflow: hidden; }
   box-shadow: inset 3px 0 0 var(--nav-barra);
 }
 .nav-lateral :focus-visible { outline: 3px solid #FFFFFF; outline-offset: -3px; }
-:root[data-theme="dark"] .nav-lateral :focus-visible { outline-color: var(--accent, #62BCDD); }
+:root[data-theme="dark"] .nav-lateral :focus-visible { outline-color: var(--sol); }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .nav-lateral :focus-visible { outline-color: var(--accent, #62BCDD); }
+  :root:not([data-theme="light"]) .nav-lateral :focus-visible { outline-color: var(--sol); }
 }
 
 .nav-mas {

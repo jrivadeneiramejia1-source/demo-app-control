@@ -10,12 +10,12 @@
   display: block; width: 100%; max-width: 100%; text-align: center;
   white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
 }
-#barraMod .tab.en-mas { color: var(--fg); }
-#barraMod .tab.en-mas .tab-ico {
-  background: var(--accent-soft); color: var(--accent-txt);
-  box-shadow: var(--relieve), 0 1px 3px rgba(16, 42, 56, .12);
+.tab:is([aria-current="page"], .en-mas) { color: var(--fg); font-weight: 800; }
+.tab:is([aria-current="page"], .en-mas) .tab-ico { background: transparent; color: var(--fg); animation: none; }
+.tab:is([aria-current="page"], .en-mas) .tab-ico::after {
+  content: ''; position: absolute; top: 0; left: calc(50% - 9px); width: 18px; height: 3px;
+  border-radius: 2px; background: var(--sol);
 }
-#barraMod .tab.en-mas .tab-lbl { color: var(--accent-txt); font-weight: 800; }
 
 /* Hoja «Más» del módulo (#shMasMod): secciones restantes + «Ir a otro módulo» */
 .mas-mod-cuerpo { display: flex; flex-direction: column; gap: 12px; }
