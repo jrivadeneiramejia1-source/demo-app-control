@@ -328,10 +328,10 @@ await prueba('al pedir, la cuenta real deja marcada su propia cuenta (no la de o
   const db = await cuenta('pide3', 'asistente');
   await assertSucceeds(setDoc(doc(db, 'compras', 'cp-n1'), nueva(correoCuenta('pide3'), { pideRol: 'asistente', pideUid: 'pide3' })));
   await assertFails(setDoc(doc(db, 'compras', 'cp-n2'), nueva(correoCuenta('pide3'), { pideRol: 'asistente', pideUid: 'pide1' }))); });
-await prueba('una compra con más de 5 líneas o más de 3 cotizaciones no se acepta', async () => {
+await prueba('una compra con más de 100 líneas o más de 3 cotizaciones no se acepta', async () => {
   const db = await cuenta('pide4', 'asistente'), l = { que: 'X', cantidad: 1, unidad: 'unidades', valor: 1 };
   await assertSucceeds(setDoc(doc(db, 'compras', 'cp-l1'), nueva(correoCuenta('pide4'), { pideRol: 'asistente', pideUid: 'pide4', valorAprox: 5, lineas: [l, l, l, l, l], cotizaciones: [FOTO, FOTO, FOTO] })));
-  await assertFails(setDoc(doc(db, 'compras', 'cp-l2'), nueva(correoCuenta('pide4'), { pideRol: 'asistente', pideUid: 'pide4', valorAprox: 6, lineas: [l, l, l, l, l, l] })));
+  await assertFails(setDoc(doc(db, 'compras', 'cp-l2'), nueva(correoCuenta('pide4'), { pideRol: 'asistente', pideUid: 'pide4', valorAprox: 101, lineas: Array(101).fill(l) })));
   await assertFails(setDoc(doc(db, 'compras', 'cp-l3'), nueva(correoCuenta('pide4'), { pideRol: 'asistente', pideUid: 'pide4', cotizaciones: [FOTO, FOTO, FOTO, FOTO] }))); });
 await prueba('una persona solo con «solo ver» en Inventario no pide material ni compras', async () => {
   const db = await cuenta('ver2', 'conductor', { permisos: { inventario: 'ver' } });
@@ -706,7 +706,7 @@ await prueba('la Jefe de prueba carga TODOS los datos de ejemplo (versión actua
   const cols = Object.keys(datos).filter(col => !colsArt.includes(col));
   for (const col of cols) for (const [id, v] of Object.entries(datos[col])) ops.push([col, id, v]);
   if (!ops.length) throw new Error('los datos de ejemplo salieron vacíos');
-  if (globalThis.window.DatosDemo.VERSION !== 32) throw new Error('se esperaba DatosDemo.VERSION 32 y salió ' + globalThis.window.DatosDemo.VERSION);
+  if (globalThis.window.DatosDemo.VERSION !== 33) throw new Error('se esperaba DatosDemo.VERSION 33 y salió ' + globalThis.window.DatosDemo.VERSION);
   for (const m of Object.values(datos.movimientos)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('movimiento sin bodega válida: ' + (m.articulo || ''));
   for (const m of Object.values(datos.solicitudes)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('pedido sin bodega válida: ' + (m.articulo || ''));
   for (const col of ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'equipos', 'hojas', 'tareasEq'])
@@ -2639,6 +2639,66 @@ await prueba('F2 · ni la Jefe de prueba puede guardar o retirar solo una mitad 
   await assertFails(deleteDoc(copia));
   await assertFails(deleteDoc(art));
   await assertSucceeds(lote(jefe, b => { b.delete(art); b.delete(copia); }));
+});
+
+
+await prueba('F3 acepta 100 líneas y rechaza 101 en compras, material y kits', async () => {
+  const db = prueba_('asistente'), jefe = prueba_('jefe');
+  const ls = Array.from({ length: 100 }, (_, i) => ({ articuloId: 'a' + i, articulo: 'Material ' + i, unidad: 'unidades',
+    cantidad: 1, entregado: 0, estado: 'pendiente' }));
+  const compra = nueva('asistente', { pideRol: 'asistente', valorAprox: 100, lineas: Array.from({ length: 100 }, () => linea(1)) });
+  await assertSucceeds(setDoc(doc(db, 'compras', 'f3-compra'), compra));
+  await assertFails(setDoc(doc(db, 'compras', 'f3-compra-101'), { ...compra, lineas: [...compra.lineas, linea(1)] }));
+  const uid = 'f3Pide', d = await cuenta(uid, 'profesional');
+  const sol = { ...pedidoNuevo(uid, 'profesional', { bodega: 'Riohacha' }), proyectoId: '', pide: 'Persona',
+    paraQue: 'Prueba de material', fecha: '2026-12-16T10:00:00.000Z', pideCorreo: correoCuenta(uid), clienteId: uid + '_so-f3', lineas: ls };
+  await assertSucceeds(getDoc(doc(d, 'solicitudes', sol.clienteId)));
+  await assertSucceeds(setDoc(doc(d, 'solicitudes', sol.clienteId), sol));
+  await assertFails(setDoc(doc(d, 'solicitudes', uid + '_so-extra'), { ...sol, clienteId: uid + '_so-extra', lineas: [...ls, ls[0]] }));
+  const avance = { estado: 'parcial', avance: 1, entregadaPor: 'Bodega', fechaEntrega: '2026-12-16T10:02:00.000Z',
+    lineas: [{ ...ls[0], estado: 'entregada', entregado: 1 }, ...ls.slice(1)] };
+  await assertFails(updateDoc(doc(d, 'solicitudes', sol.clienteId), avance));
+  await assertSucceeds(updateDoc(doc(db, 'solicitudes', sol.clienteId), avance));
+  await assertFails(updateDoc(doc(db, 'solicitudes', sol.clienteId), avance));
+  await assertSucceeds(updateDoc(doc(jefe, 'solicitudes', sol.clienteId), { ...avance, avance: 2 }));
+  const kit = { nombre: 'Kit de prueba', descripcion: '', activo: true, por: CORREOS.jefe, en: '2026-12-16T10:00:00.000Z',
+    lineas: ls.map(l => ({ articuloId: l.articuloId, cantidad: 1 })) };
+  await assertSucceeds(setDoc(doc(jefe, 'kits', 'f3-kit'), kit));
+  await assertFails(setDoc(doc(jefe, 'kits', 'f3-kit-extra'), { ...kit, lineas: [...kit.lineas, kit.lineas[0]] }));
+  await assertFails(updateDoc(doc(d, 'kits', 'f3-kit'), { activo: false }));
+  await assertSucceeds(updateDoc(doc(db, 'kits', 'f3-kit'), { activo: false }));
+  const admin = await cuenta('f3Adm', 'admin');
+  await assertSucceeds(updateDoc(doc(admin, 'kits', 'f3-kit'), { activo: true }));
+});
+
+
+await prueba('F3 guarda tres salidas de Bodega o dos de la Jefe junto al avance del pedido', async () => {
+  const jefe = await cuenta('f3Jefe', 'jefe'), bodega = await cuenta('f3Bodega', 'asistente');
+  for (const [db, rol, n] of [[bodega, 'asistente', 3], [jefe, 'jefe', 2]]) {
+    const id = 'so-f3-lote-' + rol, articulo = { nombre: 'Botas', bodega: 'Riohacha', unidad: 'pares', categoria: 'EPP', cantidad: 2, costo: 1000 };
+    const lineas = Array.from({ length: n }, (_, i) => ({ articuloId: id + '-a' + i, articulo: articulo.nombre, unidad: articulo.unidad,
+      cantidad: 1, entregado: 0, estado: 'pendiente' }));
+    await sembrar(async admin => {
+      await setDoc(doc(admin, 'solicitudes', id), { estado: 'pendiente', bodega: 'Riohacha', lineas });
+      for (const l of lineas) await crearArticulo(admin, l.articuloId, articulo);
+    });
+    const movimientos = b => lineas.forEach((l, i) => {
+      const mov = 'mo-' + id + '-' + i, a = { ...articulo, cantidad: 1 };
+      b.update(doc(db, 'articulos', l.articuloId), { cantidad: 1, ultimoMov: mov });
+      b.set(doc(db, 'movimientos', mov), movDe({ articuloId: l.articuloId, tipo: 'salida', motivo: 'entrega',
+        cantidad: 1, saldo: 1, solicitudId: id, lineaSolicitud: i, porRol: rol }));
+      const { cantidad, ...vista } = existenciaDe(a);
+      b.set(doc(db, 'disponibilidad', l.articuloId), { ...vista, hay: cantidad > 0 });
+      ponerExistencia(b, db, l.articuloId, a);
+    });
+    const guardar = () => lote(db, b => {
+      movimientos(b);
+      b.update(doc(db, 'solicitudes', id), { avance: 1, estado: 'entregada', entregadaPor: 'Bodega',
+        fechaEntrega: '2026-12-16T10:00:00.000Z', lineas: lineas.map(l => ({ ...l, estado: 'entregada', entregado: 1 })) });
+    });
+    try { await assertSucceeds(guardar()); } catch (e) { throw new Error(rol + ': ' + e.message, { cause: e }); }
+    await assertFails(guardar());
+  }
 });
 
 await env.cleanup();

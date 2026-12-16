@@ -1689,3 +1689,40 @@ body.es-demo .top {
   body.en-app { padding-left: 0 !important; }
   #franjaDemo, .demo-pill, #navLateral, #navFondo, #menuNuevo, #shBuscar { display: none !important; }
 }
+.f3-barra { display: flex; flex-wrap: wrap; justify-content: space-between; gap: .5rem; align-items: center; }
+#acCampos { grid-template-columns: minmax(0, 1fr); }
+#acForm .sheet-actions { z-index: 2; }
+.f3-barra output { font-weight: 700; overflow-wrap: anywhere; }
+.f3-fila, .f3-entrega, .f3-previa {
+  min-width: 0;
+  padding: .65rem;
+  margin-block: .45rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.f3-fila { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: .35rem .6rem; align-items: end; }
+.f3-fila > .field { grid-column: 1 / -1; }
+.f3-fila > [data-quitar-f3] { grid-column: 2; grid-row: 2; }
+.f3-fila .field, .f3-pasos .field { margin: 0; min-width: 0; }
+.f3-pasos { display: grid; grid-template-columns: 44px minmax(0, 7rem) 44px; gap: .3rem; align-items: end; }
+.f3-pasos button { padding: 0; }
+.linea-extra .f3-pasos { grid-template-columns: 44px minmax(0, 1fr) 44px; }
+.linea-extra > .fields.cols > * { min-width: 0; }
+.linea-extra > .fields.cols { gap: .55rem; }
+.linea-extra input { min-width: 0; }
+.f3-fila input, .f3-panel textarea, .f3-entrega input { max-width: 100%; }
+.f3-panel { margin-block: .55rem; border-block-end: 1px solid var(--line); }
+.f3-panel summary, .f3-nota summary { display: list-item; cursor: pointer; padding-block: .7rem; }
+.f3-nota { grid-column: 1 / -1; }
+.f3-previa label { display: flex; align-items: start; gap: .5rem; overflow-wrap: anywhere; }
+.f3-previa small { display: block; color: var(--muted); }
+.f3-entrega p { margin: .15rem 0; }
+.f3-entrega label { overflow-wrap: anywhere; }
+.f3-barra .btn, .f3-fila .btn, .f3-pasos .btn, .f3-panel .btn { min-height: 44px; }
+@media (min-width: 540px) {
+  .f3-fila { grid-template-columns: minmax(0, 1fr) minmax(0, 13rem) auto; }
+  .f3-fila > .field, .f3-fila > [data-quitar-f3] { grid-column: auto; grid-row: auto; }
+}
+@media (max-width: 480px) {
+  #acCampos .linea-extra > .fields.cols { grid-template-columns: minmax(0, 1fr); }
+}

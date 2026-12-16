@@ -92,11 +92,13 @@
 - **F2 · Coordinador de proyecto.** Pide material y compras, confirma cotizaciones y consulta los gastos de sus proyectos. Incluye avisos personales, existencias sin precios y el catálogo de proyectos en Reuniones. Guía 7.5, 8.2, 8.8 y 11.1. Capturas desde la 200.
   1. Al publicar la demo, pegar el archivo completo `firestore.rules` en **Firebase → Firestore Database → Reglas** y publicar junto con la app.
   2. Volver a pegar el archivo completo `avisos/worker.js` en el **Worker de avisos de la demo** en Cloudflare y publicarlo para activar el envío a un correo.
-  3. Entrar en la demo con la **Jefe de prueba** para que se carguen los datos de ejemplo **versión 32**.
+  3. Entrar en la demo con la **Jefe de prueba** para que se carguen los datos de ejemplo **versión 33**.
+
+- **F3 · Pedidos y compras largos.** Hasta 100 artículos, borradores en el teléfono, kits, lector local de listas, entregas por línea y compras por faltantes. Los Excel incluyen hojas con cada línea. Guía 8.2 y 8.3. Capturas desde la 210. Publicar las reglas de Firestore con la app y entrar como Jefe de prueba para cargar la versión 33.
 
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
-2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.
+2. **Inventario (resto de Fase B):** préstamos de herramientas.
 3. **Pulido para presentación (Fase 7):** modo presentación y guion.
 4. **Después de las plantillas:** Ley 1581 (aviso de privacidad y autorización; lo revisa jurídica), App Check, doble verificación para Jefe y Gerente general, fotos fuera de los documentos y lectura solo de lo que cambió, y plan de pago de Gemini si el agente va a leer correos reales.
 5. **App real (`control-real`, ya creada y publicada):** falta activar Firebase App Check y la plantilla de correo en español. Cambios nuevos: solo con el visto bueno de Jeiler tras verlos en la demo.

@@ -774,7 +774,7 @@
         columnas: cols.map(c => ({ t: c.t, ancho: c.ancho, tipo: c.tipo })),
         filas: filasExcel
       };
-      await window.Excel.descargar({ archivo: `${ex.archivo || 'Consultar'} ${A() ? A().hoyISO() : hoyCol()}`.trim(), hojas: [hoja] });
+      await window.Excel.descargar({ archivo: `${ex.archivo || 'Consultar'} ${A() ? A().hoyISO() : hoyCol()}`.trim(), hojas: [hoja, ...(ex.hojas ? ex.hojas(u.filtrados, st, sub) : [])] });
       if (A()) A().toast('Listo: Excel descargado');
     } catch (e) {
       if (A()) A().toast('No se pudo preparar el Excel. Revisa la conexión y vuelve a intentar.');

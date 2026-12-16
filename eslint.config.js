@@ -15,7 +15,7 @@ export default [
   js.configs.recommended,
   {
     files: ['*.js'],
-    ignores: ['eslint.config.js'],
+    ignores: ['eslint.config.js', 'lista-pedido.js'],
     languageOptions: { ecmaVersion: 2023, sourceType: 'script', globals: { ...globals.browser, ...compartidos } },
     rules: reglas
   },
@@ -29,7 +29,7 @@ export default [
     rules: reglas
   },
   {
-    files: ['pruebas/**/*.mjs', 'eslint.config.js'],
+    files: ['pruebas/**/*.mjs', 'eslint.config.js', 'lista-pedido.js'],
     languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: { ...globals.node, ...globals.browser, axe: 'readonly' } },
     rules: { ...reglas, 'no-unused-vars': 'off' }
   }

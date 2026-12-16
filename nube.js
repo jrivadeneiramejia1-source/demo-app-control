@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'proyectos', 'compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
+  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'proyectos', 'compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'movimientos', 'solicitudes', 'kits', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
   let AppMod = null, A = null, FS = null, auth = null, db = null;
 
   /** ¿config.js ya tiene los datos del proyecto? (si no, la app explica qué falta en vez de fallar). */
@@ -370,10 +370,20 @@
 
   /** Como lote(), pero antes de guardar vuelve a leer los artículos de `vistos` ({ id: { cantidad, costo } } = lo que la persona tenía
       en pantalla) y, si otra persona los movió mientras tanto, no guarda nada y avisa (así el kárdex —saldo, valor y costo— nunca se desajusta). */
-  async function loteSeguro(ops, vistos) {
+  async function loteSeguro(ops, vistos, control) {
     const ids = Object.keys(vistos || {});
-    if (!ids.length) return lote(ops);
-    try { await FS.runTransaction(db, async tx => {
+    if (!ids.length && !control) return lote(ops);
+    try { return await FS.runTransaction(db, async tx => {
+      if (control) {
+        const s = await tx.get(FS.doc(db, control.col, control.id));
+        if (control.crear && s.exists()) return false;
+        if (!control.crear && (!s.exists() || s.data().estado !== control.estado
+          || (s.data().avance || 0) !== control.avance)) {
+          const e = new Error('El registro cambió');
+          e.code = 'registro-cambio';
+          throw e;
+        }
+      }
       for (const id of ids) {
         const s = await tx.get(FS.doc(db, 'articulos', id));
         const d = s.exists() ? s.data() : null, v = vistos[id];
@@ -383,6 +393,7 @@
         const ref = FS.doc(db, col, id);
         if (t === 'set') tx.set(ref, datos); else if (t === 'mezclar') tx.set(ref, datos, { merge: true }); else if (t === 'borrar') tx.delete(ref); else tx.update(ref, datos);
       });
+      return true;
     }); } catch (e) {
       // Una transacción no se guarda «para después»: sin señal falla. Se dice claro.
       if (e && ['unavailable', 'failed-precondition', 'deadline-exceeded'].includes(e.code)) { const x = new Error('Sin señal'); x.code = 'sin-senal-mov'; throw x; }

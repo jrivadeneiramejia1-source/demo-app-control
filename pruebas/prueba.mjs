@@ -164,8 +164,8 @@ try {
   await esp(900); // las cifras cuentan hasta su valor
   const sem = await t.page.evaluate(() => JSON.parse(localStorage.getItem('__fb_datos') || '{}'));
   const COLS = ['equipos', 'hojas', 'tareasEq', 'compras', 'proveedores', 'articulos', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
-  log('sembró 23 equipos (21 en uso o en bodega y 2 de baja), 21 actas, 13 tareas de equipos, 25 compras, 5 proveedores, 20 artículos, 71 movimientos, 43 pedidos, 7 carros, 23 novedades, 84 salidas/llegadas, 15 reuniones, 98 tareas de reuniones, 14 avisos y 7 informes semanales',
-    COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '23,21,13,25,5,20,71,43,7,23,84,15,98,14,7', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
+  log('sembró 23 equipos (21 en uso o en bodega y 2 de baja), 21 actas, 13 tareas de equipos, 25 compras, 5 proveedores, 27 artículos, 78 movimientos, 43 pedidos, 7 carros, 23 novedades, 84 salidas/llegadas, 15 reuniones, 98 tareas de reuniones, 14 avisos y 7 informes semanales',
+    COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '23,21,13,25,5,27,78,43,7,23,84,15,98,14,7', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
   log('el saludo dice Hola, Carolina', (await texto(t.page, '#tInicio')) === 'Hola, Carolina');
   log('Jefe ve 9 cifras de pendientes (ya no autoriza compras)', (await t.page.locator('#sumInicio .sum').count()) === 9);
   log('bodega: 5 agotados o bajos y 6 pedidos por entregar', (await cifra(t.page, 'sumInicio', 0)) === 5 && (await cifra(t.page, 'sumInicio', 1)) === 6);
@@ -248,7 +248,7 @@ try {
   await esp(900);
   log('Inventario: tablero con 2 agotados y 3 bajos', (await cifra(t.page, 'sumInventario', 0)) === 2 && (await cifra(t.page, 'sumInventario', 1)) === 3);
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
-  log('Existencias: 20 artículos, primero los agotados', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.art').length === 20 && /Agotado/.test(document.querySelector('#invContenido .card.art').textContent)));
+  log('Existencias: 27 artículos, primero los agotados', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.art').length === 27 && /Agotado/.test(document.querySelector('#invContenido .card.art').textContent)));
   await t.page.click('#sumInventario button.sum[data-filtro="agotado"]');
   log('Existencias: tocar "Agotados" deja 2', (await t.page.locator('#invContenido .card.art').count()) === 2);
   await t.page.click('#sumInventario button.sum[data-filtro="agotado"]');
@@ -279,14 +279,14 @@ try {
   await t.page.click('#navLateral [data-mod="inventario"][data-sec="existencias"]');
   log('a 1280 px sale el botón Tabla/Tarjetas, empieza en Tarjetas y no hay tabla', await hasta(t.page, () => !!document.querySelector('#invContenido .vista-toggle') && document.querySelector('#invContenido [data-accion="vista"][data-id="tarjetas"]').getAttribute('aria-pressed') === 'true' && !document.querySelector('#invContenido .tabla-inv')));
   await t.page.click('#invContenido [data-accion="vista"][data-id="tabla"]');
-  log('al escoger «Tabla» sale la tabla con los 20 artículos, con código, bodega, mínimo, máximo, valor, clase ABC y estado', await hasta(t.page, () => { const th = [...document.querySelectorAll('#invContenido .tabla-inv thead th')].map(x => x.textContent.trim().replace(/[▲▼]/g, '').trim()); return document.querySelectorAll('#invContenido .tabla-inv tbody tr').length === 20 && ['Código', 'Artículo', 'Categoría', 'Bodega', 'Ubicación', 'Hay', 'Mín.', 'Máx.', 'Valor en bodega', 'ABC', 'Estado'].every((x, i) => th[i] === x); }));
+  log('al escoger «Tabla» sale la tabla con los 27 artículos, con código, bodega, mínimo, máximo, valor, clase ABC y estado', await hasta(t.page, () => { const th = [...document.querySelectorAll('#invContenido .tabla-inv thead th')].map(x => x.textContent.trim().replace(/[▲▼]/g, '').trim()); return document.querySelectorAll('#invContenido .tabla-inv tbody tr').length === 27 && ['Código', 'Artículo', 'Categoría', 'Bodega', 'Ubicación', 'Hay', 'Mín.', 'Máx.', 'Valor en bodega', 'ABC', 'Estado'].every((x, i) => th[i] === x); }));
   log('la tabla ensancha la ventana (más de 900 px de ancho) y el encabezado queda fijo al bajar (sticky)', await t.page.evaluate(() => document.querySelector('#invContenido .tabla-inv-wrap').getBoundingClientRect().width > 900 && getComputedStyle(document.querySelector('#invContenido .tabla-inv thead th')).position === 'sticky'));
   log('la elección se recuerda en este navegador (inv.vista = tabla)', await t.page.evaluate(() => localStorage.getItem('inv.vista') === 'tabla'));
-  log('la clase ABC: 7 A, 6 B y 7 C, y las A son las botas 42, el tóner, las botas 40 (de Riohacha y de Bogotá), el mouse, las resmas y el papel higiénico (lo que más valor sacó en 90 días)', await hasta(t.page, () => { const f = [...document.querySelectorAll('#invContenido .tabla-inv tbody tr')], por = k => f.filter(r => r.querySelector('.abc') && r.querySelector('.abc').textContent === k); return por('A').length === 7 && por('B').length === 6 && por('C').length === 7 && por('A').every(r => /Botas de seguridad talla 4[02]|Tóner para impresora|Mouse inalámbrico|Resmas de papel|Papel higiénico/.test(r.textContent)); }));
+  log('la clase ABC: 7 A, 6 B y 14 C, y las A son las botas 42, el tóner, las botas 40 (de Riohacha y de Bogotá), el mouse, las resmas y el papel higiénico (lo que más valor sacó en 90 días)', await hasta(t.page, () => { const f = [...document.querySelectorAll('#invContenido .tabla-inv tbody tr')], por = k => f.filter(r => r.querySelector('.abc') && r.querySelector('.abc').textContent === k); return por('A').length === 7 && por('B').length === 6 && por('C').length === 14 && por('A').every(r => /Botas de seguridad talla 4[02]|Tóner para impresora|Mouse inalámbrico|Resmas de papel|Papel higiénico/.test(r.textContent)); }));
   const colTabla = (k, num) => t.page.evaluate(([i, n]) => [...document.querySelectorAll('#invContenido .tabla-inv tbody tr')].map(r => { const x = r.children[i].textContent.trim(); return n ? Number(x.replace(/\D/g, '')) : x; }), [k, num]);
   await t.page.click('#invContenido .th-orden[data-id="cantidad"]');
   const asc = await colTabla(5, true);
-  log('ordenar por «Hay»: de menor a mayor (el encabezado lo dice con aria-sort y una flecha)', asc.length === 20 && asc.every((v, i) => i === 0 || asc[i - 1] <= v) && await t.page.evaluate(() => document.querySelector('#invContenido .tabla-inv th[aria-sort="ascending"]') !== null && /▲/.test(document.querySelector('#invContenido .tabla-inv th[aria-sort="ascending"]').textContent)), JSON.stringify(asc));
+  log('ordenar por «Hay»: de menor a mayor (el encabezado lo dice con aria-sort y una flecha)', asc.length === 27 && asc.every((v, i) => i === 0 || asc[i - 1] <= v) && await t.page.evaluate(() => document.querySelector('#invContenido .tabla-inv th[aria-sort="ascending"]') !== null && /▲/.test(document.querySelector('#invContenido .tabla-inv th[aria-sort="ascending"]').textContent)), JSON.stringify(asc));
   await t.page.click('#invContenido .th-orden[data-id="cantidad"]');
   const desc = await colTabla(5, true);
   log('tocar otra vez el mismo encabezado lo ordena de mayor a menor', desc.every((v, i) => i === 0 || desc[i - 1] >= v) && desc[0] === Math.max(...asc), JSON.stringify(desc));
@@ -296,7 +296,7 @@ try {
   await t.page.click('#invContenido .th-orden[data-id="nombre"]');
   const nom = await colTabla(1, false);
   log('ordenar por «Artículo»: de la A a la Z', nom.every((v, i) => i === 0 || nom[i - 1].localeCompare(v, 'es', { numeric: true }) <= 0), JSON.stringify(nom));
-  log('el pie de la tabla suma el valor de lo que se ve (hay × precio de cada artículo, recalculado aparte)', await hasta(t.page, () => { const d = window.App.S.datos.articulos, total = d.reduce((s, a) => s + (Number(a.cantidad) || 0) * (Number(a.costo) || 0), 0); return document.querySelector('#invContenido .tabla-inv tfoot .num').textContent.trim() === window.App.cop(total) && /Total de 20 artículos/.test(document.querySelector('#invContenido .tabla-inv tfoot').textContent); }));
+  log('el pie de la tabla suma el valor de lo que se ve (hay × precio de cada artículo, recalculado aparte)', await hasta(t.page, () => { const d = window.App.S.datos.articulos, total = d.reduce((s, a) => s + (Number(a.cantidad) || 0) * (Number(a.costo) || 0), 0); return document.querySelector('#invContenido .tabla-inv tfoot .num').textContent.trim() === window.App.cop(total) && /Total de 27 artículos/.test(document.querySelector('#invContenido .tabla-inv tfoot').textContent); }));
   await t.page.screenshot({ path: path.join(CAPTURAS, '29-existencias-tabla-1280.png'), fullPage: true });
   await t.page.fill('#qInventario', 'botas');
   log('en la tabla también funciona el buscador (escribir «botas» deja 3 filas)', await hasta(t.page, () => document.querySelectorAll('#invContenido .tabla-inv tbody tr').length === 3));
@@ -313,8 +313,8 @@ try {
   }
   log('la Jefe puede descargar el Excel del resumen', !!(await t.page.$('#invContenido [data-accion="excel"]')));
   const [descarga] = await Promise.all([t.page.waitForEvent('download', { timeout: 15000 }).catch(() => null), t.page.click('#invContenido [data-accion="excel"]')]);
-  if (descarga) { const ruta = path.join(CAPTURAS, 'excel-inventario.xlsx'); await descarga.saveAs(ruta); const hs = await excelInfo(ruta); log('el Excel del inventario trae título, columnas en negrilla con cuadros y la primera fila fija (5 hojas)', hs.length === 5 && hs.every(bienFormado) && hs.every(h => h.filas.length >= 1), JSON.stringify(hs.map(h => [h.nombre, bienFormado(h)]))); log('los valores de plata salen en pesos y no como texto', await t.page.evaluate(async b64 => { const E = await window.Excel.cargar(), wb = new E.Workbook(); await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer); const ws = wb.getWorksheet('Bodega'); let ok = false; ws.getRow(4).eachCell((c, j) => { if (/Precio/.test(String(c.value))) { const x = ws.getRow(5).getCell(j); ok = typeof x.value === 'number' && /\$/.test(x.numFmt || ''); } }); return ok; }, fs.readFileSync(ruta).toString('base64'))); }
-  log('el Excel se descarga con 5 hojas', !!descarga && /^Inventario .*\.xlsx$/.test(descarga.suggestedFilename()), descarga ? descarga.suggestedFilename() : 'sin descarga');
+  if (descarga) { const ruta = path.join(CAPTURAS, 'excel-inventario.xlsx'); await descarga.saveAs(ruta); const hs = await excelInfo(ruta); log('el Excel del inventario trae título, columnas en negrilla con cuadros y la primera fila fija (7 hojas)', hs.length === 7 && hs.every(bienFormado) && hs.every(h => h.filas.length >= 1), JSON.stringify(hs.map(h => [h.nombre, bienFormado(h)]))); log('los valores de plata salen en pesos y no como texto', await t.page.evaluate(async b64 => { const E = await window.Excel.cargar(), wb = new E.Workbook(); await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer); const ws = wb.getWorksheet('Bodega'); let ok = false; ws.getRow(4).eachCell((c, j) => { if (/Precio/.test(String(c.value))) { const x = ws.getRow(5).getCell(j); ok = typeof x.value === 'number' && /\$/.test(x.numFmt || ''); } }); return ok; }, fs.readFileSync(ruta).toString('base64'))); }
+  log('el Excel se descarga con 7 hojas', !!descarga && /^Inventario .*\.xlsx$/.test(descarga.suggestedFilename()), descarga ? descarga.suggestedFilename() : 'sin descarga');
 
   // --- Proveedores (Fase 12): lista, ficha con precios, NIT con su dígito, agregar, editar y borrar ---
   console.log('2a. Proveedores (Jefe)');
@@ -431,7 +431,7 @@ try {
     const ruta = path.join(CAPTURAS, 'base-existencias.xlsx'); await descBd.saveAs(ruta); const hs = await excelInfo(ruta), e = hs.find(h => h.nombre === 'Bodega');
     log('trae las hojas Instrucciones, Bodega, Resumen y una de listas oculta', ['Instrucciones', 'Bodega', 'Resumen', 'Listas'].every(n => hs.some(h => h.nombre === n)) && hs.find(h => h.nombre === 'Listas').oculta && !e.oculta, JSON.stringify(hs.map(h => h.nombre)));
     log('Bodega tiene el formato (título, negrillas, cuadros, fila fija, filtros) y las columnas de una base de datos', !!e && bienFormado(e) && e.titulos.join() === 'ID,Acción,Bodega,Artículo,Código,Categoría,Unidad,Cantidad hoy,Cantidad real (conteo),Mínimo,Máximo,Ubicación,Precio aprox.,Proveedor,Estado,Valor en bodega,¿Lista?', JSON.stringify(e && e.titulos));
-    log('trae los 20 artículos con su código, una fila de ejemplo y filas vacías para agregar', !!e && e.filas.filter(f => /^ar-\d+$/.test(f[0])).length === 20 && e.filas.filter(f => /^Ejemplo/.test(f[1])).length === 1 && ['Riohacha', 'Guamal', 'Bogotá'].every(b => e.filas.some(f => f[2] === b)) && e.filas.filter(f => f.slice(0, 13).every(x => x === '')).length >= 15, JSON.stringify(e && e.filas.slice(17, 21)));
+    log('trae los 27 artículos con su código, una fila de ejemplo y filas vacías para agregar', !!e && e.filas.filter(f => /^ar-(?:\d+|kit-[a-z]+)$/.test(f[0])).length === 27 && e.filas.filter(f => /^Ejemplo/.test(f[1])).length === 1 && ['Riohacha', 'Guamal', 'Bogotá'].every(b => e.filas.some(f => f[2] === b)) && e.filas.filter(f => f.slice(0, 13).every(x => x === '')).length >= 15, JSON.stringify(e && e.filas.slice(17, 21)));
     log('tiene listas desplegables (acción, bodega, categoría, unidad), solo enteros desde 0, ayuda en texto y fórmulas de Estado, Valor y ¿Lista?', await t.page.evaluate(async b64 => {
       const E = await window.Excel.cargar(), wb = new E.Workbook(); await wb.xlsx.load(Uint8Array.from(atob(b64), c => c.charCodeAt(0)).buffer);
       const ws = wb.getWorksheet('Bodega'), fila = ws.rowCount, dv = c => (ws.getCell(fila, c).dataValidation || {}).type;
@@ -792,7 +792,7 @@ try {
 
   log('cambia a Andrea Rincón (Administrador) para revisar todo a detalle sin operar', await cambiar(t.page, 'admin'));
   await tocar(t.page, '.tab[data-vista="inventario"]');
-  log('el Administrador ve Existencias, Movimientos, Pedidos, Compras, Proveedores, Resumen, Consultar y Proyectos en solo lectura (sin botones de bodega ni pedir)', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen,consultar,proyectos' && document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
+  log('el Administrador tiene Kits y Proyectos, sin botones para pedir material o compras', await hasta(t.page, () => [...document.querySelectorAll('#invSecciones [data-sec]')].map(b => b.dataset.sec).join(',') === 'existencias,movimientos,solicitudes,compras,proveedores,resumen,consultar,proyectos,kits' && document.getElementById('btnPedirMaterial').hidden && document.getElementById('btnPedirCompra').hidden));
   await tocar(t.page, '#invSecciones [data-sec="existencias"]');
   log('el Administrador ve las existencias sin botones de bodega', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.art').length === Object.keys(JSON.parse(localStorage.getItem('__fb_datos')).articulos).length && !document.querySelector('#invContenido [data-accion="nuevoart"], #invContenido [data-accion="entrada"]')));
   await t.page.click('#invContenido [data-accion="verart"][data-id="ar-004"]');
@@ -978,7 +978,7 @@ try {
   const nBajos = await t.page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')), abiertas = ['pedido', 'por-gerente', 'autorizado', 'comprado']; const enCurso = id => Object.values(d.compras).some(c => abiertas.includes(c.estado) && (c.articuloId === id || (c.lineas || []).some(l => l.articuloId === id))); return Object.entries(d.articulos).filter(([id, a]) => a.cantidad <= a.minimo && !enCurso(id)).length; });
   log('con varios artículos por reponer sale el botón «Pedir compra de todo lo bajo (N)», con N igual a los que están agotados o bajos y sin compra en curso', nBajos >= 2 && await hasta(t.page, n => !!document.querySelector('#invContenido [data-accion="pedirbajo"]') && new RegExp(`Pedir compra de todo lo bajo \\(${n}\\)`).test(document.querySelector('#invContenido [data-accion="pedirbajo"]').textContent), nBajos), `${nBajos} artículos por reponer; botón: ${await t.page.evaluate(() => (document.querySelector('#invContenido [data-accion="pedirbajo"]') || {}).textContent)}`);
   await t.page.click('#invContenido [data-accion="pedirbajo"]'); await t.page.waitForSelector('#shAccion:not([hidden])'); await esp(150);
-  const esperadas = Math.min(nBajos, 5);
+  const esperadas = Math.min(nBajos, 100);
   log('abre una sola compra con los artículos más urgentes ya puestos (el agotado primero, con su cantidad y su valor)', await hasta(t.page, n => { const extras = [...document.querySelectorAll('#acExtra .linea-extra')]; const ids = [document.getElementById('acArt').value].concat(extras.map(f => f.querySelector('[data-lx="art"]').value)); return ids.length === n && ids.every(Boolean) && new Set(ids).size === n && (a => !a.some(x => x.cantidad === 0) || a[0].cantidad === 0)(ids.map(i => JSON.parse(localStorage.getItem('__fb_datos')).articulos[i])) && extras.every(f => Number(f.querySelector('[data-lx="cant"]').value) >= 1 && Number(f.querySelector('[data-lx="val"]').value) > 0) && Number(document.getElementById('acCant').value) >= 1; }, esperadas));
   await t.page.screenshot({ path: path.join(CAPTURAS, '18b-pedir-todo-bajo.png'), fullPage: true });
   await t.page.click('#acCerrar');
@@ -1677,11 +1677,11 @@ try {
     const errHoja = re => hasta(t.page, r => !document.getElementById('acErr').hidden && new RegExp(r).test(document.getElementById('acErr').textContent), re.source);
     await tocar(t.page, '.tab[data-vista="inventario"]'); await esp(500);
     const dX = await datosApp(), movsX = Object.values(dX.movimientos);
-    log('todos los movimientos de ejemplo (71) traen una bodega válida y es la de su artículo', movsX.length === 71 && movsX.every(m => BODS.includes(m.bodega) && dX.articulos[m.articuloId] && dX.articulos[m.articuloId].bodega === m.bodega));
+    log('todos los movimientos de ejemplo (78) traen una bodega válida y es la de su artículo', movsX.length === 78 && movsX.every(m => BODS.includes(m.bodega) && dX.articulos[m.articuloId] && dX.articulos[m.articuloId].bodega === m.bodega));
     // Movimientos: empieza en «Todas» aunque en Bodega esté escogida Guamal, y el filtro Bogotá deja solo lo de Bogotá
     await secInv('existencias'); await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'Guamal');
     await secInv('movimientos');
-    log('Movimientos empieza en «Todas las bodegas» (aunque Bodega tenga Guamal escogida), cada bodega trae su número y la lista larga muestra 50 con «Ver más (21 más)»', await hasta(t.page, n => { const s = document.querySelector('#invContenido select[data-sub-sel="bodMov"]'); const ops = s ? [...s.options] : []; const num = o => Number((/\((\d+)\)/.exec(o.textContent) || [])[1] || 0); return !!s && ops.map(x => x.value).join() === 'todas,Riohacha,Guamal,Bogotá' && s.value === 'todas' && ops.map(num).join() === n.join() && document.querySelectorAll('#invContenido .card.mov').length === 50 && /Ver más \(21 más\)/.test((document.querySelector('#invContenido .ver-mas') || {}).textContent || ''); }, [71].concat(BODS.map(b => movsX.filter(m => m.bodega === b).length))), (await filas('#invContenido select[data-sub-sel="bodMov"] option')).join(' | '));
+    log('Movimientos empieza en «Todas las bodegas» (aunque Bodega tenga Guamal escogida), cada bodega trae su número y la lista larga muestra 50 con «Ver más (28 más)»', await hasta(t.page, n => { const s = document.querySelector('#invContenido select[data-sub-sel="bodMov"]'); const ops = s ? [...s.options] : []; const num = o => Number((/\((\d+)\)/.exec(o.textContent) || [])[1] || 0); return !!s && ops.map(x => x.value).join() === 'todas,Riohacha,Guamal,Bogotá' && s.value === 'todas' && ops.map(num).join() === n.join() && document.querySelectorAll('#invContenido .card.mov').length === 50 && /Ver más \(28 más\)/.test((document.querySelector('#invContenido .ver-mas') || {}).textContent || ''); }, [78].concat(BODS.map(b => movsX.filter(m => m.bodega === b).length))), (await filas('#invContenido select[data-sub-sel="bodMov"] option')).join(' | '));
     await t.page.selectOption('#invContenido select[data-sub-sel="bodMov"]', 'Bogotá'); await esp(300);
     log('el filtro Bogotá deja solo los movimientos de Bogotá (cada uno con su etiqueta de bodega)', await hasta(t.page, n => { const c = [...document.querySelectorAll('#invContenido .card.mov')]; return c.length === n && c.every(x => /Bogotá/.test(x.querySelector('.docs').textContent)); }, movsX.filter(m => m.bodega === 'Bogotá').length));
     await t.page.screenshot({ path: path.join(CAPTURAS, '33-movimientos-por-bodega.png'), fullPage: true });
@@ -2829,7 +2829,7 @@ try {
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="existencias"]');
   log('quien solo pide ve cada artículo con «Hay» o «No hay» y ningún número de cantidad, ni barra, ni mínimo, ni precio', await hasta(t.page, () => {
     const tj = [...document.querySelectorAll('#invContenido .card.art')], x = document.getElementById('invContenido').textContent;
-    return tj.length === 20 && tj.every(c => /Hay|No hay/.test(c.querySelector('.pill').textContent) && !c.querySelector('.nivel, .barra')) && /No hay/.test(x) && !/mínimo|máximo|Aprox\.|\$|unidades|pares|cajas|paquetes|resmas|rollos|galones/.test(x); }), await texto(t.page, '#invContenido'));
+    return tj.length === 27 && tj.every(c => /Hay|No hay/.test(c.querySelector('.pill').textContent) && !c.querySelector('.nivel, .barra')) && /No hay/.test(x) && !/mínimo|máximo|Aprox\.|\$|unidades|pares|cajas|paquetes|resmas|rollos|galones/.test(x); }), await texto(t.page, '#invContenido'));
   log('no tiene el cambio entre tarjetas y tabla, y el tablero cuenta solo los que «no hay» (ningún «bajo del mínimo»)', await t.page.evaluate(() => !document.querySelector('.vista-toggle') && /Lo que no hay/.test(document.getElementById('sumInventario').textContent) && /Tus pedidos en espera/.test(document.getElementById('sumInventario').textContent) && !/Bajos del mínimo|Compras en curso/.test(document.getElementById('sumInventario').textContent)));
   await t.page.screenshot({ path: path.join(CAPTURAS, '43-bodega-si-no.png'), fullPage: true });
   await t.page.click('#vInventario .btn-ayuda');
@@ -2852,7 +2852,7 @@ try {
   log('cambia a Andrés (Bodega)', await cambiar(t.page, 'asistente'));
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="existencias"]');
   await t.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas');
-  log('Bodega ve las cantidades (barra, mínimo y máximo) y no la píldora «Hay» suelta', await hasta(t.page, () => { const tj = [...document.querySelectorAll('#invContenido .card.art')]; return tj.length === 20 && tj.every(c => !!c.querySelector('.nivel') && /mínimo \d+/.test(c.textContent)); }));
+  log('Bodega ve las cantidades (barra, mínimo y máximo) y no la píldora «Hay» suelta', await hasta(t.page, () => { const tj = [...document.querySelectorAll('#invContenido .card.art')]; return tj.length === 27 && tj.every(c => !!c.querySelector('.nivel') && /mínimo \d+/.test(c.textContent)); }));
 
   console.log('6. Seguridad y errores');
   await t.page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')); d.compras['co-002'].que = '<img src=x onerror="window.__hackeado=1">Prueba'; d.articulos['ar-011'].nombre = '<img src=x onerror="window.__hackeado=2">Mouse'; d.solicitudes[Object.keys(d.solicitudes)[0]].paraQue = '<script>window.__hackeado=3</script>'; d.compras['co-xss'] = { que: 'Compra con texto malo', cantidad: 3, unidad: 'artículos', categoria: 'Otro', valorAprox: 6000, paraQue: '<b onmouseover="window.__hackeado=6">x</b>', pide: 'Carolina Castillo', pideRol: 'jefe', autoriza: 'Oscar Muñoz', autorizaJefe: '', estado: 'comprado', proveedor: '<svg onload="window.__hackeado=7">', valorReal: 6000, fechaPedido: '2026-11-01', fechaCompra: '2026-11-02', entregadoA: '', motivoRechazo: '', articuloId: '', factura: '', revisada: false, historial: [],
@@ -3128,12 +3128,12 @@ try {
       (await texto(s.page, '#rolTop')) === 'Bodega · Riohacha'
       && await hasta(s.page, () => document.querySelector('#invContenido select[data-sub-sel="bodHacer"]')?.value === 'Riohacha'));
     await tocar(s.page, '#invSecciones [data-sec="existencias"]');
-    log('Sedes Daniela Gómez: Existencias abre en Riohacha (12 artículos) y «Todas las bodegas» muestra los 20 de las 3 bodegas',
-      await hasta(s.page, () => document.querySelector('#invContenido select[data-sub-sel="bodega"]')?.value === 'Riohacha' && document.querySelectorAll('#invContenido .card.art').length === 12));
+    log('Sedes Daniela Gómez: Existencias abre en Riohacha (19 artículos) y «Todas las bodegas» muestra los 27 de las 3 bodegas',
+      await hasta(s.page, () => document.querySelector('#invContenido select[data-sub-sel="bodega"]')?.value === 'Riohacha' && document.querySelectorAll('#invContenido .card.art').length === 19));
     await s.page.screenshot({ path: path.join(CAPTURAS, '59-daniela-bodega-riohacha.png'), fullPage: true });
     await s.page.selectOption('#invContenido select[data-sub-sel="bodega"]', 'todas');
-    log('Sedes Daniela Gómez: al tocar «Todas las bodegas» ve los 20 artículos (Riohacha, Guamal y Bogotá)',
-      await hasta(s.page, () => document.querySelectorAll('#invContenido .card.art').length === 20));
+    log('Sedes Daniela Gómez: al tocar «Todas las bodegas» ve los 27 artículos (Riohacha, Guamal y Bogotá)',
+      await hasta(s.page, () => document.querySelectorAll('#invContenido .card.art').length === 27));
 
     // 10. Jefe traslada un equipo de sede («Cambiar de sede») y deja línea en el historial.
     await cambiarCorreoS('jefe.carolina.castillo@example.com');
@@ -3747,7 +3747,7 @@ try {
     log('Informes Inventario: el informe completo trae las 10 partes, las 3 bodegas, flechas ▲/▼, semáforos, gráficas SVG accesibles, alertas, recomendaciones con «Por qué:» y acuerdos',
       !!estInv && estInv.logo && estInv.demo && estInv.resumen >= 3 && estInv.cifras >= 4 && estInv.cifras <= 8
       && estInv.flechas && estInv.semaforos === estInv.cifras && estInv.graficas >= 2 && estInv.grafAria && estInv.grafTablas === estInv.graficas
-      && estInv.hecho && estInv.alertas >= 1 && estInv.recs >= 3 && estInv.recsPorque && estInv.acuerdos && estInv.anexoFilas === 20 && estInv.pie
+      && estInv.hecho && estInv.alertas >= 1 && estInv.recs >= 3 && estInv.recsPorque && estInv.acuerdos && estInv.anexoFilas === 27 && estInv.pie
       && /Todas las bodegas/.test(estInv.txt) && /Riohacha/.test(estInv.txt) && /Guamal/.test(estInv.txt) && /Bogotá/.test(estInv.txt),
       JSON.stringify(estInv && Object.assign({}, estInv, { txt: estInv.txt.slice(0, 200) })));
     await inf2.page.locator('#shInforme .sheet').screenshot({ path: path.join(CAPTURAS, '76-informe-inventario.png') });
@@ -3756,7 +3756,7 @@ try {
       !!exInv.dl && /^Informe Inventario .*\.xlsx$/.test(exInv.dl.suggestedFilename())
       && exInv.hojas.some(h => h.nombre === 'Resumen' && h.filas >= 4 && h.titulos.includes('Semáforo'))
       && exInv.hojas.some(h => h.nombre === 'Alertas y recomendaciones')
-      && exInv.hojas.some(h => h.nombre === 'Artículos' && h.filas === 20)
+      && exInv.hojas.some(h => h.nombre === 'Artículos' && h.filas === 27)
       && exInv.hojas.some(h => h.nombre === 'Movimientos')
       && exInv.hojas.some(h => h.nombre === 'Compras'),
       exInv.dl ? `${exInv.dl.suggestedFilename()} | ${JSON.stringify(exInv.hojas.map(h => [h.nombre, h.filas]))}` : 'sin descarga');
@@ -5576,7 +5576,7 @@ try {
     await esp(120);
     const cInvTrasRev = await f2.page.evaluate(() => document.querySelector('#invContenido [data-cuadre-card="inventario"] .cuadre-meta')?.textContent || '');
     log('18. Inventario Consultar (datos de ejemplo): tarjeta Cuadre arriba de totales con «Todo cuadra», hora/duración y «Revisar otra vez»',
-      cInvDemo.ok && cInvDemo.arriba && cInvDemo.btnRev && /Todo cuadra/i.test(cInvDemo.txt) && /revisé 20 artículos y 71 movimientos/i.test(cInvDemo.txt) && /Revisado a las .+ en \d+,\d{2} s/.test(cInvTrasRev),
+      cInvDemo.ok && cInvDemo.arriba && cInvDemo.btnRev && /Todo cuadra/i.test(cInvDemo.txt) && /revisé 27 artículos y 78 movimientos/i.test(cInvDemo.txt) && /Revisado a las .+ en \d+,\d{2} s/.test(cInvTrasRev),
       JSON.stringify({ cInvDemo, cInvTrasRev }));
 
     await irVistaF2('vehiculos', '#vehSecciones', 'consultar');

@@ -203,12 +203,20 @@ service cloud.firestore {
         || antes().get('pideCorreo', '') == request.auth.token.email || antes().get('pideUid', '') == request.auth.uid
         || (n == 'proyecto' && responsable(antes()) == request.auth.token.email));
     }
-    // Lo que la persona pone al pedir: marca de su propia cuenta, máximo 5 líneas y 3 cotizaciones.
-    // Cada línea de la compra trae su valor total (un número de 0 en adelante: un texto da error y niega); el valor de la compra no puede ser
-    // menor que la suma (máximo 5 líneas). Las listas se leen una sola vez y se pasan a cada función: así se gastan menos expresiones.
+    // Las listas largas se validan por tipo y tamaño. La app calcula la suma.
+    // Para compras antiguas y cortas se conserva la comprobación de sus valores.
+    function lista100(ls) { return ls is list && ls.size() <= 100; }
     function valorLinea(ls, i) { return ls.size() > i ? ls[i].valor : 0; }
-    function lineaOk(ls, i) { return ls.size() <= i || ls[i].valor >= 0; }
-    function sumaLineas(ls) { return valorLinea(ls, 0) + valorLinea(ls, 1) + valorLinea(ls, 2) + valorLinea(ls, 3) + valorLinea(ls, 4); }
+    function lineaOk(ls, i) { return ls.size() <= i || (ls[i].valor is number && ls[i].valor >= 0); }
+    function sumaCorta(ls) { return valorLinea(ls, 0) + valorLinea(ls, 1) + valorLinea(ls, 2) + valorLinea(ls, 3) + valorLinea(ls, 4); }
+    function cortaCuadra(ls, total, exacta) {
+      return ls.size() > 5 || (lineaOk(ls, 0) && lineaOk(ls, 1) && lineaOk(ls, 2) && lineaOk(ls, 3) && lineaOk(ls, 4)
+        && (exacta ? total == sumaCorta(ls) : total >= sumaCorta(ls)));
+    }
+    function idPropio(id, prefijo) {
+      return esDemo() && id.split('_')[0] == request.auth.uid && id.split('_').size() == 2
+        && id.split('_')[1].matches(prefijo + '-[a-z0-9]+');
+    }
     // Cada cotización es una foto JPEG pequeña (como las que arma la app), no cualquier texto.
     function cotOk(c, i) {
       return c.size() <= i || (c[i] is string && c[i].size() < 200000 && c[i].matches('^data:image/jpeg;base64,.*'));
@@ -219,10 +227,8 @@ service cloud.firestore {
       return nuevo().get('pideUid', request.auth.uid) == request.auth.uid
         && nuevo().get('pideCorreo', '') == request.auth.token.email && nuevo().get('creadoEn', null) == request.time
         && nuevo().valorAprox is number && nuevo().valorAprox >= 0
-        && ls is list && ls.size() <= 5
-        && nuevo().valorAprox >= sumaLineas(ls)
+        && lista100(ls) && cortaCuadra(ls, nuevo().valorAprox, false)
         && c is list && c.size() <= 3
-        && lineaOk(ls, 0) && lineaOk(ls, 1) && lineaOk(ls, 2) && lineaOk(ls, 3) && lineaOk(ls, 4)
         && cotOk(c, 0) && cotOk(c, 1) && cotOk(c, 2);
     }
     // Lectura de Vehículos (calcula p, r y n una sola vez para no gastar el límite de 1000 expresiones).
@@ -903,6 +909,31 @@ service cloud.firestore {
       let s = nuevo().get('bodegaSurte', '');
       return s == '' || (enBodegas(s) && (s == antes().get('bodega', s) || motivoBodegaOk()));
     }
+    function movEntregaLinea(d) {
+      return d.get('motivo', '') == 'entrega' && d.get('solicitudId', '') is string
+        && d.get('solicitudId', '') != '' && d.get('lineaSolicitud', -1) is int
+        && d.get('lineaSolicitud', -1) >= 0 && d.get('tipo', '') == 'salida';
+    }
+    function entregaAsentada(d) {
+      let ruta = /databases/$(database)/documents/solicitudes/$(d.solicitudId);
+      let previo = get(ruta).data;
+      let actualizado = getAfter(ruta).data;
+      let i = d.lineaSolicitud;
+      return actualizado.avance == previo.get('avance', 0) + 1
+        && actualizado.lineas[i].articuloId == previo.lineas[i].articuloId
+        && actualizado.lineas[i].entregado == previo.lineas[i].entregado + d.cantidad;
+    }
+    function jefeMueveEntrega() {
+      return esDemo() && nivel('inventario') == 'jefe' && soloCambia(['cantidad', 'ultimoMov'])
+        && nuevo().cantidad < antes().cantidad && movEntregaLinea(getAfter(rutaMov(nuevo().ultimoMov)).data);
+    }
+    function jefeVistaEntrega(id) {
+      let viejo = get(rutaArt(id)).data;
+      let nuevoArticulo = getAfter(rutaArt(id)).data;
+      return esDemo() && nivel('inventario') == 'jefe' && nuevoArticulo.cantidad < viejo.cantidad
+        && nuevoArticulo.ultimoMov != viejo.get('ultimoMov', '')
+        && movEntregaLinea(getAfter(rutaMov(nuevoArticulo.ultimoMov)).data);
+    }
     // Código del artículo (opcional, en mayúsculas: 3 a 30 letras o números) y fecha de su último conteo (opcional).
     function codigoArtOk() { let c = nuevo().get('codigo', ''); return c is string && (c == '' || c.matches('^[A-Z0-9]{3,30}$')); }
     function conteoArtOk() { let f = nuevo().get('ultimoConteo', ''); return f is string && (f == '' || esFecha(f)); }
@@ -914,7 +945,7 @@ service cloud.firestore {
         || (esBodega() && codigoArtOk() && conteoArtOk() && nuevo().cantidad is number && nuevo().cantidad >= 0 && (nuevo().cantidad == 0 || movOk(id, 0))))
         && existenciaAlDia(id);
       allow update: if (esJefePrueba()
-        || (esBodega() && soloCambia(['cantidad', 'ultimoMov', 'nombre', 'categoria', 'unidad', 'minimo', 'maximo', 'ubicacion', 'costo', 'proveedor', 'codigo', 'ultimoConteo'])
+        || ((esBodega() || jefeMueveEntrega()) && soloCambia(['cantidad', 'ultimoMov', 'nombre', 'categoria', 'unidad', 'minimo', 'maximo', 'ubicacion', 'costo', 'proveedor', 'codigo', 'ultimoConteo'])
             && codigoArtOk() && conteoArtOk() && nuevo().cantidad is number && nuevo().cantidad >= 0 && nuevo().get('costo', 0) is number && nuevo().get('costo', 0) >= 0
             && ((nuevo().cantidad == antes().cantidad && nuevo().get('costo', 0) == antes().get('costo', 0)) || movOk(id, antes().cantidad))))
         && (!cambioVisibleArt() || existenciaAlDia(id));
@@ -926,7 +957,7 @@ service cloud.firestore {
     match /disponibilidad/{id} {
       allow read: if veInventario();
       allow create, update: if esJefePrueba()
-        || (esBodega() && nuevo().keys().hasOnly(['nombre', 'categoria', 'unidad', 'bodega', 'codigo', 'hay'])
+        || ((esBodega() || jefeVistaEntrega(id)) && nuevo().keys().hasOnly(['nombre', 'categoria', 'unidad', 'bodega', 'codigo', 'hay'])
             && nuevo().hay is bool && nuevo().hay == (getAfter(rutaArt(id)).data.cantidad > 0)
             && nuevo().nombre is string && nuevo().nombre.size() <= 120 && nuevo().get('categoria', '') is string && nuevo().get('unidad', '') is string
             && nuevo().get('codigo', '') is string && enBodegas(nuevo().get('bodega', '')));
@@ -934,7 +965,7 @@ service cloud.firestore {
     }
     match /existenciasProyecto/{id} {
       allow read: if esJefePrueba() || (esDemo() && nivel('inventario') == 'proyecto' && fn('veCantidades', true));
-      allow create, update: if (esJefePrueba() || esBodega()) && nuevo().cantidad is number
+      allow create, update: if (esJefePrueba() || esBodega() || jefeVistaEntrega(id)) && nuevo().cantidad is number
         && nuevo().nombre is string && nuevo().categoria is string && nuevo().unidad is string
         && nuevo().codigo is string && enBodegas(nuevo().bodega)
         && existenciaCuadra(nuevo(), getAfter(rutaArt(id)).data);
@@ -945,7 +976,7 @@ service cloud.firestore {
       // Un movimiento nace solo junto con el cambio de su artículo (el artículo apunta a él con ultimoMov). Entradas y salidas llevan una
       // cantidad mayor que 0 (un ajuste puede ser negativo o 0), y el costo y el valor, si vienen, son números de 0 en adelante.
       allow create: if proyectoIdOk() && (esJefePrueba()
-        || (esBodega() && nuevo().por is string && nuevo().porRol == rol() && nuevo().tipo in ['entrada', 'salida', 'ajuste'] && nuevo().cantidad is number
+        || ((esBodega() || (atiendePedido() && movEntregaLinea(nuevo()) && entregaAsentada(nuevo()))) && nuevo().por is string && nuevo().porRol == rol() && nuevo().tipo in ['entrada', 'salida', 'ajuste'] && nuevo().cantidad is number
             && (nuevo().tipo == 'ajuste' || nuevo().cantidad > 0)
             && movBodegaOk()
             && nuevo().get('costoUnit', 0) is number && nuevo().get('costoUnit', 0) >= 0 && nuevo().get('valor', 0) is number && nuevo().get('valor', 0) >= 0
@@ -956,16 +987,49 @@ service cloud.firestore {
 
     // Pedidos de material: cada quien pide a su nombre; la bodega los entrega o los cierra (solo toca el estado, quién entregó, el motivo y, si sale de otra bodega, cuál y por qué).
     // Todo pedido nace con la bodega para la que se pide (Riohacha, Guamal o Bogotá) y esa no se cambia después.
+    function atiendePedido() { return esBodega() || (esDemo() && nivel('inventario') == 'jefe'); }
+    function avanceSigue() { return nuevo().avance is int && nuevo().avance == antes().get('avance', 0) + 1; }
+    function pedidoMaterialOk(id) {
+      let ls = nuevo().get('lineas', []);
+      return lista100(ls) && (!('lineas' in nuevo()) || (ls.size() > 0 && idPropio(id, 'so') && nuevo().clienteId == id
+        && nuevo().pide is string && nuevo().pide.size() > 0 && nuevo().paraQue is string
+        && nuevo().paraQue.size() > 0 && nuevo().paraQue.size() <= 120 && esFechaOHora(nuevo().fecha)
+        && nuevo().pideCorreo == request.auth.token.email && nuevo().pideUid == request.auth.uid
+        && nuevo().get('avance', 0) == 0));
+    }
+    function entregaLineasOk() {
+      return atiendePedido() && antes().estado in ['pendiente', 'parcial'] && nuevo().estado in ['pendiente', 'parcial', 'entregada']
+        && soloCambia(['estado', 'lineas', 'avance', 'entregadaPor', 'fechaEntrega']) && avanceSigue()
+        && nuevo().lineas.size() == antes().lineas.size()
+        && nuevo().entregadaPor is string && esFechaOHora(nuevo().fechaEntrega);
+    }
     match /solicitudes/{id} {
       allow read: if veLoSuyo();
-      allow create: if proyectoIdOk() && (esJefePrueba()
+      allow get: if resource == null && idPropio(id, 'so');
+      allow create: if proyectoIdOk() && pedidoMaterialOk(id) && (esJefePrueba()
         || (puedePedir() && (nivel('inventario') != 'proyecto' || destinoPropio(nuevo())) && nuevo().pideRol == rol() && nuevo().estado == 'pendiente'
             && nuevo().get('pideUid', request.auth.uid) == request.auth.uid
             && nuevo().get('pideCorreo', request.auth.token.email) == request.auth.token.email
             && enBodegas(nuevo().get('bodega', ''))));
-      allow update: if proyectoIdOk() && (esJefePrueba()
-        || (antes().estado == 'pendiente' && nuevo().estado in ['entregada', 'rechazada']
-            && soloCambia(['estado', 'entregadaPor', 'fechaEntrega', 'motivo', 'bodegaSurte', 'articuloSurteId', 'motivoBodega']) && surteOk() && esBodega()));
+      allow update: if proyectoIdOk() && lista100(nuevo().get('lineas', []))
+        && (antes().get('lineas', []).size() > 0 ? entregaLineasOk() : (esJefePrueba()
+        || (nuevo().get('lineas', []).size() == 0 && antes().estado == 'pendiente' && nuevo().estado in ['entregada', 'rechazada']
+            && soloCambia(['estado', 'entregadaPor', 'fechaEntrega', 'motivo', 'bodegaSurte', 'articuloSurteId', 'motivoBodega']) && surteOk() && esBodega())));
+      allow delete: if esJefePrueba();
+    }
+
+    function gestionaKits() { return atiendePedido() || (esDemo() && rol() == 'admin'); }
+    function kitOk() {
+      let d = nuevo();
+      return d.keys().hasOnly(['nombre', 'descripcion', 'lineas', 'activo', 'por', 'en'])
+        && d.nombre is string && d.nombre.size() > 0 && d.nombre.size() <= 100
+        && d.descripcion is string && d.descripcion.size() <= 200 && d.activo is bool
+        && lista100(d.lineas) && d.lineas.size() > 0 && d.por is string && esFechaOHora(d.en);
+    }
+    match /kits/{id} {
+      allow read: if veInventario();
+      allow create: if gestionaKits() && kitOk() && (esJefePrueba() || nuevo().por == request.auth.token.email);
+      allow update: if gestionaKits() && kitOk() && (esJefePrueba() || soloCambia(['nombre', 'descripcion', 'lineas', 'activo']));
       allow delete: if esJefePrueba();
     }
 
@@ -1025,7 +1089,7 @@ service cloud.firestore {
         && historialSigue() && (motivo != '' ?
           (d.estado == 'pedido' && soloCambia(['estado', 'motivoDevolucion', 'historial']) && motivo is string && motivo.size() <= 200 && motivo.matches('.*[^ ].*') && sinFirma(d))
           : (d.confirmaCorreo == request.auth.token.email && esFechaOHora(d.fechaConfirmacion)
-            && d.totalConfirmado == antes().valorAprox && d.totalConfirmado == sumaLineas(antes().lineas)
+            && d.totalConfirmado == antes().valorAprox && cortaCuadra(antes().lineas, d.totalConfirmado, true)
             && (gen ? (d.estado == 'autorizado' && soloCambia(['estado', 'confirmaCorreo', 'fechaConfirmacion', 'totalConfirmado', 'historial', 'autoriza', 'autorizaCorreo'])
                   && d.autorizaCorreo == antes().get('pideCorreo', '') && d.autoriza == antes().get('pide', ''))
               : (d.estado == 'pedido' && soloCambia(['estado', 'confirmaCorreo', 'fechaConfirmacion', 'totalConfirmado', 'historial'])))));
@@ -1040,8 +1104,8 @@ service cloud.firestore {
         && (d.estado != 'autorizado' || antes().valorAprox > montoGerente() || d.valorAprox <= montoGerente())
         && soloCambia(['estado', 'lineas', 'valorAprox', 'proveedorSug', 'cotizaciones', 'historial', 'motivoDevolucion', 'autoriza', 'autorizaJefe', 'autorizaCorreo'])
         && (d.estado == 'pedido' || !d.diff(antes()).affectedKeys().hasAny(['autoriza', 'autorizaJefe', 'autorizaCorreo']))
-        && ls.size() == a.size() && mismoArticulo(a, ls, 0) && mismoArticulo(a, ls, 1)
-        && mismoArticulo(a, ls, 2) && mismoArticulo(a, ls, 3) && mismoArticulo(a, ls, 4);
+        && (ls == a || (ls.size() <= 5 && ls.size() == a.size() && mismoArticulo(a, ls, 0) && mismoArticulo(a, ls, 1)
+        && mismoArticulo(a, ls, 2) && mismoArticulo(a, ls, 3) && mismoArticulo(a, ls, 4)));
     }
     function cotizacionOk(p, r, n) {
       let d = nuevo();
@@ -1049,8 +1113,7 @@ service cloud.firestore {
       let fotos = d.cotizaciones;
       return (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra')))
         && responsable(antes()) != '' && historialSigue()
-        && ls is list && ls.size() >= 1 && ls.size() <= 5 && d.valorAprox is int && d.valorAprox > 0 && d.valorAprox == sumaLineas(ls)
-        && lineaOk(ls, 0) && lineaOk(ls, 1) && lineaOk(ls, 2) && lineaOk(ls, 3) && lineaOk(ls, 4)
+        && lista100(ls) && ls.size() >= 1 && d.valorAprox is int && d.valorAprox > 0 && cortaCuadra(ls, d.valorAprox, true)
         && d.proveedorSug is string && d.proveedorSug.size() >= 2 && d.proveedorSug.size() <= 80
         && fotos is list && fotos.size() <= 3 && cotOk(fotos, 0) && cotOk(fotos, 1) && cotOk(fotos, 2)
         && d.get('motivoDevolucion', '') == ''
@@ -1088,16 +1151,19 @@ service cloud.firestore {
           : e0 == 'por-gerente' ? (listoProyecto(antes()) && antes().get('pideCorreo', '') != request.auth.token.email && e1 in ['autorizado', 'rechazado'] && decideCampos() && nuevo().get('autorizaJefe', '') == antes().get('autorizaJefe', '') && r == 'gerente' && tieneExtraDe(p, r, 'general'))
           : e0 == 'autorizado' ? (e1 == 'comprado' && (responsable(antes()) == '' || (listoProyecto(antes()) && nuevo().valorReal * 10 <= antes().totalConfirmado * 11)) && soloCambia(['estado', 'proveedor', 'proveedorId', 'valorReal', 'fechaCompra', 'factura', 'fotoInfo', 'servidorEn', 'compradaPorCorreo', 'historial']) && fotoDatosOk() && nuevo().get('compradaPorCorreo', '') == request.auth.token.email && historialSigue() && proveedorIdOk()
               && nuevo().valorReal is number && nuevo().valorReal >= 0 && nuevo().valorReal <= (antes().valorAprox > 0 ? antes().valorAprox * 1.5 : montoGerente()) && (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra'))))
-          : e0 == 'comprado' ? (e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial']) && historialSigue() && n == 'bodega' && antes().get('compradaPorCorreo', '') != request.auth.token.email)
+          : e0 == 'comprado' ? (n == 'bodega' && antes().get('compradaPorCorreo', '') != request.auth.token.email && (e1 == 'comprado'
+              ? soloCambia(['avance', 'recepcion']) && avanceSigue() && lista100(nuevo().recepcion)
+              : e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial', 'recepcion']) && lista100(nuevo().get('recepcion', [])) && historialSigue()))
           : e0 == 'sin-autorizar' ? (antes().revisada == false && nuevo().revisada == true && soloCambia(['revisada', 'revisadaPorCorreo', 'historial']) && nuevo().revisadaPorCorreo == request.auth.token.email && historialSigue() && (n == 'coordina' || (r == 'gerente' && tieneExtraDe(p, r, 'general'))))
           : false));
     }
     match /compras/{id} {
       allow read: if veLoSuyo();
+      allow get: if resource == null && (idPropio(id, 'co') || (id.matches('^co-falta-.*') && atiendePedido()));
       // Pedir: a su propio nombre y en estado "pedido" (también el Gerente: otro Gerente la decide). Compras también registra
       // compras hechas sin autorización (nacen sin revisar). La Jefe de prueba crea cualquier compra porque carga y reinicia los datos de ejemplo.
-      allow create: if proyectoIdOk() && creaCompra();
-      allow update: if proyectoIdOk() && actualizaCompra();
+      allow create: if proyectoIdOk() && lista100(nuevo().get('lineas', [])) && creaCompra();
+      allow update: if proyectoIdOk() && lista100(nuevo().get('lineas', [])) && actualizaCompra();
       // Las compras no se borran (son el rastro de lo que se gastó); solo la Jefe de prueba, al reiniciar los datos de ejemplo.
       allow delete: if esJefePrueba();
     }

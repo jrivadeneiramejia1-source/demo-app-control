@@ -78,7 +78,7 @@
     pedido: ['Por autorizar', 's-org', 'org'], 'por-gerente': ['Falta el Gerente', 's-org', 'org'], autorizado: ['Falta comprar', 's-listo', 'listo'], rechazado: ['Rechazada', 'none', 'pend'],
     comprado: ['Falta recibir', 's-listo', 'listo'], recibido: ['Recibida', 's-disco', 'disco'], 'sin-autorizar': ['Sin autorizar', 's-peligro', 'peligro']
   };
-  const EST_SOL = { pendiente: ['En espera', 's-org', 'org'], entregada: ['Entregado', 's-disco', 'disco'], rechazada: ['No se entregó', 's-peligro', 'peligro'] };
+  const EST_SOL = { pendiente: ['En espera', 's-org', 'org'], parcial: ['Entregado en parte', 's-org', 'org'], entregada: ['Entregado', 's-disco', 'disco'], rechazada: ['No se entregó', 's-peligro', 'peligro'] };
   const MOTIVO_MOV = { traslado: 'Traslado entre bodegas', inicial: 'Cantidad inicial', compra: 'Compra recibida', entrega: 'Entrega', devolucion: 'Devolución', conteo: 'Ajuste por conteo', dano: 'Daño o pérdida', precio: 'Cambio de precio' };
   let seccion = 'hacer';
   const sub = { movimientos: 'todos', solicitudes: 'pendiente', compras: 'curso', bodega: 'todas', categoria: 'todas', bodMov: 'todas', bodSol: 'todas', bodCom: 'todas', bodCon: 'todas', bodHacer: 'todas', bodRes: 'todas', perRes: 'mes', diaRes: '', desdeRes: '', hastaRes: '' };
@@ -106,7 +106,7 @@
   const textoHay = a => (a._hay ? (a.hay ? 'hay' : 'no hay') : num(a.cantidad) > 0 ? 'hay ' + cantTxt(a.cantidad, a.unidad) : 'agotado');
   // Las 3 bodegas son siempre las mismas (Riohacha, Guamal y Bogotá). Un artículo viejo sin bodega se cuenta en Riohacha.
   const BODEGAS = window.DEMO.BODEGAS;
-  const bodegaDe = a => (BODEGAS.includes(a.bodega) ? a.bodega : 'Riohacha');
+  const bodegaDe = a => (BODEGAS.includes(a?.bodega) ? a.bodega : 'Riohacha');
   const artPorId = id => window.UI.indice(articulos()).get(id) || null;
   // Las líneas de una compra (las compras viejas tienen una sola, sin lista).
   const lineasDe = c => {
@@ -143,7 +143,7 @@
   // Las de cada línea y, si ya se recibió, también donde entró (para el filtro por bodega).
   const bodegasCompra = c => Array.from(new Set(bodegasPedidasCompra(c).concat(bodegasRealesCompra(c))));
   // Un pedido sale en el filtro de la bodega que lo pidió y en el de la que lo entregó; una compra, en el de cada bodega a la que va alguna línea.
-  const bodegasSol = s => Array.from(new Set([bodegaSol(s), bodegaSurteDe(s)].filter(Boolean)));
+  const bodegasSol = s => Array.from(new Set([bodegaSol(s), bodegaSurteDe(s), ...lineasSolicitud(s).map(l => l.bodegaSurte)].filter(Boolean)));
   // Una compra va a una sola sede si TODAS sus líneas van a esa misma bodega; si va a varias o sin bodega, es general ('').
   const sedeCompra = c => { const bs = lineasDe(c).map(bodegaLinea); return bs.length && bs[0] && bs.every(b => b === bs[0]) ? bs[0] : ''; };
   // Las bodegas de una tarea: la del artículo a reponer, la del pedido, o a las que va la compra.
@@ -169,9 +169,9 @@
       if (D().solicitudes.some(esMio) || D().compras.some(esMio)) s.push(['hacer', 'Lo mío']);
       return s.concat([['proyectos', 'Proyectos']]);
     }
-    if (esAdminRol()) return sec('existencias', 'movimientos', 'solicitudes', 'compras', 'proveedores', 'resumen', 'consultar').concat([['proyectos', 'Proyectos']]);
+    if (esAdminRol()) return sec('existencias', 'movimientos', 'solicitudes', 'compras', 'proveedores', 'resumen', 'consultar').concat([['proyectos', 'Proyectos'], ['kits', 'Kits']]);
     const s = SECCIONES_NIVEL[perm()] || SECCIONES_NIVEL.ver;
-    if (perm() !== 'pide') return s.concat([['proyectos', 'Proyectos']]);
+    if (perm() !== 'pide') return s.concat([['proyectos', 'Proyectos']], gestionaKits() ? [['kits', 'Kits']] : []);
     return perm() === 'pide' && !puedoPedirCompra() && !D().compras.some(esMio) ? s.filter(x => x[0] !== 'compras') : s;
   };
   // Las compras las autoriza el Coordinador de compras (ya no la Jefe) y, si valen MÁS del monto del Gerente, después el Gerente general.
@@ -366,7 +366,7 @@
       const e = estadoArt(a);
       if (e !== 'bien' && !compraAbierta(a.id)) out.push({ tipo: 'pedir', rol: 'asistente', urg: e === 'agotado' ? 0 : 5, art: a, sug: Math.max(1, num(a.maximo) - num(a.cantidad)) });
     });
-    d.solicitudes.filter(s => s.estado === 'pendiente').forEach(s => {
+    d.solicitudes.filter(pedidoAbierto).forEach(s => {
       const a = artPorId(s.articuloId), d = dondeSol(s);
       out.push({ tipo: 'entregar', rol: 'asistente', urg: 1, sol: s, art: a, alcanza: !!d && d.hayPed >= num(s.cantidad) });
     });
@@ -404,7 +404,7 @@
       porComprar: d.compras.filter(c => c.estado === 'autorizado').length,
       enCurso: d.compras.filter(c => ABIERTA.includes(c.estado)).length,
       sinAutorizar: d.compras.filter(c => c.estado === 'sin-autorizar' && !c.revisada).length,
-      misPedidos: p ? d.solicitudes.filter(s => s.estado === 'pendiente' && esMio(s)).length + d.compras.filter(c => esMio(c) && ABIERTA.includes(c.estado)).length : 0,
+      misPedidos: p ? d.solicitudes.filter(s => pedidoAbierto(s) && esMio(s)).length + d.compras.filter(c => esMio(c) && ABIERTA.includes(c.estado)).length : 0,
       mias: esProyecto() ? d.compras.filter(porConfirmar).length : tareas().filter(t => esMia(t) && deMiBod(t)).length
     };
   }
@@ -470,7 +470,7 @@
     ] : perm() === 'pide' ? [
       { k: 'v-mis', n: resumen().misPedidos, lbl: 'Tus pedidos en espera', icono: 'entrega', tono: 'listo', filtro: 'mios' }
     ] : [
-      { k: 'v-ent', n: S.datos.solicitudes.filter(s => s.estado === 'pendiente').length, lbl: 'Pedidos por entregar', icono: 'entrega', tono: 'listo', filtro: 'entregar' },
+      { k: 'v-ent', n: S.datos.solicitudes.filter(pedidoAbierto).length, lbl: 'Pedidos por entregar', icono: 'entrega', tono: 'listo', filtro: 'entregar' },
       { k: 'v-com', n: S.datos.compras.filter(c => ABIERTA.includes(c.estado)).length, lbl: 'Compras en curso', icono: 'carrito', tono: 'org', filtro: 'compras' }
     ]));
     const mias = resumen().mias;
@@ -481,7 +481,7 @@
     const c = $('invContenido');
     if (['proyectos', 'articulos', 'existenciasProyecto', 'disponibilidad', 'compras', 'solicitudes', 'movimientos'].some(App.cargando) || (seccion === 'proveedores' && App.cargando('proveedores'))) { UI.poner(c, UI.esqueleto(seccion === 'movimientos' ? 5 : 3, true, seccion === 'movimientos' ? 'fila' : undefined)); return; }
     $('vInventario').classList.toggle('ancha', seccion === 'consultar' || (seccion === 'existencias' && vistaTabla() && ancho()));
-    const html = { proyectos: htmlProyectos, panorama: htmlPanorama, hacer: esProyecto() ? htmlCoordinador : (perm() === 'pide' || esGerente()) ? htmlMios : () => htmlTareas(f), existencias: () => htmlExistencias(f), movimientos: htmlMovimientos, solicitudes: htmlSolicitudes, compras: htmlCompras, proveedores: htmlProveedores, conteo: htmlConteo, resumen: htmlResumen, consultar: htmlConsultar }[seccion];
+    const html = { proyectos: htmlProyectos, panorama: htmlPanorama, hacer: esProyecto() ? htmlCoordinador : (perm() === 'pide' || esGerente()) ? htmlMios : () => htmlTareas(f), existencias: () => htmlExistencias(f), movimientos: htmlMovimientos, solicitudes: htmlSolicitudes, compras: htmlCompras, kits: htmlKits, proveedores: htmlProveedores, conteo: htmlConteo, resumen: htmlResumen, consultar: htmlConsultar }[seccion];
     if (UI.poner(c, html())) window.llenarIconos(c);
   }
 
@@ -543,6 +543,11 @@
       extra = pill(EST_ART[e][0], EST_ART[e][1]);
       if (sobraEnOtras(a).length) extra += `<span class="meta">${esH(textoSobra(a))}</span>`;
       botones = boton('pedir', `Pedir compra (${cantTxt(t.sug, a.unidad)})`, 'carrito', ` data-id="${esH(a.id)}"`, 'primary small') + botonesTraer(a);
+    } else if (t.tipo === 'entregar' && Array.isArray(s.lineas)) {
+      icono = 'entrega'; tono = s.estado === 'parcial' ? 'listo' : 'org';
+      titulo = 'Entregar a ' + s.pide + ': ' + s.articulo;
+      detalle.push(cantidadSolicitud(s), s.paraQue, s.proyecto);
+      botones = boton('entregar', 'Entregar', 'entrega', ' data-id="' + esH(s.id) + '"', 'primary small') + accionFaltantes(s);
     } else if (t.tipo === 'entregar') {
       const unidad = a ? a.unidad : '', d = dondeSol(s), base = d ? (d.propio || d.a) : null;
       icono = 'entrega'; tono = t.alcanza ? 'listo' : 'org';
@@ -728,13 +733,15 @@
 
   /* --- Pedidos de material --- */
   function tarjetaSolicitud(s) {
-    const App = A(), a = artPorId(s.articuloId), d = dondeSol(s), e = EST_SOL[s.estado] || ['Sin estado', 'none', 'pend'];
-    const acciones = s.estado === 'pendiente' && esBodega() && d ? botonesEntregar(s, d) + boton('noentregar', 'No entregar', '', ` data-id="${esH(s.id)}"`, 'ghost small') : '';
+    const App = A(), d = Array.isArray(s.lineas) ? null : dondeSol(s), e = EST_SOL[s.estado] || ['Sin estado', 'none', 'pend'];
+    const acciones = Array.isArray(s.lineas) && pedidoAbierto(s) && puedeEntregar()
+      ? boton('entregar', 'Entregar', 'entrega', ' data-id="' + esH(s.id) + '"', 'primary small') + accionFaltantes(s)
+      : s.estado === 'pendiente' && esBodega() && d ? botonesEntregar(s, d) + boton('noentregar', 'No entregar', '', ` data-id="${esH(s.id)}"`, 'ghost small') : '';
     const pie = acciones + boton('versol', 'Ver detalle', '', ` data-id="${esH(s.id)}"`, 'ghost small');
     const pedida = bodegaSol(s), surte = bodegaSurteDe(s);
     return `<div class="card tarea st-${e[2]}">
       <div class="card-head"><div class="card-title">${esH(s.articulo)}</div>${App.pill(e[0], e[1])}</div>
-      <span class="meta">${esH([cantTxt(s.cantidad, a ? a.unidad : ''), 'pidió ' + s.pide, s.paraQue, s.proyecto, App.hace(s.fecha)].filter(Boolean).join(' · '))}</span>
+      <span class="meta">${esH([cantidadSolicitud(s), 'pidió ' + s.pide, s.paraQue, s.proyecto, App.hace(s.fecha)].filter(Boolean).join(' · '))}</span>
       ${pedida ? `<span class="docs">${pillBod(pedida)}</span>` : ''}
       ${s.estado === 'pendiente' && d && d.hayPed < num(s.cantidad) ? avisoNoAlcanza(d) : ''}
       ${s.estado === 'pendiente' && !esBodega() ? App.pill('Le toca a ' + nombreRol('asistente') + ' entregarlo', 'none', 'persona') : ''}
@@ -746,9 +753,9 @@
   }
   /** El detalle de un pedido: sus datos y su recorrido, armado con lo que el pedido mismo guarda (quien solo pide no ve los movimientos) y con las compras que nacieron de él, si puede verlas. */
   function verSolicitud(s) {
-    const App = A(), e = EST_SOL[s.estado] || ['Sin estado', 'none', 'pend'], a = artPorId(s.articuloId), pedida = bodegaSol(s), surte = bodegaSurteDe(s);
+    const App = A(), e = EST_SOL[s.estado] || ['Sin estado', 'none', 'pend'], pedida = bodegaSol(s), surte = bodegaSurteDe(s);
     const otra = !!surte && surte !== pedida, compras = D().compras.filter(c => c.solicitudId === s.id);
-    const pasos = [{ fecha: s.fecha, titulo: `Pidió ${cantTxt(s.cantidad, a ? a.unidad : '')} de ${s.articulo}`, quien: s.pide, detalle: [pedida ? `para la bodega de ${pedida}` : '', s.paraQue, s.proyecto].filter(Boolean).join(' · ') }];
+    const pasos = [{ fecha: s.fecha, titulo: `Pidió ${cantidadSolicitud(s)} de ${s.articulo}`, quien: s.pide, detalle: [pedida ? `para la bodega de ${pedida}` : '', s.paraQue, s.proyecto].filter(Boolean).join(' · ') }];
     if (s.estado === 'entregada') {
       if (otra) pasos.push({ fecha: s.fechaEntrega, titulo: `Salió de la bodega de ${surte}`, quien: s.entregadaPor, detalle: s.motivoBodega });
       pasos.push({ fecha: s.fechaEntrega, titulo: 'Se entregó', quien: s.entregadaPor, detalle: s.motivo });
@@ -756,7 +763,7 @@
     compras.forEach(c => historial(c).forEach(h => pasos.push({ fecha: h.fecha, titulo: h.texto, quien: h.por, detalle: `compra de ${c.que}` })));
     const tl = App.lineaTiempo('sol-' + s.id, pasos, { orden: 'viejo', reiniciar: true });
     abrirAccion({
-      titulo: s.articulo, sub: `${cantTxt(s.cantidad, a ? a.unidad : '')}${pedida ? ' para la bodega de ' + pedida : ''} · pidió ${s.pide}`,
+      titulo: s.articulo, sub: `${cantidadSolicitud(s)}${pedida ? ' para la bodega de ' + pedida : ''} · pidió ${s.pide}`,
       campos: `<div class="row">${App.pill(e[0], e[1])}${pillBod(pedida)}${otra ? App.pill('Salió de ' + surte, 's-pend', 'caja') : ''}</div>
         <dl class="datos">
           <dt>Pidió</dt><dd>${esH(s.pide)} ${esH(App.hace(s.fecha))}</dd>
@@ -767,7 +774,7 @@
           ${s.motivo ? `<dt>${s.estado === 'rechazada' ? 'Motivo' : 'Nota'}</dt><dd>${esH(s.motivo)}</dd>` : ''}
         </dl>
         ${compras.length ? `<div class="tarea-pie">${compras.map(c => boton('vercompra', `Ver la compra: ${c.que}`, '', ` data-id="${esH(c.id)}"`, 'ghost small')).join('')}</div>` : ''}
-        <div class="section-label">Cómo va</div>${tl.ol}`
+        ${tablaSolicitud(s)}${accionFaltantes(s)}<div class="section-label">Cómo va</div>${tl.ol}`
     });
   }
   function htmlSolicitudes() {
@@ -775,7 +782,7 @@
     const bodOk = s => enBodFiltro('bodSol', bodegasSol(s)), estOk = s => sub.solicitudes === 'todos' || s.estado === sub.solicitudes;
     const cuenta = e => todas.filter(s => bodOk(s) && s.estado === e).length;
     const vis = todas.filter(s => estOk(s) && bodOk(s));
-    let h = `<div class="filtros-barra">${subChips('solicitudes', [['pendiente', 'En espera', cuenta('pendiente')], ['entregada', 'Entregados', cuenta('entregada')], ['rechazada', 'No entregados', cuenta('rechazada')], ['todos', 'Todos los estados', todas.filter(bodOk).length]], 'Estado')}${chipsBodega('bodSol', todas.filter(estOk), bodegasSol)}</div>`;
+    let h = `<div class="filtros-barra">${subChips('solicitudes', [['pendiente', 'En espera', cuenta('pendiente')], ['parcial', 'Entregados en parte', cuenta('parcial')], ['entregada', 'Entregados', cuenta('entregada')], ['rechazada', 'No entregados', cuenta('rechazada')], ['todos', 'Todos los estados', todas.filter(bodOk).length]], 'Estado')}${chipsBodega('bodSol', todas.filter(estOk), bodegasSol)}</div>`;
     if (!veTodo()) h = '<p class="meta">Aquí ves solo tus pedidos.</p>' + h;
     return h + (vis.length ? `<div class="list">${vis.map(tarjetaSolicitud).join('')}</div>` : UI.vacio('caja', 'No hay pedidos aquí', 'Cambia el filtro de arriba o pide material.'));
   }
@@ -789,7 +796,7 @@
   };
   function tarjetaCompra(c) {
     const App = A(), e = estadoCompra(c) || ['Sin estado', 'none', 'pend'];
-    const valor = c.valorReal ? App.cop(c.valorReal) : 'aprox. ' + App.cop(c.valorAprox), bods = bodegasCompra(c);
+    const valor = c.valorReal ? App.cop(c.valorReal) : 'aprox. ' + App.cop(totalLineas(c)), bods = bodegasCompra(c);
     return `<button type="button" class="card tarea st-${e[2]}" data-accion="vercompra" data-id="${esH(c.id)}">
       <span class="card-head"><span class="card-title">${esH(c.que)}</span>${App.pill(e[0], e[1], c.estado === 'sin-autorizar' ? 'aviso' : '')}</span>
       <span class="meta">${esH([lineasDe(c).length > 1 ? `${lineasDe(c).length} artículos` : cantTxt(c.cantidad, c.unidad), c.categoria, valor, c.proyectoId].filter(Boolean).join(' · '))}</span>
@@ -891,7 +898,7 @@
   }
   /** Lo que vale de una compra en una bodega: si va a una sola, todo; con varias líneas, solo las de esa bodega, repartidas como en el cuadro de la compra (lo pagado según lo que valía cada una). */
   function valorCompraEn(c, bod) {
-    const total = num(c.valorReal || c.valorAprox);
+    const total = num(c.valorReal) || totalLineas(c);
     if (bod === 'todas') return total;
     const ls = lineasDe(c), movs = movsDeCompra(c), mias = ls.filter((l, i) => bodegaRealLinea(l, movs, i) === bod);
     if (!mias.length) return 0;
@@ -932,7 +939,7 @@
   }
   function abrirDetalleCompras(titulo, lista, bod, perTxt, bodTxt, archivo, incluirAprox, consultarFn) {
     const App = A(), cop = App.cop;
-    const valFn = c => (incluirAprox && !HECHAS.includes(c.estado) ? num(c.valorAprox) : valorCompraEn(c, bod));
+    const valFn = c => (incluirAprox && !HECHAS.includes(c.estado) ? totalLineas(c) : valorCompraEn(c, bod));
     const ord = lista.slice().sort((a, b) => String(b.fechaCompra || b.fechaPedido).localeCompare(String(a.fechaCompra || a.fechaPedido)) || valFn(b) - valFn(a));
     const total = ord.reduce((s, c) => s + valFn(c), 0);
     window.Detalle.abrir({
@@ -1019,14 +1026,14 @@
         { t: 'Bodega pedida', k: 'bodega' }, { t: 'Salió de', k: 'surte' }
       ],
       filas: ord.map(s => {
-        const a = artPorId(s.articuloId), e = EST_SOL[s.estado] || [s.estado, 'none', 'pend'];
+        const e = EST_SOL[s.estado] || [s.estado, 'none', 'pend'];
         const bod = bodegaSol(s), surte = bodegaSurteDe(s);
         return {
           titulo: s.articulo,
-          sub: [cantTxt(s.cantidad, a ? a.unidad : ''), s.paraQue, s.proyecto].filter(Boolean).join(' · '),
+          sub: [cantidadSolicitud(s), s.paraQue, s.proyecto].filter(Boolean).join(' · '),
           quien: `Pidió ${s.pide || 'Sin dato'}`,
           fecha: App.fechaCorta(s.fecha),
-          valor: cantTxt(s.cantidad, a ? a.unidad : ''),
+          valor: cantidadSolicitud(s),
           estado: e[0], estadoClase: e[1], tono: e[2],
           sede: surte && surte !== bod ? `${bod} (salió de ${surte})` : bod,
           raw: s,
@@ -1103,7 +1110,7 @@
     };
 
     const solsBod = d.solicitudes.filter(s => bod === 'todas' || bodegasSol(s).includes(bod));
-    const solsPend = solsBod.filter(s => s.estado === 'pendiente');
+    const solsPend = solsBod.filter(pedidoAbierto);
     const solsPendViejos = solsPend.filter(s => Date.now() - Date.parse(s.fecha) > 2 * 86400000);
     const solsPer = solsBod.filter(s => enPerInv(s.fecha, per));
 
@@ -1164,7 +1171,7 @@
       const movsM = d.movimientos.filter(m => enPerInv(m.fecha, perM));
       const salM = movsM.filter(m => m.tipo === 'salida' && m.motivo !== 'traslado');
       const totalSalM = salM.reduce((s, m) => s + costoDe(m), 0);
-      const solsPendM = d.solicitudes.filter(s => s.estado === 'pendiente');
+      const solsPendM = d.solicitudes.filter(pedidoAbierto);
       const porCat = agruparConLista(comprasM, c => c.categoria || 'Otro', c => num(c.valorReal || c.valorAprox)).slice(0, 6);
       const filasGraf = porCat.map(g => ({ etiqueta: g.etiqueta, valor: g.valor, valorTxt: cop(g.valor) }));
       let hg = puedeInforme() ? barraBotones([btnInforme()]) : '';
@@ -1418,7 +1425,7 @@
         const bod = st.valores.bodega || '';
         const bodParam = bod || 'todas';
         if (esCompras(st)) {
-          const valC = c => (HECHAS.includes(c.estado) ? valorCompraEn(c, bodParam) : num(c.valorAprox));
+          const valC = c => (HECHAS.includes(c.estado) ? valorCompraEn(c, bodParam) : totalLineas(c));
           const hechas = lista.filter(c => HECHAS.includes(c.estado));
           const recibidas = lista.filter(c => c.estado === 'recibido');
           const enCurso = lista.filter(c => ABIERTA.includes(c.estado));
@@ -1485,7 +1492,7 @@
         const bodParam = st.valores.bodega || 'todas';
         if (esCompras(st)) {
           const e = EST_CO[r.estado] || [r.estado, 'none', 'pend'];
-          const v = HECHAS.includes(r.estado) ? valorCompraEn(r, bodParam) : num(r.valorAprox);
+          const v = HECHAS.includes(r.estado) ? valorCompraEn(r, bodParam) : totalLineas(r);
           const f = HECHAS.includes(r.estado) ? (r.fechaCompra || r.fechaPedido) : (r.fechaPedido || r.fechaCompra);
           const bods = bodegasRealesCompra(r).join(', ') || bodegasCompra(r).join(', ') || 'No va a bodega';
           return {
@@ -1560,6 +1567,7 @@
       },
       excel: {
         archivo: 'Consultar Inventario',
+        hojas: (lista, st, sub) => esCompras(st) ? [window.Excel.deObjetos('Líneas de compras', 'Artículos de las compras filtradas', sub, filasExcelCompra(lista))] : [],
         columnas: st => (esCompras(st)
           ? [
               { t: 'Fecha', k: 'fecha', tipo: 'fecha' }, { t: 'Compra', k: 'articulo', ancho: 32 },
@@ -1630,7 +1638,7 @@
     const autorizado = compras.filter(c => c.estado === 'autorizado').reduce((s, c) => s + num(c.valorAprox), 0);
     const entregado = salidas.reduce((s, m) => s + costoDe(m), 0);
     const gasto = pagado + autorizado + entregado;
-    const pendientes = pedidos.filter(s => s.estado === 'pendiente').map(s => 'Entregar · ' + s.articulo)
+    const pendientes = pedidos.filter(pedidoAbierto).map(s => 'Entregar · ' + s.articulo)
       .concat(compras.filter(c => ABIERTA.includes(c.estado) || (c.estado === 'sin-autorizar' && !c.revisada))
         .map(c => estadoCompra(c)[0] + ' · ' + c.que));
     return { pedidos, compras, salidas, pagado, autorizado, entregado, gasto, pendientes };
@@ -1747,7 +1755,7 @@
   const campoSel = (id, lbl, ops, v) => `<div class="field"><label for="${id}">${lbl}</label><select id="${id}">${ops.map(([val, txt]) => `<option value="${esH(val)}"${val === v ? ' selected' : ''}>${esH(txt)}</option>`).join('')}</select></div>`;
   /** La lista de artículos al pedir una compra: primero «Artículo nuevo» (todavía no está en la bodega) y después los de la bodega. */
   const NUEVO_ART = '__nuevo';
-  const opsArtCompra = () => [[NUEVO_ART, 'Artículo nuevo (todavía no está en la bodega)']].concat(opsArt(''));
+  const opsArtCompra = (bod = valor('f3BodCompra')) => [[NUEVO_ART, 'Artículo nuevo (todavía no está en la bodega)']].concat(opsArt('').sort(([x], [y]) => Number(bodegaDe(artPorId(y)) === bod) - Number(bodegaDe(artPorId(x)) === bod)));
   const opsArt = vacio => (vacio ? [['', vacio]] : []).concat(articulos().slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(a => [a.id, `${a.nombre} · ${bodegaDe(a)} (${textoHay(a)})`]));
   /** Artículos de UNA bodega para escoger (entradas y salidas: primero se escoge la bodega). */
   const opsArtBod = bod => articulos().filter(a => bodegaDe(a) === bod).sort((a, b) => String(a.nombre).localeCompare(String(b.nombre))).map(a => [a.id, `${a.nombre} (${textoHay(a)})`]);
@@ -1803,8 +1811,8 @@
   };
   /** `o.costoUnit`: a cuánto entra o sale cada unidad (si no, al costo del artículo). `o.costoNuevo`: el nuevo costo promedio del artículo (solo cuando entra algo con otro precio).
       `mover()` pone `bodega` sola (la del artículo). Quien llama a `movimiento()` directo debe pasar `bodega` (la bodega cuya cantidad cambió): aquí no se inventa ninguna. */
-  const mover = (a, delta, o) => {
-    const id = window.nube.idNuevo('mo'), cu = o.costoUnit == null ? num(a.costo) : num(o.costoUnit), prom = o.costoNuevo == null ? num(a.costo) : num(o.costoNuevo);
+  const mover = (a, delta, o, id = window.nube.idNuevo('mo')) => {
+    const cu = o.costoUnit == null ? num(a.costo) : num(o.costoUnit), prom = o.costoNuevo == null ? num(a.costo) : num(o.costoNuevo);
     verArt(a);
     const resto = Object.assign({}, o, { costoUnit: cu, costoProm: prom, bodega: bodegaDe(a) }); delete resto.costoNuevo;   // el movimiento queda en la bodega de ese artículo
     const datos = { cantidad: window.nube.incremento(delta), ultimoMov: id };
@@ -1859,13 +1867,14 @@
     return lotes;
   }
   /** Guarda en un lote (o en varios, si son muchos artículos). Si se tocó la cantidad de algún artículo, se revisa antes que nadie más la haya cambiado. */
-  async function guardarEscrituras(lista, max) {
+  async function guardarEscrituras(lista, max, control) {
     const lotes = partirLotes(conDisponibilidad(lista), max || 5), v = vistos;
     let hechos = 0;
     try {
       for (const l of lotes) {
         const ids = Object.keys(v).filter(id => l.some(o => o[1] === 'articulos' && o[2] === id && (o[0] === 'update' || o[0] === 'mezclar')));
-        await window.nube.loteSeguro(l, Object.fromEntries(ids.map(id => [id, v[id]])));
+        const escrito = await window.nube.loteSeguro(l, Object.fromEntries(ids.map(id => [id, v[id]])), control);
+        if (escrito === false) return false;
         hechos++;
       }
     } catch (e) { e.hechos = hechos; e.total = lotes.length; throw e; }
@@ -1875,14 +1884,15 @@
     if (guardando || !accion || !accion.ops) return;
     $('acErr').hidden = true;
     if (preparando) return fallar('Espera un momento: todavía se está preparando una foto.');
-    if ($('acProy') && !datosProyecto('acProy')) return fallar(esProyecto() ? 'Escoge uno de tus proyectos abiertos.' : 'Este proyecto se cerró. Escoge otro destino.', 'acProy');
+    if ($('acProy') && !accion.proyectoFijo && !datosProyecto('acProy')) return fallar(esProyecto() ? 'Escoge uno de tus proyectos abiertos.' : 'Este proyecto se cerró. Escoge otro destino.', 'acProy');
     pushPendientes = []; vistos = {};
     const act = accion, ops = act.ops();
     if (!ops) return;
     const lista = ops.filter(Boolean), envios = pushPendientes.slice();
     guardando = true; $('acPrimario').disabled = true; $('acSecundario').disabled = true;
     try {
-      if (lista.length) await guardarEscrituras(lista, act.porLotes ? 5 : 1000);
+      if (act.ejecutar) await act.ejecutar();
+      const escrito = !lista.length || await guardarEscrituras(lista, act.porLotes ? 5 : 1000, act.control);
       // Si mientras tanto la persona cerró esta hoja y abrió otra, no se le cierra la nueva.
       if (accion === act) {
         A().cerrarHoja('shAccion');
@@ -1891,8 +1901,12 @@
       A().toast(act.listo);
       if (act.alGuardar) act.alGuardar();
       if (accion === act) accion = null;
-      notificar(envios);
-    } catch (e) { if (accion === act) fallar(window.nube.explicar(e) + (e && e.hechos ? ' Una parte del conteo ya se guardó: revisa y vuelve a contar lo que falte.' : '')); else A().toast(window.nube.explicar(e)); }
+      if (escrito !== false) notificar(envios);
+    } catch (e) {
+      const msg = e.code === 'registro-cambio' ? 'El registro cambió. Cierra esta hoja y vuelve a abrirlo.' : window.nube.explicar(e);
+      if (accion === act) fallar(msg + (e.hechos ? ' Una parte ya quedó guardada. Vuelve a abrir el registro para seguir.' : ''));
+      else A().toast(msg);
+    }
     finally { guardando = false; $('acPrimario').disabled = false; $('acSecundario').disabled = false; }
   }
   // Manda las notificaciones al teléfono (si hay teléfonos con avisos activados para ese rol). Nunca frena la app.
@@ -1901,51 +1915,306 @@
     envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { paraCorreo: e.paraCorreo, titulo: e.titulo, texto: e.texto, url: './#inventario', etiqueta: window.Push.etiqueta('inventario', e.titulo, e.texto), sede: e.sede })).catch(() => {}));
   }
 
+
+  const LIMITE_LINEAS = 100;
+  const LOTE_INVENTARIO_F3 = 3;
+  const botonFila = (txt, attrs) => `<button type="button" class="btn small ghost" ${attrs}>${txt}</button>`;
+  const conCantidad = (id, n) => `<div class="f3-pasos">${botonFila('−', 'data-paso="-1" aria-label="Restar una unidad"')}${campoNum(id, 'Cantidad', n, 1, 99999)}${botonFila('+', 'data-paso="1" aria-label="Sumar una unidad"')}</div>`;
+  const totalesUnidad = ls => {
+    const totales = new Map();
+    ls.forEach(l => { if (l.cantidad && l.unidad) totales.set(l.unidad, (totales.get(l.unidad) || 0) + l.cantidad); });
+    return [...totales].map(([u, n]) => cantTxt(n, u)).join(' · ');
+  };
+  const cuentaLineas = ls => `${ls.length} ${ls.length === 1 ? 'artículo' : 'artículos'}`;
+  const resumenLineas = ls => [cuentaLineas(ls), totalesUnidad(ls)].filter(Boolean).join(' · ');
+  const barraLineas = `<div class="row f3-barra"><output id="f3Cuenta"></output>${botonFila('Agregar artículo', 'id="f3Agregar" data-accion="masLinea"')}</div>`;
+  const panelPegar = `<details class="f3-panel"><summary>Pegar una lista</summary>
+    <label for="f3Texto">Lista de Excel o correo</label><textarea id="f3Texto" rows="4" maxlength="24000" data-no-cambio placeholder="5 camisas talla M"></textarea>
+    ${botonFila('Revisar lista', 'id="f3Leer"')}<p id="f3Aviso" class="meta" role="status"></p><div id="f3Previa"></div>
+    ${botonFila('Agregar selección', 'id="f3UsarLista" hidden')}</details>`;
+
+  function conectarPegar(bodega, agregar, fuera = false) {
+    let previa = [];
+    $('f3Leer').onclick = async () => {
+      const texto = $('f3Texto'), cont = $('f3Previa');
+      const { leerLista } = await import('./lista-pedido.js?v=1');
+      if ($('f3Texto') !== texto) return;
+      previa = leerLista(texto.value, opcionesPedido(bodega()).propios);
+      const omitidas = Math.max(0, previa.length - LIMITE_LINEAS);
+      previa = previa.slice(0, LIMITE_LINEAS);
+      $('f3Aviso').textContent = omitidas ? `Revisa las primeras 100 líneas. Quedaron ${omitidas} fuera de esta revisión.` : previa.length ? '' : 'Pega al menos una línea.';
+      cont.innerHTML = previa.map((l, i) => `<div class="f3-previa"><label><input type="checkbox" id="f3Elegir${i}" data-no-cambio ${l.estado === 'lista' ? 'checked' : ''} ${l.cantidad ? '' : 'disabled'}>
+        <span>${esH(l.texto)}<small>${esH(l.estado === 'ausente' ? 'No está en la bodega' : l.estado === 'revisar' ? 'Revisar' : 'Coincide')}${l.articulo ? ' · ' + esH(l.articulo.nombre) : ''}${l.cantidad ? ' · ' + esH(cantTxt(l.cantidad, l.unidad || l.articulo?.unidad)) : ' · Cantidad inválida'}</small></span></label>
+        ${l.estado === 'lista' ? '' : campoSel('f3Corregir' + i, 'Artículo de esta línea', [['', fuera ? 'Comprar por nombre' : 'Escoge un artículo'], ...opcionesPedido(bodega()).propios.map(a => [a.id, a.nombre])], l.articulo?.id || '')}</div>`).join('');
+      $('f3UsarLista').hidden = !previa.length;
+    };
+    $('f3UsarLista').onclick = () => {
+      const ls = previa.flatMap((l, i) => {
+        if (!$('f3Elegir' + i).checked) return [];
+        const a = $('f3Corregir' + i) ? artPorId(valor('f3Corregir' + i)) : l.articulo;
+        if (a && bodegaDe(a) === bodega()) return [{ a, cantidad: l.cantidad }];
+        return fuera && !a ? [{ a: null, cantidad: l.cantidad, nombre: l.nombre, unidad: l.unidad }] : [];
+      });
+      if (!ls.length) { $('f3Aviso').textContent = 'Marca las líneas y escoge un artículo para cada una.'; return; }
+      if (!agregar(ls)) return;
+      $('f3Previa').replaceChildren();
+      $('f3Texto').value = '';
+      $('f3UsarLista').hidden = true;
+      $('f3Aviso').textContent = '';
+      $('f3Texto').closest('details').open = false;
+    };
+  }
+
+  function tecladoLineas(contenedor) {
+    contenedor.addEventListener('click', e => {
+      const b = e.target.closest('[data-paso]');
+      if (!b) return;
+      const input = b.parentElement.querySelector('input');
+      input.value = Math.max(1, Math.min(99999, (Number(input.value) || 0) + Number(b.dataset.paso)));
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    contenedor.addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || !e.target.matches('.f3-pasos input')) return;
+      e.preventDefault();
+      const campos = [...contenedor.querySelectorAll('.f3-pasos input')];
+      const siguiente = campos[campos.indexOf(e.target) + 1];
+      (siguiente || $('f3Agregar'))?.focus();
+      siguiente?.select();
+    });
+  }
+
+  const avisoBorrador = '<div id="f3Borrador" class="aviso warn f3-barra" hidden><button type="button" class="btn small" id="f3Seguir"></button><button type="button" class="btn small ghost" id="f3Cero">Empezar de cero</button></div>';
+  function conectarBorrador(tipo, leer, restaurar, limpiar, destino) {
+    const caja = $('f3Borrador'), usuario = window.nube.correo();
+    const clave = () => JSON.stringify(['inv.borrador', usuario, destino(), tipo]);
+    const ultimo = JSON.stringify(['inv.borrador.ultimo', usuario, tipo]);
+    const obtener = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
+    const borrar = k => { try { localStorage.removeItem(k); } catch { /* almacenamiento privado */ } };
+    const proyecto = $('acProy');
+    if (proyecto && !destino()) {
+      try {
+        const anterior = localStorage.getItem(ultimo);
+        if (anterior && [...proyecto.options].some(o => o.value === anterior && !o.disabled)
+          && obtener(JSON.stringify(['inv.borrador', usuario, anterior, tipo]))) proyecto.value = anterior;
+      } catch { /* almacenamiento privado */ }
+    }
+    let k = clave(), pendiente, edito = false, id = window.nube.uid() + '_' + window.nube.idNuevo(tipo);
+    const ofrecer = () => {
+      pendiente = obtener(k); edito = false;
+      caja.hidden = !pendiente;
+      if (pendiente) $('f3Seguir').textContent = `Seguir con el borrador (${cuentaLineas(pendiente.lineas)}, de hace ${A().hace(pendiente.fecha).replace(/^hace\s+/, '')})`.replace('de hace hoy', 'de hoy');
+    };
+    const guardar = () => {
+      if (clave() !== k) {
+        const anterior = obtener(k);
+        const siguiente = clave();
+        if (!obtener(siguiente) && anterior?.id === id && !JSON.parse(k)[2]) borrar(k);
+        else id = window.nube.uid() + '_' + window.nube.idNuevo(tipo);
+        k = siguiente;
+        ofrecer();
+        if (pendiente) return;
+      }
+      if (pendiente) edito = true;
+      try {
+        localStorage.setItem(k, JSON.stringify({ ...leer(), id, fecha: ahora() }));
+        localStorage.setItem(ultimo, destino());
+      }
+      catch { /* El formulario sigue disponible si el teléfono no permite guardar. */ }
+    };
+    $('f3Seguir').onclick = () => {
+      const d = pendiente;
+      if (!d) return;
+      restaurar(d);
+      id = d.id || id;
+      pendiente = null;
+      caja.hidden = true;
+    };
+    $('f3Cero').onclick = () => {
+      borrar(k);
+      pendiente = null;
+      caja.hidden = true;
+      limpiar();
+    };
+    ofrecer();
+    return { guardar, id: () => id, borrar: () => { if (obtener(k)?.id === id) borrar(k); }, listo: () => !pendiente || edito || fallar('Escoge si quieres seguir con el borrador o empezar de cero.') };
+  }
+
+  function editorMaterial({ tipo, bodega, inicial, alCambiar }) {
+    const cont = $('f3Lineas');
+    let consecutivo = 0, porDefecto = !inicial.length;
+    let cacheBodega, opciones;
+    const htmlOpciones = id => {
+      const bod = bodega();
+      if (cacheBodega !== bod) { cacheBodega = bod; opciones = htmlOpcionesPedido(bod, ''); }
+      return id && !opciones.includes(`value="${esH(id)}"`)
+        ? `<option value="${esH(id)}">${esH(artPorId(id)?.nombre || 'Artículo que ya no está')}</option>` + opciones : opciones;
+    };
+    const selectores = () => [...cont.querySelectorAll('.f3-fila')];
+    const leer = () => {
+      const indice = window.UI.indice(articulos());
+      return selectores().map(f => {
+      const articuloId = f.querySelector('select').value, a = indice.get(articuloId);
+      return { articuloId, articulo: a?.nombre || '', unidad: a?.unidad || '', cantidad: Number(f.querySelector('.f3-pasos input').value),
+        bodega: a ? bodegaDe(a) : '', nota: f.querySelector('[data-nota]')?.value.trim() || '' };
+      });
+    };
+    const actualizar = () => { $('f3Cuenta').textContent = resumenLineas(leer()); };
+    const lineaHtml = (d = {}) => {
+      const i = consecutivo++, art = i ? 'pmArt' + i : 'acArt', c = i ? 'pmCant' + i : 'acCant';
+      return `<div class="f3-fila"><div class="field"><label for="${art}">Artículo</label><select id="${art}">${d.articuloId ? htmlOpciones(d.articuloId).replace('value="' + esH(d.articuloId) + '"', 'value="' + esH(d.articuloId) + '" selected') : htmlOpciones('')}</select></div>
+        ${conCantidad(c, d.cantidad ?? 1)}
+        ${tipo === 'kit' ? '' : `<details class="f3-nota"><summary>Nota</summary><input type="text" maxlength="160" data-nota aria-label="Nota de este artículo" value="${esH(d.nota || '')}"></details>`}
+        ${botonFila('Quitar', 'data-quitar-f3 aria-label="Quitar este artículo"')}</div>`;
+    };
+    const llenar = ls => {
+      consecutivo = 0;
+      cont.innerHTML = (ls.length ? ls : [{}]).map(lineaHtml).join('');
+      actualizar();
+    };
+    const cambio = () => { actualizar(); alCambiar(); };
+    const agregar = ls => {
+      const filas = selectores(), actuales = leer(), planeadas = new Map();
+      const reemplazar = porDefecto && filas.length === 1;
+      if (reemplazar) { filas.pop(); actuales.pop(); }
+      for (const { a, cantidad } of ls) planeadas.set(a.id, (planeadas.get(a.id) || 0) + cantidad);
+      const nueva = [...planeadas.keys()].filter(id => !actuales.some(l => l.articuloId === id)).length;
+      if (filas.length + nueva > LIMITE_LINEAS) return fallar('Puedes agregar hasta 100 artículos.');
+      if ([...planeadas].some(([id, n]) => n + (actuales.find(l => l.articuloId === id)?.cantidad || 0) > 99999)) return fallar('Solo puedes pedir hasta 99.999 unidades por línea.');
+      if (reemplazar) cont.replaceChildren();
+      porDefecto = false;
+      const nuevas = [];
+      for (const [id, n] of planeadas) {
+        const pos = actuales.findIndex(l => l.articuloId === id);
+        if (pos >= 0) filas[pos].querySelector('.f3-pasos input').value = actuales[pos].cantidad + n;
+        else nuevas.push(lineaHtml({ articuloId: id, cantidad: n }));
+      }
+      cont.insertAdjacentHTML('beforeend', nuevas.join(''));
+      cambio();
+      return true;
+    };
+    cont.oninput = cont.onchange = () => { porDefecto = false; cambio(); };
+    cont.onclick = e => {
+      const b = e.target.closest('[data-quitar-f3]');
+      if (!b) return;
+      porDefecto = false;
+      b.closest('.f3-fila').remove();
+      $('f3Agregar').focus();
+      cambio();
+    };
+    $('f3Agregar').onclick = () => {
+      if (cont.children.length >= LIMITE_LINEAS) return fallar('Puedes agregar hasta 100 artículos.');
+      cont.insertAdjacentHTML('beforeend', lineaHtml());
+      cont.lastElementChild.querySelector('select').focus();
+      cambio();
+    };
+    $('f3Agregar').removeAttribute('data-accion');
+    llenar(inicial);
+    return { leer, llenar: ls => { porDefecto = !ls.length; llenar(ls); }, agregar, actualizarBodega: remapear => llenar(leer().map(l => {
+      const a = artPorId(l.articuloId);
+      const propio = remapear && a ? opcionesPedido(bodega()).propios.find(p => mismoArt(p, a)) : null;
+      return propio ? { ...l, articuloId: propio.id } : l;
+    })) };
+  }
+
+
   /* ---------- acciones: compras ---------- */
   let cotizaciones = [], extrasN = 0;
   /** La bodega que sale por defecto para un artículo nuevo: la última que escogió la persona (si es válida) y, si no, Riohacha. */
   const bodegaNuevaDefecto = () => leerMiBodega() || BODEGAS[0];
-  const MAX_EXTRA = 4, optionsHtml = (ops, v) => ops.map(([val, txt]) => `<option value="${esH(val)}"${val === v ? ' selected' : ''}>${esH(txt)}</option>`).join('');
+  const MAX_EXTRA = LIMITE_LINEAS - 1, optionsHtml = (ops, v) => ops.map(([val, txt]) => `<option value="${esH(val)}"${val === v ? ' selected' : ''}>${esH(txt)}</option>`).join('');
   const filaExtra = n => `<div class="linea-extra" data-n="${n}"><b>Artículo ${n + 2}</b>
     <div class="field"><label for="lxVa${n}">¿Va a la bodega?</label><select id="lxVa${n}" data-lx="va">${optionsHtml([['no', 'No va a la bodega'], ['si', 'Sí, va a la bodega']], 'no')}</select></div>
-    <div class="field" id="lxBox${n}" hidden><label for="lxArt${n}">¿Cuál artículo de la bodega?</label><select id="lxArt${n}" data-lx="art">${optionsHtml(opsArtCompra(), NUEVO_ART)}</select></div>
+    <div class="field" id="lxBox${n}" hidden><label for="lxArt${n}">¿Cuál artículo de la bodega?</label><select id="lxArt${n}" data-lx="art">${accion.menuCompra || optionsHtml(opsArtCompra(), NUEVO_ART)}</select></div>
     <div id="lxBodBox${n}" hidden><div class="field"><label for="lxBod${n}">¿En qué bodega va?</label><select id="lxBod${n}" data-lx="bod">${optionsHtml(BODEGAS.map(b => [b, b]), bodegaNuevaDefecto())}</select></div>
-      <div class="fields cols"><div class="field"><label for="lxUni${n}">Unidad del artículo nuevo</label><select id="lxUni${n}" data-lx="uni">${optionsHtml(UNIDADES.map(u => [u, u]), 'unidades')}</select></div>
-        <div class="field"><label for="lxCat${n}">Categoría</label><select id="lxCat${n}" data-lx="cat">${optionsHtml(CATEGORIAS.map(x => [x, x]), 'Otro')}</select></div></div></div>
+      <div class="field"><label for="lxCat${n}">Categoría</label><select id="lxCat${n}" data-lx="cat">${optionsHtml(CATEGORIAS.map(x => [x, x]), 'Otro')}</select></div></div>
+    <div class="field"><label for="lxUni${n}">Unidad</label><select id="lxUni${n}" data-lx="uni">${optionsHtml(UNIDADES.map(u => [u, u]), 'unidades')}</select></div>
     <div class="field"><label for="lxQue${n}">Qué se va a comprar</label><input id="lxQue${n}" data-lx="que" type="text" maxlength="100" autocomplete="off"></div>
-    <div class="fields cols"><div class="field"><label for="lxCant${n}">Cantidad</label><input id="lxCant${n}" data-lx="cant" type="number" inputmode="numeric" min="1" step="1" value="1"></div>
+    <div class="fields cols">${conCantidad('lxCant' + n, 1).replace('<input', '<input data-lx="cant"')}
       <div class="field"><label for="lxVal${n}">Valor total (pesos)</label><input id="lxVal${n}" data-lx="val" type="number" inputmode="numeric" min="0" step="1"></div></div>
     <button class="btn small ghost" type="button" data-accion="quitarLinea" data-n="${n}">Quitar este artículo</button></div>`;
+
+  function camposCompra(n) {
+    if (n < 0) return { va: 'acVa', art: 'acArt', que: 'acQue', cant: 'acCant', uni: 'acUni', cat: 'acCat', val: 'acValor', bod: 'acBodNuevo' };
+    return Object.fromEntries(['va', 'art', 'que', 'cant', 'uni', 'cat', 'val', 'bod'].map(k => [k, 'lx' + k[0].toUpperCase() + k.slice(1) + n]));
+  }
+  const filasCompra = () => [-1, ...Array.from($('acExtra').children, f => Number(f.dataset.n))];
+  const leerCompra = n => Object.fromEntries(Object.entries(camposCompra(n)).map(([k, id]) => [k, valor(id)]));
+  function llenarCompra(n, d) {
+    const ids = camposCompra(n);
+    if (!d) return;
+    for (const [k, id] of Object.entries(ids)) $(id).value = d[k] ?? '';
+    const b = n < 0 ? ['acArtBox', 'acBodNuevoBox'] : ['lxBox' + n, 'lxBodBox' + n];
+    $(b[0]).hidden = d.va !== 'si';
+    $(b[1]).hidden = d.va !== 'si' || d.art !== NUEVO_ART;
+  }
+  const compraDeArticulo = (a, n) => ({ va: 'si', art: a.id, que: a.nombre, cant: n, uni: a.unidad, cat: CATEGORIAS.includes(a.categoria) ? a.categoria : 'Otro', val: num(a.costo) * n, bod: bodegaDe(a) });
+  function cuentaCompra() {
+    const ls = filasCompra().map(leerCompra).map(l => ({ cantidad: num(l.cant), unidad: l.uni, valor: num(l.val) }));
+    $('f3Cuenta').textContent = resumenLineas(ls) + ' · ' + A().cop(ls.reduce((s, l) => s + l.valor, 0));
+  }
+  function agregarCompra(ls, borrarInicial = false) {
+    const filas = filasCompra();
+    const actuales = filas.map(leerCompra);
+    const entradas = new Map();
+    for (const { a, cantidad, nombre, unidad } of ls) {
+      const clave = a ? a.id : 'fuera:' + normNom(nombre) + ':' + unidad;
+      const previa = entradas.get(clave);
+      entradas.set(clave, { a, nombre, unidad, cantidad: cantidad + (previa?.cantidad || 0) });
+    }
+    const nuevas = [...entradas.values()].filter(l => !l.a || !actuales.some(x => x.va === 'si' && x.art === l.a.id)).length;
+    const vacia = borrarInicial && filas.length === 1 && !actuales[0].que && !actuales[0].val;
+    if (filas.length + nuevas - Number(vacia) > LIMITE_LINEAS) return fallar('Una compra puede llevar hasta 100 artículos.');
+    if ([...entradas.values()].some(l => l.cantidad + num(actuales.find(x => x.va === 'si' && x.art === l.a?.id)?.cant) > 99999)) return fallar('Solo puedes comprar hasta 99.999 unidades por línea.');
+    let inicial = vacia;
+    for (const { a, cantidad, nombre, unidad } of entradas.values()) {
+      const i = a ? actuales.findIndex(x => x.va === 'si' && x.art === a.id) : -1;
+      if (i >= 0) {
+        const d = actuales[i];
+        llenarCompra(filas[i], { ...d, cant: num(d.cant) + cantidad, val: num(d.val) + num(a.costo) * cantidad });
+      } else {
+        const n = inicial ? -1 : masLinea(false);
+        inicial = false;
+        llenarCompra(n, a ? compraDeArticulo(a, cantidad) : { va: 'no', art: NUEVO_ART, que: nombre, cant: cantidad, uni: unidad || 'unidades', cat: 'Otro', bod: bodegaNuevaDefecto() });
+      }
+    }
+    cuentaCompra();
+    return true;
+  }
+
+
   /** `solId`: el pedido de material del que nace esta compra (queda guardado en la compra como `solicitudId`). */
-  function pedirCompra(artId, cantSug, otros, solId) {
+  function pedirCompra(artId, cantSug, otros, solId, faltantes) {
     const a = artId ? artPorId(artId) : null;
     const origen = solId ? D().solicitudes.find(s => s.id === solId) : undefined;
     const sug = cantSug || (a ? Math.max(1, num(a.maximo) - num(a.cantidad)) : 1);
     const general = esGerenteGeneral(), aut = autorizadorDe({ pideRol: persona().rol, estado: 'pedido' }), monto = A().montoGerente(), quienAut = aut === 'gerente' ? 'el Gerente general' : nombreRol(aut);
     cotizaciones = []; extrasN = 0;
+    let borrador;
     abrirAccion({
+      proyectoFijo: !!faltantes,
       titulo: hagoCompras() ? 'Hacer una compra' : 'Pedir una compra',
       sub: general ? `Como Gerente general no necesitas que nadie la autorice: queda autorizada y le llega el aviso a ${nombreRol('compras')} para comprarla.`
         : hagoCompras() ? `Escribe qué vas a comprar. Antes de comprar, ${quienAut} la autoriza (le llega el aviso)${aut === 'coordina' ? `; si vale más de ${A().cop(monto)}, después la autoriza el Gerente general` : ''}.`
         : `Escribe qué se va a comprar. Le llega el aviso a ${quienAut} para que la autorice${aut === 'coordina' ? `; si vale más de ${A().cop(monto)}, después la autoriza el Gerente general` : ''}.`,
-      campos: campoSel('acVa', '¿Va a la bodega?', [['no', 'No va a la bodega: se entrega a quien la pide'], ['si', 'Sí, va a la bodega: se suma a un artículo']], a ? 'si' : 'no') +
+      campos: (faltantes ? campoSel('acProy', 'Proyecto del pedido', [[origen.proyectoId || '', nombreProyecto(origen) || 'Oficina']], origen.proyectoId || '') : elegirProyecto('acProy', origen)) + avisoBorrador + campoSel('f3BodCompra', 'Bodega para buscar', BODEGAS.map(b => [b, b]), origen ? bodegaSol(origen) : a ? bodegaDe(a) : bodegaNuevaDefecto()) + panelPegar + barraLineas + '<div class="linea-extra f3-compra">' + campoSel('acVa', '¿Va a la bodega?', [['no', 'No va a la bodega: se entrega a quien la pide'], ['si', 'Sí, va a la bodega: se suma a un artículo']], a ? 'si' : 'no') +
         `<div id="acArtBox"${a ? '' : ' hidden'}>${campoSel('acArt', '¿Cuál artículo de la bodega?', opsArtCompra(), a ? a.id : NUEVO_ART)}<span class="meta">Escoge «Artículo nuevo» si todavía no está en la bodega: se crea cuando se reciba la compra.</span>
           <div id="acBodNuevoBox"${a ? ' hidden' : ''}>${campoSel('acBodNuevo', '¿En qué bodega va?', BODEGAS.map(b => [b, b]), bodegaNuevaDefecto())}</div></div>` +
         campoTxt('acQue', 'Qué se va a comprar', a ? a.nombre : '', 'Ej: botas de seguridad talla 40', 100) +
-        `<div class="fields cols">${campoNum('acCant', 'Cantidad', sug, 1, 99999)}${campoSel('acUni', 'Unidad', UNIDADES.map(u => [u, u]), a ? a.unidad : 'unidades')}</div>` +
+        `<div class="fields cols">${conCantidad('acCant', sug)}${campoSel('acUni', 'Unidad', UNIDADES.map(u => [u, u]), a ? a.unidad : 'unidades')}</div>` +
         `<div class="fields cols">${campoSel('acCat', 'Categoría', CATEGORIAS.map(x => [x, x]), a && CATEGORIAS.includes(a.categoria) ? a.categoria : 'Otro')}${campoNum('acValor', 'Valor total de este artículo (pesos)', a ? num(a.costo) * sug : '', 0, null)}</div>` +
-        `<div id="acExtra"></div><div class="row"><button class="btn small ghost" type="button" data-accion="masLinea">${window.ico('mas')}Agregar otro artículo a esta compra</button></div>` +
+        botonFila('Quitar este artículo', 'data-accion="quitarCompraInicial"') + '</div><div id="acExtra"></div>' +
         campoProv('acProvSug', 'A quién se le va a comprar (opcional)', a ? a.proveedor : '', 'Ej: Ferretería El Faro', 80) +
         campoTxt('acPara', 'Para qué', a ? 'Reponer la bodega' : '', 'Ej: para la cuadrilla de campo', 140) +
-        elegirProyecto('acProy', origen) + '<p class="meta">Si el proyecto tiene coordinador, Compras cotiza y el proyecto confirma antes de autorizar.</p>' +
+        '<p class="meta">Si el proyecto tiene coordinador, Compras cotiza y el proyecto confirma antes de autorizar.</p>' +
         `<div class="field"><span class="lbl">Cotizaciones (opcional, hasta 3 fotos)</span><label class="btn foto-btn"><span data-ico="camara"></span><span id="acCotTxt">Adjuntar fotos de cotizaciones</span><input id="acCot" class="archivo-oculto" type="file" accept="image/*" multiple></label><div id="acCotVer" class="cot-mini"></div></div>`,
       primario: hagoCompras() ? 'Enviar para autorizar' : 'Pedir la compra', icono: 'enviar',
       listo: general ? `Listo: compra autorizada. Le llegó el aviso a ${nombreRol('compras')} para comprarla.` : hagoCompras() ? `Listo: le llegó el aviso a ${quienAut}. Cuando la autorice, haces la compra y la registras.` : `Listo: compra pedida. Le llegó el aviso a ${quienAut} para autorizarla.`,
       ops: () => {
+        if (!borrador.listo()) return false;
         const nuevoP = valor('acVa') === 'si' && valor('acArt') === NUEVO_ART, art = valor('acVa') === 'si' ? artPorId(valor('acArt')) : null, n = entero('acCant'), v = entero('acValor');
         if (!valor('acQue')) return fallar('Escribe qué se va a comprar.', 'acQue');
-        if (!(n > 0)) return fallar('Escribe una cantidad entera mayor que 0.', 'acCant');
-        if (!(v > 0)) return fallar('Escribe el valor de este artículo en pesos, sin puntos ni comas.', 'acValor');
+        if (!(n > 0 && n <= 99999)) return fallar('Escribe una cantidad entera entre 1 y 99.999.', 'acCant');
+        if (!Number.isSafeInteger(v) || v <= 0) return fallar('Escribe el valor de este artículo en pesos, sin puntos ni comas.', 'acValor');
         if (!valor('acPara')) return fallar('Escribe para qué es la compra.', 'acPara');
         if (nuevoP && !BODEGAS.includes(valor('acBodNuevo'))) return fallar('Escoge en qué bodega va el artículo nuevo.', 'acBodNuevo');
         const lineas = [nuevoP ? { que: valor('acQue'), cantidad: n, unidad: valor('acUni'), valor: v, articuloId: '', bodega: valor('acBodNuevo'), nuevo: true, categoria: valor('acCat') }
@@ -1953,11 +2222,11 @@
         for (const f of document.querySelectorAll('#acExtra .linea-extra')) {
           const g = k => f.querySelector(`[data-lx="${k}"]`), q = g('que').value.trim(), c = Number(g('cant').value), val = Number(g('val').value), nv = g('va').value === 'si' && g('art').value === NUEVO_ART, ar = g('va').value === 'si' ? artPorId(g('art').value) : null;
           if (!q) return fallar('Escribe qué se va a comprar en cada artículo que agregaste.', g('que').id);
-          if (!(Number.isInteger(c) && c > 0)) return fallar('La cantidad de cada artículo debe ser un número entero mayor que 0.', g('cant').id);
-          if (!(Number.isInteger(val) && val > 0)) return fallar('Escribe el valor total de cada artículo en pesos, sin puntos ni comas.', g('val').id);
+          if (!(Number.isInteger(c) && c > 0 && c <= 99999)) return fallar('La cantidad de cada artículo debe ser un número entero mayor que 0.', g('cant').id);
+          if (!(Number.isSafeInteger(val) && val > 0)) return fallar('Escribe el valor total de cada artículo en pesos, sin puntos ni comas.', g('val').id);
           if (nv && !BODEGAS.includes(g('bod').value)) return fallar('Escoge en qué bodega va cada artículo nuevo.', g('bod').id);
           lineas.push(nv ? { que: q, cantidad: c, unidad: g('uni').value, valor: val, articuloId: '', bodega: g('bod').value, nuevo: true, categoria: g('cat').value }
-            : { que: q, cantidad: c, unidad: ar ? ar.unidad : 'unidades', valor: val, articuloId: ar ? ar.id : '', bodega: ar ? bodegaDe(ar) : '' });
+            : { que: q, cantidad: c, unidad: ar ? ar.unidad : g('uni').value, valor: val, articuloId: ar ? ar.id : '', bodega: ar ? bodegaDe(ar) : '' });
           focos.push(g('art').id);
         }
         // Un artículo nuevo no puede ser uno que ya está en esa bodega (mismo nombre y unidad) ni estar dos veces en la compra.
@@ -1970,10 +2239,10 @@
         }
         const repetida = lineas.find((l, i) => l.articuloId && lineas.findIndex(x => x.articuloId === l.articuloId) !== i);
         if (repetida) return fallar(`El artículo «${repetida.que}» está dos veces en esta compra.`, 'acQue');
-        const abierta = lineas.find(l => l.articuloId && compraAbierta(l.articuloId));
+        const abierta = !faltantes && lineas.find(l => l.articuloId && compraAbierta(l.articuloId));
         if (abierta) return fallar(`Ya hay una compra en curso de ${abierta.que}. Revísala en Compras.`, 'acArt');
         const unico = lineas.length === 1, total = lineas.reduce((x, l) => x + l.valor, 0);
-        const { proyectoId, proyecto } = datosProyecto('acProy', origen), resumenTxt = unico ? valor('acQue') : `${valor('acQue')} y ${lineas.length - 1} más`;
+        const { proyectoId, proyecto } = faltantes ? { proyectoId: origen.proyectoId || '', proyecto: origen.proyecto || '' } : datosProyecto('acProy', origen), resumenTxt = unico ? valor('acQue') : `${valor('acQue')} y ${lineas.length - 1} más`;
         const requiere = !!responsable({ proyectoId });
         if (requiere) accion.listo = 'Compra pedida. Compras debe cotizarla para que el proyecto confirme.';
         const doc = Object.assign({ que: resumenTxt, cantidad: unico ? n : lineas.reduce((x, l) => x + l.cantidad, 0), unidad: unico ? valor('acUni') : 'artículos', categoria: valor('acCat'), valorAprox: total,
@@ -1985,21 +2254,46 @@
         if (general && requiere) doc.pideGeneral = true;
         doc.historial = [{ fecha: ahora(), texto: solId ? 'Pidió la compra para un pedido de material' : 'Pidió la compra', por: persona().nombre }];
         if (general && !requiere) { doc.autorizaCorreo = window.nube.correo(); doc.historial.push({ fecha: ahora(), texto: 'Autorizó la compra (Gerente general: lo que pide no necesita autorización)', por: persona().nombre }); }
-        return [['set', 'compras', window.nube.idNuevo('co'), doc],
+        if (!Number.isSafeInteger(total)) return fallar('El total de la compra es demasiado grande.');
+        const id = faltantes ? 'co-falta-' + solId : borrador.id();
+        accion.control = { col: 'compras', id, crear: true };
+        return [['set', 'compras', id, doc],
           requiere ? aviso('compras', 'Compra por cotizar', proyecto + ' · ' + resumenTxt, true)
             : general ? aviso('compras', 'Compra autorizada: hay que comprar', `${persona().nombre} autorizó comprar ${resumenTxt} por ${A().cop(total)}.`)
             : aviso(ROL_DE[aut], 'Compra por autorizar', `${persona().nombre} pide comprar ${resumenTxt} por ${A().cop(total)}.`)];
-      }
+      },
+      alGuardar: () => borrador.borrar()
     });
-    // «Pedir todo lo bajo»: el primer artículo va en la línea de arriba y los demás en líneas extra, ya con su cantidad y su valor.
-    if (otros && otros.length) {
-      $('acProvSug').value = '';
-      otros.slice(0, MAX_EXTRA).forEach(x => {
-        masLinea();
-        const k = extrasN - 1, n = Math.max(1, num(x.maximo) - num(x.cantidad));
-        $('lxVa' + k).value = 'si'; $('lxBox' + k).hidden = false; $('lxArt' + k).value = x.id; $('lxQue' + k).value = x.nombre; $('lxCant' + k).value = n; $('lxVal' + k).value = num(x.costo) * n;
-      });
+    accion.menuCompra = optionsHtml(opsArtCompra(), NUEVO_ART);
+    const reponer = otros?.slice(0, MAX_EXTRA).map(a => ({ a, cantidad: Math.max(1, num(a.maximo) - num(a.cantidad)) })) || [];
+    if (reponer.length) { $('acProvSug').value = ''; agregarCompra(reponer); }
+    if (faltantes) {
+      agregarCompra(faltantes, true);
+      $('acPara').value = recorta('Completar el pedido: ' + origen.paraQue, 140);
     }
+    const leer = () => ({ lineas: filasCompra().map(leerCompra), para: valor('acPara'), proveedor: valor('acProvSug'), bodega: valor('f3BodCompra'), cotizaciones });
+    const inicial = leer();
+    const restaurar = d => {
+      $('acExtra').replaceChildren();
+      extrasN = 0;
+      d.lineas.forEach((l, i) => llenarCompra(i ? masLinea(false) : -1, l));
+      $('acPara').value = d.para;
+      $('acProvSug').value = d.proveedor;
+      $('f3BodCompra').value = d.bodega;
+      cotizaciones = d.cotizaciones || [];
+      pintarCotizaciones();
+      cuentaCompra();
+      ordenarArticulosCompra(d.bodega);
+    };
+    borrador = conectarBorrador(faltantes ? 'co-falta-' + solId : 'co', leer, restaurar, () => restaurar(inicial), () => valor('acProy'));
+    accion.guardarBorrador = () => { cuentaCompra(); borrador.guardar(); };
+    $('acCampos').oninput = e => { if (!e.target.closest('.f3-panel')) accion.guardarBorrador(); };
+    $('acCampos').onchange = e => {
+      if (e.target.id === 'f3BodCompra') ordenarArticulosCompra(e.target.value);
+      if (!e.target.closest('.f3-panel')) accion.guardarBorrador();
+    };
+    conectarPegar(() => valor('f3BodCompra'), ls => { if (!agregarCompra(ls, true)) return false; borrador.guardar(); return true; }, true);
+    cuentaCompra();
     // Al escoger un artículo de bodega se llenan solos el nombre, la unidad, la categoría y el valor.
     // Con «Artículo nuevo» no se llena nada: se pregunta en qué bodega se va a crear.
     const verBodNuevo = () => { $('acBodNuevoBox').hidden = valor('acArt') !== NUEVO_ART; };
@@ -2013,6 +2307,19 @@
       if (!valor('acProvSug')) $('acProvSug').value = x.proveedor || '';
     }
     prepararCotizaciones();
+    ordenarArticulosCompra(valor('f3BodCompra'));
+  }
+  function ordenarArticulosCompra(bod) {
+    accion.menuCompra = optionsHtml(opsArtCompra(bod), NUEVO_ART);
+    $('acCampos').querySelectorAll('#acArt, [data-lx="art"]').forEach(sel => {
+      const id = sel.value;
+      sel.innerHTML = accion.menuCompra;
+      sel.value = id;
+    });
+  }
+  function pintarCotizaciones() {
+    $('acCotVer').innerHTML = cotizaciones.map((c, i) => '<img src="' + esH(c) + '" alt="Cotización ' + (i + 1) + '">').join('');
+    $('acCotTxt').textContent = cotizaciones.length ? 'Cambiar fotos (' + cotizaciones.length + ')' : 'Adjuntar fotos de cotizaciones';
   }
   function prepararCotizaciones() {
     $('acCot').addEventListener('change', async e => {
@@ -2021,14 +2328,13 @@
       preparando++; if ($('acPrimario')) $('acPrimario').disabled = true;
       try {
         cotizaciones = await Promise.all(fs.map(f => leerFoto(f, 1000, 110000)));
-        $('acCotVer').innerHTML = cotizaciones.map((c, i) => `<img src="${esH(c)}" alt="Cotización ${i + 1}">`).join('');
-        $('acCotTxt').textContent = `Cambiar fotos (${cotizaciones.length})`; $('acErr').hidden = true;
+        pintarCotizaciones(); $('acErr').hidden = true; accion.guardarBorrador?.();
       } catch (er) { cotizaciones = []; $('acCotVer').innerHTML = ''; $('acCotTxt').textContent = 'Adjuntar fotos de cotizaciones'; fallar(er.message === 'grande' ? 'Una foto es muy pesada. Toma otra más de cerca.' : 'Ese archivo no es una foto. Escoge imágenes.'); }
       finally { preparando = Math.max(0, preparando - 1); if (!preparando && !guardando && $('acPrimario')) $('acPrimario').disabled = false; }
     });
   }
   // Agregar o quitar artículos extra de una compra (hasta 5 en total).
-  /** Una sola compra con todo lo agotado o bajo del mínimo (lo más urgente primero, hasta 5 artículos). */
+  /** Una sola compra con todo lo agotado o bajo del mínimo (lo más urgente primero, hasta 100 artículos). */
   function pedirBajo() {
     const bajos = tareas().filter(t => t.tipo === 'pedir').map(t => t.art);
     if (!bajos.length) return null;
@@ -2037,13 +2343,26 @@
     if (bajos.length > lote.length) A().toast(`Hay ${bajos.length} artículos por reponer: en esta compra van los ${lote.length} más urgentes. Después haces otra con el resto.`);
     return true;
   }
-  function masLinea() {
+  function masLinea(avisar = true) {
     const cont = $('acExtra'); if (!cont) return;
-    if (cont.querySelectorAll('.linea-extra').length >= MAX_EXTRA) { A().toast('Una compra lleva hasta 5 artículos. Haz otra compra para los demás.'); return; }
-    cont.insertAdjacentHTML('beforeend', filaExtra(extrasN++));
-    window.llenarIconos(cont);
+    if (cont.querySelectorAll('.linea-extra').length >= MAX_EXTRA) { A().toast('Una compra lleva hasta 100 artículos.'); return; }
+    const n = extrasN++;
+    cont.insertAdjacentHTML('beforeend', filaExtra(n));
+    if (avisar) { accion.guardarBorrador?.(); $(camposCompra(n).que).focus(); }
+    return n;
   }
-  function quitarLinea(n) { const f = document.querySelector(`#acExtra .linea-extra[data-n="${n}"]`); if (f) f.remove(); }
+  function quitarCompraInicial() {
+    const siguiente = filasCompra()[1];
+    if (siguiente != null) {
+      llenarCompra(-1, leerCompra(siguiente));
+      quitarLinea(siguiente);
+    } else {
+      llenarCompra(-1, { va: 'no', art: NUEVO_ART, cant: 1, uni: 'unidades', cat: 'Otro', bod: bodegaNuevaDefecto() });
+      accion.guardarBorrador();
+      $('acQue').focus();
+    }
+  }
+  function quitarLinea(n) { const f = document.querySelector(`#acExtra .linea-extra[data-n="${n}"]`); if (f) { f.remove(); accion.guardarBorrador?.(); $('f3Agregar').focus(); } }
 
   /** Último precio pagado por un artículo (el mismo artículo o el mismo nombre y unidad), para que quien autoriza compare.
       También cuenta lo comprado en compras de varias líneas: lo pagado se reparte entre las líneas según lo que valía cada una al pedirla. */
@@ -2068,12 +2387,12 @@
       const a = l.articuloId ? artPorId(l.articuloId) : null, ult = ultimoPrecio(l), cada = num(l.cantidad) > 0 ? Math.round(num(l.valor) / num(l.cantidad)) : 0;
       const sube = ult && ult.cada > 0 && cada > ult.cada * 1.1;
       return `<tr><td><b>${esH(l.que)}</b>${bodegaLinea(l) ? `<span class="docs">${pillBod(bodegaLinea(l))}</span>` : ''}${a ? (a._hay ? '' : `<span class="meta">En bodega hay ${esH(cantTxt(a.cantidad, a.unidad))}</span>`) : esNueva(l) ? `<span class="meta">${esH(c.estado === 'recibido' ? `Artículo nuevo de la bodega de ${l.bodega}` : `Artículo nuevo: se crea en la bodega de ${l.bodega} al recibirla`)}</span>` : '<span class="meta">No va a bodega</span>'}${ult ? `<span class="meta${sube ? ' err-txt' : ''}">Último precio pagado: ${esH(cop(ult.cada))} c/u${ult.proveedor ? ' en ' + esH(ult.proveedor) : ''}${ult.fecha ? ', ' + esH(App.fechaCorta(ult.fecha)) : ''}${sube ? ' (ahora piden más)' : ''}</span>` : ''}</td>
-        <td>${esH(String(num(l.cantidad)))} ${esH(l.unidad || '')}</td><td>${esH(cop(cada))}</td><td>${esH(cop(l.valor))}</td></tr>`;
+        <td>${esH(cantTxt(l.cantidad, l.unidad))}</td><td>${esH(cop(cada))}</td><td>${esH(cop(l.valor))}</td></tr>`;
     }).join('');
     const cots = Array.isArray(c.cotizaciones) ? c.cotizaciones.filter(x => /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(typeof x === 'string' ? x : '')) : [];
     const tabla = `<table class="lineas-tabla"><thead><tr><th>Qué</th><th>Cantidad</th><th>Cada uno</th><th>Total</th></tr></thead><tbody>${filas}</tbody>
       <tfoot><tr><td colspan="3"><b>Total aprox.</b></td><td><b>${esH(cop(totalLineas(c)))}</b></td></tr></tfoot></table>`;
-    return `${tablaPropia || tabla}
+    return `${avisoTotal(c)}${tablaPropia || tabla}
       <dl class="datos"><dt>Pidió</dt><dd>${esH(c.pide)}${c.fechaPedido ? ' el ' + esH(App.fechaCorta(c.fechaPedido)) : ''}</dd><dt>Para qué</dt><dd>${esH(c.paraQue)}</dd>
         ${c.proveedorSug ? `<dt>A quién se le compra</dt><dd>${esH(c.proveedorSug)}</dd>` : ''}
         ${conMonto ? `<dt>Monto del Gerente</dt><dd>${esH(cop(App.montoGerente()))}: si la compra vale más de eso, también la autoriza el Gerente general</dd>` : ''}</dl>
@@ -2086,6 +2405,7 @@
     const App = A(), cop = App.cop, lineas = lineasDe(c), pagado = num(c.valorReal), recibida = c.estado === 'recibido';
     const suma = lineas.reduce((s, l) => s + num(l.valor), 0), factor = pagado > 0 && suma > 0 ? pagado / suma : 1;
     const movs = D().movimientos.filter(m => m.compraId === c.id && m.motivo === 'compra');
+    const recepcion = new Map((c.recepcion || []).map(l => [l.i, l]));
     const aviso = txt => `<span class="err-txt">${window.ico('aviso')} ${esH(txt)}</span>`;
     let faltaron = 0;
     const filas = lineas.map((l, idx) => {
@@ -2093,7 +2413,7 @@
       const mas = num(l.valor) > 0 && pag > num(l.valor) * 1.1;
       let rec;
       if (!recibida) rec = '<span class="meta">Falta recibir</span>';
-      else if (!vaABodega(l)) rec =`<span class="meta">No va a bodega${c.entregadoA ? ': se entregó a ' + esH(c.entregadoA) : ''}</span>`;
+      else if (!vaABodega(l)) rec = `<span class="meta">${recepcion.has(idx) ? esH(cantTxt(recepcion.get(idx).cantidad, l.unidad)) + ' · ' : ''}No va a bodega${c.entregadoA ? ': se entregó a ' + esH(c.entregadoA) : ''}</span>`;
       else if (!veMovs()) rec = '<span class="meta">—</span>';
       else {
         // Lo que llegó a otra bodega también cuenta: ese movimiento guarda el artículo pedido (lineaArticuloId).
@@ -2101,14 +2421,14 @@
         const llego = delas.reduce((s, m) => s + cantidadDeLinea(m, idx), 0), ped = bodegaLinea(l);
         const otras = Array.from(new Set(delas.map(bodegaMov).filter(b => b && b !== ped)));
         if (llego < num(l.cantidad)) faltaron++;
-        rec = `${esH(String(llego))} ${esH(l.unidad || '')}${otras.length ? `<span class="meta">${esH('llegó a ' + otras.join(' y '))}</span>` : ''}${llego < num(l.cantidad) ? `<br>${aviso(`faltan ${num(l.cantidad) - llego}`)}` : ''}`;
+        rec = `${esH(cantTxt(llego, l.unidad))}${otras.length ? `<span class="meta">${esH('llegó a ' + otras.join(' y '))}</span>` : ''}${llego < num(l.cantidad) ? `<br>${aviso(`faltan ${num(l.cantidad) - llego}`)}` : ''}`;
       }
-      return `<tr><td><b>${esH(l.que)}</b>${bodegaLinea(l) ? `<span class="docs">${pillBod(bodegaLinea(l))}</span>` : ''}</td><td>${esH(String(num(l.cantidad)))} ${esH(l.unidad || '')}<span class="meta">${esH(cop(l.valor))}</span></td>
+      return `<tr><td><b>${esH(l.que)}</b>${bodegaLinea(l) ? `<span class="docs">${pillBod(bodegaLinea(l))}</span>` : ''}</td><td>${esH(cantTxt(l.cantidad, l.unidad))}<span class="meta">${esH(cop(l.valor))}</span></td>
         <td>${esH(cop(pag))}${mas ? `<br>${aviso(`+${Math.round((pag / num(l.valor) - 1) * 100)} %`)}` : ''}</td><td>${rec}</td></tr>`;
     }).join('');
     const sobre = sobrecosto(c);
     return `<table class="lineas-tabla cuadro-compra"><thead><tr><th>Qué</th><th>Autorizado</th><th>Pagado</th><th>Recibido</th></tr></thead><tbody>${filas}</tbody>
-      <tfoot><tr><td><b>Total aprox.</b></td><td><b>${esH(cop(c.valorAprox))}</b></td><td><b>${esH(cop(c.valorReal))}</b>${sobre ? `<br>${aviso(`+${sobre.pct} %`)}` : ''}</td><td>${faltaron ? aviso(faltaron === 1 ? 'llegó menos en 1 artículo' : `llegó menos en ${faltaron} artículos`) : ''}</td></tr></tfoot></table>
+      <tfoot><tr><td><b>Total aprox.</b></td><td><b>${esH(cop(totalLineas(c)))}</b></td><td><b>${esH(cop(c.valorReal))}</b>${sobre ? `<br>${aviso(`+${sobre.pct} %`)}` : ''}</td><td>${faltaron ? aviso(faltaron === 1 ? 'llegó menos en 1 artículo' : `llegó menos en ${faltaron} artículos`) : ''}</td></tr></tfoot></table>
       <p class="meta">Lo pagado se anota por toda la compra; por artículo se reparte según lo que valía cada uno al pedirlo.</p>`;
   }
 
@@ -2128,8 +2448,8 @@
         <dt>PROVEEDOR:</dt><dd>${esH(c.proveedor || c.proveedorSug || 'Por definir')}${provOrden && provOrden.nit ? esH(` (NIT ${provOrden.nit})`) : ''}</dd><dt>PARA:</dt><dd>${esH(c.paraQue || '')}</dd>
         <dt>ENTREGAR EN:</dt><dd>${esH(entregarEn)}</dd></dl>
       <table class="acta-tabla"><thead><tr><th>ARTÍCULO</th><th>CANTIDAD</th><th>UNIDAD</th><th>VALOR APROX.</th></tr></thead>
-        <tbody>${lineas.map(l => `<tr class="llena"><td>${esH(l.que)}${variasBod ? esH(` (${bodegaLinea(l) || 'No va a bodega'})`) : ''}</td><td>${esH(String(num(l.cantidad)))}</td><td>${esH(l.unidad || '')}</td><td>${esH(cop(l.valor))}</td></tr>`).join('')}</tbody>
-        <tfoot><tr><td colspan="3"><b>TOTAL APROX.</b></td><td><b>${esH(cop(c.valorAprox))}</b></td></tr></tfoot></table>
+        <tbody>${lineas.map(l => `<tr class="llena"><td>${esH(l.que)}${variasBod ? esH(` (${bodegaLinea(l) || 'No va a bodega'})`) : ''}</td><td>${esH(String(num(l.cantidad)))}</td><td>${esH(num(l.cantidad) === 1 ? SINGULAR[l.unidad] || l.unidad || '' : l.unidad || '')}</td><td>${esH(cop(l.valor))}</td></tr>`).join('')}</tbody>
+        <tfoot><tr><td colspan="3"><b>TOTAL APROX.</b></td><td><b>${esH(cop(totalLineas(c)))}</b></td></tr></tfoot></table>
       <dl class="acta-datos"><dt>PIDIÓ:</dt><dd>${esH(c.pide || '')}</dd><dt>AUTORIZÓ:</dt><dd>${esH(quien.join(' y '))}</dd></dl>
       <p class="acta-pie">Orden ${esH(numero)} · Documento de prueba: no es una orden de compra real.</p>
     </article>`;
@@ -2144,7 +2464,11 @@
   }
 
   const totalLineas = c => lineasDe(c).reduce((s, l) => s + Number(l.valor), 0);
-  const cuadra = c => Number.isSafeInteger(c.valorAprox) && totalLineas(c) === c.valorAprox;
+  const cuadra = c => Number.isSafeInteger(c.valorAprox)
+    && (!Array.isArray(c.lineas) || !c.lineas.length || (c.lineas.length <= LIMITE_LINEAS && c.lineas.length === lineasDe(c).length))
+    && lineasDe(c).every(l => Number.isSafeInteger(l.valor) && l.valor >= 0) && totalLineas(c) === c.valorAprox;
+  const avisoTotal = c => cuadra(c) ? '' : '<p class="err-txt" role="alert">El total guardado (' + esH(A().cop(c.valorAprox))
+    + ') no coincide con las líneas (' + esH(A().cop(totalLineas(c))) + '). Pide a Compras que revise la cotización.</p>';
   const puedeCotizar = c => hagoCompras() && responsable(c) && ['pedido', 'por-gerente', 'autorizado'].includes(c.estado);
   const sigueIgual = c => {
     const actual = D().compras.find(x => x.id === c.id);
@@ -2178,7 +2502,7 @@
         if (!Number.isSafeInteger(total) || nuevas.some(l => !l.que || !(l.valor > 0))) return fallar('Revisa el artículo y su valor en pesos en cada línea.');
         if (nuevas.some((l, i) => l.articuloId && nuevas.findIndex(x => x.articuloId === l.articuloId) !== i)) return fallar('Hay un artículo repetido.');
         const cambio = nuevas.some((l, i) => l.que !== lineas[i].que || l.articuloId !== lineas[i].articuloId);
-        const confirmar = !c.lineas?.length || cambio || c.confirmaCorreo !== responsable(c) || !(c.totalConfirmado > 0) || total * 10 > c.totalConfirmado * 11;
+        const confirmar = !c.lineas?.length || cambio || (nuevas.length > 5 && nuevas.some((l, i) => l.valor !== lineas[i].valor)) || c.confirmaCorreo !== responsable(c) || !(c.totalConfirmado > 0) || total * 10 > c.totalConfirmado * 11;
         const escalar = c.estado === 'autorizado' && total > A().montoGerente() && c.valorAprox <= A().montoGerente();
         const primero = nuevas[0], que = primero.que + (nuevas.length > 1 ? ' y ' + (nuevas.length - 1) + ' más' : '');
         const cambios = { estado: confirmar ? 'por-proyecto' : escalar ? 'pedido' : c.estado,
@@ -2231,13 +2555,14 @@
   function autorizar(c) {
     const App = A(), monto = App.montoGerente(), segundo = c.estado === 'por-gerente';
     // La Coordinadora pasa al Gerente general lo que vale MÁS del monto (lo que pidió ella siempre lo decide el Gerente general, y él decide directo).
-    const pasaAlGerente = !segundo && esCoordinador() && num(c.valorAprox) > monto;
+    const pasaAlGerente = !segundo && esCoordinador() && totalLineas(c) > monto;
     abrirAccion({
       titulo: segundo ? 'Autorizar compra (segundo paso)' : 'Autorizar compra', sub: `${c.que}: aprox. ${App.cop(c.valorAprox)}.${segundo ? ` La Coordinadora ya la autorizó${c.autorizaJefe ? ' (' + c.autorizaJefe + ')' : ''}.` : ''}`,
       campos: detalleCompra(c, true) + (pasaAlGerente ? `<div class="aviso warn"><span>Vale más de ${esH(App.cop(monto))}: al autorizarla pasa al Gerente general, que la autoriza después. Aún no se puede comprar.</span></div>` : ''),
       primario: pasaAlGerente ? 'Autorizar y pasar al Gerente general' : 'Autorizar', icono: 'check', secundario: 'Rechazar',
       listo: pasaAlGerente ? 'Listo: autorizada. Le llegó el aviso al Gerente general para el segundo paso.' : `Listo: compra autorizada. Le llegó el aviso a ${nombreRol('compras')} para comprarla.`,
       ops: () => {
+        if (!sigueIgual(c)) return fallar('La compra cambió. Vuelve a abrirla.');
         if (esMiaLaCompra(c)) return fallar('No puedes autorizar una compra que pediste tú.');
         if (!cuadra(c)) return fallar('El total no coincide con las líneas. Pide a Compras que revise la cotización.');
         if (!puedoDecidir(c)) return fallar(`Esta compra la autoriza ${nombreRol(autorizadorDe(c))}.`);
@@ -2389,18 +2714,18 @@
     + `<span class="meta" id="${idSel}Ay"></span><div id="${idBox}" hidden>${campoTxt(idMotivo, esH('¿Por qué llegó a otra bodega?'), '', 'Ej: en ' + ped + ' ya no se necesita', 160)}<span class="meta">Lo verá quien pidió y queda en el registro.</span></div>`;
   /** Compra con varios artículos: se anota cuánto llegó de cada uno y a qué bodega; lo que va a bodega se suma solo. */
   function recibirVarios(c) {
-    const lineas = lineasDe(c);
+    const lineas = lineasDe(c), guardados = new Map((c.recepcion || []).map(l => [l.i, l]));
     if (lineas.some(l => l.articuloId && !artPorId(l.articuloId))) { A().toast('Un artículo de esta compra ya no existe en bodega.'); return; }
     const hayFuera = lineas.some(l => !vaABodega(l));
     const peds = lineas.map(l => (vaABodega(l) ? bodegaLinea(l) || bodegaDe(artDeLinea(l, c)) : ''));
     abrirAccion({
       titulo: 'Recibir la compra', sub: `${c.que}: comprada en ${c.proveedor || 'el proveedor'}. Escribe cuánto llegó de cada artículo y a qué bodega.`,
-      campos: lineas.map((l, i) => campoNum('rl' + i, esH(`Llegó: ${l.que} (compradas ${num(l.cantidad)})`), num(l.cantidad), 0, 99999, l.articuloId ? 'Se suma a la bodega.' : esNueva(l) ? 'Artículo nuevo: se crea en la bodega.' : 'No va a bodega.')
+      campos: lineas.map((l, i) => guardados.has(i) ? '<p class="meta">' + esH(l.que + ' · Ya guardado: ' + cantTxt(guardados.get(i).cantidad, l.unidad)) + '</p>' : campoNum('rl' + i, esH(`Llegó: ${l.que} (${cantTxt(l.cantidad, l.unidad)} en la compra)`), num(l.cantidad), 0, 99999, l.articuloId ? 'Se suma a la bodega.' : esNueva(l) ? 'Artículo nuevo: se crea en la bodega.' : 'No va a bodega.')
         + (vaABodega(l) ? campoLlegada('rb' + i, 'rbBox' + i, 'rm' + i, esH(`Llegó a la bodega: ${l.que}`), artDeLinea(l, c), peds[i]) : '')).join('') +
         (hayFuera ? campoTxt('acQuien', 'A quién se entregó lo que no va a bodega', c.pide, '', 60) : '') + campoTxt('acNota', 'Nota (opcional)', '', 'Ej: llegaron en buen estado', 160),
       primario: 'Recibir la compra', icono: 'caja', listo: 'Listo: compra recibida. Lo que va a bodega ya se sumó.',
       ops: () => {
-        const llegaron = lineas.map((l, i) => entero('rl' + i));
+        const llegaron = lineas.map((l, i) => guardados.get(i)?.cantidad ?? entero('rl' + i));
         if (llegaron.some(n => !(n >= 0))) return fallar('Escribe un número entero (0 o más) en cada artículo.');
         // Si en ninguna línea llegó nada, no se cierra la compra: seguiría «Falta recibir» en vez de quedar como recibida sin nada.
         if (llegaron.every(n => n === 0)) return fallar('No puedes cerrar la compra con 0 en todos los artículos. Si todavía no llegó nada, cierra esta hoja y vuelve cuando llegue.', 'rl0');
@@ -2410,19 +2735,19 @@
         if (hayFuera && !valor('acQuien')) return fallar('Escribe a quién se entregó lo que no va a bodega.', 'acQuien');
         // A qué bodega llegó cada línea (y el porqué si no es la pedida); solo lo que llegó de verdad (más de 0) lo pide.
         for (let i = 0; i < lineas.length; i++) {
-          if (!vaABodega(lineas[i]) || !(llegaron[i] > 0)) continue;
+          if (guardados.has(i) || !vaABodega(lineas[i]) || !(llegaron[i] > 0)) continue;
           const dest = valor('rb' + i);
           if (!BODEGAS.includes(dest)) return fallar('Escoge a qué bodega llegó cada artículo.', 'rb' + i);
           if (dest !== peds[i] && valor('rm' + i).length < 5) return fallar(`Escribe por qué «${lineas[i].que}» llegó a otra bodega (lo verá quien pidió y queda en el registro).`, 'rm' + i);
         }
-        const ops = [], faltan = [], donde = [], llegoA = [], creados = [], grupos = new Map();
+        const ops = [], lotesRecepcion = [], faltan = [], donde = [], llegoA = [], creados = [], grupos = new Map();
         // Lo pagado se reparte entre las líneas en proporción a lo que valía cada una al pedirla; cada unidad entra a ese precio.
         const suma = lineas.reduce((s, l) => s + num(l.valor), 0), pagado = num(c.valorReal), factor = pagado > 0 && suma > 0 ? pagado / suma : 1;
         // Las líneas que llegan al MISMO artículo de una bodega se juntan en una sola entrada (un solo movimiento por artículo).
         for (let i = 0; i < lineas.length; i++) {
           const l = lineas[i], n = llegaron[i], a = artDeLinea(l, c);
           if (n < num(l.cantidad)) faltan.push(`${l.que}: ${n} de ${num(l.cantidad)}`);
-          if (!a || n === 0) continue;
+          if (guardados.has(i) || !a || n === 0) continue;
           const dest = valor('rb' + i), otra = dest !== peds[i], motivoBod = otra ? valor('rm' + i) : '';
           const unit = num(l.valor) > 0 && num(l.cantidad) > 0 ? Math.round(num(l.valor) * factor / num(l.cantidad)) : num(a.costo);
           const k = claveLlegada(a, dest).clave;
@@ -2436,12 +2761,16 @@
           const r = entradaCompra(c, g.partes, g.dest, [valor('acNota'), ...g.partes.filter(p => p.n < num(p.l.cantidad)).map(p => g.partes.length > 1 ? `${p.l.que}: llegaron ${p.n} de ${num(p.l.cantidad)}` : `Llegaron ${p.n} de ${num(p.l.cantidad)}`), detalle].filter(Boolean).join('. '));
           if (r.error) return fallar(r.error, 'rb' + g.i);
           ops.push(...r.ops);
+          lotesRecepcion.push({ ops: r.ops, partes: g.partes.map(p => ({ i: p.i, cantidad: p.n, bodega: g.dest })) });
           const nuevos = g.partes.filter(p => p.a._nuevo);
           if (r.creado && nuevos.length) creados.push(`Artículo nuevo creado en la bodega de ${g.dest}: ${nuevos.map(p => p.l.que).join(', ')}`);
         }
         const nota = [valor('acNota'), faltan.length ? 'Llegó menos: ' + faltan.join('; ') : '', ...creados, ...donde.map(o => `${o.que} llegó a ${o.dest} (se pidió para ${o.ped}): ${sinPunto(o.motivo)}`)].filter(Boolean).join('. ');
         const aBod = llegoA.length ? ` a ${llegoA.length > 1 ? 'las bodegas' : 'la bodega'} de ${llegoA.join(' y ')}` : '';
-        return [['mezclar', 'compras', c.id, { estado: 'recibido', entregadoA: hayFuera ? valor('acQuien') : '', historial: paso(c, `Recibida${nota ? '. ' + nota : ''}`) }]].concat(ops,
+        const recepcion = lineas.map((l, i) => ({ i, cantidad: llegaron[i], bodega: guardados.get(i)?.bodega || (llegaron[i] && vaABodega(l) ? valor('rb' + i) : '') }));
+        const cierre = ['mezclar', 'compras', c.id, { estado: 'recibido', recepcion, entregadoA: hayFuera ? valor('acQuien') : '', historial: paso(c, 'Recibida' + (nota ? '. ' + nota : '')) }];
+        if (lineas.length > 5) accion.ejecutar = () => guardarRecepcion(c, lotesRecepcion, cierre);
+        return (accion.ejecutar ? [] : [cierre, ...ops]).concat(
           [avisarProyecto(c, 'Compra recibida', c.que), c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Llegó tu compra', recorta(`${c.que} ya llegó${aBod}.${creados.length ? ' ' + creados.map(x => sinPunto(x) + '.').join(' ') : ''}${donde.length ? ' ' + donde.map(o => `${o.que} se pidió para ${o.ped}: ${sinPunto(o.motivo)}.`).join(' ') : ''}`, 780)) : null],
           faltan.length ? [aviso('coordcompras', 'Llegó menos de lo comprado', `${c.que}. ${faltan.join('; ')}.`), autorizoGerente(c) ? aviso('gerente', 'Llegó menos de lo comprado', `${c.que}. ${faltan.join('; ')}.`) : null] : []);
       }
@@ -2457,6 +2786,22 @@
       sel.addEventListener('change', mostrar);
       if (a._nuevo) mostrar();
     });
+  }
+  async function guardarRecepcion(c, grupos, cierre) {
+    const recepcion = (c.recepcion || []).slice(), control = { col: 'compras', id: c.id, estado: 'comprado', avance: c.avance || 0 };
+    let hechos = 0;
+    try {
+      for (let i = 0; i < grupos.length; i += LOTE_INVENTARIO_F3) {
+        const lote = grupos.slice(i, i + LOTE_INVENTARIO_F3);
+        recepcion.push(...lote.flatMap(g => g.partes));
+        await guardarEscrituras(lote.flatMap(g => g.ops).concat([
+          ['mezclar', 'compras', c.id, { avance: control.avance + 1, recepcion: recepcion.slice() }]
+        ]), 5, control);
+        control.avance++;
+        hechos++;
+      }
+      await guardarEscrituras([cierre], 5, control);
+    } catch (e) { e.hechos = hechos; throw e; }
   }
   function recibirUno(c) {
     const l = lineasDe(c)[0], a = artDeLinea(l, c) || (c.articuloId ? artPorId(c.articuloId) : null);
@@ -2614,7 +2959,149 @@
   /* ---------- acciones: bodega ---------- */
   /** Entregar un pedido. La bodega que entrega se escoge («Sale de la bodega»): propone la que se pidió si alcanza; si no, la primera que alcanza y, si ninguna, la que más tiene.
       Si sale de una bodega distinta a la pedida, hay que escribir por qué (lo ve quien pidió y queda en el pedido y en el movimiento). `desdeId`: el artículo de la bodega que ya viene escogida. */
+
+  const lineasSolicitud = s => {
+    if (Array.isArray(s.lineas) && s.lineas.length) return s.lineas;
+    const parcial = /^Se entregaron (\d+) de (\d+)/.exec(s.motivo || '');
+    return [{
+      articuloId: s.articuloId || '', articulo: s.articulo, unidad: s.unidad || artPorId(s.articuloId)?.unidad || '',
+      cantidad: num(s.cantidad), entregado: s.estado === 'entregada' ? num(parcial?.[1] || s.cantidad) : 0,
+      estado: s.estado === 'entregada' ? parcial ? 'parcial' : 'entregada' : s.estado === 'rechazada' ? 'no' : 'pendiente',
+      motivo: s.motivo || '', bodegaSurte: s.bodegaSurte || ''
+    }];
+  };
+  const faltaSol = l => Math.max(0, num(l.cantidad) - num(l.entregado));
+  const pedidoAbierto = s => ['pendiente', 'parcial'].includes(s.estado);
+  const cantidadSolicitud = s => lineasSolicitud(s).length > 1 ? resumenLineas(lineasSolicitud(s)) : cantTxt(s.cantidad, lineasSolicitud(s)[0].unidad);
+  const puedeEntregar = () => esBodega() || esJefe();
+  const compraDeFaltantes = s => D().compras.find(c => c.id === 'co-falta-' + s.id);
+  const accionFaltantes = s => puedeEntregar() && !compraDeFaltantes(s) && lineasSolicitud(s).some(l => faltaSol(l) && (l.estado === 'no' || l.estado === 'parcial'))
+    ? boton('comprarfalta', 'Pedir compra de lo que falta', 'carrito', ' data-id="' + esH(s.id) + '"', 'small ghost') : '';
+  function comprarFaltantes(s) {
+    if (!puedeEntregar() || compraDeFaltantes(s)) return null;
+    const ls = lineasSolicitud(s).filter(l => faltaSol(l) && (l.estado === 'no' || l.estado === 'parcial'));
+    const faltantes = ls.map(l => ({ a: artPorId(l.articuloId), cantidad: faltaSol(l) }));
+    if (!faltantes.length || faltantes.some(l => !l.a)) return fallar('Revisa los artículos faltantes en el catálogo de Bodega.');
+    return pedirCompra('', 0, null, s.id, faltantes);
+  }
+
+  function tablaSolicitud(s) {
+    const estados = { pendiente: 'Pendiente', entregada: 'Entregada', parcial: 'Parcial', no: 'No hay' };
+    return `<table class="tabla"><thead><tr><th>Artículo</th><th>Pedido</th><th>Entregado</th><th>Estado</th></tr></thead><tbody>${lineasSolicitud(s).map(l =>
+      `<tr><td>${esH(l.articulo)}${l.nota ? '<br>' + esH(l.nota) : ''}</td><td>${esH(cantTxt(l.cantidad, l.unidad))}</td><td>${esH(cantTxt(l.entregado, l.unidad))}${l.bodegaSurte ? '<br>' + esH(l.bodegaSurte) : ''}</td>
+      <td>${esH(estados[l.estado] || estados.pendiente)}${l.motivo ? '<br>' + esH(l.motivo) : ''}</td></tr>`).join('')}</tbody></table>`;
+  }
+
+  function entregarLineas(s) {
+    if (!puedeEntregar() || !pedidoAbierto(s)) return;
+    const lineas = lineasSolicitud(s), ped = bodegaSol(s);
+    const disponibles = lineas.map(l => {
+      const d = dondeSol({ ...s, articuloId: l.articuloId });
+      return d?.todos || [];
+    });
+    const cantidades = new Map();
+    const iniciales = disponibles.map((todos, i) => {
+      const falta = faltaSol(lineas[i]), hay = a => cantidades.get(a.id) ?? num(a.cantidad);
+      const a = todos.find(a => bodegaDe(a) === ped && hay(a) > 0) || todos.find(a => hay(a) > 0) || todos[0];
+      if (!a) return { id: '', n: 0, motivo: '' };
+      const n = Math.min(falta, hay(a));
+      cantidades.set(a.id, hay(a) - n);
+      return { id: a.id, n, motivo: bodegaDe(a) !== ped && n ? 'En ' + ped + ' no alcanzaba' : '' };
+    });
+    abrirAccion({
+      titulo: 'Entregar material', sub: `${s.pide} · ${cantidadSolicitud(s)} · ${ped}`,
+      proyectoFijo: true,
+      campos: (s.proyecto ? campoSel('acProy', 'Proyecto del pedido', [[s.proyectoId || '', nombreProyecto(s)]], s.proyectoId || '') : '') + lineas.map((l, i) => {
+        const falta = faltaSol(l), inicial = iniciales[i];
+        return `<section class="f3-entrega"><b>${esH(l.articulo)}</b><p class="meta">${esH('Pedido: ' + cantTxt(l.cantidad, l.unidad) + ' · Entregado: ' + cantTxt(l.entregado, l.unidad))}</p>
+          ${l.nota ? '<p class="meta">' + esH(l.nota) + '</p>' : ''}
+          ${falta ? campoNum('enCant' + i, 'Cantidad a entregar', inicial.n, 0, falta) +
+            campoSel('enBod' + i, 'Sale de la bodega', disponibles[i].length ? disponibles[i].map(a => [a.id, bodegaDe(a) + ' · ' + textoHay(a)]) : [['', 'Sin artículo en bodega']], inicial.id) +
+            `<div id="enOtra${i}" ${inicial.motivo ? '' : 'hidden'}>${campoTxt('enMotBod' + i, 'Por qué sale de otra bodega', inicial.motivo, '', 160)}</div>
+            <label><input type="checkbox" id="enNo${i}" ${l.estado === 'no' || l.motivo ? 'checked' : ''}> No hay lo que falta</label>
+            <div id="enMotWrap${i}" ${l.motivo ? '' : 'hidden'}>${campoTxt('enMot' + i, 'Motivo', l.motivo, 'Ej: se agotó', 160)}</div>`
+            : '<p class="meta">Entrega completa</p>'}</section>`;
+      }).join(''),
+      primario: 'Guardar entrega', icono: 'entrega', listo: 'Entrega guardada.',
+      ops: () => {
+        const cambios = [], saldos = new Map();
+        for (let i = 0; i < lineas.length; i++) {
+          const l = lineas[i], falta = faltaSol(l);
+          if (!falta) continue;
+          const n = entero('enCant' + i), a = artPorId(valor('enBod' + i)), no = $('enNo' + i).checked && n < falta;
+          const motivo = no ? valor('enMot' + i) : '', distinta = a && bodegaDe(a) !== ped, motivoBodega = distinta ? valor('enMotBod' + i) : '';
+          if (!(n >= 0 && n <= falta)) return fallar('Escribe una cantidad entre cero y lo que falta.', 'enCant' + i);
+          if (no && !motivo) return fallar('Escribe por qué no hay lo que falta.', 'enMot' + i);
+          if (n > 0 && !a) return fallar('Elige de qué bodega sale.', 'enBod' + i);
+          if (n > 0 && distinta && motivoBodega.length < 5) return fallar('Explica por qué sale de otra bodega.', 'enMotBod' + i);
+          const hay = a ? saldos.get(a.id) ?? num(a.cantidad) : 0;
+          if (n > hay) return fallar('La cantidad supera lo disponible en esa bodega.', 'enCant' + i);
+          if (!n && motivo === (l.motivo || '')) continue;
+          const entregado = num(l.entregado) + n, estado = n === falta ? 'entregada' : entregado > 0 ? 'parcial' : no ? 'no' : 'pendiente';
+          const siguiente = { ...l, entregado, estado, motivo };
+          let stock = null;
+          if (n) {
+            saldos.set(a.id, hay - n);
+            siguiente.bodegaSurte = bodegaDe(a);
+            const datos = { articuloId: a.id, articulo: a.nombre, tipo: 'salida', motivo: 'entrega', cantidad: n, saldo: hay - n, persona: s.pide,
+              proyectoId: s.proyectoId || '', proyecto: s.proyecto || '', solicitudId: s.id, lineaSolicitud: i, nota: motivo };
+            if (distinta) Object.assign(datos, { bodegaPedida: ped, motivoBodega });
+            stock = { a: { ...a, cantidad: hay }, n, datos, id: 'mo-sol-' + s.id + '-' + i + '-' + entregado };
+          }
+          cambios.push({ i, siguiente, stock });
+        }
+        if (!cambios.length) return fallar('Indica cuánto entregaste o marca lo que no hay.');
+        accion.ejecutar = () => guardarEntrega(s, lineas, cambios);
+        return [avisarProyecto(s, 'Entrega de material actualizada', s.articulo), aviso(s.pideRol, 'Entrega de material actualizada', s.articulo)];
+      }
+    });
+    disponibles.forEach((todos, i) => {
+      if (!$('enBod' + i)) return;
+      $('enNo' + i).onchange = () => { $('enMotWrap' + i).hidden = !$('enNo' + i).checked; };
+      $('enBod' + i).onchange = () => {
+        const a = todos.find(a => a.id === valor('enBod' + i));
+        const otra = a && bodegaDe(a) !== ped;
+        $('enOtra' + i).hidden = !otra;
+        $('enMotBod' + i).value = otra ? 'En ' + ped + ' no alcanzaba' : '';
+        $('enCant' + i).value = a ? Math.min(faltaSol(lineas[i]), num(a.cantidad)) : 0;
+      };
+    });
+  }
+
+  async function guardarEntrega(s, lineas, cambios) {
+    const progreso = lineas.slice(), control = { col: 'solicitudes', id: s.id, estado: s.estado, avance: s.avance || 0 };
+    let lote = [], ids = new Set(), hechos = 0;
+    const guardarLote = async () => {
+      if (!lote.length) return;
+      vistos = {};
+      const ops = [];
+      for (const { i, siguiente, stock } of lote) {
+        progreso[i] = siguiente;
+        if (stock) ops.push(...mover(stock.a, -stock.n, stock.datos, stock.id));
+      }
+      const todas = progreso.every(l => !faltaSol(l)), algunas = progreso.some(l => l.entregado > 0);
+      const estado = todas ? 'entregada' : algunas ? 'parcial' : 'pendiente';
+      const avance = control.avance + 1;
+      await guardarEscrituras(ops.concat([['mezclar', 'solicitudes', s.id, { lineas: progreso.slice(), estado, avance, entregadaPor: persona().nombre, fechaEntrega: ahora() }]]), 5, control);
+      hechos++;
+      control.avance = avance;
+      control.estado = estado;
+      lote = [];
+      ids = new Set();
+    };
+    try {
+      for (const c of cambios) {
+        if (lote.length >= (esJefe() ? 2 : LOTE_INVENTARIO_F3) || (c.stock && ids.has(c.stock.a.id))) await guardarLote();
+        lote.push(c);
+        if (c.stock) ids.add(c.stock.a.id);
+      }
+      await guardarLote();
+    } catch (e) { e.hechos = hechos; throw e; }
+  }
+
+
   function entregar(s, desdeId) {
+    if (Array.isArray(s.lineas)) return entregarLineas(s);
     const d = dondeSol(s);
     if (!d) { A().toast('Ese artículo ya no existe en bodega.'); return; }
     const { a, todos, ped } = d, pedido = num(s.cantidad);
@@ -2716,41 +3203,93 @@
     return (propios.length ? `<optgroup label="${esH('Bodega de ' + bod)}">${propios.map(a => op(a, false)).join('')}</optgroup>` : '')
       + (otros.length ? `<optgroup label="Solo en otras bodegas">${otros.map(a => op(a, true)).join('')}</optgroup>` : '');
   };
+
   function pedirMaterial(artId) {
     if (!articulos().length) { A().toast('Todavía no hay artículos en bodega.'); return; }
-    const a0 = artId ? artPorId(artId) : null, bod0 = a0 ? bodegaDe(a0) : (leerMiBodega() || (perm() === 'bodega' ? window.DEMO.sedeDe(persona()) : BODEGAS[0]));
-    const primero = x => { const o = opcionesPedido(x); return (o.propios[0] || o.otros[0] || {}).id || ''; };
-    const ayudaArt = () => { const x = artPorId(valor('acArt')); return x && bodegaDe(x) !== valor('acBod') ? `Ese artículo no está en la bodega de ${valor('acBod')}: quien entrega lo sacará de ${bodegaDe(x)} y dejará escrito por qué.` : ''; };
+    const a0 = artId ? artPorId(artId) : null, bod0 = a0 ? bodegaDe(a0) : leerMiBodega() || (esBodega() ? window.DEMO.sedeDe(persona()) : BODEGAS[0]);
+    const kits = (D().kits || []).filter(k => k.activo);
+    const inicial = a0 ? [{ articuloId: a0.id, cantidad: 1 }] : [];
+    let editor, borrador;
     abrirAccion({
-      titulo: 'Pedir material de bodega', sub: `Le llega el aviso a ${nombreRol('asistente')} y te avisa cuando lo entregue.`,
-      campos: campoSel('acBod', '¿Para qué bodega?', BODEGAS.map(b => [b, b]), bod0) +
-        `<div class="field"><label for="acArt">Artículo</label><select id="acArt">${htmlOpcionesPedido(bod0, a0 ? a0.id : primero(bod0))}</select><span class="meta" id="acArtAy"></span></div>` + botonEscanear('art') +
-        campoNum('acCant', 'Cantidad', 1, 1, 999) +
-        campoTxt('acPara', 'Para qué', '', 'Ej: viaje a la Comunidad Ejemplo Norte', 120) + elegirProyecto('acProy'),
-      primario: 'Pedir', icono: 'enviar', listo: `Listo: pedido enviado. Le llegó el aviso a ${nombreRol('asistente')}.`,
+      titulo: 'Pedir material de bodega', sub: `Le llega el aviso a ${nombreRol('asistente')}.`,
+      campos: elegirProyecto('acProy') + avisoBorrador +
+        campoSel('acBod', '¿Para qué bodega?', BODEGAS.map(b => [b, b]), bod0) +
+        campoTxt('acPara', 'Para qué', '', 'Ej: viaje de campo', 120) +
+        (kits.length ? `<details class="f3-panel"><summary>Usar un kit</summary>${campoSel('f3Kit', 'Kit', kits.map(k => [k.id, k.nombre]), kits[0].id)}
+        ${campoNum('f3Personas', '¿Para cuántas personas?', 1, 1, 9999)}${botonFila('Agregar kit', 'id="f3UsarKit"')}</details>` : '') +
+        panelPegar + barraLineas + '<div id="f3Lineas"></div>' + botonEscanear('art'),
+      primario: 'Pedir', icono: 'enviar', listo: 'Listo: pedido enviado a Bodega.',
       ops: () => {
-        const a = artPorId(valor('acArt')), n = entero('acCant'), bod = valor('acBod');
+        if (!borrador.listo()) return false;
+        const bod = valor('acBod'), lineas = editor.leer();
         if (!BODEGAS.includes(bod)) return fallar('Escoge para qué bodega es el pedido.', 'acBod');
-        if (!a) return fallar('Escoge un artículo.', 'acArt');
-        if (!(n > 0)) return fallar('Escribe una cantidad entera mayor que 0.', 'acCant');
         if (!valor('acPara')) return fallar('Escribe para qué lo necesitas.', 'acPara');
+        if (!lineas.length || lineas.some(l => !l.articulo || !Number.isInteger(l.cantidad) || l.cantidad < 1 || l.cantidad > 99999)) return fallar('Escoge un artículo y escribe una cantidad entera mayor que cero en cada línea.');
+        if (new Set(lineas.map(l => l.articuloId)).size !== lineas.length) return fallar('Hay artículos repetidos. Suma sus cantidades en una sola línea.');
         guardarMiBodega(bod);
+        const primera = lineas[0], articulo = lineas.length === 1 ? primera.articulo : `${primera.articulo} y ${lineas.length - 1} más`, id = borrador.id();
+        accion.control = { col: 'solicitudes', id, crear: true };
         return [
-          ['set', 'solicitudes', window.nube.idNuevo('so'), { articuloId: a.id, articulo: a.nombre, cantidad: n, pide: persona().nombre, pideRol: persona().rol, paraQue: valor('acPara'), ...datosProyecto('acProy'), estado: 'pendiente', fecha: ahora(), entregadaPor: '', fechaEntrega: '', motivo: '', bodega: bod, pideUid: window.nube.uid(), pideCorreo: window.nube.correo() }],
-          aviso('asistente', 'Nuevo pedido de material', `${persona().nombre} pide ${cantTxt(n, a.unidad)} de ${a.nombre} para la bodega de ${bod}${bodegaDe(a) !== bod ? ` (el artículo está en ${bodegaDe(a)})` : ''}.`, bod !== window.DEMO.sedeDe(persona()), bod)
+          ['set', 'solicitudes', id, { clienteId: id, articuloId: lineas.length === 1 ? primera.articuloId : '', articulo,
+            unidad: lineas.length === 1 ? primera.unidad : 'artículos', cantidad: lineas.length === 1 ? primera.cantidad : lineas.length,
+            lineas: lineas.map(l => ({ ...l, entregado: 0, estado: 'pendiente' })), pide: persona().nombre,
+            pideRol: persona().rol, paraQue: valor('acPara'), ...datosProyecto('acProy'), estado: 'pendiente', fecha: ahora(),
+            entregadaPor: '', fechaEntrega: '', motivo: '', bodega: bod, pideUid: window.nube.uid(), pideCorreo: window.nube.correo() }],
+          aviso('asistente', 'Nuevo pedido de material', `${persona().nombre} pide ${articulo} para la bodega de ${bod}.`, bod !== window.DEMO.sedeDe(persona()), bod)
         ];
+      },
+      alGuardar: () => borrador.borrar()
+    });
+    editor = editorMaterial({ tipo: 'material', bodega: () => valor('acBod'), inicial, alCambiar: () => borrador?.guardar() });
+    const restaurar = d => { $('acBod').value = d.bodega; $('acBod').dispatchEvent(new Event('input')); $('acPara').value = d.para; editor.llenar(d.lineas); };
+    borrador = conectarBorrador('so', () => ({ bodega: valor('acBod'), para: valor('acPara'), lineas: editor.leer() }),
+      restaurar, () => restaurar({ bodega: bod0, para: '', lineas: inicial }), () => valor('acProy'));
+    $('acBod').onchange = () => { editor.actualizarBodega(true); borrador.guardar(); };
+    $('acPara').oninput = $('acProy').onchange = borrador.guardar;
+    const agregar = ls => editor.agregar(ls);
+    conectarPegar(() => valor('acBod'), agregar);
+    if (kits.length) $('f3UsarKit').onclick = () => {
+      const k = kits.find(x => x.id === valor('f3Kit')), n = entero('f3Personas');
+      if (!k || !(n > 0 && n <= 9999)) return fallar('Escribe para cuántas personas es el kit.', 'f3Personas');
+      const propios = opcionesPedido(valor('acBod')).propios;
+      const ls = k.lineas.map(l => {
+        const a = artPorId(l.articuloId);
+        return { a: a && (propios.find(p => mismoArt(a, p)) || a), cantidad: l.cantidad * n };
+      });
+      if (ls.some(l => !l.a)) return fallar('Falta un artículo del kit en el catálogo. Pide a Bodega que revise el kit.', 'f3Kit');
+      if (agregar(ls)) $('f3Kit').closest('details').open = false;
+    };
+  }
+
+  const gestionaKits = () => esBodega() || ['jefe', 'admin'].includes(persona()?.rol);
+  function htmlKits() {
+    const kits = D().kits || [];
+    return `<div class="row">${boton('kitnuevo', 'Crear kit', 'mas', '', 'primary')}</div>` + (kits.length ? kits.map(k =>
+      `<article class="card"><div class="card-title">${esH(k.nombre)}</div><p class="meta">${esH(k.descripcion)} · ${esH(cuentaLineas(k.lineas))} por persona${k.activo ? '' : ' · Inactivo'}</p>${boton('kiteditar', 'Editar kit', '', ` data-id="${esH(k.id)}"`, 'small ghost')}</article>`
+    ).join('') : '<p class="meta">Todavía no hay kits.</p>');
+  }
+  function editarKit(k) {
+    let editor;
+    abrirAccion({
+      titulo: k ? 'Editar kit' : 'Crear kit',
+      campos: campoTxt('kitNombre', 'Nombre', k?.nombre, 'Ej: Kit de campo', 100) +
+        campoTxt('kitDescripcion', 'Descripción', k?.descripcion, 'Qué incluye el kit', 200) +
+        `<label class="switch-fila"><input type="checkbox" id="kitActivo" ${k?.activo === false ? '' : 'checked'}> Kit activo</label>
+        <p class="meta">Escribe la cantidad de cada artículo por persona.</p>${barraLineas}<div id="f3Lineas"></div>`,
+      primario: 'Guardar kit', listo: 'Kit guardado.',
+      ops: () => {
+        const nombre = valor('kitNombre'), lineas = editor.leer();
+        if (!nombre) return fallar('Escribe el nombre del kit.', 'kitNombre');
+        if (!lineas.length || lineas.some(l => !l.articulo || !Number.isInteger(l.cantidad) || l.cantidad < 1 || l.cantidad > 99999)
+          || new Set(lineas.map(l => l.articuloId)).size !== lineas.length) return fallar('Escoge artículos distintos y escribe cantidades enteras mayores que cero.');
+        const datos = { nombre, descripcion: valor('kitDescripcion'), activo: $('kitActivo').checked, lineas: lineas.map(({ articuloId, cantidad }) => ({ articuloId, cantidad })) };
+        return k ? [['mezclar', 'kits', k.id, datos]] : [['set', 'kits', window.nube.idNuevo('kit'), { ...datos, por: window.nube.correo(), en: ahora() }]];
       }
     });
-    $('acArtAy').textContent = ayudaArt();
-    // Al cambiar de bodega, la lista pasa a ser la de esa bodega (y se queda el mismo artículo si también lo tiene).
-    $('acBod').addEventListener('change', () => {
-      const x = artPorId(valor('acArt')), bod = valor('acBod'), o = opcionesPedido(bod);
-      const igual = x ? (o.propios.find(p => mismoArt(p, x)) || o.otros.find(p => mismoArt(p, x))) : null;
-      $('acArt').innerHTML = htmlOpcionesPedido(bod, igual ? igual.id : primero(bod));
-      $('acArtAy').textContent = ayudaArt();
-    });
-    $('acArt').addEventListener('change', () => { $('acArtAy').textContent = ayudaArt(); });
+    editor = editorMaterial({ tipo: 'kit', bodega: bodegaNuevaDefecto, inicial: k?.lineas || [], alCambiar: () => {} });
   }
+
+
   /** Primer paso de «Registrar entrada»: ¿qué está entrando? Una devolución o una compra que llegó. */
   function entradaPaso1(artId) {
     const idA = artId ? ` data-id="${esH(artId)}"` : '';
@@ -3091,6 +3630,27 @@
   /* ---------- Excel del resumen ---------- */
   const cargarXlsx = () => window.ExcelBD.cargarXlsx();
   const fechaLocal = (...a) => window.UI.fechaLocal(...a);
+  function filasExcelCompra(compras) {
+    return compras.flatMap(c => {
+      const movs = movsDeCompra(c), recepcion = new Map((c.recepcion || []).map(l => [l.i, l]));
+      return lineasDe(c).map((l, i) => {
+        const recibo = recepcion.get(i), entradas = movsDeLinea(movs, l, i);
+        const recibido = recibo?.cantidad ?? (c.estado === 'recibido' && vaABodega(l) && veMovs()
+          ? entradas.reduce((n, m) => n + cantidadDeLinea(m, i), 0) : '');
+        return { Compra: c.id, Línea: i + 1, Artículo: l.que, Cantidad: l.cantidad,
+          Unidad: num(l.cantidad) === 1 ? SINGULAR[l.unidad] || l.unidad : l.unidad,
+          'Valor aprox.': l.valor, 'Bodega pedida': bodegaLinea(l), Recibido: recibido,
+          'Llegó a': recibo?.bodega || entradas.map(bodegaMov).filter(Boolean).join(', '), Proyecto: c.proyecto || '' };
+      });
+    });
+  }
+  function filasExcelSolicitud(pedidos) {
+    return pedidos.flatMap(s => lineasSolicitud(s).map((l, i) => ({
+      Pedido: s.id, Línea: i + 1, Artículo: l.articulo, Cantidad: l.cantidad, Entregado: l.entregado,
+      Unidad: num(l.cantidad) === 1 ? SINGULAR[l.unidad] || l.unidad : l.unidad, Estado: l.estado,
+      'Bodega pedida': bodegaSol(s), 'Salió de': l.bodegaSurte || '', Proyecto: s.proyecto || '', Nota: l.nota || '', Motivo: l.motivo || ''
+    })));
+  }
   async function descargarExcel(b) {
     b.disabled = true;
     try {
@@ -3105,6 +3665,8 @@
       if (veProv()) hoja('Proveedores', provs().map(p => { const st = statsProv(p); return { Proveedor: p.nombre, NIT: p.nit, Contacto: p.contacto, Teléfono: p.telefono, Correo: p.correo, 'Compras hechas': st.n, 'Pagado este año': st.anio, 'Última compra': st.ultima, Nota: p.nota }; }));
       hoja('Pedidos de material', d.solicitudes.map(s => ({ Fecha: fechaLocal(s.fecha, false), 'Bodega pedida': bodegaSol(s), Artículo: s.articulo, Cantidad: num(s.cantidad), Pidió: s.pide, 'Para qué': s.paraQue, Proyecto: s.proyecto, Estado: (EST_SOL[s.estado] || [s.estado])[0], Entregó: s.entregadaPor, Motivo: s.motivo,
         'Salió de': bodegaSurteDe(s), 'Motivo de la bodega': s.motivoBodega || '' })));
+      hojas.push(window.Excel.deObjetos('Líneas de compras', 'Artículos de cada compra', gen, filasExcelCompra(d.compras)));
+      hojas.push(window.Excel.deObjetos('Líneas de pedidos', 'Artículos de cada pedido', gen, filasExcelSolicitud(d.solicitudes)));
       await window.Excel.descargar({ archivo: `Inventario ${A().hoyISO()}`, hojas });
       A().toast('Listo: Excel descargado');
     } catch (e) { A().toast('No se pudo preparar el Excel. Revisa la conexión y vuelve a intentar.'); }
@@ -3163,7 +3725,7 @@
         r.tipo = 'eliminar';
         if (!esJefe()) errores.push('Desde el Excel no se eliminan artículos.');
         else if (compraAbierta(r.id)) errores.push('Tiene una compra en curso. Termínala antes de eliminarlo.');
-        else if (D().solicitudes.some(s => s.estado === 'pendiente' && s.articuloId === r.id)) errores.push('Tiene pedidos de material esperando. Entrégalos o ciérralos antes.');
+        else if (D().solicitudes.some(s => pedidoAbierto(s) && lineasSolicitud(s).some(l => l.articuloId === r.id && faltaSol(l)))) errores.push('Tiene pedidos de material esperando. Entrégalos o ciérralos antes.');
         else avisos.push('Se elimina el artículo. Sus movimientos quedan en el historial.');
         return r;
       }
@@ -3551,6 +4113,8 @@
     const c = d.compras.find(x => x.id === id) || null, s = d.solicitudes.find(x => x.id === id) || null, a = artPorId(id), pv = provs().find(x => x.id === id) || null;
     const proy = porCodigo(id);
     const mapa = {
+      kitnuevo: () => gestionaKits() && editarKit(null), kiteditar: () => gestionaKits() && editarKit(D().kits.find(k => k.id === id)),
+      comprarfalta: () => s && comprarFaltantes(s),
       nuevoproy: () => editarProyecto(null), verproy: () => proy && verProyecto(proy),
       editarproy: () => proy && editarProyecto(proy), cerrarproy: () => proy && cerrarProyecto(proy),
       cotizar: () => c && cotizar(c),
@@ -3566,7 +4130,7 @@
       quitarq: () => { $('qInventario').value = ''; pintar(); return true; },
       vista: () => { guardarVista(id); pintar(); return true; },
       ordenar: () => { ordenT = ordenT.col === id ? { col: id, dir: -ordenT.dir } : { col: id, dir: 1 }; pintar(); return true; },
-      masLinea: () => masLinea(), quitarLinea: () => quitarLinea(b.dataset.n),
+      masLinea: () => masLinea(), quitarLinea: () => quitarLinea(b.dataset.n), quitarCompraInicial: () => quitarCompraInicial(),
       ir: () => { seccion = b.dataset.sec; if (BOD_DE_SEC[seccion]) sub[BOD_DE_SEC[seccion]] = 'todas'; sub.categoria = 'todas'; if (b.dataset.subk) sub[b.dataset.subk] = b.dataset.subv; A().S.filtro.inventario = b.dataset.filtro || ''; $('qInventario').value = ''; A().pintarTodo(); }
     };
     const fn = mapa[b.dataset.accion];
@@ -3609,6 +4173,7 @@
     pintar();
   });
   $('acCampos').addEventListener('click', alTocar);
+  tecladoLineas($('acCampos'));
   $('acForm').addEventListener('submit', e => { e.preventDefault(); guardar(); });
   $('acSecundario').addEventListener('click', () => { if (accion && accion.alSecundario) accion.alSecundario(); });
 
@@ -3634,7 +4199,8 @@
     const bb = f.querySelector('[id^="lxBodBox"]'); if (bb) bb.hidden = sel.value !== NUEVO_ART;
     const x = artPorId(sel.value); if (!x) return;
     const n = Math.max(1, num(x.maximo) - num(x.cantidad));
-    f.querySelector('[data-lx="que"]').value = x.nombre; f.querySelector('[data-lx="cant"]').value = n; f.querySelector('[data-lx="val"]').value = num(x.costo) * n;
+    $('lxUni' + f.dataset.n).value = x.unidad;
+    f.querySelector('[data-lx="que"]').value = x.nombre; f.querySelector('[data-lx="cant"]').value = n; f.querySelector('[data-lx="val"]').value = num(x.costo) * n; accion.guardarBorrador?.();
   });
 
   /* ---------- informe para la reunión (informes.js) ---------- */
@@ -3704,7 +4270,7 @@
     const solsLlegAnt = solsTodas.filter(s => enR(s.fecha, ant));
     const solsEntPer = solsTodas.filter(s => s.estado === 'entregada' && enR(s.fechaEntrega || s.fecha, per));
     const solsRechPer = solsTodas.filter(s => s.estado === 'rechazada' && enR(s.fechaEntrega || s.fecha, per));
-    const solsPend = solsTodas.filter(s => s.estado === 'pendiente').sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
+    const solsPend = solsTodas.filter(pedidoAbierto).sort((a, b) => String(a.fecha).localeCompare(String(b.fecha)));
     const solsPendViejos = solsPend.filter(s => { const f = fCol(s.fecha); return f && Inf.diasEn(f, hoyC) - 1 > 2; });
     const tiemposSol = solsTodas.filter(s => s.estado !== 'pendiente' && enR(s.fechaEntrega || s.fecha, per)).map(s => {
       const a = Date.parse(s.fecha), b = Date.parse(s.fechaEntrega);
@@ -3721,7 +4287,7 @@
       if (reg) e.items.push(reg);
       mapaPed.set(k, e);
     };
-    solsLlegPer.forEach(s => sumarPed(s.articuloId, s.articulo, s.cantidad, s));
+    solsLlegPer.forEach(s => lineasSolicitud(s).forEach(l => sumarPed(l.articuloId, l.articulo, l.cantidad, s)));
     if (!mapaPed.size && incBod) salPer.filter(m => m.motivo === 'entrega').forEach(m => sumarPed(m.articuloId, m.articulo, m.cantidad, m));
     const topPedidos = Array.from(mapaPed.values()).sort((a, b) => b.unidades - a.unidades || b.pedidos - a.pedidos || String(a.nombre).localeCompare(String(b.nombre), 'es')).slice(0, 5);
 
@@ -3846,9 +4412,9 @@
     const filaArt = a => ({ titulo: a.nombre, sub: [`Bodega ${bodegaDe(a)}`, `Hay ${unid(a.cantidad, a)}`, `mín. ${num(a.minimo)}`].join(' · '), valor: cop(num(a.cantidad) * num(a.costo)), n: num(a.cantidad) * num(a.costo) });
     const filaArtCuenta = a => Object.assign(filaArt(a), { n: 1 });
     const filaMov = m => { const a = artPorId(m.articuloId); return { titulo: m.articulo || (a && a.nombre) || 'Artículo', sub: [unid(m.cantidad, a), m.proyecto || '', m.persona ? 'Recibió ' + m.persona : '', A().fechaHora(m.fecha), bodegaMov(m) || ''].filter(Boolean).join(' · '), valor: cop(costoDe(m)), n: costoDe(m) }; };
-    const filaComp = c => ({ titulo: c.que || 'Compra', sub: [`${num(c.cantidad)} ${c.unidad || ''}`.trim(), c.pide ? 'Pidió ' + c.pide : '', c.fechaCompra || c.fechaPedido ? A().fechaCorta(c.fechaCompra || c.fechaPedido) : '', (EST_CO[c.estado] || [c.estado])[0]].filter(Boolean).join(' · '), valor: cop(valC(c) || num(c.valorReal || c.valorAprox)), n: valC(c) });
+    const filaComp = c => ({ titulo: c.que || 'Compra', sub: [lineasDe(c).length > 1 ? cuentaLineas(lineasDe(c)) : cantTxt(c.cantidad, c.unidad), c.pide ? 'Pidió ' + c.pide : '', c.fechaCompra || c.fechaPedido ? A().fechaCorta(c.fechaCompra || c.fechaPedido) : '', (EST_CO[c.estado] || [c.estado])[0]].filter(Boolean).join(' · '), valor: cop(valC(c) || num(c.valorReal || c.valorAprox)), n: valC(c) });
     const filaCompCuenta = c => Object.assign(filaComp(c), { valor: cop(num(c.valorReal || c.valorAprox)), n: 1 });
-    const filaSol = s => ({ titulo: s.articulo || 'Pedido', sub: [`${Math.abs(num(s.cantidad))} u.`, s.pide ? 'Pidió ' + s.pide : '', s.proyecto || '', A().fechaCorta(s.fecha)].filter(Boolean).join(' · '), valor: '', n: 1 });
+    const filaSol = s => ({ titulo: s.articulo || 'Pedido', sub: [cantidadSolicitud(s), s.pide ? 'Pidió ' + s.pide : '', s.proyecto || '', A().fechaCorta(s.fecha)].filter(Boolean).join(' · '), valor: '', n: 1 });
     const bodCons = bod === 'Todas' ? '' : bod;
     const consInv = valoresFn => d => () => abrirConsultarCon({ per: 'fechas', desde: per.desde, hasta: per.hasta, valores: Object.assign({ bodega: bodCons }, valoresFn(d)) });
     const graficas = [];
@@ -3981,8 +4547,8 @@
       });
       const agotSinCompra = agotados.filter(a => !compraAbierta(a.id));
       if (agotSinCompra.length) {
-        const a0 = agotSinCompra.find(a => solsTodas.some(s => s.articuloId === a.id)) || agotSinCompra[0];
-        const nPed = solsTodas.filter(s => s.articuloId === a0.id).length;
+        const a0 = agotSinCompra.find(a => solsTodas.some(s => lineasSolicitud(s).some(l => l.articuloId === a.id))) || agotSinCompra[0];
+        const nPed = solsTodas.filter(s => lineasSolicitud(s).some(l => l.articuloId === a0.id)).length;
         agregarRec(`Pedir reposición de ${agotSinCompra.slice(0, 2).map(a => `${a.nombre} (${bodegaDe(a)})`).join(' y ')}`,
           `${agotSinCompra.length === 1 ? 'Está agotado' : 'Están agotados'} sin compra en curso${nPed ? ` y ${a0.nombre} tiene ${pl(nPed, 'pedido registrado', 'pedidos registrados')}` : ''}.`, 'Bodega');
       }
@@ -4022,7 +4588,7 @@
     // 7. Temas para decidir en la reunión
     const temas = alertas.slice(0, 5).map(a => a.txt);
 
-    // 8. Anexo (se adapta a lo incluido; máximo 40 filas en PDF)
+    // 8. Anexo según las partes incluidas.
     const compsAnexo = compsTodas.filter(c => enR(c.fechaPedido || c.fechaCompra, per) || enR(c.fechaCompra, per));
     let anexo;
     if (incBod) {
@@ -4037,21 +4603,21 @@
       };
     } else if (incCom) {
       anexo = {
-        titulo: 'Detalle de compras del período',
+        titulo: 'Detalle de compras del período', maxFilas: LIMITE_LINEAS,
         columnas: ['Fecha', 'Qué', 'Categoría', 'Estado', 'Pidió', 'Proveedor', 'Valor'],
-        filas: compsAnexo.map(c => [
-          App.fechaCorta(c.fechaCompra || c.fechaPedido) || '—', c.que, c.categoria || 'Otro',
-          (EST_CO[c.estado] || [c.estado])[0], c.pide || '', c.proveedor || '—', cop(valC(c))
-        ])
+        filas: compsAnexo.flatMap(c => lineasDe(c).map(l => [
+          App.fechaCorta(c.fechaCompra || c.fechaPedido) || '—', l.que + ' · ' + cantTxt(l.cantidad, l.unidad), l.categoria || c.categoria || 'Otro',
+          (EST_CO[c.estado] || [c.estado])[0], c.pide || '', c.proveedor || '—', cop(l.valor)
+        ]))
       };
     } else {
       anexo = {
-        titulo: 'Detalle de pedidos de material del período',
+        titulo: 'Detalle de pedidos de material del período', maxFilas: LIMITE_LINEAS,
         columnas: ['Fecha', 'Bodega', 'Artículo', 'Cantidad', 'Pidió', 'Proyecto', 'Estado'],
-        filas: solsLlegPer.map(s => [
-          App.fechaCorta(s.fecha) || '—', bodegaSol(s), s.articulo, num(s.cantidad),
+        filas: solsLlegPer.flatMap(s => lineasSolicitud(s).map(l => [
+          App.fechaCorta(s.fecha) || '—', bodegaSol(s), l.articulo, cantTxt(l.cantidad, l.unidad),
           s.pide || '', s.proyecto || '—', (EST_SOL[s.estado] || [s.estado])[0]
-        ])
+        ]))
       };
     }
 
@@ -4102,6 +4668,8 @@
       );
     }
 
+    if (incCom) hojasExcel.push(window.Excel.deObjetos('Líneas de compras', 'Artículos de cada compra', subDet, filasExcelCompra(compsAnexo)));
+    if (incPed) hojasExcel.push(window.Excel.deObjetos('Líneas de pedidos', 'Artículos de cada pedido', subDet, filasExcelSolicitud(solsLlegPer)));
     return { resumen, cifras, graficas, hecho, alertas, recomendaciones, temas, anexo, hojasExcel };
   }
   function abrirInforme() {
@@ -4204,7 +4772,7 @@
     if (out.length < 8 && secs.has('solicitudes')) {
       const sols = D().solicitudes.filter(s => {
         if (!(veTodo() || esMio(s))) return false;
-        const txt = sinTildes([s.id, s.numero, s.articulo, s.pide, s.paraQue, s.proyecto, ...bodegasSol(s)].filter(Boolean).join(' '));
+        const txt = sinTildes([s.id, s.numero, s.articulo, ...lineasSolicitud(s).map(l => l.articulo), s.pide, s.paraQue, s.proyecto, ...bodegasSol(s)].filter(Boolean).join(' '));
         return txt.includes(term) || (nq.length >= 3 && normCod(s.id).includes(nq));
       }).sort((a, b) => String(b.fecha || '').localeCompare(String(a.fecha || '')));
       for (const s of sols) {
