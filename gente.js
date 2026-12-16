@@ -58,7 +58,7 @@
     administrativo: 'administrativo', administrativa: 'administrativo', 'auxiliar administrativo': 'administrativo', 'auxiliar administrativa': 'administrativo',
     // Cargos del organigrama de la empresa
     'gerente de proyectos': 'gerente', 'lider abastecimiento': 'jefe', 'lider abastecimiento y coord seguimiento y control': 'jefe', 'coord seguimiento y control': 'jefe',
-    'asistente ti': 'soporte', 'auxiliar ti': 'equipos', 'coord compras': 'coordcompras', 'coordinador de compras': 'coordcompras', 'coordinadora de compras': 'coordcompras', 'auxiliar compras': 'compras', 'auxiliar compras mgc': 'compras', 'coord transporte': 'carros',
+    'asistente ti': 'soporte', 'auxiliar ti': 'equipos', 'coordinador de proyecto': 'coordproyecto', 'coordinadora de proyecto': 'coordproyecto', 'coord compras': 'coordcompras', 'coordinador de compras': 'coordcompras', 'coordinadora de compras': 'coordcompras', 'auxiliar compras': 'compras', 'auxiliar compras mgc': 'compras', 'coord transporte': 'carros',
     'profesional logistico hse': 'logistica', 'profesional logistico': 'logistica', 'asistente administrativa': 'administrativo', 'asistente seguimiento y control': 'administrativo',
     'coordinador sgi': 'profesional', 'profesional sgi': 'profesional', 'prof control de gestion': 'profesional', 'profesional control de gestion': 'profesional',
     'lider gestion de contratos': 'profesional', 'coord licitaciones': 'profesional', 'profesional licitaciones': 'profesional',
@@ -70,7 +70,7 @@
   };
   const NIVEL_ALIAS = {
     '': '', 'como su rol': '', 'sin acceso': 'no', no: 'no', ninguno: 'no', 'solo ver': 'ver', ver: 'ver', encargado: 'encargado', soporte: 'soporte',
-    pide: 'pide', 'pide material': 'pide', finanzas: 'finanzas', 've compras y facturas': 'finanzas', compra: 'compra', compras: 'compra', 'hace las compras': 'compra', bodega: 'bodega', 'encargada de bodega': 'bodega', reporta: 'reporta', autoriza: 'autoriza', coordina: 'coordina', 'coordina compras': 'coordina', 'coordinador de compras': 'coordina', 'coordinadora de compras': 'coordina'
+    proyecto: 'proyecto', 'coordina proyectos': 'proyecto', pide: 'pide', 'pide material': 'pide', finanzas: 'finanzas', 've compras y facturas': 'finanzas', compra: 'compra', compras: 'compra', 'hace las compras': 'compra', bodega: 'bodega', 'encargada de bodega': 'bodega', reporta: 'reporta', autoriza: 'autoriza', coordina: 'coordina', 'coordina compras': 'coordina', 'coordinador de compras': 'coordina', 'coordinadora de compras': 'coordina'
   };
   const EXTRA_ALIAS = { compra: 'compra', compras: 'compra', actas: 'actas', encargada: 'encargada', 'encargada de reuniones': 'encargada', todassedes: 'todasSedes', 'todas sedes': 'todasSedes', 'todas las sedes': 'todasSedes', 've las 3 sedes': 'todasSedes' };
   const SEDE_ALIAS = { bogota: 'Bogotá', riohacha: 'Riohacha', guamal: 'Guamal' };
@@ -163,7 +163,7 @@
     return entender(filas);
   }
   // Texto de cada nivel como lo entiende el lector del Excel (y como sale en las listas desplegables).
-  const NIVEL_TXT = { no: 'Sin acceso', ver: 'Solo ver', encargado: 'Encargado', soporte: 'Soporte', pide: 'Pide material', finanzas: 'Finanzas', coordina: 'Coordina compras', compra: 'Hace las compras', bodega: 'Encargada de bodega', reporta: 'Reporta', autoriza: 'Autoriza' };
+  const NIVEL_TXT = { no: 'Sin acceso', ver: 'Solo ver', encargado: 'Encargado', soporte: 'Soporte', proyecto: 'Coordina proyectos', pide: 'Pide material', finanzas: 'Finanzas', coordina: 'Coordina compras', compra: 'Hace las compras', bodega: 'Encargada de bodega', reporta: 'Reporta', autoriza: 'Autoriza' };
   const MODULOS = [['equipos', 'Equipos'], ['inventario', 'Inventario'], ['vehiculos', 'Vehículos'], ['reuniones', 'Reuniones']];
   const nivelTxt = (p, m) => { const v = (p || {})[m]; return v ? (NIVEL_TXT[v] || '') : ''; };
   const extrasTxt = (rol, lista) => window.DEMO.extrasDe(rol, lista).join(', ');

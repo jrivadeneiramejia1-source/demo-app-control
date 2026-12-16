@@ -386,6 +386,28 @@
       'ar-020': articulo('Tapabocas', 'EPP', 'cajas', 2, 1, 6, 'Estante D3', 18000, 'Distribuidora Costa Salud', 'Guamal')
     };
 
+    const campo = [
+      ['camisa', 'Camisa talla M', 'EPP', 'unidades', 32000],
+      ['gorra', 'Gorra de campo', 'EPP', 'unidades', 13000],
+      ['impermeable', 'Impermeable', 'EPP', 'unidades', 38000],
+      ['libreta', 'Libreta', 'Papelería', 'unidades', 6000],
+      ['lapicero', 'Lapicero', 'Papelería', 'unidades', 2000],
+      ['bloqueador', 'Bloqueador solar', 'EPP', 'unidades', 26000],
+      ['repelente', 'Repelente', 'EPP', 'unidades', 22000]
+    ];
+    campo.forEach(([id, nombre, categoria, unidad, costo]) => {
+      articulos['ar-kit-' + id] = articulo(nombre, categoria, unidad, 30, 8, 50, 'Estante de kits', costo, 'Suministros de ejemplo', 'Riohacha');
+      articulos['ar-kit-' + id].ultimoConteo = dias(0);
+    });
+    const kit = (nombre, descripcion, items) => ({ nombre, descripcion, activo: true, por: 'jefe.carolina.castillo@example.com',
+      en: iso(-5, 9, 0), lineas: items.map(([articuloId, cantidad]) => ({ articuloId, cantidad })) });
+    const kits = {
+      'kit-campo': kit('Kit de campo por persona', 'Ropa, protección y útiles para el trabajo en campo.',
+        [['ar-kit-camisa', 1], ['ar-kit-gorra', 1], ['ar-002', 1], ['ar-kit-impermeable', 1], ['ar-kit-libreta', 1], ['ar-kit-lapicero', 2], ['ar-kit-bloqueador', 1], ['ar-kit-repelente', 1]]),
+      'kit-reunion': kit('Kit de papelería de reunión', 'Útiles para tomar notas y registrar la reunión.',
+        [['ar-kit-libreta', 1], ['ar-kit-lapicero', 2]])
+    };
+
     // Códigos de ejemplo (inventados; algunos artículos no tienen, porque es opcional) y fecha del último conteo (días atrás).
     // Con eso la tarjeta «Te toca contar hoy» muestra algunos artículos al día y otros que ya les toca.
     const CODIGOS = { 'ar-001': 'BOT040', 'ar-002': 'BOT042', 'ar-003': 'CHA001', 'ar-004': 'GUA001', 'ar-005': 'CAS001', 'ar-006': 'TAP001', 'ar-007': 'EXT005', 'ar-008': 'MUL006', 'ar-009': 'CIN001',
@@ -548,6 +570,11 @@
       const nuevo = (d, h, m, tipo, motivo, cant, persona, proyecto, nota, extra) => { movimientos['mo-' + String(++nMov).padStart(3, '0')] = mov(art, tipo, motivo, cant, saldo, persona, proyecto, iso(-d, h, m), nota, extra); };
       nuevo(170, 8, 30, 'entrada', 'inicial', saldo, '', '', 'Existencias al empezar el inventario', {});
       filas.forEach(x => { saldo += delta(x); nuevo(x.d, x.h, x.m, x.tipo, x.motivo, x.cant, x.persona, x.proyecto, x.nota, x.extra); });
+    });
+
+    campo.forEach(([id]) => {
+      const art = 'ar-kit-' + id, cantidad = articulos[art].cantidad;
+      movimientos['mo-kit-' + id] = mov(art, 'entrada', 'inicial', cantidad, cantidad, '', '', iso(-15, 8, 30), 'Existencias para los kits');
     });
 
     // ---------- VEHÍCULOS ----------
@@ -1054,8 +1081,46 @@
       cifras: [{ t: 'Viajes cumplidos', v: '9' }]
     });
 
-    return { equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad, informesSemanales };
+    // F1. El código es el id. Los dos correos quedan reservados para los perfiles de la fase siguiente.
+    const proyectos = {};
+    function proyecto(codigo, nombre, estado, sede, presupuesto, coordinadorNombre = '', alias = '') {
+      const por = 'Jefe de prueba', en = iso(-220, 9, 0);
+      proyectos[codigo] = { codigo, nombre, estado, sede, presupuesto, coordinadorNombre,
+        coordinadorCorreo: alias ? 'coordproyecto.' + alias + '@example.com' : '',
+        inicio: dias(-220), fin: dias(120), cliente: '', por, en, historial: [{ fecha: en, texto: 'Creó el proyecto', por }] };
+    }
+    proyecto('PCN-01', 'Costa Norte', 'campo', 'Riohacha', 45000000, 'Sara Arenas', 'sara');
+    proyecto('PRA-02', 'Ruta Alta', 'activo', 'Guamal', 2500000, 'Nicolás Prado', 'nicolas');
+    proyecto('CPV-03', 'Consulta Previa Valle', 'activo', 'Bogotá', 0, 'Sara Arenas', 'sara');
+    proyecto('OFI-00', 'Oficina', 'activo', 'Bogotá', 0);
+    const asignar = (x, codigo) => {
+      x.proyectoId = codigo;
+      x.proyecto = codigo + ' · ' + proyectos[codigo].nombre;
+    };
+    for (const col of [equipos, hojas, solicitudes, movimientos]) {
+      for (const x of Object.values(col)) {
+        if (x.proyecto === 'Proyecto Costa Norte') asignar(x, 'PCN-01');
+        if (x.proyecto === 'Proyecto Ruta Alta') asignar(x, 'PRA-02');
+      }
+    }
+    for (const id of ['co-001', 'co-003', 'co-007', 'co-018']) asignar(compras[id], 'PCN-01');
+    for (const id of ['co-010', 'co-019']) asignar(compras[id], 'PRA-02');
+    for (const m of Object.values(movimientos)) {
+      const c = compras[m.compraId];
+      if (m.tipo === 'entrada' && c && c.proyectoId) asignar(m, c.proyectoId);
+    }
+    // Ejemplos que ya pasaron por la revisión del proyecto.
+    for (const id of ['co-001', 'co-003', 'co-019']) {
+      const c = compras[id], p = proyectos[c.proyectoId];
+      c.confirmaCorreo = p.coordinadorCorreo;
+      c.fechaConfirmacion = c.fechaPedido;
+      c.totalConfirmado = c.valorAprox;
+      c.proveedorSug = id === 'co-003' ? 'Papelería Central' : 'Ferretería El Faro';
+    }
+    const existenciasProyecto = {};
+    for (const [id, d] of Object.entries(disponibilidad)) existenciasProyecto[id] = { ...d, cantidad: articulos[id].cantidad };
+    return { existenciasProyecto, proyectos, equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, kits, disponibilidad, informesSemanales };
   }
 
-  window.DatosDemo = Object.freeze({ VERSION: 30, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
+  window.DatosDemo = Object.freeze({ VERSION: 33, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
 })();

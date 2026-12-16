@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'compras', 'articulos', 'disponibilidad', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
+  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'proyectos', 'compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'movimientos', 'solicitudes', 'kits', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
   let AppMod = null, A = null, FS = null, auth = null, db = null;
 
   /** ¿config.js ya tiene los datos del proyecto? (si no, la app explica qué falta en vez de fallar). */
@@ -302,6 +302,17 @@
       s => fn(s.docs.map(d => Object.assign({ id: d.id }, d.data()))),
       e => { if (fnError) fnError(e); });
   }
+  /** Escucha un solo documento en vivo. fn recibe { id, ...datos } o null si no existe. */
+  function escucharDoc(col, id, fn, fnError) {
+    return FS.onSnapshot(FS.doc(db, col, id),
+      s => fn(s.exists() ? Object.assign({ id: s.id }, s.data()) : null),
+      e => { if (fnError) fnError(e); });
+  }
+  /** Lee un solo documento UNA vez. Devuelve { id, ...datos } o null si no existe. */
+  async function leerDoc(col, id) {
+    const s = await FS.getDoc(FS.doc(db, col, id));
+    return s.exists() ? Object.assign({ id: s.id }, s.data()) : null;
+  }
   /** Lee una colección entera UNA sola vez (sin quedarse escuchando). Para listas que se miran de vez en cuando, como el historial de permisos. */
   async function leer(col) {
     const s = await FS.getDocs(FS.collection(db, col));
@@ -324,21 +335,31 @@
       if (s.exists()) forzar = true;
     }
     const datos = window.DatosDemo.generar(new Date());
-    // Primero se borra lo que sobre (solo al reiniciar), en lotes de máximo 450 operaciones (el límite de Firebase es 500).
-    const ops = [];
+    // Cada artículo y sus vistas se cargan o se retiran juntos. Las reglas cruzan sus datos en el lote.
+    const colsArt = ['articulos', 'existenciasProyecto', 'disponibilidad'];
+    const sobrantesArt = new Set(), ops = [];
+    // Los proyectos no se borran ni se sobrescribe su historial al reiniciar la demo.
+    const existentes = await FS.getDocs(FS.collection(db, 'proyectos'));
+    existentes.docs.forEach(d => { delete datos.proyectos[d.id]; });
     if (forzar) {
       for (const col of COLECCIONES) {
+        if (col === 'proyectos') continue;
         const s = await FS.getDocs(FS.collection(db, col));
-        s.docs.forEach(d => { if (!(datos[col] && datos[col][d.id])) ops.push(['del', FS.doc(db, col, d.id)]); });
+        s.docs.forEach(d => {
+          if (datos[col]?.[d.id]) return;
+          if (colsArt.includes(col)) sobrantesArt.add(d.id);
+          else ops.push(['borrar', col, d.id]);
+        });
       }
     }
-    COLECCIONES.forEach(col => Object.entries(datos[col] || {}).forEach(([id, v]) => ops.push(['set', FS.doc(db, col, id), v])));
-    ops.push(['set', estadoRef, { sembrado: new Date().toISOString(), version: window.DatosDemo.VERSION, por: rol || '' }]);
-    for (let i = 0; i < ops.length; i += 450) {
-      const b = FS.writeBatch(db);
-      ops.slice(i, i + 450).forEach(([t, ref, v]) => (t === 'del' ? b.delete(ref) : b.set(ref, v)));
-      await b.commit();
-    }
+    const gruposArt = [...sobrantesArt].map(id => colsArt.map(col => ['borrar', col, id]))
+      .concat(Object.keys(datos.articulos).map(id => colsArt.map(col => ['set', col, id, datos[col][id]])));
+    for (let i = 0; i < gruposArt.length; i += 5) await lote(gruposArt.slice(i, i + 5).flat());
+    COLECCIONES.filter(col => !colsArt.includes(col)).forEach(col => {
+      Object.entries(datos[col] || {}).forEach(([id, v]) => ops.push(['set', col, id, v]));
+    });
+    ops.push(['set', 'demo', 'estado', { sembrado: new Date().toISOString(), version: window.DatosDemo.VERSION, por: rol || '' }]);
+    for (let i = 0; i < ops.length; i += 450) await lote(ops.slice(i, i + 450));
     return true;
   }
 
@@ -360,10 +381,20 @@
 
   /** Como lote(), pero antes de guardar vuelve a leer los artículos de `vistos` ({ id: { cantidad, costo } } = lo que la persona tenía
       en pantalla) y, si otra persona los movió mientras tanto, no guarda nada y avisa (así el kárdex —saldo, valor y costo— nunca se desajusta). */
-  async function loteSeguro(ops, vistos) {
+  async function loteSeguro(ops, vistos, control) {
     const ids = Object.keys(vistos || {});
-    if (!ids.length) return lote(ops);
-    try { await FS.runTransaction(db, async tx => {
+    if (!ids.length && !control) return lote(ops);
+    try { return await FS.runTransaction(db, async tx => {
+      if (control) {
+        const s = await tx.get(FS.doc(db, control.col, control.id));
+        if (control.crear && s.exists()) return false;
+        if (!control.crear && (!s.exists() || s.data().estado !== control.estado
+          || (s.data().avance || 0) !== control.avance)) {
+          const e = new Error('El registro cambió');
+          e.code = 'registro-cambio';
+          throw e;
+        }
+      }
       for (const id of ids) {
         const s = await tx.get(FS.doc(db, 'articulos', id));
         const d = s.exists() ? s.data() : null, v = vistos[id];
@@ -373,6 +404,7 @@
         const ref = FS.doc(db, col, id);
         if (t === 'set') tx.set(ref, datos); else if (t === 'mezclar') tx.set(ref, datos, { merge: true }); else if (t === 'borrar') tx.delete(ref); else tx.update(ref, datos);
       });
+      return true;
     }); } catch (e) {
       // Una transacción no se guarda «para después»: sin señal falla. Se dice claro.
       if (e && ['unavailable', 'failed-precondition', 'deadline-exceeded'].includes(e.code)) { const x = new Error('Sin señal'); x.code = 'sin-senal-mov'; throw x; }
@@ -380,6 +412,6 @@
     }
   }
 
-  window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, leer, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
+  window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, escucharDoc, leer, leerDoc, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
     uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, crearCuentaTemporal, claveTemporalNueva, marcarIngreso, cambiarClaveInicial, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
 })();

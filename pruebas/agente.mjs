@@ -35,10 +35,26 @@ globalThis.fetch = async (url, op = {}) => {
     llamadasFS.push({ url, auth: (op.headers || {}).Authorization });
     if (url.endsWith('/ajustesApp/seguridad')) return personasPrueba === null ? new Response('{}', { status: 404 }) : new Response(JSON.stringify({ fields: { personasPrueba: { booleanValue: personasPrueba } } }), { status: 200 });
     const uid = decodeURIComponent(url.split('/usuarios/')[1] || '');
-    const perfiles = { 'uid-jefa-real': { rol: 'jefe', activo: true }, 'uid-jefa-pausada': { rol: 'jefe', activo: false }, 'uid-logistica': { rol: 'logistica', activo: true } };
+    const perfiles = {
+      'uid-jefa-real': { rol: 'jefe', activo: true },
+      'uid-jefa-pausada': { rol: 'jefe', activo: false },
+      'uid-logistica': { rol: 'logistica', activo: true },
+      'uid-coord-real': { rol: 'coordproyecto', activo: true },
+      'uid-coord-pausado': { rol: 'coordproyecto', activo: false },
+      'uid-consulta-real': { rol: 'consulta', activo: true },
+      'uid-admin-real': { rol: 'admin', activo: true },
+      'uid-override-no': { rol: 'colaborador', activo: true, permisos: { inventario: 'no' } },
+      'uid-override-pide': { rol: 'consulta', activo: true, permisos: { inventario: 'pide' } }
+    };
     const f = perfiles[uid];
     if (!f) return new Response('{}', { status: 403 });
-    return new Response(JSON.stringify({ fields: { rol: { stringValue: f.rol }, activo: { booleanValue: f.activo } } }), { status: 200 });
+    const fields = { rol: { stringValue: f.rol }, activo: { booleanValue: f.activo } };
+    if (f.permisos) {
+      const pf = {};
+      for (const [k, v] of Object.entries(f.permisos)) pf[k] = { stringValue: v };
+      fields.permisos = { mapValue: { fields: pf } };
+    }
+    return new Response(JSON.stringify({ fields }), { status: 200 });
   }
   if (url.startsWith('https://generativelanguage.googleapis.com/')) {
     const cuerpo = JSON.parse(op.body);
@@ -185,6 +201,114 @@ const CTRL = 'https://control.ejemplo.com';
   for (let k = 0; k < 8; k++) await pedir({ tok: tk });
   const antes = llamadasFS.length; const { r } = await pedir({ tok: tk });
   t('la llamada que se pasa del límite (429) no hace ninguna lectura de Firestore', r.status === 429 && llamadasFS.length === antes, `${r.status} ${llamadasFS.length - antes} lecturas`);
+}
+
+console.log('5. Ruta POST /pedido (leer pedido con Gemini)');
+const ARTS_PEDIDO = [
+  { id: 'ar-lap', nombre: 'Lapicero azul', unidad: 'unidades', categoria: 'Papelería' },
+  { id: 'ar-res', nombre: 'Resma carta', unidad: 'resmas', categoria: 'Papelería' },
+  { id: 'ar-gua', nombre: 'Guantes de carnaza', unidad: 'pares', categoria: 'Seguridad' }
+];
+const RESP_PEDIDO_BIEN = {
+  lineas: [
+    { texto: '10 lapiceros azules', articuloId: 'ar-lap', nombre: 'Lapicero azul', cantidad: 10, unidad: 'unidades', confianza: 0.96, nota: '' },
+    { texto: '3 cajas de resma', articuloId: 'ar-res', nombre: 'Resma carta', cantidad: 3, unidad: 'resmas', confianza: 0.65, nota: 'Revisar si son cajas o resmas' }
+  ]
+};
+const pedirPedido = async ({ metodo = 'POST', origen = ORIGEN, tok = token({ email: 'coordproyecto.sara@example.com' }), cuerpo, entorno = env, ruta = '/pedido' } = {}) => {
+  const h = { 'Content-Type': 'application/json' };
+  if (origen) h.Origin = origen;
+  if (tok) h.Authorization = 'Bearer ' + tok;
+  const c = cuerpo === undefined ? JSON.stringify({ texto: 'Hola, necesito 10 lapiceros azules y 3 cajas de resma.', articulos: ARTS_PEDIDO }) : cuerpo;
+  const r = await W.fetch(new Request('https://agente-demo.ejemplo.workers.dev' + ruta, { method: metodo, headers: h, body: metodo === 'POST' ? c : undefined }), entorno);
+  let j = null; try { j = await r.json(); } catch (e) {}
+  return { r, j };
+};
+
+llamadas = []; modoGemini = 'bien'; respuesta = RESP_PEDIDO_BIEN; personasPrueba = null;
+{
+  const { r, j } = await pedirPedido();
+  t('/pedido entrada válida (coordinador de proyecto de prueba): 200 con líneas limpias',
+    r.status === 200 && j.ok && Array.isArray(j.lineas) && j.lineas.length === 2
+    && j.lineas[0].articuloId === 'ar-lap' && j.lineas[0].cantidad === 10 && j.lineas[0].confianza === 0.96
+    && j.lineas[1].articuloId === 'ar-res' && j.lineas[1].nota === 'Revisar si son cajas o resmas',
+    JSON.stringify(j));
+  const c = llamadas[0];
+  t('/pedido pide JSON con esquema de líneas y manda catálogo y texto',
+    c && c.cuerpo.generationConfig.responseMimeType === 'application/json'
+    && c.cuerpo.generationConfig.responseSchema.required.includes('lineas')
+    && /ar-lap/.test(c.cuerpo.systemInstruction.parts[0].text)
+    && /10 lapiceros azules/.test(c.cuerpo.contents[0].parts[0].text));
+}
+{ const { r } = await pedirPedido({ tok: token({ email: 'colaborador.iveth.pardo@example.com' }) }); t('/pedido permite a cualquier persona de prueba que pide (Colaborador): 200', r.status === 200); }
+{ const { r } = await pedirPedido({ tok: token({ email: 'asistente.andres.beltran@example.com' }) }); t('/pedido permite a Bodega: 200', r.status === 200); }
+{ const { r } = await pedirPedido({ tok: token({ email: 'coord.real@ejemplo.test', sub: 'uid-coord-real', email_verified: true }) }); t('/pedido permite cuenta propia activa que pide (coordproyecto): 200', r.status === 200); }
+{ const { r } = await pedirPedido({ tok: token({ email: 'consulta.pide@ejemplo.test', sub: 'uid-override-pide', email_verified: true }) }); t('/pedido respeta permiso de inventario subido a «pide»: 200', r.status === 200); }
+
+{ const { r, j } = await pedirPedido({ tok: token({ email: 'consulta.revisor.fiscal@example.com' }) }); t('/pedido bloquea persona de prueba Consulta (solo ver): 403', r.status === 403 && j.error === 'permiso'); }
+{ const { r, j } = await pedirPedido({ tok: token({ email: 'admin.andrea.rincon@example.com' }) }); t('/pedido bloquea persona de prueba Administrador (solo ver): 403', r.status === 403 && j.error === 'permiso'); }
+{ const { r } = await pedirPedido({ tok: token({ email: 'consulta.real@ejemplo.test', sub: 'uid-consulta-real', email_verified: true }) }); t('/pedido bloquea cuenta propia Consulta: 403', r.status === 403); }
+{ const { r } = await pedirPedido({ tok: token({ email: 'admin.real@ejemplo.test', sub: 'uid-admin-real', email_verified: true }) }); t('/pedido bloquea cuenta propia Administrador: 403', r.status === 403); }
+{ const { r } = await pedirPedido({ tok: token({ email: 'col.sin.inv@ejemplo.test', sub: 'uid-override-no', email_verified: true }) }); t('/pedido bloquea cuenta con permiso de inventario bajado a «no»: 403', r.status === 403); }
+{ const { r } = await pedirPedido({ tok: token({ email: 'coord.pausado@ejemplo.test', sub: 'uid-coord-pausado', email_verified: true }) }); t('/pedido bloquea cuenta pausada: 403', r.status === 403); }
+{ const { r } = await pedirPedido({ tok: token({ email: 'coord.real@ejemplo.test', sub: 'uid-coord-real', email_verified: false }) }); t('/pedido bloquea cuenta sin correo confirmado: 403', r.status === 403); }
+personasPrueba = false;
+{ const { r } = await pedirPedido(); t('/pedido bloquea persona de prueba si personasPrueba está en false: 403', r.status === 403); }
+personasPrueba = null;
+{ const { r } = await pedirPedido({ tok: '' }); t('/pedido sin token: 401', r.status === 401); }
+{ const { r } = await pedirPedido({ origen: 'https://otro.sitio' }); t('/pedido desde otro origen: 403', r.status === 403); }
+{ const { r, j } = await pedirPedido({ entorno: {} }); t('/pedido sin GEMINI_API_KEY: 500 sin-clave', r.status === 500 && j.error === 'sin-clave'); }
+{ const { r, j } = await pedirPedido({ ruta: '/desconocida' }); t('ruta desconocida: 404', r.status === 404 && j.error === 'ruta'); }
+
+llamadas = [];
+{ const { r, j } = await pedirPedido({ cuerpo: JSON.stringify({ texto: 'a'.repeat(12001), articulos: ARTS_PEDIDO }) }); t('/pedido texto muy largo (> 12000): 413 sin llamar a Gemini', r.status === 413 && j.error === 'texto-largo' && llamadas.length === 0, `${r.status} ${JSON.stringify(j)}`); }
+{ const { r } = await pedirPedido({ cuerpo: JSON.stringify({ texto: 'a', articulos: ARTS_PEDIDO }) }); t('/pedido texto vacío o muy corto: 400', r.status === 400); }
+{ const { r } = await pedirPedido({ cuerpo: '{mal json' }); t('/pedido JSON inválido: 400', r.status === 400); }
+{ const { r } = await pedirPedido({ cuerpo: JSON.stringify({ texto: '5 lapiceros', articulos: Array.from({ length: 2000 }, (_, i) => ({ id: 'a' + i, nombre: 'Artículo muy largo de prueba ' + 'X'.repeat(60) + i, unidad: 'unidades', categoria: 'Otro' })) }) }); t('/pedido cuerpo > 160 KB: 413', r.status === 413); }
+
+llamadas = [];
+{
+  const art650 = Array.from({ length: 650 }, (_, i) => ({ id: 'a-' + i, nombre: 'Art ' + i, unidad: 'u', categoria: 'Otro' }));
+  const { r } = await pedirPedido({ cuerpo: JSON.stringify({ texto: '5 Art 1', articulos: art650 }) });
+  const promptTxt = llamadas[0] ? llamadas[0].cuerpo.systemInstruction.parts[0].text : '';
+  t('/pedido recorta el catálogo enviado a 600 artículos máximo', r.status === 200 && promptTxt.includes('"a-599"') && !promptTxt.includes('"a-600"'));
+}
+
+respuesta = {
+  lineas: [
+    { texto: '5 lapiceros', articuloId: 'ar-lap', nombre: 'Lapicero azul', cantidad: 5, unidad: 'unidades', confianza: 0.9, nota: '' },
+    { texto: '4 cascos', articuloId: 'id-inventado-por-ia', nombre: 'Casco', cantidad: 4, unidad: 'unidades', confianza: 0.98, nota: 'ok\u0000' },
+    { texto: '0 guantes', articuloId: 'ar-gua', nombre: 'Guantes', cantidad: 0, unidad: 'pares', confianza: 0.8, nota: '' },
+    { texto: 'negativo', articuloId: 'ar-gua', nombre: 'Guantes', cantidad: -3, unidad: 'pares', confianza: 0.8, nota: '' },
+    { texto: 'millón', articuloId: 'ar-gua', nombre: 'Guantes', cantidad: 100001, unidad: 'pares', confianza: 0.8, nota: '' },
+    { texto: 'tope', articuloId: 'ar-gua', nombre: 'Guantes', cantidad: 100000, unidad: 'pares', confianza: 5, nota: '' }
+  ]
+};
+{
+  const { r, j } = await pedirPedido();
+  const inv = j.lineas.find(l => l.nombre === 'Casco');
+  const tope = j.lineas.find(l => l.texto === 'tope');
+  t('/pedido descarta ids inventados (articuloId=null y confianza baja) y filtra cantidades fuera de 1..100000',
+    r.status === 200 && j.lineas.length === 3
+    && inv && inv.articuloId === null && inv.confianza <= 0.4 && inv.nota === 'ok'
+    && tope && tope.cantidad === 100000 && tope.confianza === 1
+    && j.lineas.every(l => l.cantidad > 0 && l.cantidad <= 100000),
+    JSON.stringify(j && j.lineas));
+}
+
+respuesta = { lineas: Array.from({ length: 140 }, (_, i) => ({ texto: 'item ' + i, articuloId: 'ar-lap', nombre: 'Lapicero azul', cantidad: 1, unidad: 'unidades', confianza: 0.9, nota: '' })) };
+{ const { r, j } = await pedirPedido(); t('/pedido limita la respuesta a 120 líneas máximo', r.status === 200 && j.lineas.length === 120, j && j.lineas && j.lineas.length); }
+
+respuesta = null; modoGemini = 'cupo';
+{ const { r, j } = await pedirPedido(); t('/pedido si Gemini se queda sin cupo: 502 «cupo» sin clave', r.status === 502 && j.error === 'cupo' && !JSON.stringify(j).includes('clave-de-prueba')); }
+
+modoGemini = 'bien'; respuesta = RESP_PEDIDO_BIEN;
+{
+  const tk = token({ email: 'coordproyecto.sara@example.com', sub: 'uid-limite-pedido' });
+  const estados = [];
+  for (let k = 0; k < 9; k++) estados.push((await pedirPedido({ tok: tk })).r.status);
+  t('/pedido respeta el límite de 8 por minuto por cuenta (la 9 da 429)',
+    estados.slice(0, 8).every(x => x === 200) && estados[8] === 429, estados.join(','));
 }
 
 console.log(`\n${ok} bien, ${mal} mal`);

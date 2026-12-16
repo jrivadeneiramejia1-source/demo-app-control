@@ -30,6 +30,7 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 20. [Sedes: quién ve qué](#20-sedes-quién-ve-qué)
 21. [Informes para la reunión del miércoles](#21-informes-para-la-reunión-del-miércoles)
 22. [Consultar: filtros, fechas y totales](#22-consultar-filtros-fechas-y-totales)
+23. [Automatizaciones: correos, recordatorios, resumen semanal y Google Sheets](#23-automatizaciones-correos-recordatorios-resumen-semanal-y-google-sheets)
 
 ---
 
@@ -268,7 +269,7 @@ Cómo entra el Gerente:
 ### 5.3 Qué puede hacer el Gerente (y el Gerente general)
 | Módulo | Qué hace |
 |---|---|
-| **Inventario** | Ve el **resumen a detalle** y **todas las compras** (qué, cuánto vale cada cosa, a quién, para qué, cotizaciones). **Autoriza compras solo si es el Gerente general** (ver abajo); los demás Gerentes solo ven. Puede **pedir** compras (la del Gerente general nace autorizada). Cambia el **monto del Gerente** (solo el Gerente general). No ve cada movimiento de bodega, solo el resumen. |
+| **Inventario** | Ve el **resumen a detalle** y **todas las compras** (qué, cuánto vale cada cosa, a quién, para qué, cotizaciones). **Autoriza compras solo si es el Gerente general** (ver abajo). Puede **pedir** compras. Las compras del Gerente general nacen autorizadas cuando el destino no tiene coordinador de proyecto. Solo el Gerente general puede cambiar el monto de segunda autorización. En **Proyectos** puede revisar las salidas de bodega de cada proyecto. |
 | **Equipos** | Solo ver (Resumen, Equipos, Actas, Personas). |
 | **Vehículos** | Solo ver (Resumen, Reportes, Carros, Novedades). |
 | **Reuniones** | Solo ver (Resumen, Próximas, Realizadas y canceladas). |
@@ -276,7 +277,7 @@ Cómo entra el Gerente:
 **Quién autoriza las compras ahora:**
 1. La **Coordinador de compras** (Mauricio Giraldo en la demo) autoriza las compras de **5.000.000 o menos**, y revisa las hechas sin autorización. La Jefe **ya no** autoriza.
 2. Las de **más de 5.000.000**: la Coordinadora las pasa y quedan en «Falta el Gerente general»; las autoriza el **Gerente general** (Oscar Muñoz).
-3. Lo que **pide la Coordinadora** lo decide siempre el Gerente general. Lo que **pide el Gerente general nace autorizado**.
+3. Lo que **pide la Coordinadora** lo autoriza el Gerente general. Cuando hay un Coordinador de proyecto asignado, primero se confirma la cotización. Lo que pide el Gerente general nace autorizado (en un proyecto con coordinador, cuando este confirma). Consulta la sección 8.2.
 4. El Gerente general también puede decidir **cualquier pedido** sin esperar a la Coordinadora (acceso total). Los demás Gerentes (Santiago Valencia, Alejandro Giraldo) solo ven los resúmenes y el detalle de cada cosa.
 5. El permiso «Gerente general» **no lo marca la Jefe**: se pone a mano en la consola de Firebase (en `usuarios/<uid>`, el campo `extras` con `["general"]`). Ya no existe el «respaldo de 2 días».
 
@@ -348,7 +349,7 @@ Es una hoja que sube desde abajo, con estas partes de arriba hacia abajo:
 ### 7.5 La campana y los avisos
 - **Campana (dentro de la app):** a cada rol le llegan los avisos de lo que le toca. Ejemplos: «Compra por autorizar», «Te autorizaron la compra», «Tienes un viaje», «Reunión nueva: ¿vas?».
 - **Avisos al teléfono (opcional y gratis):** con «Activar avisos», el teléfono recibe una notificación. En iPhone primero hay que instalar la app (Compartir > Agregar a inicio).
-- Cada persona recibe **solo los avisos de su rol**.
+- Los avisos por rol llegan a quienes cumplen esa función. Los avisos personales se envían al correo de destino y a los teléfonos vinculados a esa cuenta. El Coordinador de proyecto recibe los personales de su proyecto cuando hay una cotización por confirmar, cuando Bodega entrega o cierra un pedido y cuando Compras registra una compra (incluidas las que quedaron sin autorizar) o Bodega la recibe.
 
 ### 7.6 «¿Salir sin guardar?»
 En Equipos, Vehículos e Inventario, si escribiste algo (o tomaste una foto o dibujaste una firma) y tocas **Cancelar**, la tecla Escape o fuera de la hoja, la app pregunta «¿Salir sin guardar?». **Cancelar** (te quedas y no pierdes nada) o **Salir sin guardar** (Leave without saving: se pierde lo escrito). Al guardar no pregunta, y en las hojas donde solo se mira (hoja de vida, detalle) tampoco.
@@ -365,57 +366,67 @@ En Equipos, Vehículos e Inventario, si escribiste algo (o tomaste una foto o di
 | **Bodega** | Bodega (Andrés Beltrán) | Qué hay que hacer, Existencias, Movimientos, Pedidos de material, Compras, Proveedores (solo ver, salvo con el extra «compra»), Conteo, Resumen |
 | **Compra** | Compras | Qué hay que hacer, Existencias, Compras, Proveedores, Pedidos de material, Movimientos, Resumen |
 | **Coordina** | Coordinador de compras (Mauricio Giraldo) | Qué hay que hacer, Compras, Proveedores (solo ver), Existencias, Pedidos de material, Movimientos, Resumen |
-| **Gerente** | Los Gerentes | Resumen, Compras, Proveedores (solo ver), Existencias, Pedidos de material |
+| **Proyecto** | Coordinador de proyecto | Lo que me toca, Existencias (cantidades), Pedidos de material, Compras, Movimientos y Proyectos. Ve los registros de los proyectos a su cargo y sus propios pedidos. |
+| **Gerente** | Los Gerentes | Resumen, Proyectos y «Lo mío» si ya pidieron algo |
 | **Finanzas** | Financieros (3 personas) | Existencias, Movimientos, Pedidos, Compras, Proveedores (solo ver), Resumen |
 | **Ver** | Consulta | Existencias, Movimientos, Pedidos, Compras, Resumen (solo mirar) |
 | **Pide** | Casi todos los demás | **Lo mío**, Existencias (solo «Hay» o «No hay») y Pedidos de material. **«Compras» solo sale** si puede pedir compras o tiene compras suyas de antes (y entonces solo las lee). Las cifras de arriba son «Lo que no hay» y «Tus pedidos en espera» |
+
+**Proyectos** también aparece en el menú de Inventario para todos los niveles de la tabla excepto «Pide». El Administrador puede ver y gestionar proyectos. Consulta la sección 8.8.
 
 **Qué significa «Pide»:** la persona pide **material** a la bodega, pero **no ve los movimientos**, **no ve cantidades ni precios** (de cada artículo solo ve **«Hay»** o **«No hay»**, la «disponibilidad»), **no pide compras** y, con cuenta propia, **solo ve sus propios pedidos y compras**. Sin tabla de existencias, sin clase ABC y sin «bajo del mínimo».
 
 **El Gerente también pide material** (no solo compras). **Quien compra no recibe:** al registrar una compra queda su correo y esa persona no puede recibirla; la recibe otra persona de Bodega o la Jefe. **La Jefe no autoriza compras** (las autoriza la Coordinadora; si vale más del monto, el Gerente general); la Jefe puede dar el nivel «Coordina las compras» a una persona.
 
-**Quién pide COMPRAS:** la Jefe, los Gerentes, Bodega, Compras y la Coordinadora de compras (los demás solo piden material). **Quién ve cantidades y el resumen:** todos los que manejan inventario (Jefe, Gerentes, Bodega, Compras, Coordinadora, Financiero y Consulta). A una persona que solo pide, la Jefe le puede dar las funciones «Puede pedir compras» o «Ve las cantidades de la bodega». Lo cumple Firebase: quien solo pide no puede leer la colección de artículos (ahí están las cantidades), solo la de disponibilidad.
+**Quién pide compras por defecto:** Gerentes, Bodega, Compras, Coordinador de compras y Coordinador de proyecto. En **Existencias**, el Coordinador de proyecto ve cantidades por bodega en una copia sin precios. Su ficha de proyecto muestra los gastos de ese proyecto. A una persona con nivel «Pide», la Jefe le puede dar las funciones «Puede pedir compras» o «Ve las cantidades de la bodega».
 
 ### 8.2 El camino de una compra (de principio a fin)
 
 ```
-Alguien pide → (se autoriza) → Compras la compra → Bodega la recibe
+Con coordinador asignado al proyecto
+Pedido → Compras cotiza → El proyecto confirma → Se autoriza → Compras registra → Bodega recibe
+
+Sin proyecto o sin coordinador asignado
+Pedido → Se autoriza → Compras registra → Bodega recibe
 ```
 
-**Estados que se ven:** Pedido · Falta el Gerente · Autorizado · Rechazado · Comprado · Recibido · Sin autorizar.
+**Estados que se ven:** Pedido · Por confirmar del proyecto · Por autorizar · Falta el Gerente · Falta comprar · Rechazada · Comprado · Recibido · Sin autorizar.
 
 **Paso 1. Pedir.**
-- Quién: **todos los roles menos Consulta** (con nivel de pedir o más).
+- Quién: las personas que tienen activa la función **«Puede pedir compras»** (ver 8.1).
 - Cómo: botón **«Pedir una compra»**.
-- Se escribe: qué se compra, cantidad, unidad, categoría, valor, para qué, proyecto y, si quieres, a quién se le compra.
-- Se puede agregar **hasta 5 artículos** en una misma compra y **hasta 3 fotos de cotización**.
+- Escribe qué necesitas, la cantidad, la unidad, la categoría, el valor y para qué lo necesitas. Puedes sugerir un proveedor.
+- En **Proyecto**, busca por código o nombre y escoge el destino. Como Coordinador de proyecto, escoge obligatoriamente uno de tus proyectos abiertos. Si la compra viene de un pedido de material, revisa el proyecto propuesto. Para un gasto general puedes elegir **Oficina / sin proyecto** si tu nivel lo permite. Para cargar un gasto al proyecto Oficina, escoge **OFI-00 · Oficina**.
+- Una compra admite **hasta 100 artículos** y **hasta 3 fotos de cotización** para toda la compra. Puedes pegar una lista, cambiar cantidades con − y +, y continuar un borrador guardado en este teléfono.
 - **«¿Va a la bodega?»** se contesta en dos pasos. Con **«No va a la bodega»** no sale ninguna lista: la compra se entrega a quien la pidió. Con **«Sí, va a la bodega»** aparece **«¿Cuál artículo de la bodega?»**: al escoger uno se llena solo el nombre, unidad, categoría y valor, y al recibir la compra la cantidad se suma a ese artículo.
 - Si el artículo **todavía no existe**, se escoge la primera opción, **«Artículo nuevo (todavía no está en la bodega)»**, y la app pregunta **«¿En qué bodega va?»**. El artículo se **crea al recibir la compra**, con su primera entrada en el kárdex (mínimo 1 y máximo igual a lo comprado; se pueden cambiar después con «Editar artículo»). Si ya existe uno igual en esa bodega, la app lo avisa y se escoge de la lista; si alguien lo crea mientras tanto, lo que llega se suma a ese.
 - La app no deja pedir un artículo que ya tiene una compra en curso.
 
-**Paso 2. Autorizar** (Quién decide):
+**Paso 2. Cotizar y confirmar el proyecto.** Si hay un coordinador asignado al proyecto, Compras abre **Cotizar** y guarda proveedor, valores por artículo y hasta tres fotos. En **Lo que me toca**, el coordinador ve el total recalculado, cuánto ha gastado el proyecto y cuánto quedaría del presupuesto con esa compra. Puede **Confirmar**, incluso si pidió la compra, o **Devolver** con un motivo para que Compras cotice de nuevo. Quedan guardados el correo, la fecha y el total confirmado. Al cambiar un artículo o subir el total más del **10 %** frente a lo confirmado, Compras debe enviarla otra vez a confirmar.
+
+**Paso 3. Autorizar.** Para los proyectos con coordinador, la autorización empieza después de que este confirma.
 
 | Quién pidió | Quién autoriza |
 |---|---|
-| Una persona normal (también la Jefe y los Gerentes que no son «general») | **El Coordinador de compras** (Mauricio Giraldo; en pantalla dice «la Coordinadora»). Si vale **más de $5.000.000**, la compra queda en «Falta el Gerente» y después decide también el **Gerente general** (Oscar Muñoz). |
-| **El Coordinador de compras** | **Siempre el Gerente general.** Nadie autoriza lo suyo. |
-| **El Gerente general** | Nada: lo que él pide **nace autorizado**. |
+| Otra persona, incluido el Coordinador de proyecto | **Coordinador de compras** (Mauricio Giraldo). Por encima de **$5.000.000** (monto inicial), también autoriza el **Gerente general** (Oscar Muñoz). |
+| **El Coordinador de compras** | **Gerente general**, después de la confirmación del proyecto cuando aplica. |
+| **El Gerente general** | Lo que él pide **nace autorizado**. En un proyecto con coordinador, Compras la cotiza y **queda autorizada en cuanto el coordinador confirma** (a nombre del Gerente general). |
 
-**La Jefe no autoriza compras.** El Gerente general también puede decidir cualquier pedido sin esperar a la Coordinadora. Ya no existe el «respaldo de 2 días».
+**La Jefe no autoriza compras.** El **Gerente general puede decidir cualquier compra** sin esperar al Coordinador de compras; en las de un proyecto con coordinador, solo **después** de que el coordinador confirma la cotización (ese paso nadie se lo salta).
 
 Quien autoriza ve la **tabla completa**: cada artículo con su precio, el total, a quién se compra, para qué, las cotizaciones (fotos), lo que hay en bodega y **el último precio pagado** (y avisa si ahora piden más).
 Puede **autorizar** o **rechazar** (con un motivo que ve quien pidió).
-**Nadie decide una compra que pidió él mismo.**
+**Nadie autoriza ni rechaza su propio pedido.** La confirmación del coordinador valida la cotización antes de autorizar.
 Quien decide deja su **correo** en la compra (para que nadie se haga pasar por otro).
 
-**Paso 3. Comprar.**
+**Paso 4. Comprar.**
 - Quién: **Compras** (y Bodega si tiene el permiso extra «También hace y recibe compras»; y la Jefe).
 - Cómo: sobre la compra autorizada, **«Registrar compra»**: proveedor, **valor pagado** y **foto de la factura** (con la cámara de la app, o «Escoger de la galería», que queda marcada «No se tomó en la app»).
-- Si pagan **más del 10 %** de lo autorizado, queda dicho en el historial y **le avisa a la Jefe** (y al Gerente si él la había autorizado).
+- Si el precio supera en más del **10 %** el total confirmado por el proyecto, abre el detalle y toca **Recotizar** antes de registrar la compra. Cuando se registra un pago superior en más del **10 %** al valor autorizado, se anota en el historial y se avisa al Coordinador de compras y al Gerente general si participó.
 
 **Compra sin autorización:** si Compras compró algo sin pedir permiso, se registra como «**Sin autorizar**» y la Coordinadora o el Gerente general la **marcan como revisada** (con una nota).
 
-**Paso 4. Recibir.**
+**Paso 5. Recibir.**
 - Quién: **Bodega** (y la Jefe).
 - Cómo: «**Recibir en bodega de Guamal**» (si es un artículo de bodega, se suma solo a las existencias; el botón dice la bodega a la que va) o «**Recibir la compra**» (si trae varios artículos, se dice cuánto llegó de cada uno).
 - Si llegó **menos** de lo comprado, avisa a la Jefe.
@@ -428,17 +439,22 @@ Quien decide deja su **correo** en la compra (para que nadie se haga pasar por o
 
 **Orden de compra para el proveedor.** En **Ver detalle** de una compra **autorizada o ya comprada** hay un botón **«Orden de compra (imprimir o PDF)»**. Arma un papel con el logo, el número **OC-** (el código corto de la compra, por ejemplo OC-006), la fecha, el proveedor, para qué es, **«ENTREGAR EN:»** (la bodega, o «No va a bodega»; si hay varias bodegas, cada artículo lleva la suya entre paréntesis), cada artículo con su cantidad y valor, el total, quién pidió y quién autorizó, y la nota «Documento de prueba». En el computador se imprime; en el celular, la opción **«Guardar como PDF»** (Save as PDF) lo deja listo para mandarlo por WhatsApp o correo. No lleva número seguido (OC-0001, OC-0002…): eso necesitaría un cambio en las reglas de Firebase, como las actas de Equipos.
 
-**Pedir compra de todo lo bajo.** En **Qué hay que hacer**, cuando hay **dos o más** artículos agotados o bajos del mínimo sin compra en curso, sale el botón **«Pedir compra de todo lo bajo (N)»**: abre **una sola compra** con esos artículos ya puestos (el agotado primero, con la cantidad que falta para llegar al máximo y su valor). Una compra lleva hasta 5 artículos: si hay más, van los 5 más urgentes y después se hace otra con el resto. Se revisa y se envía como cualquier compra.
+**Pedir compra de todo lo bajo.** En **Qué hay que hacer**, cuando hay **dos o más** artículos agotados o bajos del mínimo sin compra en curso, sale el botón **«Pedir compra de todo lo bajo (N)»**: abre **una sola compra** con esos artículos ya puestos (el agotado primero, con la cantidad que falta para llegar al máximo y su valor). Una compra lleva hasta 100 artículos. Si hay más de 100, empieza por los más urgentes y luego pide los demás. Se revisa y se envía como cualquier compra.
+
+Si el total guardado difiere de la suma de las líneas, la app lo muestra en rojo e impide confirmar o autorizar. Firestore comprueba la cabecera y el límite de 100, pero sus reglas no pueden sumar 100 líneas. Una compra de más de cinco líneas vuelve al proyecto si se recotiza con cambios en los artículos o sus valores.
 
 ### 8.3 Pedidos de material (cosas de la bodega)
-1. Cualquiera con nivel de pedir (también quien solo pide): botón **«Pedir material»**: escoge **«¿Para qué bodega?»** (el teléfono recuerda la última), el artículo (primero los de esa bodega y, aparte, «Solo en otras bodegas»), cantidad, para qué y proyecto. El pedido guarda su bodega (`bodega`).
-2. **Bodega** ve el pedido en «Qué hay que hacer» o «Pedidos de material» (con filtro por bodega y su etiqueta gris).
-3. Bodega lo **entrega** (también puede entregar **parcial** lo que haya) o **no lo entrega** con un motivo.
-4. Al entregar, el stock baja y queda el movimiento.
-5. Si el artículo no alcanza **en la bodega pedida**, la tarjeta dice «No alcanza: en Riohacha hay 0 pares. En Bogotá hay 10 pares.» y trae **«Entregar desde Bogotá»**; también puede proponer **pedir una compra**.
-6. **«Sale de la bodega».** La hoja «Entregar material» trae este selector con cada bodega que tiene el artículo y cuánto hay (propone la pedida si alcanza; si no, la primera que alcanza). Si sale de una bodega **distinta de la pedida**, aparece **«¿Por qué sale de otra bodega?»** (ya escrito con «En Riohacha no había»; mínimo 5 letras, obligatorio: si no, «Escribe por qué sale de otra bodega (lo verá quien pidió y queda en el registro).»).
-7. **Cómo queda registrado:** una sola salida en el kárdex de la bodega que entregó, con «pedido para Riohacha» y el motivo (no hay traslado automático; la cantidad de Riohacha no cambia); el pedido queda «Entregado» con `bodegaSurte`, `articuloSurteId` y `motivoBodega` y la tarjeta dice «Salió de Bogotá: motivo»; y quien pidió recibe el aviso «salió de la bodega de Bogotá».
-8. **«Ver detalle»** muestra el recorrido del pedido (pidió, salió de, se entregó, compras que nacieron de él), armado con los datos del propio pedido: quien solo pide lo ve sin necesidad de ver los movimientos.
+
+1. Toca **Pedir material**, escoge el proyecto y la bodega y escribe para qué necesitas los artículos. Puedes pedir hasta **100 líneas**. Cada buscador muestra primero los artículos de la bodega elegida. Usa − y + o escribe la cantidad. Enter pasa a la siguiente cantidad. Arriba ves el número de artículos y los totales por unidad.
+2. Con **Pegar una lista**, pega dos columnas de Excel en cualquier orden o líneas de un correo, por ejemplo «5 camisas talla M» o «Libretas (3)». Toca **Revisar lista** para usar el lector normal dentro de la app (no envía el texto a internet). En la **demo** también aparece **Leer con IA (prueba)** (`IA_PEDIDOS = true` en `config.js`): envía el texto y el catálogo de esa bodega al Worker `agente-demo` (`POST /pedido`, con Gemini gratis) para emparejar líneas escritas en texto libre, muestra «Leyendo con Gemini…» y luego la misma tabla de revisión marcando en ámbar las de **baja confianza** para que las revises antes de agregarlas. Si Gemini falla o no tiene clave, avisa «No se pudo leer con IA. Usé el lector normal.» y usa el lector sin IA. En la app real `IA_PEDIDOS` va en `false` (el botón queda oculto porque el plan gratis de Gemini puede usar los datos enviados). Corrige las coincidencias dudosas, escoge el artículo si falta en el catálogo de esa bodega y agrega las líneas marcadas. En una compra también puedes comprar por nombre si el artículo aún no está en el catálogo.
+3. El **borrador** queda en este teléfono por persona, proyecto y tipo de trámite. Al volver, escoge **Seguir con el borrador** o **Empezar de cero**. Si el envío sale bien, la app retira su borrador.
+4. Bodega abre **Entregar material** y revisa cada cantidad propuesta. Puedes escoger otra bodega por línea y escribir el motivo. Si no hay lo que falta, marca **No hay lo que falta** y explica por qué.
+5. La app registra una salida en el kárdex por línea entregada. Si se corta el guardado, vuelve a abrir el pedido y revisa lo que quedó pendiente. Puedes retomar en **Pedidos de material → Entregados en parte**. **Ver detalle** muestra lo pedido, lo entregado, los motivos y las compras vinculadas.
+6. Con **Pedir compra de lo que falta** abres una sola compra con las líneas faltantes, el proyecto y el vínculo al pedido. Revisa los valores y envíala para que siga el flujo de cotización, confirmación y autorización.
+
+#### Kits
+
+En **Inventario → Kits**, la Jefe, el Administrador y Bodega pueden crear, editar o desactivar un kit. Cada línea lleva la cantidad **por persona**. En un pedido abre **Usar un kit**, escoge el kit y escribe cuántas personas van. La app multiplica las cantidades y suma las que ya estén en el pedido. La demo trae **Kit de campo por persona** y **Kit de papelería de reunión**.
 
 ### 8.4 La bodega (Existencias y Movimientos)
 - **Existencias:** cada artículo con su cantidad, mínimo, máximo, ubicación y estado (**Bien · Bajo del mínimo · Agotado**). Arriba de la lista está **«Escanear código»** y, en pantallas anchas, el botón **Tarjetas · Tabla** (ver más abajo).
@@ -500,6 +516,22 @@ Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanz
 - Entregar un pedido desde otra bodega, o recibir una compra en otra bodega, sin escribir por qué.
 - Ver lo de otros, si solo tiene nivel «Pide».
 
+### 8.8 Proyectos
+
+Abre **Inventario → Proyectos** en el menú lateral o en las pestañas. Busca por código, nombre o coordinador y toca la tarjeta para ver la ficha. Primero aparecen los proyectos **En campo**, luego los **Activos** y por último los **Cerrados**. Dentro de cada estado se ordenan por código. Toca la flecha de cada parte de la ficha para abrirla.
+
+Solo la **Jefe** y el **Administrador** pueden crear, editar y cerrar proyectos. En **Nuevo proyecto**, escribe un código único de 3 a 12 letras, números o guiones. Se guarda en mayúsculas y queda fijo aunque cambies el nombre. Indica las fechas de inicio y fin, y elige Activo o En campo. Puedes dejar vacíos el cliente, la sede y el coordinador. Al asignar un coordinador se guarda su correo y se activa su confirmación en las compras del proyecto.
+
+Como **Coordinador de proyecto**, en **Inicio** ves cuántas cotizaciones esperan tu confirmación. En **Inventario → Lo que me toca** aparecen esas compras, tus pedidos en curso y el gasto frente al presupuesto de cada proyecto a tu cargo. Puedes consultar también tus proyectos cerrados.
+
+- **Pedido** muestra quién pidió material, para qué, cuánto y en qué estado quedó.
+- **Comprado** muestra compras, valores y estado. **Entregado** detalla las salidas de bodega.
+- **Pendientes** reúne pedidos en espera y compras por autorizar, comprar, recibir o revisar.
+- **Gasto vs presupuesto** suma lo pagado, lo autorizado aún sin pagar y el valor de las salidas, excluidos los traslados. Al registrar el pago, el valor real reemplaza al autorizado. Las compras pendientes de autorización y las rechazadas quedan fuera. Cada salida usa el costo registrado en el kárdex. Si falta el valor de una salida antigua, los perfiles que ven precios pueden calcularlo con el costo actual. En la vista del Coordinador de proyecto, las salidas sin valor registrado quedan fuera de la suma. Si asignas al mismo proyecto una compra para reponer bodega y la salida de ese material, se suman ambas. Usa «Oficina / sin proyecto» para la reposición general.
+- Con presupuesto, la barra avisa en ámbar desde el **80 %** y en rojo desde el **100 %**. Si dejas el presupuesto vacío o en cero, ves el gasto sin alertas. En la demo, Ruta Alta lleva $2.202.000 de $2.500.000.
+
+**Cerrar proyecto** pide confirmación. El proyecto conserva su ficha e historial y deja de ofrecerse en operaciones nuevas. En **Consultar** y **Resumen** los registros enlazados se agrupan por el código con el nombre actual. Los registros antiguos sin código se consultan por el texto que tenían.
+
 ---
 
 ## 9. Equipos
@@ -550,7 +582,7 @@ Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanz
 
 ### 9.3 El acta virtual
 1. El Encargado toca **«Entregar»** y escoge a quién y qué equipos.
-2. Se escribe el nombre y la cédula de quien recibe, el proyecto, otros elementos (cargador, mouse, etc.).
+2. Escribe el nombre y la cédula de quien recibe. Busca el proyecto y selecciónalo para que el acta complete el código. Para uso general elige **Oficina / sin proyecto**. Añade los demás elementos, como cargador o mouse.
 3. **La persona firma en la pantalla.**
 4. Queda un acta con **número** (ac1, ac2…).
 5. **Soporte** (con permiso de actas) o la **Jefe** la **revisa**: queda «Revisada» o «Con problema». **Nadie revisa lo suyo.**
@@ -656,8 +688,8 @@ Las fotos de **novedades, recibos de tanqueo, salidas y llegadas, la foto del pr
 1. **Llega un correo** al Gmail de prueba (en la demo hay 4 de ejemplo) y aparece en **Reuniones > Correos**.
 2. La **Jefe** lo abre y el **agente lo lee** (con Gemini; si no está conectado, usa una respuesta de respaldo). El agente dice qué entendió. Si Gemini no responde, la pantalla dice el motivo real y reintenta hasta un minuto y medio; si la clave de Gemini no sirve, no reintenta y usa el respaldo en seguida diciendo por qué. El motivo también queda en Cloudflare > Workers > agente-demo > Logs.
 3. Según el correo, puede ser: **reunión nueva**, **datos que faltaban**, **cambio de fecha**, **cancelación** u **otro**.
-4. La **Jefe revisa y corrige** lo que haga falta (comunidad, fecha, hora, lugar, personas, camionetas, comida, logística).
-5. En la reunión nueva, la Jefe también escoge **quiénes van** (los profesionales invitados).
+4. La **Jefe revisa y corrige** lo que haga falta (comunidad, fecha, hora, lugar, personas, camionetas, comida, logística). En **Proyecto**, busca por nombre o código y escoge uno **Activo** o **En campo**, o deja **Oficina / sin proyecto**. El selector también aparece al completar datos o reprogramar. Una reunión antigua conserva el texto del proyecto aunque se haya guardado sin código.
+5. En la reunión nueva, la Jefe también escoge **quiénes van**: los profesionales (marcados) y los **coordinadores de proyecto** (sin marcar, salvo el coordinador del proyecto escogido, que se marca solo y cambia si se escoge otro proyecto). Las reuniones que llegan por Excel invitan solo a los profesionales.
 6. La Jefe toca **«Crear reunión y repartir»**. Se crean las tareas y llegan los avisos.
 
 ### 11.2 Las tareas de una reunión y quién las hace
@@ -668,7 +700,7 @@ Las fotos de **novedades, recibos de tanqueo, salidas y llegadas, la foto del pr
 | **Carros** | **Transporte informa** qué carros hay libres (Bodega ya no). **La Jefe autoriza** y **escoge el conductor** de cada carro. |
 | **Viaje** (una por cada carro/conductor) | **Cada conductor confirma SU viaje**, o dice «no puedo» (y la Jefe escoge otro). |
 | **Logística** | **Logística** marca la lista: sonido y micrófono, sillas, mesas, refrigerios recibidos. |
-| **Asistencia** (una por cada profesional invitado) | **Cada profesional confirma SOLO la suya** («Voy» o «No puedo»). |
+| **Asistencia** (una por cada persona invitada: profesional o coordinador de proyecto) | **Cada quien confirma SOLO la suya** («Voy» o «No puedo»). |
 | **Acta y formato diario** | **Administrativo** la registra el día de la reunión o después: asistentes, hora de inicio y cierre, observaciones y foto de la lista firmada (con la cámara de la app). Al guardarla, la reunión queda **«Realizada»**. |
 
 **Importante:** la asistencia y el viaje son **por persona**: un profesional no puede decidir la asistencia de otro, y un conductor no puede devolver el viaje de otro. Cada tarea lleva el correo de a quién le toca.
@@ -707,7 +739,7 @@ Los nombres y cargos son **los reales de tu organigrama (versión 18, febrero de
 - Hay **más gente en la empresa** que no está en el archivo. Se suma con el Excel.
 
 ### Gerencia y control
-- **Oscar Muñoz — Gerente general.** Autoriza las compras de más de $5.000.000 y las que pide la Coordinadora; lo que él pide nace autorizado. **Santiago Valencia y Alejandro Giraldo — Gerentes.** Ven los resúmenes y el detalle de cada compra, y pueden pedir compras (las decide la Coordinadora). Solo miran Equipos, Vehículos y Reuniones.
+- **Oscar Muñoz — Gerente general.** Autoriza las compras de más de $5.000.000 y las que pide el Coordinador de compras. **Santiago Valencia y Alejandro Giraldo — Gerentes.** Ven los resúmenes y el detalle de cada compra, y pueden pedir compras. Solo miran Equipos, Vehículos y Reuniones. El flujo de autorización está en la sección 8.2.
 - **Revisor Fiscal y Oficial de Cumplimiento — Consulta.** Solo miran inventario y vehículos. No cambian nada ni piden.
 
 ### SGI y HSE
@@ -716,6 +748,7 @@ Los nombres y cargos son **los reales de tu organigrama (versión 18, febrero de
 - **Elkin Bruno y Julio Flórez — Logística.** Piden. En Reuniones alistan lo de la reunión (sonido, sillas, lugar).
 
 ### Gerencia de Proyectos
+- **Sara Arenas y Nicolás Prado — Coordinadores de proyecto de ejemplo.** Sara lleva **PCN-01 Costa Norte** y **CPV-03 Consulta Previa Valle**. Nicolás lleva **PRA-02 Ruta Alta**. Piden material y compras para sus proyectos, confirman las cotizaciones y revisan el gasto. Son personas inventadas para la demo.
 - **Alejandro Giraldo — Gerente.** Igual que los otros dos Gerentes.
 - **Viviana Ardila, Natalia Herrera, Edisson Suesca, Camila Santana, Nicolle Quintero, Luisa Quintero, Katherine Betancur, Mauricio Sabogal y Wilson Rodríguez — Profesionales.** Igual que los Profesionales de SGI.
 
@@ -781,9 +814,9 @@ Todos con el mismo formato: **título grande en negrilla** arriba, una línea qu
 - **Gerentes y Jefes solo se crean desde la consola de Firebase**, y cada código sirve una vez.
 - **La Jefe no puede tocar** a otra Jefe ni a un Gerente.
 - **Compras:** nadie autoriza lo suyo; el valor se valida; el historial solo crece; cada decisión deja el correo de quien la tomó; las compras y movimientos no se borran.
-- **Bodega:** cada cambio de cantidad deja su movimiento.
+- **Bodega:** cada cambio de cantidad deja su movimiento y se guarda junto con la copia sin precios que lee el Coordinador de proyecto.
 - **Asistencia y viaje:** cada persona decide solo lo suyo.
-- **Avisos de la campana:** llevan la cuenta de quien los crea.
+- **Avisos de la campana:** llevan la cuenta de quien los crea. Firebase limita la lectura de un aviso personal a su destinatario, con acceso para la Jefe de prueba al reiniciar los datos.
 - **Avisos al teléfono:** el servidor (Cloudflare) exige iniciar sesión, saca el rol de la base y limita los avisos por cuenta. Los teléfonos están en Cloudflare, no en Firebase.
 - **Clave mínima de 10 caracteres.**
 - **Pausar a una persona** la detiene en todos los módulos.
@@ -805,7 +838,7 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 - **Las reglas se probaron en el emulador**, no con el Firebase real. Hay que pegarlas y probar entrando con cada nivel.
 - **Entrar con Google y los correos de confirmación** se probaron con un Firebase falso. Con el real hay que probar con un correo de verdad.
 - **El servidor de avisos nuevo** se probó con piezas falsas. Con Cloudflare real hay que crear el KV `AVISOS`, volver a pegar el Worker y volver a activar los avisos en cada teléfono.
-- **Los avisos de la campana** todavía los puede **leer** cualquiera con sesión (no los puede crear a nombre de otro). Falta cerrarlo por destinatario.
+- **Los avisos por rol de la campana** aún se pueden cerrar más en Firebase. Los avisos personales ya tienen lectura por correo.
 - **Las 3 bodegas, sin probar de verdad:** las reglas nuevas con el Firebase real, los Excel nuevos abiertos en Excel o LibreOffice reales, imprimir la orden de compra en un celular real, el historial con cientos de registros reales y los avisos al teléfono con textos nuevos.
 - **Reglas y app se publican juntas:** reglas nuevas con la app vieja = no se crean pedidos ni movimientos; app nueva con reglas viejas = falla «Entregar» desde otra bodega. Además, los **datos de ejemplo versión 26** se recargan la primera vez que entre la Jefe de prueba (se pierde lo cambiado en la demo).
 - **La cámara con sello** se probó en el navegador de pruebas con una cámara y un GPS falsos. Falta probarla en teléfonos reales (Android y iPhone): el permiso de cámara, el GPS en la calle, dentro de WhatsApp y sin señal.
@@ -850,6 +883,7 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 | **Encargado de equipos** | **Entrega, recibe, mantenimiento** | Pide | No | No |
 | **Soporte** | **Recibe y revisa** | Pide | No | No |
 | **Compras** | No | **Hace las compras** | No | Informa |
+| **Coordinador de proyecto** | Sin acceso | Pide material y compras, confirma cotizaciones y ve el gasto de sus proyectos | Sin acceso | Asiste |
 | **Bodega** | No | **Encargada de bodega** | **Sin acceso** | Informa |
 | **Transporte** | No | Pide | **Aprueba carros, asigna conductor, documentos y novedades (no registra salidas)** | Informa |
 | **Conductor** | No | Pide | **Su carro: salidas, llegadas, novedades y tanqueos** | Confirma su viaje |
@@ -860,13 +894,7 @@ Las personas de prueba usan una **clave pública**. Cualquiera que la conozca po
 | **Financiero** | No | **Ve todo y pide** (no autoriza ni compra) | No | **No** |
 | **Consulta** | No | Solo ver | Solo ver | No |
 
-**Quién autoriza una compra:**
-
-| La pidió | La autoriza |
-|---|---|
-| Una persona normal (incluida la Jefe) | El Coordinador de compras (y también el Gerente general si vale más de $5.000.000) |
-| El Coordinador de compras | El Gerente general |
-| El Gerente general | Nace autorizado |
+Para saber quién confirma la cotización y quién autoriza la compra, consulta la tabla de la sección **8.2**.
 
 **Quién puede crear cuentas y códigos:**
 
@@ -922,7 +950,7 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 10. **Pegar las reglas nuevas de las fotos con cámara** (`firestore.rules`): `fotoInfo` y `servidorEn` son campos nuevos (opcionales) de novedades, tanqueos, salidas y llegadas, compras y reuniones.
 11. **Pegar también la regla de la hora en las reservas** (`firestore.rules`): las reservas de carro ahora guardan el día con la hora; las viejas, solo el día, siguen valiendo.
 12. **Dominio propio** para la app real: no usar el `*.github.io` de la demo (todas las páginas de la cuenta comparten ese origen y el almacenamiento del navegador).
-13. **Gemini:** el plan gratis no sirve para correos con datos de personas (sus términos prohíben mandar información personal). Con datos reales hay que pagar el plan o no usar el agente. Necesita el «sí» de Jeiler.
+13. **Gemini:** el plan gratis no sirve para correos ni listas de pedidos con datos de personas o de la empresa (sus términos permiten usar lo enviado). En la app real `IA_PEDIDOS` va en `false` en `config.js` (queda solo el lector sin IA); para usar Gemini con datos reales hay que pasar a plan de pago o no usar el agente. Necesita el «sí» de Jeiler. Para activar la lectura de pedidos en la demo, vuelve a pegar `agente/worker.js` en **Cloudflare → Workers → `agente-demo`** y verifica que el secreto **`GEMINI_API_KEY`** esté guardado en **Settings → Variables and Secrets (Configuración → Variables y secretos)** (nunca en el código).
 14. **Ley 1581 de 2012 (datos personales):** pendiente. La app todavía no tiene aviso de privacidad ni pide autorización. Se deja para el final y lo debe revisar el área jurídica.
 15. **Pegar las reglas nuevas** (`firestore.rules`): esta etapa agrega `plantillasRol` y `auditoriaPermisos` y el campo `plantillaId` en `usuarios`. Sin pegarlas, el panel de plantillas muestra el error de permisos.
 
@@ -930,12 +958,12 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 
 Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no ejecuta; solo la Jefe puede todo; lo demás lo da o quita la Jefe** desde «Personas y permisos». La pantalla **oculta** lo que la persona no puede usar y las **reglas de Firebase lo bloquean** de verdad (aunque alguien llame a la base directo). La tabla de pruebas está en `pruebas/matriz.mjs`.
 
-| Módulo | Jefe | Gerente | Coord. compras | Compras | Bodega | Transporte | Conductor | Encargado eq. | Soporte | Logística, Profesional, Administrativo | Colaborador | Financiero | Consulta |
-|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
-| Equipos | Todo | Ver | no | no | no | no | no | Hace | Hace | no | no | no | no |
-| Inventario | Todo | Ver + pide material y compras | Autoriza compras | Compra | Bodega | Pide material | Pide material | Pide material | Pide material | Pide material | Pide material | Ve todo | Ver |
-| Vehículos | Todo | Ver | no | no | **no** | **Aprueba y asigna (no registra salidas)** | **Su carro: salida, llegada, novedades, tanqueos** | no | no | no | no | no | **Ver con Resumen y Reportes** |
-| Reuniones | Todo | Ver | no | Informa comida | Informa comida y logística | Informa carros | Su viaje | no | no | Su tarea | **no** | **no** | no |
+| Módulo | Jefe | Gerente | Coord. compras | Coord. proyecto | Compras | Bodega | Transporte | Conductor | Encargado eq. | Soporte | Logística, Profesional, Administrativo | Colaborador | Financiero | Consulta |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Equipos | Todo | Ver | no | no | no | no | no | no | Hace | Hace | no | no | no | no |
+| Inventario | Todo | Ver + pide material y compras | Autoriza compras | Pide y confirma cotizaciones de sus proyectos | Compra | Bodega | Pide material | Pide material | Pide material | Pide material | Pide material | Pide material | Ve todo | Ver |
+| Vehículos | Todo | Ver | no | no | no | **no** | **Aprueba y asigna (no registra salidas)** | **Su carro: salida, llegada, novedades, tanqueos** | no | no | no | no | no | **Ver con Resumen y Reportes** |
+| Reuniones | Todo | Ver | no | Asiste | Informa comida | Informa comida y logística | Informa carros | Su viaje | no | no | Su tarea | **no** | **no** | no |
 
 **Quién registra la salida y la llegada de un carro:** el **Conductor** de ese carro (desde su teléfono, con las 5 fotos y la revisión), la **Jefe**, o quien la Jefe marque con la función **«Registra salidas y llegadas de cualquier carro»**. Transporte aprueba el pedido, asigna el conductor y entrega las llaves, pero no la registra.
 
@@ -947,11 +975,13 @@ Regla de oro: **cada rol tiene solo lo mínimo para su trabajo; quien aprueba no
 
 ---
 
-## 19. Datos de ejemplo con historia (versión 27)
+## 19. Datos de ejemplo con historia
+
+La versión **32** incorpora a los dos coordinadores de ejemplo y la copia de existencias sin precios. Al entrar con la Jefe de prueba se actualizan los datos de la demo. Se conservan los proyectos que ya existen.
 
 Para presentar, la demo trae casi 6 meses de historia **inventada** (fechas relativas a hoy, repartidas en meses distintos) y **3 sedes** (Bogotá, Riohacha y Guamal). Todo deja su rastro como lo deja la app cuando una persona lo hace, y lo registra el rol que de verdad puede hacerlo.
 
-| Qué | Cuánto hay (versión 27) | Quién lo registra |
+| Qué | Datos anteriores (versión 27) | Quién lo registra |
 |---|---|---|
 | Carros | **7** (2 en Bogotá, 3 en Riohacha, 2 en Guamal; 1 en taller en Riohacha) | La Jefe; todos con `sede` y su conductor de la misma sede |
 | Tanqueos | **57**, con 3 de consumo raro | El Conductor de ese carro; cada cuarto, Transporte |
@@ -1187,6 +1217,42 @@ Arriba de los totales en **Consultar** (en Inventario, Vehículos y Equipos) apa
   4. Que el estado del equipo coincida con su última acta (no figurar «en bodega» con entrega abierta ni «asignado» si ya se devolvió).
   5. Que ningún equipo dado de baja siga con una entrega abierta.
 - **Qué hacer si algo no cuadra:** toca la tarjeta **«Cuadre»** para ver los problemas agrupados por tipo y gravedad (**Alta**, **Media** o **Baja**). Toca cualquier caso para abrir su registro o su historia en Consultar, revisa qué pasó y corrígelo en el módulo que corresponda (por ejemplo, un ajuste por conteo físico, registrar la llegada del carro o cerrar el acta). Luego toca **«Revisar otra vez»** para confirmar que ya cuadra. También puedes bajar la lista con **«Descargar Excel»**. Respeta las bodegas y sedes que puede ver cada persona.
+
+---
+
+## 23. Automatizaciones: correos, recordatorios, resumen semanal y Google Sheets
+
+Para que los avisos importantes lleguen al correo y la base quede respaldada en Google Sheets, la app usa **5 flujos en n8n local** (en tu computador, `http://localhost:5678`, archivos `automatizaciones/n8n/control-*.json` generados desde `logica.js`), siempre en **hora de Colombia** (`America/Bogota`). Como **plan B** (apagado por defecto) queda el robot de **Google Apps Script** (`automatizaciones/Codigo.gs`) por si algún día prefieres correrlo en la nube sin prender el PC.
+
+### 23.1 Qué correos llegan, a quién y cuándo
+
+| Evento | A quién le llega | Cuándo |
+|---|---|---|
+| **Compra «Por confirmar del proyecto»** | Al coordinador del proyecto | Cada **2 minutos** apenas Compras guarda la cotización |
+| **Compra «Por autorizar»** | Al Coordinador de compras (o al Gerente general si la pidió la Coordinadora) | Al pedir una compra sin proyecto, al confirmar el coordinador la cotización o al recotizar sobre el monto del Gerente |
+| **Compra «Falta el Gerente»** | Al Gerente general | Cuando la Coordinadora autoriza una compra mayor al monto del Gerente |
+| **Compra devuelta o rechazada** | A quien la pidió | Al devolver el coordinador una cotización o al rechazar una compra |
+| **Pedido de material entregado o no entregado** | A quien pidió el material | Al entregar (total o parcial) o al cerrar sin entregar |
+| **Recordatorio diario** | Un solo correo por persona (solo a quien tiene pendientes) | Lunes a sábado a las **7:00 a. m.** (compras por confirmar > 1 día, por autorizar > 1 día, autorizadas sin comprar > 3 días, pedidos sin entregar > 2 días, artículos bajos del mínimo para Bodega/Compras) |
+| **Resumen semanal** | Jefe y Gerentes (general y todos los proyectos); cada coordinador de proyecto (**solo sus proyectos**) | Martes a las **3:00 p. m.** (corte miércoles–martes, igual que los informes de la app) |
+| **Alerta de presupuesto (80 % y 100 %)** | Coordinador del proyecto, Jefe y Gerente general | Diario a las **8:00 a. m.**, una sola vez por umbral (no se repite) |
+
+**Importante sobre aprobar desde el correo:**
+- Los correos **nunca traen botón «Aprobar»**. Traen el resumen, la tabla de artículos, el total y un botón **«Revisar en la app»** (pie fijo: *«Aprueba dentro de la app; este correo no aprueba nada.»*).
+- Al tocar **«Revisar en la app»** se abre directo la compra (`#/inventario/compras/<id>`) o el pedido (`#/inventario/pedidos/<id>`), incluso después de iniciar sesión. Si la persona no tiene permiso ve **«No tienes permiso para ver esto»**; si el registro fue borrado ve **«Ya no existe»**.
+
+**¿Qué pasa si el computador estuvo apagado?**
+- **Correos de la app:** al encender el PC y arrancar n8n, salen todos los correos pendientes en el primer turno de 2 minutos.
+- **Recordatorios diarios, Resumen semanal y Alerta de presupuesto:** al arrancar n8n (y en su repaso horario) revisan `estado/automatizaciones`. Si les tocaba correr hoy y no habían corrido, **corren una sola vez** y guardan la marca del día para no repetirse si reinicias el PC.
+- **Copia a Google Sheets:** se ejecuta cada hora y crea la copia diaria **«Historial AAAA-MM-DD»** una sola vez al día.
+
+### 23.2 Copia a Google Sheets y tarjeta en Inicio
+- **Cada hora** el flujo **«Control · Copia a Google Sheets»** actualiza 11 pestañas en Google Sheets (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, más una pestaña **Registro** y una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días).
+- En **Inicio**, la **Jefe** y el **Administrador** ven la tarjeta **«Automatizaciones»** (solo lectura): cuántos correos hay pendientes, enviados hoy y con error, y la última corrida de cada función (si algún flujo falla, deja el motivo ahí). Si aún no se conecta el robot, avisa *«Todavía no se ha conectado el robot de correos (ver la guía)»*.
+- El paso a paso completo para activar las APIs de Google Cloud (en modo **producción**, para que no se venza cada 7 días), crear las 4 credenciales en n8n y probar los flujos (más el flujo opcional de Telegram `automatizaciones/n8n/resumen-telegram.json` y el Plan B en Apps Script) está en **`automatizaciones/LEEME.md`**.
+
+### 23.3 Cómo se apaga
+Para detener los envíos o copias automáticas en **n8n**, abre `http://localhost:5678` y apaga el interruptor **Active (Activo)** arriba a la derecha en cada flujo que quieras pausar. *(Si estás usando el Plan B de Apps Script en `script.google.com`, corre la función **`desinstalar`**.)*
 
 ---
 

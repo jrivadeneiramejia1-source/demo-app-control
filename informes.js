@@ -656,18 +656,19 @@
       ${htmlAcuerdos()}
     </section>` : '';
 
-    // 9. Anexo (máximo 40 filas en HTML/PDF; Excel lleva todo)
+    // 9. Anexo acotado para pantalla y PDF. Excel lleva todo.
     const an = inf.anexo && Array.isArray(inf.anexo.columnas) ? inf.anexo : null;
     const filasAn = an && Array.isArray(an.filas) ? an.filas : [];
-    const cortado = filasAn.length > MAX_ANEXO_PDF;
-    const filasVer = filasAn.slice(0, MAX_ANEXO_PDF);
+    const limiteAnexo = an?.maxFilas || MAX_ANEXO_PDF;
+    const cortado = filasAn.length > limiteAnexo;
+    const filasVer = filasAn.slice(0, limiteAnexo);
     const s9 = tiene('detalle') && an ? `<section class="inf-sec inf-anexo" aria-labelledby="${idP}s9">
       <h3 id="${idP}s9">Anexo: ${esH(an.titulo || 'Detalle del período')}</h3>
       ${filasVer.length ? `<div class="tabla-scroll"><table class="inf-tabla">
         <thead><tr>${an.columnas.map(c => `<th>${esH(c)}</th>`).join('')}</tr></thead>
         <tbody>${filasVer.map(f => `<tr>${f.map(v => `<td>${esH(v == null ? '' : v)}</td>`).join('')}</tr>`).join('')}</tbody>
       </table></div>` : '<p class="meta">Sin registros en este período.</p>'}
-      ${cortado ? `<p class="meta inf-nota-corte">Se muestran las primeras ${MAX_ANEXO_PDF} de ${filasAn.length} filas. El archivo Excel incluye el detalle completo.</p>` : ''}
+      ${cortado ? `<p class="meta inf-nota-corte">Se muestran las primeras ${limiteAnexo} de ${filasAn.length} filas. El archivo Excel incluye el detalle completo.</p>` : ''}
     </section>` : '';
 
     // 10. Glosario corto (solo términos usados en las partes visibles)

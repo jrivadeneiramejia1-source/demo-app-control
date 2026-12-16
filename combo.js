@@ -165,8 +165,8 @@
       refrescar() {
         const multiple = sel.multiple;
         btn.disabled = sel.disabled;
-        const ops = leerOpcionesSelect(sel);
         if (multiple) {
+          const ops = leerOpcionesSelect(sel);
           const hab = ops.filter(o => !o.disabled);
           const marc = hab.filter(o => o.selected);
           let txt;
@@ -177,7 +177,7 @@
           valSpan.classList.toggle('vacio', marc.length === 0);
           btn.title = marc.length ? marc.map(o => o.texto).join(', ') : txt;
         } else {
-          const op = sel.options[sel.selectedIndex] || ops.find(o => o.selected) || ops[0];
+          const op = sel.options[sel.selectedIndex] || sel.options[0];
           const txt = op ? op.textContent.trim() : (sel.dataset.placeholder || 'Escoger…');
           valSpan.textContent = txt;
           valSpan.classList.toggle('vacio', !op);

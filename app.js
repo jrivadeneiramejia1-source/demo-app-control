@@ -16,14 +16,16 @@
     persona: null,
     vista: 'inicio',
     quien: '',
-    datos: { equipos: [], hojas: [], tareasEq: [], compras: [], articulos: [], disponibilidad: [], movimientos: [], solicitudes: [], vehiculos: [], novedades: [], entregas: [], tanqueos: [], reservas: [], proveedores: [], reuniones: [], necesidades: [], avisos: [], informesSemanales: [], usuarios: [], codigos: [], codigosDireccion: [], buzon: [], ajustesApp: [], invitaciones: [], plantillasRol: [] },
+    datos: { equipos: [], hojas: [], tareasEq: [], proyectos: [], compras: [], articulos: [], disponibilidad: [], movimientos: [], solicitudes: [], kits: [], vehiculos: [], novedades: [], entregas: [], tanqueos: [], reservas: [], proveedores: [], reuniones: [], necesidades: [], avisos: [], informesSemanales: [], usuarios: [], codigos: [], codigosDireccion: [], buzon: [], ajustesApp: [], invitaciones: [], plantillasRol: [] },
     llegaron: new Set(),   // colecciones que ya respondieron al menos una vez
     suscritas: new Set(),  // colecciones a las que esta persona se suscribió (las demás no las puede leer y nunca «cargan»)
     oyentes: [],
     filtro: { equipos: '', inventario: '', vehiculos: '', reuniones: '' },
     entrando: false,
     vistos: new Set(),     // avisos que estaban sin leer al abrir la campana (conservan el punto en esa apertura)
-    sesion: 0              // sube con cada cambio de sesión; lo que llega tarde de una sesión anterior se ignora
+    sesion: 0,             // sube con cada cambio de sesión; lo que llega tarde de una sesión anterior se ignora
+    estadoAuto: null,
+    enlaceDirecto: null
   };
 
   /* ---------- utilidades ---------- */
@@ -93,7 +95,7 @@
 
   /* ---------- pantallas ---------- */
   const moduloDe = k => ({ equipos: window.Equipos, inventario: window.Inventario, vehiculos: window.Vehiculos, reuniones: window.Reuniones })[k] || null;
-  /** Lee el hash de la dirección: `#modulo` (desde un aviso) o `#/modulo/seccion` (navegación). */
+  /** Lee el hash de la dirección: `#modulo` (desde un aviso), `#/modulo/seccion` o `#/inventario/compras/<id>` y `#/inventario/pedidos/<id>`. */
   function leerHash(h) {
     const raw = String(h || '').replace(/^#/, '');
     if (!raw) return null;
@@ -101,11 +103,14 @@
       const partes = raw.slice(1).split('/').filter(Boolean);
       const vista = partes[0] || '';
       if (!VISTAS[vista]) return null;
-      let sec = '';
+      let sec = '', id = '';
       if (partes[1]) { try { sec = decodeURIComponent(partes[1]); } catch (e) { sec = partes[1]; } }
-      return { vista, sec, aviso: false };
+      if (partes[2]) { try { id = decodeURIComponent(partes[2]); } catch (e) { id = partes[2]; } }
+      const tipo = vista === 'inventario' && (sec === 'compras' || sec === 'pedidos') && id ? sec : '';
+      if (vista === 'inventario' && sec === 'pedidos') sec = 'solicitudes';
+      return { vista, sec, id, tipo, aviso: false };
     }
-    if (VISTAS[raw]) return { vista: raw, sec: '', aviso: true };
+    if (VISTAS[raw]) return { vista: raw, sec: '', id: '', tipo: '', aviso: true };
     return null;
   }
   function mostrar(cual) {
@@ -417,6 +422,8 @@
     if (quien !== S.quien || claveAcceso !== S.claveAcceso) {
       cerrarTodasLasHojas();
       Object.keys(S.datos).forEach(k => { S.datos[k] = []; });
+      S.estadoAuto = null;
+      S.enlaceDirecto = null;
       S.vistos = new Set();
       window.dispatchEvent(new CustomEvent('app:persona-cambio'));
       S.quien = quien;
@@ -458,9 +465,11 @@
         nube.marcarIngreso().catch(() => {});
       }
     }
-    // Enlace directo desde una notificación (./#inventario) o ruta (#/modulo/seccion): abre esa vista si la persona puede verla.
+    // Enlace directo desde una notificación (./#inventario), ruta (#/modulo/seccion) o correo (#/inventario/compras/<id>).
     const leido = leerHash(location.hash);
     const destino = leido && (leido.aviso || !otraPersona) ? leido : null;
+    const enlaceIni = destino && destino.tipo && destino.id ? { tipo: destino.tipo, id: destino.id } : null;
+    S.enlaceDirecto = enlaceIni;
     let secInicial = '';
     if (destino && (destino.vista === 'inicio' || puedeVer(destino.vista))) {
       S.vista = destino.vista;
@@ -484,7 +493,13 @@
       try { const sembro = await nube.sembrar(false, p.rol); if (mia === S.sesion && sembro) toast('Listo: se cargaron los datos de prueba'); }
       catch (e) { if (mia === S.sesion) { S.errorFijo = nube.explicar(e); S.errorFijoSeVa = ['falta-sembrar', 'datos-viejos'].includes(e && e.code); error(S.errorFijo); } }
     }
-    if (mia === S.sesion) escucharTodo();
+    if (mia === S.sesion) {
+      escucharTodo();
+      if (enlaceIni && window.Inventario && typeof window.Inventario.abrirEnlace === 'function') {
+        window.Inventario.abrirEnlace(enlaceIni.tipo, enlaceIni.id);
+      }
+      S.enlaceDirecto = null;
+    }
     if (window.Push && Push.estado() === 'activo') Push.actualizarRol(p.rol);
     pintarAvisoActivar();
   }
@@ -505,10 +520,11 @@
     // Cada persona se suscribe solo a lo de los módulos que puede ver (las reglas de Firebase hacen lo mismo).
     const ve = m => permiso(m) !== 'no';
     // Funciones sueltas: sin la de «ve cantidades» solo se lee «disponibilidad» (Hay / No hay); sin la de «ve todos los carros» solo se lee lo del carro asignado.
+    const deProyecto = permiso('inventario') === 'proyecto';
     const soloHayInv = !window.DEMO.funcionDe(p, 'veCantidades'), soloSuyoVeh = !window.DEMO.funcionDe(p, 'veTodosCarros');
     const veInfSem = ['jefe', 'gerente', 'admin'].includes(p.rol) || window.DEMO.funcionDe(p, 'informeSemanal');
     const cols = ['avisos', 'ajustesApp']
-      .concat(veInfSem ? ['informesSemanales'] : [], ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], (['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) || p.rol === 'admin') ? ['proveedores'] : []) : [],
+      .concat(ve('inventario') || ve('equipos') ? ['proyectos'] : [], veInfSem ? ['informesSemanales'] : [], ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : deProyecto ? 'existenciasProyecto' : 'articulos', 'solicitudes', 'kits'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], (['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) || p.rol === 'admin') ? ['proveedores'] : []) : [],
         ve('vehiculos') ? ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'] : [], ve('reuniones') ? ['reuniones', 'necesidades'] : [], panel);
     // Quien solo pide material (cuenta propia o persona de prueba) solo puede leer SUS pedidos y compras (las reglas lo exigen): se piden filtrados por su correo
     // y, en una cuenta propia, también por su id de cuenta (lo que se pidió antes de que los pedidos llevaran el correo).
@@ -525,8 +541,56 @@
       if (col === 'informesSemanales' && !['jefe', 'gerente', 'admin'].includes(p.rol)) return ['autor', miCorreo];
       return null;
     };
+    // Las reglas comprueban al responsable actual, también al reasignar un proyecto.
+    const registros = ['compras', 'solicitudes', 'movimientos'];
+    let cancelar = [], firma = null;
+    const detener = () => { cancelar.forEach(f => f()); cancelar = []; };
+    if (deProyecto) S.oyentes.push(detener);
+    function seguirProyectos(lista) {
+      const codigos = lista.filter(x => x.coordinadorCorreo === miCorreo).map(x => x.codigo).sort();
+      const clave = JSON.stringify(codigos);
+      if (clave === firma) return;
+      detener();
+      firma = clave;
+      registros.forEach(col => {
+        S.datos[col] = [];
+        S.llegaron.delete(col);
+        const filtros = codigos.map(id => ['proyectoId', id]);
+        if (col !== 'movimientos') {
+          filtros.push(['pideCorreo', miCorreo]);
+          if (p.real) filtros.push(['pideUid', nube.uid()]);
+        }
+        const partes = new Map();
+        const juntar = () => {
+          if (partes.size !== filtros.length) return;
+          const filas = new Map();
+          partes.forEach(xs => xs.forEach(x => filas.set(x.id, x)));
+          S.datos[col] = [...filas.values()];
+          S.llegaron.add(col);
+          pintarLuego(col);
+        };
+        filtros.forEach((f, i) => cancelar.push(nube.escuchar(col, xs => {
+          if (firma !== clave) return;
+          partes.set(i, xs); juntar();
+        }, e => {
+          if (firma !== clave) return;
+          partes.set(i, []); juntar(); error(nube.explicar(e));
+        }, f)));
+        juntar();
+      });
+    }
     const entradas = [];
     cols.forEach(col => {
+      if (deProyecto && registros.includes(col)) { S.suscritas.add(col); return; }
+      if (deProyecto && col === 'proyectos') { entradas.push({ col, parte: '', donde: ['coordinadorCorreo', miCorreo] }); return; }
+      if (col === 'avisos') {
+        entradas.push({ col, parte: 'personal', donde: ['paraCorreo', miCorreo] });
+        if (!deProyecto) {
+          const destinos = new Set([p.rol, 'todos', 'compras', 'coordcompras', 'asistente', 'equipos', 'soporte', 'carros']);
+          destinos.forEach(rol => entradas.push({ col, parte: rol, donde: ['para', rol] }));
+        }
+        return;
+      }
       if (soloMiCarro && col === 'reservas') entradas.push({ col, parte: 'pide', donde: ['pideCorreo', miCorreo] }, { col, parte: 'cond', donde: ['conductorCorreo', miCorreo] });
       else if (soloSedeVeh && col === 'reservas') entradas.push({ col, parte: 'sede', donde: ['sede', miSede] }, { col, parte: 'pide', donde: ['pideCorreo', miCorreo] });
       else if (soloLoMio && ['compras', 'solicitudes'].includes(col)) { entradas.push({ col, parte: 'correo', donde: ['pideCorreo', miCorreo] }); if (p.real) entradas.push({ col, parte: 'uid', donde: ['pideUid', nube.uid()] }); }
@@ -540,6 +604,8 @@
         partes[col] = partes[col] || {}; partes[col][parte] = lista;
         if (Object.keys(partes[col]).length < nPartes) return;
         const todos = new Map(); Object.values(partes[col]).forEach(l => l.forEach(x => todos.set(x.id, x)));
+        if (col === 'existenciasProyecto') S.datos.articulos = [...todos.values()];
+        if (deProyecto && col === 'proyectos') seguirProyectos([...todos.values()]);
         S.datos[col] = Array.from(todos.values()).map(LIMPIAR[col] || (x => x)); S.llegaron.add(col);
         // «Faltan los datos de prueba» se quita cuando llegan artículos. Un error de permiso al cargar o al leer
         // (por ejemplo, reglas sin pegar) se queda a la vista hasta recargar.
@@ -557,6 +623,19 @@
         error(errorVisible()); pintarTodo();
       }, filtro));
     });
+    // Tarjeta «Automatizaciones» en Inicio: solo la Jefe y el Administrador leen estado/automatizaciones (allow get, sin list).
+    if (['jefe', 'admin'].includes(p.rol) && typeof nube.escucharDoc === 'function') {
+      S.suscritas.add('estadoAuto');
+      S.oyentes.push(nube.escucharDoc('estado', 'automatizaciones', doc => {
+        S.estadoAuto = doc;
+        S.llegaron.add('estadoAuto');
+        pintarLuego('estadoAuto');
+      }, () => {
+        S.estadoAuto = null;
+        S.llegaron.add('estadoAuto');
+        pintarLuego('estadoAuto');
+      }));
+    }
   }
 
   /* ---------- encabezado y persona ---------- */
@@ -731,7 +810,19 @@
     if (!S.persona) return;
     let destino;
     try { destino = leerHash(new URL(url || location.href, location.href).hash); } catch (e) { return; }
-    if (!destino || (destino.vista !== 'inicio' && !puedeVer(destino.vista))) return;
+    if (!destino) return;
+    if (destino.tipo && destino.id) {
+      if (!puedeVer('inventario')) {
+        if (window.Inventario && typeof window.Inventario.abrirEnlace === 'function') window.Inventario.abrirEnlace(destino.tipo, destino.id);
+        return;
+      }
+      S.enlaceDirecto = { tipo: destino.tipo, id: destino.id };
+      irA('inventario', destino.sec);
+      if (window.Inventario && typeof window.Inventario.abrirEnlace === 'function') window.Inventario.abrirEnlace(destino.tipo, destino.id);
+      S.enlaceDirecto = null;
+      return;
+    }
+    if (destino.vista !== 'inicio' && !puedeVer(destino.vista)) return;
     irA(destino.vista, destino.sec);
     if (destino.aviso) {
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* sin limpiar la dirección */ }
@@ -781,7 +872,7 @@
     const per = window.Informes ? window.Informes.periodo('mes') : null;
     const sub = per ? `${per.etiqueta} · cifras clave por módulo` : 'Cifras clave del mes por módulo';
     const cab = `<div class="pan-cab"><h3 class="pan-titulo" id="gerResumenT">Resumen del mes</h3><p class="meta">${esH(sub)}</p></div>`;
-    const carg = ['equipos', 'compras', 'articulos', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
+    const carg = ['equipos', 'compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
     if (carg) {
       UI.poner(box, `<section class="ger-res" aria-labelledby="gerResumenT">${cab}${UI.esqueleto(2, false, 'fila')}</section>`);
       return;
@@ -828,6 +919,67 @@
     return m.txt;
   }
 
+  const FUNCIONES_AUTO = [
+    ['enviarCorreos', 'Envío de correos'],
+    ['recordatoriosDiarios', 'Recordatorios diarios'],
+    ['resumenSemanal', 'Resumen semanal'],
+    ['alertaPresupuesto', 'Alerta de presupuesto'],
+    ['copiarASheets', 'Copia a Google Sheets']
+  ];
+  function pintarAutomatizaciones(box) {
+    if (!box) return;
+    const p = S.persona;
+    const ver = !!(p && ['jefe', 'admin'].includes(p.rol));
+    box.hidden = !ver;
+    if (!ver) { UI.poner(box, ''); return; }
+    if (cargando('estadoAuto')) {
+      UI.poner(box, `<div class="section-label">Automatizaciones</div>${UI.esqueleto(1, false, 'fila')}`);
+      return;
+    }
+    const est = S.estadoAuto;
+    if (!est) {
+      UI.poner(box, `<div class="section-label">Automatizaciones</div>
+        <div class="card auto-card">
+          <div class="auto-cab"><b>Automatizaciones</b>${pill('Sin conectar', 'none')}</div>
+          <p class="meta">Todavía no se ha conectado el robot de correos (ver la guía).</p>
+        </div>`);
+      return;
+    }
+    const pend = Number(est.correosPendientes) || 0;
+    const envHoy = Number(est.correosEnviadosHoy) || 0;
+    const errs = Number(est.correosError) || 0;
+    const corridas = (est.corridas && typeof est.corridas === 'object') ? est.corridas : {};
+    const filas = FUNCIONES_AUTO.map(([k, nom]) => {
+      const c = corridas[k];
+      if (!c || typeof c !== 'object') {
+        return `<li class="auto-it"><span class="auto-nom"><b>${esH(nom)}</b></span><span class="meta">Sin corridas todavía</span></li>`;
+      }
+      const okRun = c.estado !== 'error';
+      const cuando = c.en ? `${fechaHora(c.en)} (${hace(c.en)})` : '';
+      const det = [cuando, c.detalle].filter(Boolean).join(' · ');
+      return `<li class="auto-it">
+        <span class="auto-nom"><b>${esH(nom)}</b>${pill(okRun ? 'OK' : 'Error', okRun ? 's-disco' : 's-peligro')}</span>
+        ${det ? `<span class="meta">${esH(det)}</span>` : ''}
+      </li>`;
+    }).join('');
+    const hayErr = errs > 0 || !!est.ultimoError;
+    UI.poner(box, `<div class="section-label">Automatizaciones</div>
+      <div class="card auto-card">
+        <div class="auto-cab">
+          <b>Automatizaciones</b>
+          ${pill(hayErr ? 'Revisar errores' : 'Conectado', hayErr ? 's-peligro' : 's-disco')}
+        </div>
+        <div class="auto-cifras">
+          <div class="auto-cifra"><span class="meta">Pendientes</span><b>${pend}</b></div>
+          <div class="auto-cifra"><span class="meta">Enviados hoy</span><b>${envHoy}</b></div>
+          <div class="auto-cifra"><span class="meta">Con error</span><b${errs ? ' class="err-txt"' : ''}>${errs}</b></div>
+        </div>
+        ${est.ultimoError ? `<div class="aviso warn"><span><b>Último error:</b> ${esH(est.ultimoError)}</span></div>` : ''}
+        <ul class="auto-lista">${filas}</ul>
+        ${est.actualizadoEn ? `<p class="meta">Última actualización: ${esH(fechaHora(est.actualizadoEn))}</p>` : ''}
+      </div>`);
+  }
+
   function pintarInicio() {
     const p = S.persona; if (!p) return;
     $('tInicio').textContent = `Hola, ${p.nombre.split(' ')[0]}`;
@@ -853,13 +1005,15 @@
       if (puedeVer('inventario') && tieneExtra('general')) {
         todas = [{ mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org' }];
       }
-      algoCargando = todas.length > 0 && ['compras', 'articulos', 'disponibilidad', 'solicitudes'].some(cargando);
+      algoCargando = todas.length > 0 && ['compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'solicitudes'].some(cargando);
       if (pendT) { pendT.textContent = 'Por autorizar'; pendT.hidden = !todas.length; }
     } else {
       const n = pendientes();
       todas = [
         { mod: 'inventario', k: 'i-bod', n: n.inv.faltan, lbl: 'Artículos agotados o bajos', icono: 'caja', tono: 'peligro', roles: () => ['jefe', 'bodega', 'coordina', 'ver'].includes(permiso('inventario')) },
         { mod: 'inventario', k: 'i-ent', n: n.inv.porEntregar, lbl: 'Pedidos de material por entregar', icono: 'entrega', tono: 'listo', roles: () => ['jefe', 'bodega'].includes(permiso('inventario')) },
+        { mod: 'inventario', k: 'i-proy', n: n.inv.porConfirmar, lbl: 'Compras por confirmar del proyecto', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'proyecto' },
+        { mod: 'inventario', k: 'i-cot', n: n.inv.porCotizar, lbl: 'Compras por cotizar', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'compra' || (permiso('inventario') === 'bodega' && tieneExtra('compra')) },
         { mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'coordina' },
         { mod: 'inventario', k: 'i-com', n: n.inv.porComprar, lbl: 'Compras autorizadas por hacer', icono: 'carrito', tono: 'listo', roles: () => permiso('inventario') === 'compra' || (permiso('inventario') === 'bodega' && tieneExtra('compra')) },
         { mod: 'inventario', k: 'i-cur', n: n.inv.enCurso, lbl: 'Compras en curso', icono: 'carrito', tono: 'listo', roles: () => ['coordina', 'finanzas', 'ver'].includes(permiso('inventario')) },
@@ -876,7 +1030,7 @@
         { mod: 'equipos', k: 'i-eac', n: n.eq.actas, lbl: 'Actas de equipos por revisar', icono: 'hojas', tono: 'org', roles: () => ['jefe', 'soporte', 'ver'].includes(permiso('equipos')) },
         { mod: 'equipos', k: 'i-eta', n: n.eq.tareas, lbl: 'Mantenimientos y backups programados', icono: 'mantenimiento', tono: n.eq.atrasadas ? 'peligro' : 'listo', roles: () => ['encargado', 'soporte'].includes(permiso('equipos')) }
       ].filter(c => (typeof c.roles === 'function' ? c.roles() : c.roles.includes(p.rol)) && puedeVer(c.mod));
-      algoCargando = ['equipos', 'compras', 'articulos', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
+      algoCargando = ['equipos', 'compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
       if (pendT) { pendT.textContent = 'Lo pendiente'; pendT.hidden = !todas.length; }
     }
     sum.hidden = !todas.length;
@@ -916,6 +1070,7 @@
       boxMiInf.hidden = !htmlMi;
       UI.poner(boxMiInf, htmlMi);
     }
+    pintarAutomatizaciones($('inicioAuto'));
     // En Inicio salen SOLO los módulos que la persona puede usar (lo que no puede usar no se muestra: ni tarjeta con candado ni aviso de «sin permiso»).
     UI.poner($('modulosLista'), MODULOS.filter(m => puedeVer(m.k)).map(m => `<button type="button" class="card modulo" data-ir="${m.k}">
         <span class="ico">${ico(m.ico)}</span><b>${esH(m.n)}</b>
@@ -926,7 +1081,7 @@
 
   /** Tablero con filtro: al tocar una cifra filtra la lista; tocarla otra vez quita el filtro. */
   // Colecciones de las que sale cada tablero: mientras no lleguen, se muestran cuadritos fantasma y no un «0» falso.
-  const COLS_MOD = { equipos: ['equipos', 'hojas', 'tareasEq'], inventario: ['articulos', 'disponibilidad', 'compras', 'solicitudes'], vehiculos: ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'], reuniones: ['reuniones', 'necesidades'] };
+  const COLS_MOD = { equipos: ['equipos', 'hojas', 'tareasEq'], inventario: ['articulos', 'existenciasProyecto', 'disponibilidad', 'compras', 'solicitudes'], vehiculos: ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'], reuniones: ['reuniones', 'necesidades'] };
   function tablero(mod, cifras) {
     const el = $('sum' + mod[0].toUpperCase() + mod.slice(1));
     el.className = 'summary' + (cifras.length === 2 || cifras.length === 4 ? ' dos' : '');
@@ -958,7 +1113,7 @@
       return false;
     };
     const sedeOk = a => !a.sede || !window.DEMO.SEDES.includes(a.sede) || !soloMiSede(a.modulo) || a.sede === window.DEMO.sedeDe(S.persona);
-    return S.datos.avisos.filter(a => modOk(a) && !rebajado(a) && sedeOk(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
+    return S.datos.avisos.filter(a => a.paraCorreo ? modOk(a) && a.paraCorreo === nube.correo() : modOk(a) && !rebajado(a) && sedeOk(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
   };
   // Cada persona marca SUS avisos como leídos (la marca es su id de cuenta), aunque haya varias personas con el mismo rol.
   const yo = () => nube.uid();
@@ -1071,7 +1226,7 @@
   function abrirGente() {
     if (!gestionaCuentas(S.persona)) return;
     cerrarHoja('shPersona');
-    UI.cargarScript('gente.js?v=19').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
+    UI.cargarScript('gente.js?v=21').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
   }
 
   /* ---------- eventos ---------- */

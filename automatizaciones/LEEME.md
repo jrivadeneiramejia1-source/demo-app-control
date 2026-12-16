@@ -1,0 +1,166 @@
+# Automatizaciones de la app Control (n8n local y plan B en Apps Script)
+
+El motor principal de las automatizaciones es **n8n local** instalado en este computador (`http://localhost:5678`, hora `America/Bogota`). Como **plan B** (apagado por defecto) queda el script de Google Apps Script (`automatizaciones/Codigo.gs`) por si algún día prefieres correrlo en Google sin prender el PC.
+
+## Qué hace cada flujo (5 flujos en n8n)
+Todo corre en **hora de Colombia** (`America/Bogota`) entrando a Firebase con la cuenta robot propia (`robot.automatizaciones@example.com`, atada a su UID en `ajustes/automatizaciones`):
+
+1. **«Control · Correos de la app» (`control-correos.json`, cada 2 minutos):** lee la cola `correos` pendiente (máximo 30 por vuelta), comprueba que el destinatario sea un perfil activo (o persona de prueba si están activas), envía un correo HTML limpio con botón **«Revisar en la app»** y marca `enviado` o `error` (reintenta hasta 3 veces). **El correo nunca aprueba nada:** solo lleva a la app.
+2. **«Control · Recordatorios diarios» (`control-recordatorios.json`, 7:00 a. m., lunes a sábado):** envía **un solo correo por persona** con sus pendientes atrasados (compras por confirmar > 1 día, por autorizar > 1 día, autorizadas sin comprar > 3 días, pedidos sin entregar > 2 días y artículos bajos del mínimo para Bodega y Compras). En domingo nunca envía.
+3. **«Control · Resumen semanal» (`control-resumen-semanal.json`, martes 3:00 p. m.):** corte miércoles–martes (igual que los informes de la app). A la Jefe y los Gerentes les manda el general y todos los proyectos; a cada coordinador de proyecto, **solo sus proyectos**.
+4. **«Control · Alerta de presupuesto» (`control-alerta-presupuesto.json`, 8:00 a. m. diario):** avisa al coordinador del proyecto, a la Jefe y al Gerente general cuando un proyecto llega al **80 %** o al **100 %** de su presupuesto, sin repetir el mismo aviso (queda guardado en la colección `alertas`).
+5. **«Control · Copia a Google Sheets» (`control-copiar-sheets.json`, cada hora):** actualiza 11 pestañas (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, añade fila en **Registro** y guarda una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días).
+
+### ¿Qué pasa si el computador estuvo apagado?
+- **Correos de la app:** apenas prende el PC y arranca n8n, al primer turno de 2 minutos salen todos los correos que estaban esperando en la cola.
+- **Recordatorios diarios, Resumen semanal y Alerta de presupuesto:** al arrancar n8n (y en su repaso horario) revisan `estado/automatizaciones`. Si les tocaba correr hoy y todavía no han corrido, **corren una sola vez** y guardan la marca del día para no repetirse aunque reinicies el PC.
+- **Copia a Google Sheets:** corre cada hora y crea la copia diaria **«Historial AAAA-MM-DD»** solo si no existe todavía la de hoy.
+- **Errores:** si algún paso falla, cada flujo deja el motivo en `estado/automatizaciones` para que salga en la tarjeta **«Automatizaciones»** de Inicio (Jefe y Administrador).
+
+---
+
+## Paso a paso para prenderlo en n8n (sin claves en el código)
+
+### Paso 1. Publicar las reglas de Firestore
+1. Abre la consola de Firebase (`console.firebase.google.com`) y entra al proyecto de la demo (`fir-app-control-d8494`).
+2. Ve a **Firestore Database → Rules (Reglas)**.
+3. Pega el contenido completo de `firestore.rules` del repositorio y toca **Publish (Publicar)**.
+
+### Paso 2. Crear la cuenta robot y guardar su UID en `ajustes/automatizaciones`
+1. En Firebase, ve a **Authentication (Autenticación) → Users (Usuarios)** y toca **Add user (Agregar usuario)**.
+2. Escribe:
+   - **Email (Correo):** `robot.automatizaciones@example.com`
+   - **Password (Contraseña):** inventa una clave larga y segura (mínimo 16 caracteres) y guárdala en un lugar seguro. **Nunca** la escribas en archivos del proyecto ni en GitHub.
+3. Toca **Add user (Agregar usuario)** y copia su **User UID (UID del usuario)**.
+4. Ve a **Firestore Database → Data (Datos)** → colección **`ajustes`** (si no existe, toca **Start collection / Iniciar colección** y llámala `ajustes`).
+5. Crea un documento con **Document ID (ID del documento):** `automatizaciones` y un solo campo:
+   - **Field (Campo):** `uid` · **Type (Tipo):** `string` (texto) · **Value (Valor):** pega el **User UID**.
+6. Toca **Save (Guardar)**.
+
+### Paso 3. Preparar permisos de Google en Google Cloud Console (gratis)
+Haz esto con tu **cuenta de Google de prueba** (la que va a enviar correos y guardar el Google Sheets):
+1. Entra a `console.cloud.google.com` y selecciona el proyecto de la demo (o crea uno nuevo gratis, por ejemplo `control-n8n`).
+2. En el menú izquierdo ve a **APIs & Services (APIs y servicios) → Library (Biblioteca)** y activa estas **3 APIs** (busca cada una y toca **Enable / Habilitar**):
+   - **Gmail API**
+   - **Google Sheets API**
+   - **Google Drive API**
+3. Ve a **APIs & Services → OAuth consent screen (Pantalla de consentimiento de OAuth)** (en Google Cloud nuevo aparece como **Google Auth Platform → Audience / Público**):
+   - Elige tipo **External (Externo)**, pon el nombre de la app (por ejemplo `Control n8n`) y tu correo de contacto.
+   - **MUY IMPORTANTE — Publicar en producción:** en **Publishing status (Estado de publicación)** toca **Publish App (Publicar aplicación)** y confirma.
+     > **Por qué es obligatorio:** si la dejas en **Testing (En pruebas)**, Google corta el permiso automáticamente cada **7 días** y n8n deja de enviar correos y de copiar a Sheets hasta que vuelvas a iniciar sesión. Al publicarla en producción (para uso tuyo con tu propia cuenta, aunque salga el aviso de «app no verificada» la primera vez que inicias sesión), el permiso no se vence a los 7 días.
+4. Ve a **APIs & Services → Credentials (Credenciales)** (o **Clients / Clientes**) → **Create Credentials (Crear credenciales) → OAuth client ID (ID de cliente de OAuth)**:
+   - **Application type (Tipo de aplicación):** **Web application (Aplicación web)**.
+   - **Name (Nombre):** `n8n local Control`.
+   - En **Authorized redirect URIs (URIs de redireccionamiento autorizados)** toca **Add URI (Agregar URI)** y pega exactamente la dirección que muestra n8n:
+     ```
+     http://localhost:5678/rest/oauth2-credential/callback
+     ```
+   - Toca **Create (Crear)** y copia el **Client ID (ID de cliente)** y el **Client Secret (Secreto del cliente)** (guárdalos en un lugar seguro; nunca van en el código).
+
+### Paso 4. Crear las 4 credenciales en n8n (nombres EXACTOS)
+Abre tu n8n local en `http://localhost:5678`, ve al menú izquierdo **Credentials (Credenciales)** y crea estas **4 credenciales** respetando el nombre letra por letra:
+
+1. **`Control · Robot de Firebase`**
+   - Tipo: **Custom Auth** (búscala como `Custom Auth`).
+   - En el cuadro de JSON pega exactamente esto (cambiando solo la contraseña por la que inventaste en el Paso 2):
+     ```json
+     {
+       "body": {
+         "email": "robot.automatizaciones@example.com",
+         "password": "PEGA_AQUI_LA_CLAVE_DEL_ROBOT",
+         "returnSecureToken": true
+       }
+     }
+     ```
+   - Guarda (**Save / Guardar**).
+
+2. **`Control · Gmail`**
+   - Tipo: **Gmail OAuth2 API**.
+   - Pega el **Client ID** y el **Client Secret** del Paso 3.
+   - Toca **Sign in with Google (Iniciar sesión con Google)** → elige tu cuenta de pruebas → si sale la pantalla «Google hasn't verified this app (Google no verificó esta app)», toca **Advanced (Configuración avanzada) → Go to ... (Ir a ...)** → **Allow (Permitir)**.
+   - Guarda.
+
+3. **`Control · Google Sheets`**
+   - Tipo: **Google Sheets OAuth2 API**.
+   - Pega el mismo **Client ID** y **Client Secret** del Paso 3, inicia sesión con Google y guarda.
+
+4. **`Control · Google Drive`**
+   - Tipo: **Google Drive OAuth2 API**.
+   - Pega el mismo **Client ID** y **Client Secret** del Paso 3, inicia sesión con Google y guarda.
+
+### Paso 5. Crear el Google Sheets e importar los flujos
+1. Entra a `sheets.google.com` con tu cuenta de prueba y crea una hoja de cálculo vacía (por ejemplo `Control - Base de datos`).
+2. Copia el ID de su dirección web (`https://docs.google.com/spreadsheets/d/ESTE_ES_EL_ID/edit`).
+3. **Importar los flujos:** ya están importados en tu n8n desde el 16-dic-2026 (6 flujos «Control · …», apagados hasta que tengan sus credenciales). Si algún día necesitas importarlos a mano:
+   - En n8n toca **Add workflow (Nuevo flujo)** → menú de tres puntos arriba a la derecha → **Import from File (Importar desde archivo)**.
+   - Repite para los 5 archivos de `automatizaciones/n8n/`:
+     - `control-correos.json`
+     - `control-recordatorios.json`
+     - `control-resumen-semanal.json`
+     - `control-alerta-presupuesto.json`
+     - `control-copiar-sheets.json`
+4. En cada flujo, abre el nodo **«Ajustes (pon tus datos aquí)»** y revisa sus campos:
+
+| Campo | Qué poner |
+|---|---|
+| `urlApp` | Dirección donde está publicada la app (por defecto la demo en GitHub Pages) |
+| `proyecto` | ID del proyecto Firebase (en la demo: `fir-app-control-d8494`) |
+| `apiKeyPublica` | La clave web pública `apiKey` de `config.js` (ya viene puesta) |
+| `sheetId` | **Obligatorio en «Copia a Google Sheets»:** pega el ID de tu hoja de cálculo |
+| `destinoPrueba` | **Recomendado en la demo:** tu correo real de pruebas. Mientras esté puesto, **todos** los correos (incluidos los `@example.com`) se desvían ahí y agregan `(Para: correo-original)` en el asunto. En uso real déjalo vacío |
+| `remitente` | Nombre visible del remitente (por defecto `Control`) |
+| `carpetaHistorialId` | *(Solo en «Copia a Google Sheets», opcional)* ID de una carpeta de Drive para los archivos `Historial AAAA-MM-DD`; si va vacío se crea sola `Control - Historial` |
+
+5. **Conectar las credenciales a los flujos:** cuando termines el Paso 4, dile a Claude «ya creé las credenciales» y él las conecta en los 6 flujos (no hace falta abrir nodo por nodo). Si lo haces a mano: abre cada nodo de Gmail y HTTP Request (robot / Sheets / Drive) y escoge la credencial con el nombre exacto del Paso 4.
+
+### Paso 6. Probar con el disparador manual
+1. Abre **«Control · Correos de la app»** y toca **Test workflow (Probar flujo)** (disparador **«Probar manualmente»**). Debe terminar en verde sin errores.
+2. Haz lo mismo con **«Control · Copia a Google Sheets»**: revisa que aparezcan las 11 pestañas + **Registro** en tu Google Sheets y la copia `Historial AAAA-MM-DD` en Drive.
+3. Prueba **Recordatorios diarios**, **Resumen semanal** y **Alerta de presupuesto** (con `destinoPrueba` puesto para que los correos lleguen solo a tu buzón).
+4. Abre la app como **Jefe** o **Administrador**: en **Inicio** debe aparecer la tarjeta **«Automatizaciones»** con estado **Conectado** y la hora de cada corrida.
+
+### Paso 7. Activar (o apagar) los flujos
+- Para **activar**: en cada uno de los 5 flujos, enciende el interruptor **Active (Activo)** arriba a la derecha.
+- Para **apagar**: apaga ese mismo interruptor en los flujos que quieras detener.
+- *(Para mantenimiento de código)* Si cambias algo en `automatizaciones/n8n/logica.js`, vuelve a generar los 5 JSON corriendo en PowerShell 7:
+  ```powershell
+  node automatizaciones/n8n/armar.mjs
+  ```
+
+---
+
+## Flujo extra de laboratorio (resumen por Telegram)
+El archivo `automatizaciones/n8n/resumen-telegram.json` lee las pestañas **Proyectos** y **Compras por línea** del Google Sheets y te manda un resumen corto por Telegram. No trae claves ni tokens dentro del JSON.
+1. Impórtalo en n8n (**Import from File / Importar desde archivo**).
+2. Selecciona tus credenciales de **Google Sheets** (`Control · Google Sheets`) y de tu **bot de Telegram**.
+3. Abre **«Ajustes (pon tus datos aquí)»** y pega `sheetId` y `chatId`.
+4. Toca **Test workflow (Probar flujo)** para probarlo.
+
+---
+
+## Plan B: Google Apps Script (apagado por defecto)
+
+Si algún día necesitas que las automatizaciones corran sin depender de tu computador (100 % en Google, gratis), el archivo `automatizaciones/Codigo.gs` tiene la misma lógica lista para usar. **No actives n8n y Apps Script al mismo tiempo** para no enviar correos duplicados.
+
+### Cómo prender el plan B
+1. Haz los **Pasos 1 y 2** de arriba (reglas de Firestore, cuenta robot y UID en `ajustes/automatizaciones`) y crea el Google Sheets (`SHEET_ID`).
+2. Entra a `script.google.com` con tu cuenta de Google de prueba → **New project (Nuevo proyecto)** → borra el código de ejemplo y pega el contenido completo de `automatizaciones/Codigo.gs`. Guarda (`Ctrl + S`).
+3. Ve a **Project Settings (Configuración del proyecto) → Script Properties (Propiedades del script)** y agrega:
+
+| Propiedad | Obligatoria | Qué escribir ahí |
+|---|---|---|
+| `CORREO_ROBOT` | Sí | `robot.automatizaciones@example.com` |
+| `CLAVE_ROBOT` | Sí | La contraseña del robot del Paso 2 |
+| `API_KEY_FIREBASE` | Sí | La `apiKey` pública de `config.js` |
+| `PROYECTO` | Sí | `fir-app-control-d8494` |
+| `URL_APP` | Sí | Dirección web de la app |
+| `SHEET_ID` | Sí | El ID del Google Sheets |
+| `DESTINO_PRUEBA` | Recomendada en la demo | Tu correo real de pruebas (vacío en uso real) |
+| `REMITENTE_NOMBRE` | Opcional | Por defecto `Control` |
+| `CARPETA_HISTORIAL_ID` | Opcional | ID de carpeta en Drive (si va vacío crea `Control - Historial`) |
+
+4. Vuelve a **Editor**, elige **`probarTodo`** y toca **Run (Ejecutar)** (acepta los permisos de Google la primera vez). Revisa el **Execution log (Registro de ejecución)**.
+5. Cuando salga todo bien, elige **`instalar`** y toca **Run (Ejecutar)** para crear los 5 activadores en hora de Colombia.
+
+### Cómo apagar el plan B
+En `script.google.com`, elige **`desinstalar`** y toca **Run (Ejecutar)** (verifica en **Triggers / Activadores** que la lista quede vacía).

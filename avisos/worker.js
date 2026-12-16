@@ -6,7 +6,7 @@
    Rutas (todas con «Authorization: Bearer <token>» menos GET /):
      POST   /suscribir   { sub: { endpoint, keys }, navegador }    guarda el teléfono de quien lo pide (hasta 5 por cuenta)
      DELETE /suscribir   { endpoint }                             borra ese teléfono
-     POST   /avisar      { para, titulo, texto, url, etiqueta, exige, sede }   le avisa a los teléfonos de un rol («yo» = los de quien pide);
+     POST   /avisar      { para o paraCorreo, titulo, texto, url, etiqueta, exige, sede }   le avisa a los teléfonos de un rol («yo» = los de quien pide);
                          exige = solo a quien tenga ese permiso extra («actas», «compra», «encargada», «todasSedes»);
                          sede = opcional ('Bogotá', 'Riohacha' o 'Guamal'): filtra conductor, carros, equipos y asistente (salvo «todasSedes»)
    El Worker cifra el mensaje (RFC 8291, aes128gcm) y lo firma (VAPID, RFC 8292) para el servicio de notificaciones del
@@ -36,9 +36,9 @@ const ORIGEN_LOCAL = /^http:\/\/(127\.0\.0\.1|localhost):\d{1,5}$/;
 // Servicios de notificaciones conocidos (Chrome/Android, Firefox, Safari/iPhone, Edge). Evita que el Worker sirva para llamar a cualquier sitio.
 const SERVICIOS_PUSH = /^https:\/\/(fcm\.googleapis\.com|android\.googleapis\.com|([a-z0-9-]+\.)*push\.services\.mozilla\.com|([a-z0-9-]+\.)*push\.apple\.com|([a-z0-9-]+\.)*notify\.windows\.com)\//;
 const LLAVES_GOOGLE = 'https://www.googleapis.com/service_accounts/v1/jwk/securetoken@system.gserviceaccount.com';
-const ROLES = ['gerente', 'jefe', 'equipos', 'soporte', 'compras', 'coordcompras', 'asistente', 'carros', 'conductor', 'logistica', 'profesional', 'administrativo', 'colaborador', 'financiero', 'consulta'];
+const ROLES = ['gerente', 'jefe', 'equipos', 'soporte', 'compras', 'coordcompras', 'coordproyecto', 'asistente', 'carros', 'conductor', 'logistica', 'profesional', 'administrativo', 'colaborador', 'financiero', 'consulta'];
 // Igual que las reglas de Firebase: «rol.nombre.apellido@example.com» es una persona de prueba y el rol es lo primero.
-const PRUEBA = /^(gerente|jefe|equipos|soporte|compras|coordcompras|asistente|carros|conductor|logistica|profesional|administrativo|colaborador|financiero|consulta)[.][a-z.]+@example[.]com$/;
+const PRUEBA = /^(gerente|jefe|equipos|soporte|compras|coordcompras|coordproyecto|asistente|carros|conductor|logistica|profesional|administrativo|colaborador|financiero|consulta)[.][a-z.]+@example[.]com$/;
 const SEDES = ['Bogotá', 'Riohacha', 'Guamal'];
 const EXTRAS = ['compra', 'actas', 'encargada', 'todasSedes'];
 const sedeValida = s => (typeof s === 'string' && SEDES.includes(s) ? s : '');
@@ -169,7 +169,7 @@ async function identidad(token, datos, proyecto) {
         const f = ((await r.json()) || {}).fields || {};
         if (f.personasPrueba && f.personasPrueba.booleanValue === false) return null;
       }
-      return { uid: datos.sub, rol: correo.split('.')[0], extras: EXTRAS_PRUEBA[correo] || [], sede: sedeCorreo(correo) };
+      return { correo, uid: datos.sub, rol: correo.split('.')[0], extras: EXTRAS_PRUEBA[correo] || [], sede: sedeCorreo(correo) };
     }
     if (datos.email_verified !== true) return null;   // cuenta propia: correo confirmado y perfil activo
     const r = await leer('usuarios/' + encodeURIComponent(datos.sub));
@@ -181,7 +181,7 @@ async function identidad(token, datos, proyecto) {
     const permisos = {};
     for (const k of MODS) if (pf[k] && typeof pf[k].stringValue === 'string') permisos[k] = pf[k].stringValue;
     const sede = sedeValida(f.sede && f.sede.stringValue) || 'Bogotá';
-    const res = { uid: datos.sub, rol: f.rol.stringValue, extras: valores.map(v => v.stringValue).filter(x => typeof x === 'string').slice(0, 5), sede };
+    const res = { correo, uid: datos.sub, rol: f.rol.stringValue, extras: valores.map(v => v.stringValue).filter(x => typeof x === 'string').slice(0, 5), sede };
     if (Object.keys(permisos).length) res.permisos = permisos;
     return res;
   } catch (e) { return null; }
@@ -230,7 +230,7 @@ async function suscribir(env, quien, p) {
   if (propias.length >= MAX_TELEFONOS && !propias.some(k => k.name === clave)) return { estado: 429, cuerpo: { error: `Ya hay ${MAX_TELEFONOS} teléfonos con avisos en esta cuenta. Apaga alguno.` } };
   // Un teléfono es de una sola persona: si estaba guardado con otra cuenta, se quita (así no le llegan los avisos de la anterior).
   for (const k of await claves(env, 'u:')) if (k.name.endsWith(':' + id) && k.name !== clave) await env.AVISOS.delete(k.name);
-  const meta = { uid: quien.uid, rol: quien.rol, extras: quien.extras, sede: sedeValida(quien.sede) || 'Bogotá' };
+  const meta = { correo: quien.correo, uid: quien.uid, rol: quien.rol, extras: quien.extras, sede: sedeValida(quien.sede) || 'Bogotá' };
   if (quien.permisos) meta.permisos = quien.permisos;
   await env.AVISOS.put(clave, JSON.stringify({ sub: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, navegador: corto(p.navegador, 60), en: new Date().toISOString() }),
     { expirationTtl: DIAS_VIGENTE * 86400, metadata: meta });
@@ -261,7 +261,14 @@ function corresponde(m, para, tiene) {
 }
 async function avisar(env, quien, p, pub, sujeto) {
   const para = p && typeof p.para === 'string' ? p.para : '';
-  if (para !== 'yo' && !ROLES.includes(para)) return { estado: 400, cuerpo: { error: 'no hay a quién avisar' } };
+  const personal = 'paraCorreo' in p;
+  if (personal) {
+    if (para || typeof p.paraCorreo !== 'string' || p.paraCorreo.length > 120 || !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(p.paraCorreo))
+      return { estado: 400, cuerpo: { error: 'destino inválido' } };
+    const nivel = quien.permisos?.inventario || POR_MOD[quien.rol]?.[1] || quien.rol;
+    if (!['compra', 'bodega', 'coordina', 'gerente', 'jefe'].includes(nivel))
+      return { estado: 403, cuerpo: { error: 'sin permiso para avisar a una persona' } };
+  } else if (para !== 'yo' && !ROLES.includes(para)) return { estado: 400, cuerpo: { error: 'no hay a quién avisar' } };
   const aviso = { titulo: corto(p.titulo, MAX_TITULO) || 'Control (demo)', texto: corto(p.texto, MAX_TEXTO), url: urlSegura(p.url, env), etiqueta: corto(p.etiqueta, MAX_ETIQUETA) };
   // exige: solo a quien tenga ese permiso extra EN SU ROL (igual que firestore.rules y personas.js).
   const exige = typeof p.exige === 'string' && EXTRAS.includes(p.exige) ? p.exige : '';
@@ -270,6 +277,7 @@ async function avisar(env, quien, p, pub, sujeto) {
   const tiene = (m, x) => Array.isArray(m.extras) && m.extras.includes(x) && (!ROL_EXTRA[x] || ROL_EXTRA[x].includes(m.rol));
   const destino = (await claves(env, 'u:')).filter(k => {
     const m = k.metadata || {};
+    if (personal) return m.correo === p.paraCorreo;
     if (para === 'yo') return m.uid === quien.uid;
     if (!corresponde(m, para, tiene)) return false;
     if (exige && !tiene(m, exige)) return false;

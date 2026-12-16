@@ -33,6 +33,7 @@
     solicitudes: 'entrega',
     compras: 'carrito',
     proveedores: 'bolsa',
+    proyectos: 'archivo',
     conteo: 'checkCirculo',
     carros: 'carro',
     novedades: 'aviso',
@@ -96,10 +97,11 @@
       const sinRecortar = r.some(x => x && ['consultar', 'existencias', 'proveedores', 'movimientos'].includes(x[0]));
       if (sinRecortar) {
         const solo = [['resumen', 'Resumen']];
+        if (r.some(x => x[0] === 'proyectos')) solo.push(['proyectos', 'Proyectos']);
         if (A && typeof A.tieneExtra === 'function' && A.tieneExtra('general')) solo.push(['compras', 'Compras']);
         return solo;
       }
-      const ok = r.filter(x => x && ['resumen', 'hacer', 'compras', 'solicitudes'].includes(x[0]));
+      const ok = r.filter(x => x && ['resumen', 'proyectos', 'hacer', 'compras', 'solicitudes'].includes(x[0]));
       return ok.length ? ok : [['resumen', 'Resumen']];
     }
     return r;
@@ -154,6 +156,7 @@
   function actualizarHash() {
     const A = App();
     if (!A || !A.S || !A.S.persona) return;
+    if (A.S.enlaceDirecto || (window.Inventario && window.Inventario.tieneEnlacePendiente && window.Inventario.tieneEnlacePendiente())) return;
     const vista = A.S.vista || 'inicio';
     let ruta = vista;
     let hash = '#/inicio';
