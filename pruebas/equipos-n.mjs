@@ -76,6 +76,9 @@ log('Cada tarjeta lleva la placa del tipo con la insignia de la marca',
   await t.page.evaluate(() => [...document.querySelectorAll('#eqContenido .card.eq-card')].every(c => c.querySelector('.cab > .ico[class*="i-"] .marca'))));
 log('El Lenovo trae su logo (no iniciales) y el GPS sale con la placa de GPS',
   await t.page.evaluate(() => !!document.querySelector('#eqContenido .eq-card[data-id="eq-001"] .ico.i-pc .marca.m-lenovo svg') && !!document.querySelector('#eqContenido .eq-card[data-id="eq-005"] .ico.i-gps .marca.m-garmin')));
+log('Marcas agregadas (Nikon, Fujifilm, Kyocera, TP-Link, Ubiquiti) traen logo; Canon y WD salen con iniciales',
+  await t.page.evaluate(() => [['Nikon', 'nikon'], ['FUJIFILM', 'fujifilm'], ['Kyocera', 'kyocera'], ['TP-Link', 'tplink'], ['tp link', 'tplink'], ['Ubiquiti', 'ubiquiti']].every(([m, k]) => window.marcaIco(m).includes('m-' + k) && window.marcaIco(m).includes('<svg'))
+    && /m-ini[^>]*>CA</.test(window.marcaIco('Canon')) && /m-ini[^>]*>WD</.test(window.marcaIco('WD'))));
 log('La insignia es una píldora ancha (el logo del encabezado no la achica)',
   await t.page.evaluate(() => { const r = document.querySelector('#eqContenido .eq-card[data-id="eq-001"] .ico .marca').getBoundingClientRect(); return r.width >= 34 && r.height <= 22; }));
 log('Agrupar por tipo: partes plegables con su cuenta, abiertas, y la suma da todas las tarjetas',
