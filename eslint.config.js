@@ -59,6 +59,11 @@ export default [
     }
   },
   {
+    files: ['automatizaciones/n8n/**/*.{js,mjs}'],
+    languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: { ...globals.node } },
+    rules: reglas
+  },
+  {
     files: ['pruebas/**/*.mjs', 'eslint.config.js', 'lista-pedido.js'],
     languageOptions: { ecmaVersion: 2023, sourceType: 'module', globals: { ...globals.node, ...globals.browser, axe: 'readonly' } },
     rules: { ...reglas, 'no-unused-vars': 'off' }

@@ -1222,13 +1222,13 @@ Arriba de los totales en **Consultar** (en Inventario, Vehículos y Equipos) apa
 
 ## 23. Automatizaciones: correos, recordatorios, resumen semanal y Google Sheets
 
-Para que los avisos importantes lleguen al correo y la base quede respaldada en Google Sheets incluso con el computador apagado, la app cuenta con un **robot de Google Apps Script** (`automatizaciones/Codigo.gs`) que corre gratis en Google, siempre en **hora de Colombia** (`America/Bogota`).
+Para que los avisos importantes lleguen al correo y la base quede respaldada en Google Sheets, la app usa **5 flujos en n8n local** (en tu computador, `http://localhost:5678`, archivos `automatizaciones/n8n/control-*.json` generados desde `logica.js`), siempre en **hora de Colombia** (`America/Bogota`). Como **plan B** (apagado por defecto) queda el robot de **Google Apps Script** (`automatizaciones/Codigo.gs`) por si algún día prefieres correrlo en la nube sin prender el PC.
 
 ### 23.1 Qué correos llegan, a quién y cuándo
 
 | Evento | A quién le llega | Cuándo |
 |---|---|---|
-| **Compra «Por confirmar del proyecto»** | Al coordinador del proyecto | Apenas Compras guarda la cotización |
+| **Compra «Por confirmar del proyecto»** | Al coordinador del proyecto | Cada **2 minutos** apenas Compras guarda la cotización |
 | **Compra «Por autorizar»** | Al Coordinador de compras (o al Gerente general si la pidió la Coordinadora) | Al pedir una compra sin proyecto, al confirmar el coordinador la cotización o al recotizar sobre el monto del Gerente |
 | **Compra «Falta el Gerente»** | Al Gerente general | Cuando la Coordinadora autoriza una compra mayor al monto del Gerente |
 | **Compra devuelta o rechazada** | A quien la pidió | Al devolver el coordinador una cotización o al rechazar una compra |
@@ -1241,13 +1241,18 @@ Para que los avisos importantes lleguen al correo y la base quede respaldada en 
 - Los correos **nunca traen botón «Aprobar»**. Traen el resumen, la tabla de artículos, el total y un botón **«Revisar en la app»** (pie fijo: *«Aprueba dentro de la app; este correo no aprueba nada.»*).
 - Al tocar **«Revisar en la app»** se abre directo la compra (`#/inventario/compras/<id>`) o el pedido (`#/inventario/pedidos/<id>`), incluso después de iniciar sesión. Si la persona no tiene permiso ve **«No tienes permiso para ver esto»**; si el registro fue borrado ve **«Ya no existe»**.
 
+**¿Qué pasa si el computador estuvo apagado?**
+- **Correos de la app:** al encender el PC y arrancar n8n, salen todos los correos pendientes en el primer turno de 2 minutos.
+- **Recordatorios diarios, Resumen semanal y Alerta de presupuesto:** al arrancar n8n (y en su repaso horario) revisan `estado/automatizaciones`. Si les tocaba correr hoy y no habían corrido, **corren una sola vez** y guardan la marca del día para no repetirse si reinicias el PC.
+- **Copia a Google Sheets:** se ejecuta cada hora y crea la copia diaria **«Historial AAAA-MM-DD»** una sola vez al día.
+
 ### 23.2 Copia a Google Sheets y tarjeta en Inicio
-- **Cada hora** el robot actualiza 11 pestañas en un Google Sheets (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, más una pestaña **Registro** y una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días).
-- En **Inicio**, la **Jefe** y el **Administrador** ven la tarjeta **«Automatizaciones»** (solo lectura): cuántos correos hay pendientes, enviados hoy y con error, y la última corrida de cada función. Si aún no se conecta el robot, avisa *«Todavía no se ha conectado el robot de correos (ver la guía)»*.
-- El paso a paso para configurarlo (y cómo importar el flujo opcional de laboratorio en n8n `automatizaciones/n8n/resumen-telegram.json`) está en **`automatizaciones/LEEME.md`**.
+- **Cada hora** el flujo **«Control · Copia a Google Sheets»** actualiza 11 pestañas en Google Sheets (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, más una pestaña **Registro** y una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días).
+- En **Inicio**, la **Jefe** y el **Administrador** ven la tarjeta **«Automatizaciones»** (solo lectura): cuántos correos hay pendientes, enviados hoy y con error, y la última corrida de cada función (si algún flujo falla, deja el motivo ahí). Si aún no se conecta el robot, avisa *«Todavía no se ha conectado el robot de correos (ver la guía)»*.
+- El paso a paso completo para activar las APIs de Google Cloud (en modo **producción**, para que no se venza cada 7 días), crear las 4 credenciales en n8n y probar los flujos (más el flujo opcional de Telegram `automatizaciones/n8n/resumen-telegram.json` y el Plan B en Apps Script) está en **`automatizaciones/LEEME.md`**.
 
 ### 23.3 Cómo se apaga
-Para detener todos los correos automáticos y las copias a Google Sheets, abre el proyecto en `script.google.com`, elige la función **`desinstalar`** y toca **Run (Ejecutar)**. Para volver a prenderlo, ejecuta **`instalar`**.
+Para detener los envíos o copias automáticas en **n8n**, abre `http://localhost:5678` y apaga el interruptor **Active (Activo)** arriba a la derecha en cada flujo que quieras pausar. *(Si estás usando el Plan B de Apps Script en `script.google.com`, corre la función **`desinstalar`**.)*
 
 ---
 

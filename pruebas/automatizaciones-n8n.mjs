@@ -1,0 +1,834 @@
+// Pruebas sin n8n ni Google de automatizaciones/n8n/logica.js y los 5 flujos control-*.json.
+import fs from 'node:fs';
+import path from 'node:path';
+import vm from 'node:vm';
+import { fileURLToPath } from 'node:url';
+import * as L from '../automatizaciones/n8n/logica.js';
+
+const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DIR_N8N = path.join(RAIZ, 'automatizaciones', 'n8n');
+
+let ok = 0;
+let mal = 0;
+const log = (t, bien, extra) => {
+  if (bien) ok++; else mal++;
+  console.log(`${bien ? 'OK   ' : 'FALLA'} ${t}${!bien && extra != null ? '\n      ' + extra : ''}`);
+};
+
+const API_KEY_PUBLICA = (() => {
+  const txt = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
+  const m = /apiKey\s*:\s*["']([^"']+)["']/.exec(txt);
+  return m ? m[1] : '';
+})();
+
+const CFG_BASE = {
+  urlApp: 'https://demo.example.com/control/',
+  proyecto: 'fir-app-control-d8494',
+  apiKeyPublica: API_KEY_PUBLICA,
+  sheetId: 'sheet-demo',
+  destinoPrueba: '',
+  remitente: 'Control Demo'
+};
+
+const USUARIOS_BASE = {
+  uJefe: { correo: 'jefe.real@empresa.test', rol: 'jefe', activo: true, extras: [], permisos: {} },
+  uGerGen: { correo: 'gerente.general@empresa.test', rol: 'gerente', activo: true, extras: ['general'], permisos: {} },
+  uGer2: { correo: 'gerente.dos@empresa.test', rol: 'gerente', activo: true, extras: [], permisos: {} },
+  uCoordCom: { correo: 'coord.compras@empresa.test', rol: 'coordcompras', activo: true, extras: [], permisos: {} },
+  uCompras: { correo: 'compras@empresa.test', rol: 'compras', activo: true, extras: [], permisos: {} },
+  uBodega: { correo: 'bodega@empresa.test', rol: 'asistente', activo: true, extras: ['compra'], permisos: {} },
+  uProy1: { correo: 'sara.proy@empresa.test', rol: 'coordproyecto', activo: true, extras: [], permisos: {} },
+  uProy2: { correo: 'nico.proy@empresa.test', rol: 'coordproyecto', activo: true, extras: [], permisos: {} },
+  uInactivo: { correo: 'pausado@empresa.test', rol: 'colaborador', activo: false, extras: [], permisos: {} }
+};
+
+/* ---------- Firestore REST en memoria para simular this.helpers.httpRequest ---------- */
+
+function crearFirestoreFalso(dbInicial = {}, proyecto = 'fir-app-control-d8494') {
+  const base = structuredClone(dbInicial);
+  const prefijoDoc = `projects/${proyecto}/databases/(default)/documents/`;
+
+  async function httpRequest(opts = {}) {
+    const url = String(opts.url || '');
+    const metodo = String(opts.method || 'GET').toUpperCase();
+    const u = new URL(url);
+    const idx = u.pathname.indexOf('/documents/');
+    if (idx < 0) return { statusCode: 400, body: { error: { message: 'Ruta inválida' } } };
+    const rel = decodeURIComponent(u.pathname.slice(idx + '/documents/'.length));
+    const partes = rel.split('/').filter(Boolean);
+
+    if (metodo === 'GET' && partes.length === 1) {
+      const col = partes[0];
+      const docs = Object.entries(base[col] || {}).map(([id, data]) => ({
+        name: `${prefijoDoc}${col}/${id}`,
+        fields: L.codificarMapa(data)
+      }));
+      return { statusCode: 200, body: { documents: docs } };
+    }
+    if (metodo === 'GET' && partes.length === 2) {
+      const [col, id] = partes;
+      const data = (base[col] || {})[id];
+      if (!data) return { statusCode: 404, body: { error: { code: 404, message: 'NOT_FOUND' } } };
+      return { statusCode: 200, body: { name: `${prefijoDoc}${col}/${id}`, fields: L.codificarMapa(data) } };
+    }
+    if (metodo === 'PATCH' && partes.length === 2) {
+      const [col, id] = partes;
+      const cuerpo = typeof opts.body === 'string' ? JSON.parse(opts.body || '{}') : (opts.body || {});
+      const nuevos = L.decodificarMapa(cuerpo.fields || {});
+      const mask = u.searchParams.getAll('updateMask.fieldPaths');
+      base[col] = base[col] || {};
+      if (mask.length && base[col][id]) {
+        const cur = Object.assign({}, base[col][id]);
+        mask.forEach(k => { cur[k] = nuevos[k]; });
+        base[col][id] = cur;
+      } else {
+        base[col][id] = nuevos;
+      }
+      return { statusCode: 200, body: { name: `${prefijoDoc}${col}/${id}`, fields: L.codificarMapa(base[col][id]) } };
+    }
+    return { statusCode: 400, body: { error: { message: 'Método no soportado' } } };
+  }
+
+  return { base, httpRequest };
+}
+
+async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, input = [] } = {}) {
+  const nodo = flujo.nodes.find(n => n.name === nombreNodo);
+  if (!nodo) throw new Error('No existe el nodo: ' + nombreNodo);
+  const normalizarItems = arr => (Array.isArray(arr) ? arr : [arr]).map(x => (x && 'json' in x ? x : { json: x }));
+  const entrada = normalizarItems(input);
+  const mapaNodos = {};
+  for (const [k, v] of Object.entries(nodos)) mapaNodos[k] = normalizarItems(v);
+
+  const $ = nombre => {
+    if (!(nombre in mapaNodos)) {
+      throw new Error(`El nodo "${nombre}" no se ejecutó en esta corrida.`);
+    }
+    const items = mapaNodos[nombre];
+    return {
+      all: () => items,
+      first: () => items[0],
+      item: items[0]
+    };
+  };
+  const $input = {
+    all: () => entrada,
+    first: () => entrada[0],
+    item: entrada[0]
+  };
+  const $json = entrada[0] ? entrada[0].json : {};
+
+  const ctx = {
+    $,
+    $input,
+    $json,
+    Date,
+    Math,
+    Number,
+    String,
+    Boolean,
+    Array,
+    Object,
+    JSON,
+    RegExp,
+    Error,
+    Promise,
+    encodeURIComponent,
+    decodeURIComponent,
+    isFinite,
+    isNaN,
+    console
+  };
+  const contextoThis = {
+    helpers: {
+      httpRequest: httpRequest || (async () => { throw new Error('httpRequest no configurado'); })
+    }
+  };
+  vm.createContext(ctx);
+  const fn = vm.runInContext(`(async function () {\n${nodo.parameters.jsCode}\n})`, ctx);
+  return await fn.call(contextoThis);
+}
+
+/* ============================================================
+   PARTE A: Pruebas puras contra automatizaciones/n8n/logica.js
+   ============================================================ */
+
+// A1. Firestore REST codificar/decodificar.
+{
+  const original = {
+    texto: 'Botas talla 40',
+    entero: 400000,
+    decimal: 85.5,
+    activo: true,
+    nulo: null,
+    lista: ['a', 2, { k: 'v' }],
+    mapa: { anidado: { ok: true } }
+  };
+  const cod = L.codificarMapa(original);
+  const dec = L.decodificarDoc({ name: 'projects/p/databases/(default)/documents/test/doc1', fields: cod });
+  log('logica.js codifica y decodifica documentos Firestore REST sin pérdida',
+    dec.id === 'doc1'
+    && dec.texto === original.texto
+    && dec.entero === 400000 && cod.entero.integerValue === '400000'
+    && dec.decimal === 85.5 && cod.decimal.doubleValue === 85.5
+    && dec.activo === true && dec.nulo === null
+    && dec.lista[2].k === 'v' && dec.mapa.anidado.ok === true,
+    JSON.stringify(dec));
+}
+
+// A2. Cola de correos: válidos, rol:coordcompras, inválidos, HTML sin botón aprobar y destinoPrueba.
+{
+  const perfiles = L.armarPerfiles(Object.values(USUARIOS_BASE), { personasPrueba: false });
+  const todos = [
+    {
+      id: 'cr1', tipo: 'compra-por-confirmar', paraCorreo: 'sara.proy@empresa.test',
+      asunto: 'Cotización por confirmar · Botas', resumen: 'Fredy cotizó 4 pares de botas por $ 400.000.',
+      filas: [{ articulo: 'Botas talla 40', cantidad: '4 pares', valor: 400000 }], total: 400000,
+      proyecto: 'PCN-01 · Campo Norte', enlace: '#/inventario/compras/co-101',
+      estado: 'pendiente', en: '2026-12-15T15:00:00.000Z', por: 'Fredy Torres'
+    },
+    {
+      id: 'cr2', tipo: 'compra-por-autorizar', paraCorreo: 'rol:coordcompras',
+      asunto: 'Compra por autorizar · Cascos', resumen: 'Sara confirmó cascos.',
+      filas: [{ articulo: 'Cascos', cantidad: '2 unidades', valor: 120000 }], total: 120000,
+      proyecto: 'PCN-01 · Campo Norte', enlace: '#/inventario/compras/co-102',
+      estado: 'pendiente', en: '2026-12-15T15:05:00.000Z', por: 'Sara'
+    },
+    {
+      id: 'crMal1', tipo: 'compra-rechazada', paraCorreo: 'intruso@afuera.test',
+      asunto: 'No debería salir', resumen: 'Destinatario inventado.', filas: [], total: 0,
+      proyecto: '', enlace: '#/inventario/compras/co-103', estado: 'pendiente', en: '2026-12-15T15:06:00.000Z'
+    },
+    {
+      id: 'crMal2', tipo: 'compra-rechazada', paraCorreo: 'pausado@empresa.test',
+      asunto: 'Usuario pausado', resumen: 'No activo.', filas: [], total: 0,
+      proyecto: '', enlace: '#/inventario/compras/co-104', estado: 'pendiente', en: '2026-12-15T15:07:00.000Z'
+    }
+  ];
+  const lote = L.prepararLoteCorreos(CFG_BASE, perfiles, todos, '2026-12-15T15:10:00.000Z');
+  log('prepararLoteCorreos separa pendientes válidos e inválidos y resuelve rol:coordcompras',
+    lote.paraEnviar.length === 2 && lote.invalidos.length === 2
+    && lote.paraEnviar[0].para === 'sara.proy@empresa.test'
+    && lote.paraEnviar[1].para === 'coord.compras@empresa.test'
+    && /perfil activo/i.test(lote.invalidos[0].error),
+    JSON.stringify({ env: lote.paraEnviar.map(x => x.para), inv: lote.invalidos.map(x => x.correoId) }));
+
+  const html0 = lote.paraEnviar[0].html;
+  log('HTML del correo trae tabla, total, botón «Revisar en la app» y pie sin botón Aprobar',
+    html0.includes('Botas talla 40')
+    && html0.includes('$ 400.000')
+    && html0.includes('https://demo.example.com/control/#/inventario/compras/co-101')
+    && html0.includes('Revisar en la app')
+    && html0.includes('Aprueba dentro de la app; este correo no aprueba nada.')
+    && !/>Aprobar</i.test(html0));
+
+  const loteDesvio = L.prepararLoteCorreos(
+    { ...CFG_BASE, destinoPrueba: 'pruebas.jeiler@example.com' },
+    L.armarPerfiles(Object.values(USUARIOS_BASE), { personasPrueba: true }),
+    [{
+      id: 'crP', paraCorreo: 'rol:gerente-general', asunto: 'Falta el Gerente · Planta',
+      resumen: 'Supera el monto.', filas: [], total: 8000000, enlace: '#/inventario/compras/co-201',
+      estado: 'pendiente', en: '2026-12-15T16:00:00.000Z'
+    }],
+    '2026-12-15T16:05:00.000Z'
+  );
+  log('destinoPrueba desvía el envío y agrega «(Para: <original>)» al asunto',
+    loteDesvio.paraEnviar.length === 1
+    && loteDesvio.paraEnviar[0].para === 'pruebas.jeiler@example.com'
+    && loteDesvio.paraEnviar[0].asunto.includes('(Para: gerente.general@empresa.test)'),
+    JSON.stringify(loteDesvio.paraEnviar[0]));
+}
+
+// A3. Reintento hasta 3 veces en patchCorreoFallo.
+{
+  const p1 = L.patchCorreoFallo(1, 'Cuota temporal', '2026-12-15T16:05:00.000Z');
+  const p2 = L.patchCorreoFallo(2, 'Cuota temporal', '2026-12-15T16:10:00.000Z');
+  const p3 = L.patchCorreoFallo(3, 'Cuota temporal', '2026-12-15T16:15:00.000Z');
+  log('patchCorreoFallo deja pendiente en intentos 1 y 2 y marca error en el intento 3',
+    p1.estadoNuevo === 'pendiente' && p2.estadoNuevo === 'pendiente'
+    && p3.estadoNuevo === 'error' && p3.datos.intentos === 3 && /Cuota temporal/.test(p3.datos.error));
+}
+
+// A4. Recordatorios diarios.
+{
+  const perfiles = L.armarPerfiles(Object.values(USUARIOS_BASE), { personasPrueba: false });
+  const datosRec = {
+    proyectos: [
+      { id: 'PCN-01', codigo: 'PCN-01', nombre: 'Campo Norte', coordinadorCorreo: 'sara.proy@empresa.test', estado: 'activo' },
+      { id: 'PRA-02', codigo: 'PRA-02', nombre: 'Proyecto Sur', coordinadorCorreo: 'nico.proy@empresa.test', estado: 'activo' }
+    ],
+    compras: [
+      { id: 'co1', estado: 'por-proyecto', proyectoId: 'PCN-01', que: 'Botas', valorAprox: 200000, fechaPedido: '2026-12-10', historial: [{ fecha: '2026-12-12T12:00:00Z' }] },
+      { id: 'co2', estado: 'por-proyecto', proyectoId: 'PCN-01', que: 'Cascos', valorAprox: 150000, fechaPedido: '2026-12-10', historial: [{ fecha: '2026-12-13T12:00:00Z' }] },
+      { id: 'co3', estado: 'pedido', proyectoId: '', que: 'Resmas', valorAprox: 90000, fechaPedido: '2026-12-12', pideRol: 'asistente', historial: [{ fecha: '2026-12-12T12:00:00Z' }] },
+      { id: 'co4', estado: 'por-gerente', proyectoId: '', que: 'Planta eléctrica', valorAprox: 7000000, fechaPedido: '2026-12-12', historial: [{ fecha: '2026-12-12T12:00:00Z' }] },
+      { id: 'co5', estado: 'autorizado', proyectoId: '', que: 'Taladro', valorAprox: 500000, fechaPedido: '2026-12-10', historial: [{ fecha: '2026-12-10T12:00:00Z' }] },
+      { id: 'coRec', estado: 'por-proyecto', proyectoId: 'PRA-02', que: 'Reciente', valorAprox: 50000, fechaPedido: '2026-12-15', historial: [{ fecha: '2026-12-15T12:00:00Z' }] }
+    ],
+    solicitudes: [
+      { id: 'so1', estado: 'pendiente', articulo: 'Guantes', pide: 'Sara', fecha: '2026-12-12T14:00:00Z' },
+      { id: 'soRec', estado: 'pendiente', articulo: 'Lápiz', pide: 'Nico', fecha: '2026-12-15T14:00:00Z' }
+    ],
+    articulos: [{ id: 'ar1', nombre: 'Chalecos', bodega: 'Riohacha', cantidad: 1, minimo: 3 }]
+  };
+  const dom = L.construirCorreosRecordatorios(CFG_BASE, perfiles, datosRec, '2026-12-13T12:00:00Z');
+  log('construirCorreosRecordatorios omite el domingo', dom.omitido === 'domingo' && dom.correos.length === 0);
+
+  const mar = L.construirCorreosRecordatorios(CFG_BASE, perfiles, datosRec, '2026-12-15T12:00:00Z');
+  const porPara = Object.fromEntries(mar.correos.map(e => [e.para, e]));
+  const vecesChaleco = ((porPara['bodega@empresa.test']?.html || '').match(/Chalecos/g) || []).length;
+  log('construirCorreosRecordatorios agrupa 1 correo por persona, no duplica a Bodega y respeta plurales',
+    mar.correos.length === 5
+    && /2 pendientes/.test(porPara['sara.proy@empresa.test'].asunto)
+    && /1 pendiente\b/.test(porPara['coord.compras@empresa.test'].asunto)
+    && !porPara['nico.proy@empresa.test']
+    && !porPara['jefe.real@empresa.test']
+    && vecesChaleco === 1,
+    JSON.stringify({ n: mar.correos.length, vecesChaleco, asuntos: mar.correos.map(e => [e.para, e.asunto]) }));
+}
+
+// A5. Resumen semanal (miércoles-martes).
+{
+  const perfiles = L.armarPerfiles(Object.values(USUARIOS_BASE), { personasPrueba: false });
+  const datosSem = {
+    proyectos: [
+      { id: 'PCN-01', codigo: 'PCN-01', nombre: 'Campo Norte', coordinadorCorreo: 'sara.proy@empresa.test', estado: 'activo', presupuesto: 1000000 },
+      { id: 'PRA-02', codigo: 'PRA-02', nombre: 'Proyecto Sur', coordinadorCorreo: 'nico.proy@empresa.test', estado: 'campo', presupuesto: 2000000 }
+    ],
+    compras: [
+      { id: 'cEnSem', estado: 'comprado', proyectoId: 'PCN-01', valorReal: 300000, fechaPedido: '2026-12-10', fechaCompra: '2026-12-11' },
+      { id: 'cFuera', estado: 'comprado', proyectoId: 'PCN-01', valorReal: 500000, fechaPedido: '2026-12-01', fechaCompra: '2026-12-05' },
+      { id: 'cSur', estado: 'recibido', proyectoId: 'PRA-02', valorReal: 450000, fechaPedido: '2026-12-14', fechaCompra: '2026-12-15' }
+    ],
+    solicitudes: [{ id: 's1', estado: 'entregada', proyectoId: 'PCN-01', fecha: '2026-12-10T15:00:00Z', fechaEntrega: '2026-12-12T15:00:00Z' }],
+    movimientos: [{ id: 'm1', tipo: 'salida', motivo: 'entrega', proyectoId: 'PCN-01', fecha: '2026-12-12T15:00:00Z', cantidad: 2, costoUnit: 10000, valor: 20000 }],
+    articulos: [{ id: 'a1', nombre: 'Guantes', cantidad: 0, minimo: 5 }]
+  };
+  const r = L.construirCorreosResumenSemanal(CFG_BASE, perfiles, datosSem, '2026-12-15T20:00:00Z');
+  const semMier = L.semanaReunion('2026-12-16');
+  const correoJefe = r.correos.find(e => e.para === 'jefe.real@empresa.test');
+  const correoSara = r.correos.find(e => e.para === 'sara.proy@empresa.test');
+  const correoNico = r.correos.find(e => e.para === 'nico.proy@empresa.test');
+  log('construirCorreosResumenSemanal usa semana miércoles–martes y separa Dirección vs coordinadores',
+    r.desde === '2026-12-09' && r.hasta === '2026-12-15'
+    && semMier.desde === '2026-12-09' && semMier.hasta === '2026-12-15'
+    && r.correos.length === 5
+    && correoJefe.html.includes('PCN-01') && correoJefe.html.includes('PRA-02') && correoJefe.html.includes('$ 750.000')
+    && correoSara.html.includes('PCN-01') && !correoSara.html.includes('PRA-02') && correoSara.html.includes('$ 300.000')
+    && correoNico.html.includes('PRA-02') && !correoNico.html.includes('PCN-01'));
+}
+
+// A6. Alerta de presupuesto 80% y 100%.
+{
+  const perfiles = L.armarPerfiles(Object.values(USUARIOS_BASE), { personasPrueba: false });
+  const proyectos = [
+    { id: 'PCN-01', codigo: 'PCN-01', nombre: 'Campo Norte', coordinadorCorreo: 'sara.proy@empresa.test', estado: 'activo', presupuesto: 1000000 },
+    { id: 'CER-03', codigo: 'CER-03', nombre: 'Cerrado', coordinadorCorreo: 'nico.proy@empresa.test', estado: 'cerrado', presupuesto: 100000 }
+  ];
+  const compras = [
+    { id: 'c1', estado: 'comprado', proyectoId: 'PCN-01', valorReal: 850000 },
+    { id: 'cCer', estado: 'comprado', proyectoId: 'CER-03', valorReal: 95000 }
+  ];
+  const a1 = L.construirAlertasPresupuesto(CFG_BASE, perfiles, { proyectos, compras, movimientos: [], alertas: [] }, '2026-12-15T13:00:00Z');
+  const a2 = L.construirAlertasPresupuesto(CFG_BASE, perfiles, { proyectos, compras, movimientos: [], alertas: [{ id: 'presupuesto_PCN-01_80' }] }, '2026-12-16T13:00:00Z');
+  const a3 = L.construirAlertasPresupuesto(
+    CFG_BASE, perfiles,
+    { proyectos, compras: compras.concat([{ id: 'c2', estado: 'autorizado', proyectoId: 'PCN-01', valorAprox: 200000 }]), movimientos: [], alertas: [{ id: 'presupuesto_PCN-01_80' }] },
+    '2026-12-17T13:00:00Z'
+  );
+  log('construirAlertasPresupuesto dispara 80 % y 100 % sin repetir y omite proyectos cerrados',
+    a1.disparadas === 1 && a1.correos.length === 3 && a1.alertasNuevas[0].alertaId === 'presupuesto_PCN-01_80'
+    && a2.disparadas === 0 && a2.correos.length === 0
+    && a3.disparadas === 1 && a3.alertasNuevas[0].alertaId === 'presupuesto_PCN-01_100');
+}
+
+// A7. Tablas de Sheets sin datos sensibles + rotación 30 historiales en Drive.
+const COLECCIONES_SHEETS = {
+  proyectos: [{ id: 'PCN-01', codigo: 'PCN-01', nombre: 'Campo Norte', estado: 'activo', sede: 'Riohacha', coordinadorNombre: 'Sara', inicio: '2026-01-01', fin: '2026-12-31', presupuesto: 5000000, cliente: 'Comunidad' }],
+  articulos: [{ id: 'ar1', codigo: 'BOT01', nombre: 'Botas', categoria: 'EPP', bodega: 'Riohacha', unidad: 'pares', cantidad: 10, minimo: 2, maximo: 20, costo: 80000, ubicacion: 'A1', proveedor: 'Faro', ultimoConteo: '2026-12-10' }],
+  movimientos: [{ id: 'mo1', fecha: '2026-12-15T15:30:00Z', bodega: 'Riohacha', tipo: 'entrada', motivo: 'compra', articulo: 'Botas', cantidad: 5, costoUnit: 80000, valor: 400000, saldo: 10, persona: 'Faro', proyecto: 'PCN-01', por: 'Andrés', nota: 'Ok' }],
+  solicitudes: [{ id: 'so1', fecha: '2026-12-15T16:00:00Z', bodega: 'Riohacha', estado: 'pendiente', pide: 'Sara', proyecto: 'PCN-01', paraQue: 'Campo', lineas: [{ articulo: 'Botas', cantidad: 2, unidad: 'pares', entregado: 0, estado: 'pendiente' }] }],
+  compras: [{ id: 'co1', fechaPedido: '2026-12-14', fechaCompra: '2026-12-15', estado: 'comprado', proyectoId: 'PCN-01', proyecto: 'PCN-01 · Campo Norte', pide: 'Sara', autoriza: 'Mauricio', proveedor: 'Faro', valorAprox: 160000, valorReal: 160000, factura: 'data:image/jpeg;base64,/9j/SECRETO', lineas: [{ que: 'Botas', cantidad: 2, unidad: 'pares', valor: 160000 }] }],
+  equipos: [{ id: 'eq1', serial: 'SN-001', tipo: 'Portátil', marca: 'Lenovo', modelo: 'T14', sede: 'Bogotá', estado: 'asignado', asignadoA: 'Carlos', asignadoCedula: '1010999888', proyecto: 'PCN-01', ultimoMtto: '2026-10-01', ultimoBackup: '2026-11-01', obs: 'Bien' }],
+  hojas: [{ id: 'ac1', numero: 1, sede: 'Bogotá', en: '2026-12-01T14:00:00Z', persona: 'Carlos', cedula: '1010999888', proyecto: 'PCN-01', equipos: [{ serial: 'SN-001' }], firmaPersona: 'data:image/png;base64,FIRMA_SECRETA', devoluciones: [{ firma: 'data:image/png;base64,DEV_SECRETA' }], revision: 'ok', revisadaPor: 'Ángel' }],
+  vehiculos: [{ id: 've1', placa: 'ABC123', sede: 'Bogotá', marca: 'Toyota', modelo: 'Hilux', anio: 2024, color: 'Blanco', estado: 'disponible', conductor: 'Oscar', km: 15000, soat: '2027-01-01', tecno: '2027-01-01' }],
+  novedades: [{ id: 'no1', fecha: '2026-12-14T18:00:00Z', placa: 'ABC123', sede: 'Bogotá', tipo: 'rayon', km: 15000, descripcion: 'Rayón puerta', reporta: 'Oscar', costo: 0, revisada: false, foto: 'data:image/jpeg;base64,FOTO_NOV' }],
+  tanqueos: [{ id: 'tq1', fecha: '2026-12-14T19:00:00Z', placa: 'ABC123', sede: 'Bogotá', km: 15050, galones: 10, valor: 160000, lleno: true, por: 'Oscar', foto: 'data:image/jpeg;base64,FOTO_TQ' }],
+  reuniones: [{ id: 're1', fecha: '2026-12-20', hora: '09:00', comunidad: 'Comunidad Norte', lugar: 'Salón', proyecto: 'PCN-01', asistentes: 30, estado: 'programada', por: 'Carolina' }]
+};
+
+{
+  const tablas = L.construirTablasSheets(COLECCIONES_SHEETS, '2026-12-15T20:00:00Z');
+  const txt = JSON.stringify(tablas.pestanas);
+  const mov = tablas.pestanas.find(p => p.nombre === 'Movimientos');
+  const viejos = Array.from({ length: 32 }, (_, i) => ({ id: 'f-' + (i + 1), name: `Historial 2026-11-${String(i + 1).padStart(2, '0')}` }));
+  const plan1 = L.planificarHistorialDrive(viejos, '2026-12-15', 'carp-1', 30);
+  const plan2 = L.planificarHistorialDrive(viejos.concat([{ id: 'f-hoy', name: 'Historial 2026-12-15' }]), '2026-12-15', 'carp-1', 30);
+  log('construirTablasSheets arma 11 pestañas con fechas en Colombia y sin cédulas, firmas ni fotos',
+    tablas.pestanas.length === 11 && tablas.totalFilas === 11
+    && mov.filas[0][1] === '15/12/2026 10:30 a. m.'
+    && !txt.includes('1010999888') && !txt.includes('FIRMA_SECRETA') && !txt.includes('DEV_SECRETA') && !txt.includes('data:image/'));
+  log('planificarHistorialDrive crea copia diaria sin duplicar y marca exceso sobre 30 para papelera',
+    plan1.crearCopia === true && plan1.nombreHoy === 'Historial 2026-12-15' && plan1.paraBorrar.length === 3
+    && plan2.crearCopia === false);
+}
+
+// A8. Recuperación si el PC estuvo apagado (debeCorrerProgramado).
+{
+  const antesHora = L.debeCorrerProgramado('recordatoriosDiarios', null, '2026-12-15T11:30:00Z', { horaMin: 7, diasPermitidos: [1, 2, 3, 4, 5, 6] }); // 6:30 a. m. Col
+  const tardeSinCorrer = L.debeCorrerProgramado('recordatoriosDiarios', null, '2026-12-15T15:30:00Z', { horaMin: 7, diasPermitidos: [1, 2, 3, 4, 5, 6] }); // 10:30 a. m. Col
+  const yaCorrio = L.debeCorrerProgramado(
+    'recordatoriosDiarios',
+    { corridas: { recordatoriosDiarios: { en: '2026-12-15T15:30:00Z', estado: 'ok', dia: '2026-12-15' } } },
+    '2026-12-15T19:00:00Z',
+    { horaMin: 7, diasPermitidos: [1, 2, 3, 4, 5, 6] }
+  );
+  const otroDiaSem = L.debeCorrerProgramado('resumenSemanal', null, '2026-12-16T21:00:00Z', { horaMin: 15, diasPermitidos: [2] }); // miércoles
+  const manualSem = L.debeCorrerProgramado('resumenSemanal', null, '2026-12-16T21:00:00Z', { horaMin: 15, diasPermitidos: [2], esManual: true });
+  log('debeCorrerProgramado recupera corridas atrasadas del mismo día sin repetirlas y respeta manual',
+    antesHora.correr === false && antesHora.motivo === 'antes-de-hora'
+    && tardeSinCorrer.correr === true
+    && yaCorrio.correr === false && yaCorrio.motivo === 'ya-corrio-hoy'
+    && otroDiaSem.correr === false && otroDiaSem.motivo === 'dia-no-toca'
+    && manualSem.correr === true);
+}
+
+/* ============================================================
+   PARTE B: Validación estructural y seguridad de los 5 JSON
+   ============================================================ */
+
+const ESPERADOS = [
+  { archivo: 'control-correos.json', nombre: 'Control · Correos de la app', cron: '*/2 * * * *', arranque: false },
+  { archivo: 'control-recordatorios.json', nombre: 'Control · Recordatorios diarios', cron: '0 7 * * 1-6', arranque: true },
+  { archivo: 'control-resumen-semanal.json', nombre: 'Control · Resumen semanal', cron: '0 15 * * 2', arranque: true },
+  { archivo: 'control-alerta-presupuesto.json', nombre: 'Control · Alerta de presupuesto', cron: '0 8 * * *', arranque: true },
+  { archivo: 'control-copiar-sheets.json', nombre: 'Control · Copia a Google Sheets', cron: '0 * * * *', arranque: false }
+];
+
+const CREDS_VALIDAS = new Set([
+  'Control · Robot de Firebase',
+  'Control · Gmail',
+  'Control · Google Sheets',
+  'Control · Google Drive'
+]);
+
+const flujosCargados = {};
+
+for (const esp of ESPERADOS) {
+  const ruta = path.join(DIR_N8N, esp.archivo);
+  const texto = fs.readFileSync(ruta, 'utf8');
+  const flujo = JSON.parse(texto);
+  flujosCargados[esp.archivo] = flujo;
+
+  const nombres = new Set(flujo.nodes.map(n => n.name));
+  const ids = new Set(flujo.nodes.map(n => n.id));
+  const nodosUnicos = nombres.size === flujo.nodes.length && ids.size === flujo.nodes.length;
+
+  let conOk = true;
+  for (const [src, cfgCon] of Object.entries(flujo.connections || {})) {
+    if (!nombres.has(src)) conOk = false;
+    for (const rama of (cfgCon.main || [])) {
+      for (const edge of (rama || [])) {
+        if (!nombres.has(edge.node)) conOk = false;
+      }
+    }
+  }
+
+  let errorWireOk = true;
+  for (const n of flujo.nodes) {
+    if (n.onError === 'continueErrorOutput') {
+      const errTargets = flujo.connections?.[n.name]?.main?.[1] || [];
+      if (!errTargets.length) errorWireOk = false;
+    }
+  }
+
+  const trigSched = flujo.nodes.find(n => n.type === 'n8n-nodes-base.scheduleTrigger');
+  const exprs = (trigSched?.parameters?.rule?.interval || []).map(x => x.expression);
+  const tieneManual = flujo.nodes.some(n => n.type === 'n8n-nodes-base.manualTrigger');
+  const tieneArranque = flujo.nodes.some(n => n.type === 'n8n-nodes-base.n8nTrigger' && (n.parameters?.events || []).includes('init'));
+
+  const ajNode = flujo.nodes.find(n => n.name === 'Ajustes (pon tus datos aquí)');
+  const ajNombres = (ajNode?.parameters?.assignments?.assignments || []).map(a => a.name);
+  const ajOk = ['urlApp', 'proyecto', 'apiKeyPublica', 'sheetId', 'destinoPrueba', 'remitente'].every(k => ajNombres.includes(k));
+
+  const entrar = flujo.nodes.find(n => n.name === 'Entrar como robot');
+  const entrarOk = entrar?.parameters?.authentication === 'genericCredentialType'
+    && entrar?.parameters?.genericAuthType === 'httpCustomAuth'
+    && entrar?.credentials?.httpCustomAuth?.name === 'Control · Robot de Firebase';
+
+  let credsSoloNombre = true;
+  for (const n of flujo.nodes) {
+    if (!n.credentials) continue;
+    for (const val of Object.values(n.credentials)) {
+      if ('id' in val || !CREDS_VALIDAS.has(val.name)) credsSoloNombre = false;
+    }
+  }
+
+  const codes = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.code');
+  const codesOk = codes.length > 0 && codes.every(n => typeof n.notes === 'string' && n.notes.startsWith('Why Code:'));
+
+  const gmails = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.gmail');
+  const gmailsOk = gmails.every(n => n.parameters?.emailType === 'html' && n.parameters?.options?.appendAttribution === false);
+
+  // Sin secretos ni contraseñas (la apiKeyPublica de Firebase de config.js es pública y permitida).
+  const textoSinApiPub = API_KEY_PUBLICA ? texto.split(API_KEY_PUBLICA).join('') : texto;
+  const sinSecretos = !/password"\s*:\s*"[^"]+/i.test(textoSinApiPub)
+    && !/GOCSPX-|ya29\.|-----BEGIN|AIza[0-9A-Za-z_-]{20,}/.test(textoSinApiPub)
+    && !/Bearer\s+[A-Za-z0-9._-]{20,}/.test(textoSinApiPub);
+
+  log(`JSON válido y seguro: ${esp.archivo}`,
+    flujo.name === esp.nombre
+    && flujo.settings?.timezone === 'America/Bogota'
+    && flujo.settings?.executionOrder === 'v1'
+    && flujo.active === false
+    && nodosUnicos && conOk && errorWireOk
+    && exprs.includes(esp.cron) && tieneManual && tieneArranque === esp.arranque
+    && ajOk && entrarOk && credsSoloNombre && codesOk && gmailsOk && sinSecretos,
+    JSON.stringify({
+      nodosUnicos, conOk, errorWireOk, exprs, tieneManual, tieneArranque,
+      ajOk, entrarOk, credsSoloNombre, codesOk, gmailsOk, sinSecretos
+    }));
+}
+
+/* ============================================================
+   PARTE C: Ejecución en vm de TODOS los nodos Code de los 5 flujos
+   ============================================================ */
+
+// C1. Flujo 1: control-correos.json (enviar, marcar enviado, reintento 3x y error).
+{
+  const flujo = flujosCargados['control-correos.json'];
+  const fsFalso = crearFirestoreFalso({
+    ajustesApp: { seguridad: { personasPrueba: false } },
+    usuarios: USUARIOS_BASE,
+    correos: {
+      cr1: {
+        tipo: 'compra-por-confirmar', paraCorreo: 'sara.proy@empresa.test',
+        asunto: 'Cotización por confirmar · Botas', resumen: 'Fredy cotizó botas.',
+        filas: [{ articulo: 'Botas', cantidad: '4 pares', valor: 400000 }], total: 400000,
+        proyecto: 'PCN-01', enlace: '#/inventario/compras/co-101',
+        estado: 'pendiente', en: '2026-12-15T15:00:00.000Z', por: 'Fredy'
+      },
+      cr2: {
+        tipo: 'compra-por-autorizar', paraCorreo: 'rol:coordcompras',
+        asunto: 'Compra por autorizar · Cascos', resumen: 'Sara confirmó cascos.',
+        filas: [], total: 120000, proyecto: 'PCN-01', enlace: '#/inventario/compras/co-102',
+        estado: 'pendiente', en: '2026-12-15T15:05:00.000Z', por: 'Sara'
+      },
+      crMal: {
+        tipo: 'compra-rechazada', paraCorreo: 'intruso@afuera.test',
+        asunto: 'No sale', resumen: 'Inválido.', filas: [], total: 0,
+        proyecto: '', enlace: '#/inventario/compras/co-103',
+        estado: 'pendiente', en: '2026-12-15T15:06:00.000Z', por: 'Mauricio'
+      }
+    }
+  });
+  const aj = { ...CFG_BASE, _fechaPrueba: '2026-12-15T15:10:00.000Z' };
+  const tok = { idToken: 'tok-robot-n8n' };
+
+  const paraGmail = await ejecutarNodoCode(flujo, 'Leer cola y preparar correos', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] }
+  });
+  const marcados = await ejecutarNodoCode(flujo, 'Marcar enviado en Firebase', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: {
+      'Ajustes (pon tus datos aquí)': [aj],
+      'Entrar como robot': [tok],
+      'Leer cola y preparar correos': paraGmail
+    },
+    input: [
+      { json: { id: 'gm-1' }, pairedItem: { item: 0 } },
+      { json: { id: 'gm-2' }, pairedItem: { item: 1 } }
+    ]
+  });
+  log('VM control-correos: prepara ítems para Gmail, marca inválidos y luego marca enviados + estado',
+    paraGmail.length === 2
+    && paraGmail[0].json.para === 'sara.proy@empresa.test'
+    && paraGmail[1].json.para === 'coord.compras@empresa.test'
+    && fsFalso.base.correos.crMal.estado === 'error'
+    && fsFalso.base.correos.cr1.estado === 'enviado' && fsFalso.base.correos.cr1.intentos === 1
+    && fsFalso.base.correos.cr2.estado === 'enviado'
+    && marcados[0].json.enviados === 2
+    && fsFalso.base.estado.automatizaciones.correosEnviadosHoy === 2
+    && fsFalso.base.estado.automatizaciones.correosError === 1,
+    JSON.stringify({ n: paraGmail.length, cr1: fsFalso.base.correos.cr1, est: fsFalso.base.estado.automatizaciones }));
+
+  // Reintento 3 veces si Gmail falla.
+  fsFalso.base.correos.crRetry = {
+    tipo: 'pedido-entregado', paraCorreo: 'sara.proy@empresa.test',
+    asunto: 'Pedido entregado', resumen: 'Guantes.', filas: [], total: 0,
+    proyecto: 'PCN-01', enlace: '#/inventario/pedidos/so-1',
+    estado: 'pendiente', en: '2026-12-15T16:00:00.000Z', por: 'Andrés'
+  };
+  const estadosRetry = [];
+  for (let i = 1; i <= 3; i++) {
+    const ajR = { ...CFG_BASE, _fechaPrueba: `2026-12-15T16:0${i * 2}:00.000Z` };
+    const prepR = await ejecutarNodoCode(flujo, 'Leer cola y preparar correos', {
+      httpRequest: fsFalso.httpRequest,
+      nodos: { 'Ajustes (pon tus datos aquí)': [ajR], 'Entrar como robot': [tok] }
+    });
+    await ejecutarNodoCode(flujo, 'Marcar fallo de correo en Firebase', {
+      httpRequest: fsFalso.httpRequest,
+      nodos: {
+        'Ajustes (pon tus datos aquí)': [ajR],
+        'Entrar como robot': [tok],
+        'Leer cola y preparar correos': prepR
+      },
+      input: [{ json: { error: { message: 'Cuota Gmail agotada' } }, pairedItem: { item: 0 } }]
+    });
+    estadosRetry.push(fsFalso.base.correos.crRetry.estado + ':' + fsFalso.base.correos.crRetry.intentos);
+  }
+  await ejecutarNodoCode(flujo, 'Registrar error en Firebase', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] },
+    input: [{ json: { error: { message: 'Fallo simulado de red' } } }]
+  });
+  log('VM control-correos: reintenta 3 veces en fallo de Gmail y Registrar error actualiza estado',
+    estadosRetry.join(',') === 'pendiente:1,pendiente:2,error:3'
+    && fsFalso.base.estado.automatizaciones.ultimoError === 'Fallo simulado de red',
+    JSON.stringify({ estadosRetry, ult: fsFalso.base.estado.automatizaciones.ultimoError }));
+
+  // Cola vacía -> devuelve [] y actualiza estado/automatizaciones.
+  const fsVacio = crearFirestoreFalso({
+    ajustesApp: { seguridad: { personasPrueba: false } },
+    usuarios: USUARIOS_BASE,
+    correos: {}
+  });
+  const vac = await ejecutarNodoCode(flujo, 'Leer cola y preparar correos', {
+    httpRequest: fsVacio.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] }
+  });
+  log('VM control-correos: con cola vacía devuelve [] y deja estado ok en Firestore',
+    vac.length === 0 && fsVacio.base.estado?.automatizaciones?.corridas?.enviarCorreos?.estado === 'ok');
+}
+
+// C2. Flujo 2: control-recordatorios.json (PC apagado a las 7 a. m. -> corre a las 10:15 a. m. y no repite).
+{
+  const flujo = flujosCargados['control-recordatorios.json'];
+  const fsFalso = crearFirestoreFalso({
+    ajustesApp: { seguridad: { personasPrueba: false } },
+    usuarios: USUARIOS_BASE,
+    proyectos: { 'PCN-01': { codigo: 'PCN-01', nombre: 'Campo Norte', coordinadorCorreo: 'sara.proy@empresa.test', estado: 'activo' } },
+    compras: {
+      co1: { estado: 'por-proyecto', proyectoId: 'PCN-01', que: 'Botas', valorAprox: 200000, fechaPedido: '2026-12-10', historial: [{ fecha: '2026-12-12T12:00:00Z' }] }
+    },
+    solicitudes: { so1: { estado: 'pendiente', articulo: 'Guantes', pide: 'Sara', fecha: '2026-12-12T14:00:00Z' } },
+    articulos: { ar1: { nombre: 'Chalecos', bodega: 'Riohacha', cantidad: 1, minimo: 3 } }
+  });
+  const tok = { idToken: 'tok-robot-n8n' };
+  const antes = await ejecutarNodoCode(flujo, 'Preparar recordatorios diarios', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [{ ...CFG_BASE, _fechaPrueba: '2026-12-15T11:30:00.000Z' }], 'Entrar como robot': [tok] }
+  });
+  const aj1015 = { ...CFG_BASE, _fechaPrueba: '2026-12-15T15:15:00.000Z' }; // 10:15 a. m. Col
+  const salida = await ejecutarNodoCode(flujo, 'Preparar recordatorios diarios', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj1015], 'Entrar como robot': [tok] }
+  });
+  await ejecutarNodoCode(flujo, 'Registrar estado de recordatorios', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj1015], 'Entrar como robot': [tok] },
+    input: salida.map((_, i) => ({ json: { id: 'gm-' + i } }))
+  });
+  const repetido = await ejecutarNodoCode(flujo, 'Preparar recordatorios diarios', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [{ ...CFG_BASE, _fechaPrueba: '2026-12-15T19:00:00.000Z' }], 'Entrar como robot': [tok] }
+  });
+  log('VM control-recordatorios: recupera si el PC estuvo apagado y no repite el mismo día',
+    antes.length === 0
+    && salida.length === 3
+    && fsFalso.base.estado.automatizaciones.corridas.recordatoriosDiarios.dia === '2026-12-15'
+    && repetido.length === 0,
+    JSON.stringify({ antes: antes.length, salida: salida.length, repetido: repetido.length }));
+}
+
+// C3. Flujo 3: control-resumen-semanal.json.
+{
+  const flujo = flujosCargados['control-resumen-semanal.json'];
+  const fsFalso = crearFirestoreFalso({
+    ajustesApp: { seguridad: { personasPrueba: false } },
+    usuarios: USUARIOS_BASE,
+    proyectos: {
+      'PCN-01': { codigo: 'PCN-01', nombre: 'Campo Norte', coordinadorCorreo: 'sara.proy@empresa.test', estado: 'activo', presupuesto: 1000000 },
+      'PRA-02': { codigo: 'PRA-02', nombre: 'Proyecto Sur', coordinadorCorreo: 'nico.proy@empresa.test', estado: 'campo', presupuesto: 2000000 }
+    },
+    compras: { c1: { estado: 'comprado', proyectoId: 'PCN-01', valorReal: 300000, fechaPedido: '2026-12-10', fechaCompra: '2026-12-11' } },
+    solicitudes: {},
+    movimientos: {},
+    articulos: {}
+  });
+  const tok = { idToken: 'tok-robot-n8n' };
+  const ajMar = { ...CFG_BASE, _fechaPrueba: '2026-12-15T22:00:00.000Z' }; // Martes 5:00 p. m. Col
+  const salida = await ejecutarNodoCode(flujo, 'Preparar resumen semanal', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [ajMar], 'Entrar como robot': [tok] }
+  });
+  await ejecutarNodoCode(flujo, 'Registrar estado del resumen', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [ajMar], 'Entrar como robot': [tok], 'Preparar resumen semanal': salida },
+    input: salida.map((_, i) => ({ json: { id: 'gm-' + i } }))
+  });
+  const repetido = await ejecutarNodoCode(flujo, 'Preparar resumen semanal', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [{ ...CFG_BASE, _fechaPrueba: '2026-12-15T23:00:00.000Z' }], 'Entrar como robot': [tok] }
+  });
+  log('VM control-resumen-semanal: arma 5 correos en martes, actualiza estado y no repite',
+    salida.length === 5
+    && fsFalso.base.estado.automatizaciones.corridas.resumenSemanal.estado === 'ok'
+    && repetido.length === 0,
+    JSON.stringify({ n: salida.length, repetido: repetido.length }));
+}
+
+// C4. Flujo 4: control-alerta-presupuesto.json.
+{
+  const flujo = flujosCargados['control-alerta-presupuesto.json'];
+  const fsFalso = crearFirestoreFalso({
+    ajustesApp: { seguridad: { personasPrueba: false } },
+    usuarios: USUARIOS_BASE,
+    proyectos: {
+      'PCN-01': { codigo: 'PCN-01', nombre: 'Campo Norte', coordinadorCorreo: 'sara.proy@empresa.test', estado: 'activo', presupuesto: 1000000 }
+    },
+    compras: { c1: { estado: 'comprado', proyectoId: 'PCN-01', valorReal: 850000 } },
+    movimientos: {},
+    alertas: {}
+  });
+  const tok = { idToken: 'tok-robot-n8n' };
+  const aj = { ...CFG_BASE, _fechaPrueba: '2026-12-15T14:00:00.000Z' }; // 9:00 a. m. Col
+  const salida1 = await ejecutarNodoCode(flujo, 'Evaluar alertas de presupuesto', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] }
+  });
+  await ejecutarNodoCode(flujo, 'Guardar alertas y estado', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok], 'Evaluar alertas de presupuesto': salida1 },
+    input: salida1.map((_, i) => ({ json: { id: 'gm-' + i }, pairedItem: { item: i } }))
+  });
+  const salida2 = await ejecutarNodoCode(flujo, 'Evaluar alertas de presupuesto', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [{ ...CFG_BASE, _fechaPrueba: '2026-12-16T14:00:00.000Z' }], 'Entrar como robot': [tok] }
+  });
+  log('VM control-alerta-presupuesto: avisa 80 %, guarda en colección alertas y no repite al día siguiente',
+    salida1.length === 3
+    && !!fsFalso.base.alertas['presupuesto_PCN-01_80']
+    && salida2.length === 0
+    && fsFalso.base.estado.automatizaciones.corridas.alertaPresupuesto.estado === 'ok');
+
+  // Salto directo a 105 % sin alerta 80 % previa -> guarda 100 % y 80 %.
+  const fsSalto = crearFirestoreFalso({
+    ajustesApp: { seguridad: { personasPrueba: false } },
+    usuarios: USUARIOS_BASE,
+    proyectos: {
+      'PRA-02': { codigo: 'PRA-02', nombre: 'Proyecto Sur', coordinadorCorreo: 'nico.proy@empresa.test', estado: 'activo', presupuesto: 500000 }
+    },
+    compras: { c1: { estado: 'comprado', proyectoId: 'PRA-02', valorReal: 550000 } },
+    movimientos: {},
+    alertas: {}
+  });
+  const sal100 = await ejecutarNodoCode(flujo, 'Evaluar alertas de presupuesto', {
+    httpRequest: fsSalto.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] }
+  });
+  await ejecutarNodoCode(flujo, 'Guardar alertas y estado', {
+    httpRequest: fsSalto.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok], 'Evaluar alertas de presupuesto': sal100 },
+    input: sal100.map((_, i) => ({ json: { id: 'gm-' + i }, pairedItem: { item: i } }))
+  });
+  log('VM control-alerta-presupuesto: al saltar directo a >= 100 % guarda alertas 100 y 80',
+    sal100.length === 3
+    && !!fsSalto.base.alertas['presupuesto_PRA-02_100']
+    && !!fsSalto.base.alertas['presupuesto_PRA-02_80']);
+}
+
+// C5. Flujo 5: control-copiar-sheets.json (todos los nodos Code en cadena).
+{
+  const flujo = flujosCargados['control-copiar-sheets.json'];
+  const dbSheets = {};
+  for (const [col, arr] of Object.entries(COLECCIONES_SHEETS)) {
+    dbSheets[col] = Object.fromEntries(arr.map(x => [x.id, x]));
+  }
+  const fsFalso = crearFirestoreFalso(dbSheets);
+  const tok = { idToken: 'tok-robot-n8n' };
+  const aj = { ...CFG_BASE, _fechaPrueba: '2026-12-15T20:00:00.000Z' };
+
+  const outTablas = await ejecutarNodoCode(flujo, 'Leer Firebase y armar tablas', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] }
+  });
+  const outPrep = await ejecutarNodoCode(flujo, 'Preparar pestañas y valores', {
+    nodos: { 'Leer Firebase y armar tablas': outTablas },
+    input: [{ json: { sheets: [{ properties: { title: 'Proyectos' } }] } }]
+  });
+  const outCarp = await ejecutarNodoCode(flujo, 'Resolver carpeta de historial', {
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj] },
+    input: [{ json: { files: [{ id: 'carp-hist-1', name: 'Control - Historial' }] } }]
+  });
+  const viejos = Array.from({ length: 32 }, (_, i) => ({ id: 'h-' + (i + 1), name: `Historial 2026-11-${String(i + 1).padStart(2, '0')}` }));
+  const outEval = await ejecutarNodoCode(flujo, 'Evaluar historial diario', {
+    nodos: { 'Leer Firebase y armar tablas': outTablas, 'Resolver carpeta de historial': outCarp },
+    input: [{ json: { files: viejos } }]
+  });
+  const outReg = await ejecutarNodoCode(flujo, 'Preparar limpieza y registro', {
+    nodos: {
+      'Leer Firebase y armar tablas': outTablas,
+      'Preparar pestañas y valores': outPrep,
+      'Evaluar historial diario': outEval
+    }
+  });
+  const outBorrar = await ejecutarNodoCode(flujo, 'Listar historiales a borrar', {
+    nodos: { 'Preparar limpieza y registro': outReg }
+  });
+  const outEst = await ejecutarNodoCode(flujo, 'Registrar estado de Sheets', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: {
+      'Ajustes (pon tus datos aquí)': [aj],
+      'Entrar como robot': [tok],
+      'Preparar limpieza y registro': outReg
+    }
+  });
+
+  log('VM control-copiar-sheets: arma 11 pestañas, detecta 11 faltantes, rota 30 historiales y guarda estado',
+    outTablas[0].json.totalFilas === 11
+    && outPrep[0].json.hayFaltantes === true && outPrep[0].json.faltantes.length === 11
+    && outPrep[0].json.registroEsNuevo === true
+    && outCarp[0].json.carpetaId === 'carp-hist-1' && outCarp[0].json.necesitaCrear === false
+    && outEval[0].json.crearCopia === true && outBorrar.length === 3
+    && outReg[0].json.appendBody.values.length === 2
+    && outEst[0].json.ok === true
+    && fsFalso.base.estado.automatizaciones.corridas.copiarASheets.estado === 'ok',
+    JSON.stringify({
+      faltantes: outPrep[0].json.faltantes.length,
+      borrar: outBorrar.length,
+      est: fsFalso.base.estado.automatizaciones.corridas.copiarASheets
+    }));
+
+  // Rama de carpeta nueva (Drive sin carpeta) + validación de sheetId faltante.
+  const outCarpNueva = await ejecutarNodoCode(flujo, 'Resolver carpeta de historial', {
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj] },
+    input: [{ json: { files: [] } }]
+  });
+  const outEvalNueva = await ejecutarNodoCode(flujo, 'Evaluar historial diario', {
+    nodos: {
+      'Leer Firebase y armar tablas': outTablas,
+      'Resolver carpeta de historial': outCarpNueva,
+      'Crear carpeta de historial': [{ json: { id: 'carp-creada-99', name: 'Control - Historial' } }]
+    },
+    input: [{ json: { files: [] } }]
+  });
+  let errSinSheet = '';
+  try {
+    await ejecutarNodoCode(flujo, 'Leer Firebase y armar tablas', {
+      httpRequest: fsFalso.httpRequest,
+      nodos: { 'Ajustes (pon tus datos aquí)': [{ ...aj, sheetId: 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS' }], 'Entrar como robot': [tok] }
+    });
+  } catch (e) {
+    errSinSheet = e.message;
+  }
+  log('VM control-copiar-sheets: maneja carpeta nueva en Drive y avisa si falta sheetId',
+    outCarpNueva[0].json.necesitaCrear === true
+    && outEvalNueva[0].json.carpetaId === 'carp-creada-99'
+    && outEvalNueva[0].json.cuerpoCopia.parents[0] === 'carp-creada-99'
+    && /sheetId/i.test(errSinSheet));
+}
+
+console.log(`\n${ok} bien, ${mal} mal.`);
+process.exit(mal ? 1 : 0);
