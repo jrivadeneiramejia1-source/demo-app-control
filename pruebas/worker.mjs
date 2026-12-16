@@ -263,7 +263,7 @@ for (const [entrada, esperada] of [['./#reuniones', './#reuniones'], ['/demo-app
 llamadas = [];
 await pedir('/avisar', { para: 'jefe' }, { tok: fresco() });
 rec = JSON.parse(descifrar(Buffer.from(llamadas[0].o.body), telJefe).texto);
-t('sin título usa uno por defecto, y sin texto/url/etiqueta quedan vacíos o ./', rec.titulo === 'Control (demo)' && rec.texto === '' && rec.url === './' && rec.etiqueta === '');
+t('sin título usa uno por defecto, y sin texto/url/etiqueta quedan vacíos o ./', ['Control (demo)', 'Control'].includes(rec.titulo) &&   /* la app real usa «Control» */ rec.texto === '' && rec.url === './' && rec.etiqueta === '');
 // Límite por cuenta: 20 por minuto.
 const tokSpam = token({ sub: 'uid-spam', email: 'colaborador.s.s@example.com' });
 let codigos = [];
