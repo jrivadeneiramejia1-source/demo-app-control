@@ -1671,7 +1671,7 @@
   }
   function verProyecto(p) {
     const b = balanceProyecto(p), { cop, fechaCorta } = A();
-    const bloque = (titulo, filas, vacio) => `<details class="proy-bloque grupo-eq"><summary>${esH(titulo)} (${filas.length})</summary>
+    const bloque = (titulo, filas, vacio) => `<details class="proy-bloque plegable"><summary>${esH(titulo)} (${filas.length})</summary>
       ${filas.length ? filas.map(f => `<div>${esH(f)}</div>`).join('') : `<p class="meta">${esH(vacio)}</p>`}</details>`;
     const ordenar = (a, b) => String(b.fecha || b.fechaPedido || b.fechaCompra).localeCompare(String(a.fecha || a.fechaPedido || a.fechaCompra));
     const compra = c => {
@@ -1918,8 +1918,8 @@
 
   const LIMITE_LINEAS = 100;
   const LOTE_INVENTARIO_F3 = 3;
-  const botonFila = (txt, attrs) => `<button type="button" class="btn small ghost" ${attrs}>${txt}</button>`;
-  const conCantidad = (id, n) => `<div class="f3-pasos">${botonFila('−', 'data-paso="-1" aria-label="Restar una unidad"')}${campoNum(id, 'Cantidad', n, 1, 99999)}${botonFila('+', 'data-paso="1" aria-label="Sumar una unidad"')}</div>`;
+  const botonFila = (txt, attrs, cls = 'btn small') => `<button type="button" class="${cls}" ${attrs}>${txt}</button>`;
+  const conCantidad = (id, n, lbl = 'Cantidad') => `<div class="f3-pasos"><button type="button" class="btn small f3-paso" data-paso="-1" aria-label="Restar una unidad">−</button><div class="field"><label class="sr" for="${id}">${esH(lbl)}</label><input id="${id}" type="number" inputmode="numeric" min="1" max="99999" step="1" value="${esH(n)}"></div><button type="button" class="btn small f3-paso" data-paso="1" aria-label="Sumar una unidad">+</button></div>`;
   const totalesUnidad = ls => {
     const totales = new Map();
     ls.forEach(l => { if (l.cantidad && l.unidad) totales.set(l.unidad, (totales.get(l.unidad) || 0) + l.cantidad); });
@@ -1927,11 +1927,24 @@
   };
   const cuentaLineas = ls => `${ls.length} ${ls.length === 1 ? 'artículo' : 'artículos'}`;
   const resumenLineas = ls => [cuentaLineas(ls), totalesUnidad(ls)].filter(Boolean).join(' · ');
-  const barraLineas = `<div class="row f3-barra"><output id="f3Cuenta"></output>${botonFila('Agregar artículo', 'id="f3Agregar" data-accion="masLinea"')}</div>`;
-  const panelPegar = `<details class="f3-panel"><summary>Pegar una lista</summary>
-    <label for="f3Texto">Lista de Excel o correo</label><textarea id="f3Texto" rows="4" maxlength="24000" data-no-cambio placeholder="5 camisas talla M"></textarea>
+  const barraLineas = () => `<div class="f3-cuenta-barra" id="f3CuentaBarra"><output id="f3Cuenta"></output></div><button type="button" class="btn ancho f3-agregar" id="f3Agregar" data-accion="masLinea">${window.ico('mas')}Agregar artículo</button>`;
+  const botonAgregarFin = () => `<button type="button" class="btn ancho f3-agregar f3-agregar-fin" id="f3AgregarFin" hidden>${window.ico('mas')}Agregar artículo</button>`;
+  const actualizarFija = n => {
+    const muchas = n > 8;
+    $('f3CuentaBarra')?.classList.toggle('es-fija', muchas);
+    if ($('f3AgregarFin')) $('f3AgregarFin').hidden = !muchas;
+  };
+  const etiquetaQuitar = (fila, nombre) => {
+    const b = fila && fila.querySelector('.f3-quitar');
+    if (!b) return;
+    const txt = nombre ? 'Quitar ' + nombre : 'Quitar este artículo';
+    b.setAttribute('aria-label', txt);
+    b.title = txt;
+  };
+  const panelPegar = `<details class="f3-panel plegable"><summary>Pegar una lista</summary><div class="f3-panel-cuerpo">
+    <div class="field"><label for="f3Texto">Lista de Excel o correo</label><textarea id="f3Texto" rows="4" maxlength="24000" data-no-cambio placeholder="5 camisas talla M"></textarea></div>
     ${botonFila('Revisar lista', 'id="f3Leer"')}<p id="f3Aviso" class="meta" role="status"></p><div id="f3Previa"></div>
-    ${botonFila('Agregar selección', 'id="f3UsarLista" hidden')}</details>`;
+    ${botonFila('Agregar selección', 'id="f3UsarLista" hidden', 'btn small primary')}</div></details>`;
 
   function conectarPegar(bodega, agregar, fuera = false) {
     let previa = [];
@@ -2058,17 +2071,24 @@
         bodega: a ? bodegaDe(a) : '', nota: f.querySelector('[data-nota]')?.value.trim() || '' };
       });
     };
-    const actualizar = () => { $('f3Cuenta').textContent = resumenLineas(leer()); };
-    const lineaHtml = (d = {}) => {
-      const i = consecutivo++, art = i ? 'pmArt' + i : 'acArt', c = i ? 'pmCant' + i : 'acCant';
-      return `<div class="f3-fila"><div class="field"><label for="${art}">Artículo</label><select id="${art}">${d.articuloId ? htmlOpciones(d.articuloId).replace('value="' + esH(d.articuloId) + '"', 'value="' + esH(d.articuloId) + '" selected') : htmlOpciones('')}</select></div>
-        ${conCantidad(c, d.cantidad ?? 1)}
-        ${tipo === 'kit' ? '' : `<details class="f3-nota"><summary>Nota</summary><input type="text" maxlength="160" data-nota aria-label="Nota de este artículo" value="${esH(d.nota || '')}"></details>`}
-        ${botonFila('Quitar', 'data-quitar-f3 aria-label="Quitar este artículo"')}</div>`;
+    const actualizar = () => {
+      const ls = leer();
+      $('f3Cuenta').textContent = resumenLineas(ls);
+      actualizarFija(ls.length);
+    };
+    const lineaHtml = (d = {}, indice = null) => {
+      const i = consecutivo++, numL = i + 1, art = i ? 'pmArt' + i : 'acArt', c = i ? 'pmCant' + i : 'acCant';
+      const nom = (d.articuloId && (indice ? indice.get(d.articuloId) : artPorId(d.articuloId))?.nombre) || '';
+      const qTxt = nom ? 'Quitar ' + nom : 'Quitar artículo ' + numL;
+      const conNota = !!d.nota;
+      return `<div class="f3-fila"><div class="field f3-art"><label class="sr" for="${art}">Artículo ${numL}</label><select id="${art}">${d.articuloId ? htmlOpciones(d.articuloId).replace('value="' + esH(d.articuloId) + '"', 'value="' + esH(d.articuloId) + '" selected') : htmlOpciones('')}</select></div>
+        <div class="f3-ctrl">${conCantidad(c, d.cantidad ?? 1, 'Cantidad artículo ' + numL)}<div class="f3-acc">${tipo === 'kit' ? '' : `<button type="button" class="btn small ghost f3-nota-btn${conNota ? ' tiene-nota' : ''}" data-nota-btn aria-expanded="${conNota ? 'true' : 'false'}" aria-controls="f3Nota${i}">${window.ico('lapiz')}Nota</button>`}<button type="button" class="btn small ghost f3-quitar" data-quitar-f3 aria-label="${esH(qTxt)}" title="${esH(qTxt)}">${window.ico('borrar')}</button></div></div>
+        ${tipo === 'kit' ? '' : `<div class="f3-nota-caja" id="f3Nota${i}"${conNota ? '' : ' hidden'}><input type="text" maxlength="160" data-nota aria-label="Nota de este artículo" placeholder="Nota opcional…" value="${esH(d.nota || '')}"></div>`}</div>`;
     };
     const llenar = ls => {
       consecutivo = 0;
-      cont.innerHTML = (ls.length ? ls : [{}]).map(lineaHtml).join('');
+      const indice = window.UI.indice(articulos());
+      cont.innerHTML = (ls.length ? ls : [{}]).map(d => lineaHtml(d, indice)).join('');
       actualizar();
     };
     const cambio = () => { actualizar(); alCambiar(); };
@@ -2082,18 +2102,34 @@
       if ([...planeadas].some(([id, n]) => n + (actuales.find(l => l.articuloId === id)?.cantidad || 0) > 99999)) return fallar('Solo puedes pedir hasta 99.999 unidades por línea.');
       if (reemplazar) cont.replaceChildren();
       porDefecto = false;
-      const nuevas = [];
+      const indice = window.UI.indice(articulos()), nuevas = [];
       for (const [id, n] of planeadas) {
         const pos = actuales.findIndex(l => l.articuloId === id);
         if (pos >= 0) filas[pos].querySelector('.f3-pasos input').value = actuales[pos].cantidad + n;
-        else nuevas.push(lineaHtml({ articuloId: id, cantidad: n }));
+        else nuevas.push(lineaHtml({ articuloId: id, cantidad: n }, indice));
       }
       cont.insertAdjacentHTML('beforeend', nuevas.join(''));
       cambio();
       return true;
     };
-    cont.oninput = cont.onchange = () => { porDefecto = false; cambio(); };
+    cont.oninput = cont.onchange = e => {
+      porDefecto = false;
+      const fila = e.target.closest('.f3-fila');
+      if (fila && e.target.tagName === 'SELECT') etiquetaQuitar(fila, artPorId(e.target.value)?.nombre || '');
+      if (fila && e.target.matches('[data-nota]')) fila.querySelector('[data-nota-btn]')?.classList.toggle('tiene-nota', !!e.target.value.trim());
+      cambio();
+    };
     cont.onclick = e => {
+      const nb = e.target.closest('[data-nota-btn]');
+      if (nb) {
+        const caja = $(nb.getAttribute('aria-controls'));
+        if (!caja) return;
+        const abrir = caja.hidden;
+        caja.hidden = !abrir;
+        nb.setAttribute('aria-expanded', abrir ? 'true' : 'false');
+        if (abrir) caja.querySelector('input')?.focus();
+        return;
+      }
       const b = e.target.closest('[data-quitar-f3]');
       if (!b) return;
       porDefecto = false;
@@ -2101,13 +2137,15 @@
       $('f3Agregar').focus();
       cambio();
     };
-    $('f3Agregar').onclick = () => {
+    const agregarUna = () => {
       if (cont.children.length >= LIMITE_LINEAS) return fallar('Puedes agregar hasta 100 artículos.');
       cont.insertAdjacentHTML('beforeend', lineaHtml());
       cont.lastElementChild.querySelector('select').focus();
       cambio();
     };
+    $('f3Agregar').onclick = agregarUna;
     $('f3Agregar').removeAttribute('data-accion');
+    if ($('f3AgregarFin')) $('f3AgregarFin').onclick = agregarUna;
     llenar(inicial);
     return { leer, llenar: ls => { porDefecto = !ls.length; llenar(ls); }, agregar, actualizarBodega: remapear => llenar(leer().map(l => {
       const a = artPorId(l.articuloId);
@@ -2122,16 +2160,18 @@
   /** La bodega que sale por defecto para un artículo nuevo: la última que escogió la persona (si es válida) y, si no, Riohacha. */
   const bodegaNuevaDefecto = () => leerMiBodega() || BODEGAS[0];
   const MAX_EXTRA = LIMITE_LINEAS - 1, optionsHtml = (ops, v) => ops.map(([val, txt]) => `<option value="${esH(val)}"${val === v ? ' selected' : ''}>${esH(txt)}</option>`).join('');
-  const filaExtra = n => `<div class="linea-extra" data-n="${n}"><b>Artículo ${n + 2}</b>
-    <div class="field"><label for="lxVa${n}">¿Va a la bodega?</label><select id="lxVa${n}" data-lx="va">${optionsHtml([['no', 'No va a la bodega'], ['si', 'Sí, va a la bodega']], 'no')}</select></div>
-    <div class="field" id="lxBox${n}" hidden><label for="lxArt${n}">¿Cuál artículo de la bodega?</label><select id="lxArt${n}" data-lx="art">${accion.menuCompra || optionsHtml(opsArtCompra(), NUEVO_ART)}</select></div>
-    <div id="lxBodBox${n}" hidden><div class="field"><label for="lxBod${n}">¿En qué bodega va?</label><select id="lxBod${n}" data-lx="bod">${optionsHtml(BODEGAS.map(b => [b, b]), bodegaNuevaDefecto())}</select></div>
-      <div class="field"><label for="lxCat${n}">Categoría</label><select id="lxCat${n}" data-lx="cat">${optionsHtml(CATEGORIAS.map(x => [x, x]), 'Otro')}</select></div></div>
-    <div class="field"><label for="lxUni${n}">Unidad</label><select id="lxUni${n}" data-lx="uni">${optionsHtml(UNIDADES.map(u => [u, u]), 'unidades')}</select></div>
-    <div class="field"><label for="lxQue${n}">Qué se va a comprar</label><input id="lxQue${n}" data-lx="que" type="text" maxlength="100" autocomplete="off"></div>
-    <div class="fields cols">${conCantidad('lxCant' + n, 1).replace('<input', '<input data-lx="cant"')}
-      <div class="field"><label for="lxVal${n}">Valor total (pesos)</label><input id="lxVal${n}" data-lx="val" type="number" inputmode="numeric" min="0" step="1"></div></div>
-    <button class="btn small ghost" type="button" data-accion="quitarLinea" data-n="${n}">Quitar este artículo</button></div>`;
+  const filaExtra = n => `<div class="linea-extra" data-n="${n}">
+    <div class="f3-comp-top">
+      <div class="field"><label class="sr" for="lxVa${n}">Artículo ${n + 2}: ¿va a la bodega?</label><select id="lxVa${n}" data-lx="va">${optionsHtml([['no', 'No va a la bodega'], ['si', 'Sí, va a la bodega']], 'no')}</select></div>
+      <div class="field"><label class="sr" for="lxUni${n}">Unidad artículo ${n + 2}</label><select id="lxUni${n}" data-lx="uni">${optionsHtml(UNIDADES.map(u => [u, u]), 'unidades')}</select></div>
+    </div>
+    <div class="field" id="lxBox${n}" hidden><label class="sr" for="lxArt${n}">Artículo ${n + 2} de la bodega</label><select id="lxArt${n}" data-lx="art">${accion.menuCompra || optionsHtml(opsArtCompra(), NUEVO_ART)}</select></div>
+    <div id="lxBodBox${n}" hidden><div class="f3-comp-par"><div class="field"><label class="sr" for="lxBod${n}">¿En qué bodega va?</label><select id="lxBod${n}" data-lx="bod">${optionsHtml(BODEGAS.map(b => [b, b]), bodegaNuevaDefecto())}</select></div>
+      <div class="field"><label class="sr" for="lxCat${n}">Categoría</label><select id="lxCat${n}" data-lx="cat">${optionsHtml(CATEGORIAS.map(x => [x, x]), 'Otro')}</select></div></div></div>
+    <div class="field"><label class="sr" for="lxQue${n}">Artículo ${n + 2}: qué se va a comprar</label><input id="lxQue${n}" data-lx="que" type="text" maxlength="100" autocomplete="off" placeholder="Qué se va a comprar"></div>
+    <div class="f3-comp-ctrl">${conCantidad('lxCant' + n, 1, 'Cantidad artículo ' + (n + 2)).replace('<input', '<input data-lx="cant"')}
+      <div class="field f3-val"><label class="sr" for="lxVal${n}">Valor total artículo ${n + 2} (pesos)</label><input id="lxVal${n}" data-lx="val" type="number" inputmode="numeric" min="0" step="1" placeholder="Valor ($)"></div>
+      <button class="btn small ghost f3-quitar" type="button" data-accion="quitarLinea" data-n="${n}" aria-label="Quitar artículo ${n + 2}" title="Quitar artículo ${n + 2}">${window.ico('borrar')}</button></div></div>`;
 
   function camposCompra(n) {
     if (n < 0) return { va: 'acVa', art: 'acArt', que: 'acQue', cant: 'acCant', uni: 'acUni', cat: 'acCat', val: 'acValor', bod: 'acBodNuevo' };
@@ -2146,11 +2186,13 @@
     const b = n < 0 ? ['acArtBox', 'acBodNuevoBox'] : ['lxBox' + n, 'lxBodBox' + n];
     $(b[0]).hidden = d.va !== 'si';
     $(b[1]).hidden = d.va !== 'si' || d.art !== NUEVO_ART;
+    etiquetaQuitar($(ids.que)?.closest('.linea-extra'), d.que || '');
   }
   const compraDeArticulo = (a, n) => ({ va: 'si', art: a.id, que: a.nombre, cant: n, uni: a.unidad, cat: CATEGORIAS.includes(a.categoria) ? a.categoria : 'Otro', val: num(a.costo) * n, bod: bodegaDe(a) });
   function cuentaCompra() {
     const ls = filasCompra().map(leerCompra).map(l => ({ cantidad: num(l.cant), unidad: l.uni, valor: num(l.val) }));
     $('f3Cuenta').textContent = resumenLineas(ls) + ' · ' + A().cop(ls.reduce((s, l) => s + l.valor, 0));
+    actualizarFija(ls.length);
   }
   function agregarCompra(ls, borrarInicial = false) {
     const filas = filasCompra();
@@ -2196,13 +2238,14 @@
       sub: general ? `Como Gerente general no necesitas que nadie la autorice: queda autorizada y le llega el aviso a ${nombreRol('compras')} para comprarla.`
         : hagoCompras() ? `Escribe qué vas a comprar. Antes de comprar, ${quienAut} la autoriza (le llega el aviso)${aut === 'coordina' ? `; si vale más de ${A().cop(monto)}, después la autoriza el Gerente general` : ''}.`
         : `Escribe qué se va a comprar. Le llega el aviso a ${quienAut} para que la autorice${aut === 'coordina' ? `; si vale más de ${A().cop(monto)}, después la autoriza el Gerente general` : ''}.`,
-      campos: (faltantes ? campoSel('acProy', 'Proyecto del pedido', [[origen.proyectoId || '', nombreProyecto(origen) || 'Oficina']], origen.proyectoId || '') : elegirProyecto('acProy', origen)) + avisoBorrador + campoSel('f3BodCompra', 'Bodega para buscar', BODEGAS.map(b => [b, b]), origen ? bodegaSol(origen) : a ? bodegaDe(a) : bodegaNuevaDefecto()) + panelPegar + barraLineas + '<div class="linea-extra f3-compra">' + campoSel('acVa', '¿Va a la bodega?', [['no', 'No va a la bodega: se entrega a quien la pide'], ['si', 'Sí, va a la bodega: se suma a un artículo']], a ? 'si' : 'no') +
-        `<div id="acArtBox"${a ? '' : ' hidden'}>${campoSel('acArt', '¿Cuál artículo de la bodega?', opsArtCompra(), a ? a.id : NUEVO_ART)}<span class="meta">Escoge «Artículo nuevo» si todavía no está en la bodega: se crea cuando se reciba la compra.</span>
-          <div id="acBodNuevoBox"${a ? ' hidden' : ''}>${campoSel('acBodNuevo', '¿En qué bodega va?', BODEGAS.map(b => [b, b]), bodegaNuevaDefecto())}</div></div>` +
-        campoTxt('acQue', 'Qué se va a comprar', a ? a.nombre : '', 'Ej: botas de seguridad talla 40', 100) +
-        `<div class="fields cols">${conCantidad('acCant', sug)}${campoSel('acUni', 'Unidad', UNIDADES.map(u => [u, u]), a ? a.unidad : 'unidades')}</div>` +
-        `<div class="fields cols">${campoSel('acCat', 'Categoría', CATEGORIAS.map(x => [x, x]), a && CATEGORIAS.includes(a.categoria) ? a.categoria : 'Otro')}${campoNum('acValor', 'Valor total de este artículo (pesos)', a ? num(a.costo) * sug : '', 0, null)}</div>` +
-        botonFila('Quitar este artículo', 'data-accion="quitarCompraInicial"') + '</div><div id="acExtra"></div>' +
+      campos: (faltantes ? campoSel('acProy', 'Proyecto del pedido', [[origen.proyectoId || '', nombreProyecto(origen) || 'Oficina']], origen.proyectoId || '') : elegirProyecto('acProy', origen)) + avisoBorrador + campoSel('f3BodCompra', 'Bodega para buscar', BODEGAS.map(b => [b, b]), origen ? bodegaSol(origen) : a ? bodegaDe(a) : bodegaNuevaDefecto()) + panelPegar + barraLineas() + '<div class="f3-compra-lista"><div class="linea-extra f3-compra">' +
+        `<div class="field"><label class="sr" for="acVa">Artículo 1: ¿va a la bodega?</label><select id="acVa">${optionsHtml([['no', 'No va a la bodega: se entrega a quien la pide'], ['si', 'Sí, va a la bodega: se suma a un artículo']], a ? 'si' : 'no')}</select></div>` +
+        `<div id="acArtBox"${a ? '' : ' hidden'}><div class="field"><label class="sr" for="acArt">Artículo 1 de la bodega</label><select id="acArt">${optionsHtml(opsArtCompra(), a ? a.id : NUEVO_ART)}</select></div><span class="meta">Escoge «Artículo nuevo» si todavía no está en la bodega: se crea cuando se reciba la compra.</span>
+          <div id="acBodNuevoBox"${a ? ' hidden' : ''}><div class="field"><label class="sr" for="acBodNuevo">¿En qué bodega va?</label><select id="acBodNuevo">${optionsHtml(BODEGAS.map(b => [b, b]), bodegaNuevaDefecto())}</select></div></div></div>` +
+        `<div class="f3-comp-par"><div class="field"><label class="sr" for="acUni">Unidad</label><select id="acUni">${optionsHtml(UNIDADES.map(u => [u, u]), a ? a.unidad : 'unidades')}</select></div><div class="field"><label class="sr" for="acCat">Categoría</label><select id="acCat">${optionsHtml(CATEGORIAS.map(x => [x, x]), a && CATEGORIAS.includes(a.categoria) ? a.categoria : 'Otro')}</select></div></div>` +
+        `<div class="field"><label class="sr" for="acQue">Artículo 1: qué se va a comprar</label><input id="acQue" type="text" maxlength="100" autocomplete="off" value="${esH(a ? a.nombre : '')}" placeholder="Qué se va a comprar (ej: botas talla 40)"></div>` +
+        `<div class="f3-comp-ctrl">${conCantidad('acCant', sug, 'Cantidad artículo 1')}<div class="field f3-val"><label class="sr" for="acValor">Valor total de este artículo (pesos)</label><input id="acValor" type="number" inputmode="numeric" min="0" step="1" value="${esH(a ? num(a.costo) * sug : '')}" placeholder="Valor ($)"></div><button type="button" class="btn small ghost f3-quitar" data-accion="quitarCompraInicial" aria-label="${esH(a ? 'Quitar ' + a.nombre : 'Quitar artículo 1')}" title="${esH(a ? 'Quitar ' + a.nombre : 'Quitar artículo 1')}">${window.ico('borrar')}</button></div>` +
+        '</div><div id="acExtra"></div></div>' + botonAgregarFin() +
         campoProv('acProvSug', 'A quién se le va a comprar (opcional)', a ? a.proveedor : '', 'Ej: Ferretería El Faro', 80) +
         campoTxt('acPara', 'Para qué', a ? 'Reponer la bodega' : '', 'Ej: para la cuadrilla de campo', 140) +
         '<p class="meta">Si el proyecto tiene coordinador, Compras cotiza y el proyecto confirma antes de autorizar.</p>' +
@@ -2287,11 +2330,15 @@
     };
     borrador = conectarBorrador(faltantes ? 'co-falta-' + solId : 'co', leer, restaurar, () => restaurar(inicial), () => valor('acProy'));
     accion.guardarBorrador = () => { cuentaCompra(); borrador.guardar(); };
-    $('acCampos').oninput = e => { if (!e.target.closest('.f3-panel')) accion.guardarBorrador(); };
+    $('acCampos').oninput = e => {
+      if (e.target.id === 'acQue' || e.target.dataset.lx === 'que') etiquetaQuitar(e.target.closest('.linea-extra'), e.target.value.trim());
+      if (!e.target.closest('.f3-panel')) accion.guardarBorrador();
+    };
     $('acCampos').onchange = e => {
       if (e.target.id === 'f3BodCompra') ordenarArticulosCompra(e.target.value);
       if (!e.target.closest('.f3-panel')) accion.guardarBorrador();
     };
+    if ($('f3AgregarFin')) $('f3AgregarFin').onclick = () => masLinea();
     conectarPegar(() => valor('f3BodCompra'), ls => { if (!agregarCompra(ls, true)) return false; borrador.guardar(); return true; }, true);
     cuentaCompra();
     // Al escoger un artículo de bodega se llenan solos el nombre, la unidad, la categoría y el valor.
@@ -3013,13 +3060,12 @@
       proyectoFijo: true,
       campos: (s.proyecto ? campoSel('acProy', 'Proyecto del pedido', [[s.proyectoId || '', nombreProyecto(s)]], s.proyectoId || '') : '') + lineas.map((l, i) => {
         const falta = faltaSol(l), inicial = iniciales[i];
-        return `<section class="f3-entrega"><b>${esH(l.articulo)}</b><p class="meta">${esH('Pedido: ' + cantTxt(l.cantidad, l.unidad) + ' · Entregado: ' + cantTxt(l.entregado, l.unidad))}</p>
-          ${l.nota ? '<p class="meta">' + esH(l.nota) + '</p>' : ''}
-          ${falta ? campoNum('enCant' + i, 'Cantidad a entregar', inicial.n, 0, falta) +
-            campoSel('enBod' + i, 'Sale de la bodega', disponibles[i].length ? disponibles[i].map(a => [a.id, bodegaDe(a) + ' · ' + textoHay(a)]) : [['', 'Sin artículo en bodega']], inicial.id) +
+        return `<section class="f3-entrega"><div class="f3-ent-cab"><b>${esH(l.articulo)}</b><span class="meta">${esH('Pedido ' + num(l.cantidad) + ' · Entregado ' + num(l.entregado))}</span></div>
+          ${l.nota ? '<p class="meta f3-ent-nota">' + esH(l.nota) + '</p>' : ''}
+          ${falta ? `<div class="f3-ent-grid">${campoNum('enCant' + i, 'Cantidad', inicial.n, 0, falta)}${campoSel('enBod' + i, 'Sale de la bodega', disponibles[i].length ? disponibles[i].map(a => [a.id, bodegaDe(a) + ' · ' + textoHay(a)]) : [['', 'Sin artículo en bodega']], inicial.id)}</div>` +
             `<div id="enOtra${i}" ${inicial.motivo ? '' : 'hidden'}>${campoTxt('enMotBod' + i, 'Por qué sale de otra bodega', inicial.motivo, '', 160)}</div>
-            <label><input type="checkbox" id="enNo${i}" ${l.estado === 'no' || l.motivo ? 'checked' : ''}> No hay lo que falta</label>
-            <div id="enMotWrap${i}" ${l.motivo ? '' : 'hidden'}>${campoTxt('enMot' + i, 'Motivo', l.motivo, 'Ej: se agotó', 160)}</div>`
+            <label class="switch-fila f3-ent-no"><span class="switch-caja"><input type="checkbox" id="enNo${i}" ${l.estado === 'no' || l.motivo ? 'checked' : ''}><span class="switch-riel" aria-hidden="true"></span></span><span>No hay lo que falta</span></label>
+            <div id="enMotWrap${i}" ${l.estado === 'no' || l.motivo ? '' : 'hidden'}>${campoTxt('enMot' + i, 'Motivo', l.motivo, 'Ej: se agotó', 160)}</div>`
             : '<p class="meta">Entrega completa</p>'}</section>`;
       }).join(''),
       primario: 'Guardar entrega', icono: 'entrega', listo: 'Entrega guardada.',
@@ -3215,9 +3261,9 @@
       campos: elegirProyecto('acProy') + avisoBorrador +
         campoSel('acBod', '¿Para qué bodega?', BODEGAS.map(b => [b, b]), bod0) +
         campoTxt('acPara', 'Para qué', '', 'Ej: viaje de campo', 120) +
-        (kits.length ? `<details class="f3-panel"><summary>Usar un kit</summary>${campoSel('f3Kit', 'Kit', kits.map(k => [k.id, k.nombre]), kits[0].id)}
-        ${campoNum('f3Personas', '¿Para cuántas personas?', 1, 1, 9999)}${botonFila('Agregar kit', 'id="f3UsarKit"')}</details>` : '') +
-        panelPegar + barraLineas + '<div id="f3Lineas"></div>' + botonEscanear('art'),
+        (kits.length ? `<details class="f3-panel plegable"><summary>Usar un kit</summary><div class="f3-panel-cuerpo">${campoSel('f3Kit', 'Kit', kits.map(k => [k.id, k.nombre]), kits[0].id)}
+        ${campoNum('f3Personas', '¿Para cuántas personas?', 1, 1, 9999)}${botonFila('Agregar kit', 'id="f3UsarKit"')}</div></details>` : '') +
+        panelPegar + barraLineas() + '<div id="f3Lineas"></div>' + botonAgregarFin() + botonEscanear('art'),
       primario: 'Pedir', icono: 'enviar', listo: 'Listo: pedido enviado a Bodega.',
       ops: () => {
         if (!borrador.listo()) return false;
@@ -3274,8 +3320,8 @@
       titulo: k ? 'Editar kit' : 'Crear kit',
       campos: campoTxt('kitNombre', 'Nombre', k?.nombre, 'Ej: Kit de campo', 100) +
         campoTxt('kitDescripcion', 'Descripción', k?.descripcion, 'Qué incluye el kit', 200) +
-        `<label class="switch-fila"><input type="checkbox" id="kitActivo" ${k?.activo === false ? '' : 'checked'}> Kit activo</label>
-        <p class="meta">Escribe la cantidad de cada artículo por persona.</p>${barraLineas}<div id="f3Lineas"></div>`,
+        `<label class="switch-fila"><span class="switch-caja"><input type="checkbox" id="kitActivo" ${k?.activo === false ? '' : 'checked'}><span class="switch-riel" aria-hidden="true"></span></span><span>Kit activo</span></label>
+        <p class="meta">Escribe la cantidad de cada artículo por persona.</p>${barraLineas()}<div id="f3Lineas"></div>${botonAgregarFin()}`,
       primario: 'Guardar kit', listo: 'Kit guardado.',
       ops: () => {
         const nombre = valor('kitNombre'), lineas = editor.leer();

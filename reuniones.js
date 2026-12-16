@@ -570,7 +570,7 @@
   const htmlInvitados = inv => {
     if (!inv.length) return '';
     const np = inv.filter(p => p.rol === 'profesional').length, nc = inv.length - np;
-    return `<details class="field" id="rcInvitados"><summary class="lbl">¿Quiénes van? (${np} profesionales${nc ? ` y ${nc} coordinadores de proyecto` : ''}: cada uno confirma por su cuenta)</summary>${inv.map((p, k) => marca('rcInv' + k, p.rol === 'coordproyecto' ? `${p.nombre} (coordinador de proyecto)` : p.nombre, p.rol === 'profesional')).join('')}</details>`;
+    return `<details class="field plegable" id="rcInvitados"><summary class="lbl">¿Quiénes van? (${np} profesionales${nc ? ` y ${nc} coordinadores de proyecto` : ''}: cada uno confirma por su cuenta)</summary>${inv.map((p, k) => marca('rcInv' + k, p.rol === 'coordproyecto' ? `${p.nombre} (coordinador de proyecto)` : p.nombre, p.rol === 'profesional')).join('')}</details>`;
   };
   function marcarCoordinador(inv) {
     const c = coordDe('rcProy');

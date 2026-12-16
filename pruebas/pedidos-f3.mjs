@@ -112,6 +112,41 @@ try {
   await p.locator('#f3Lineas .f3-pasos input').first().press('Enter');
   log('Enter enfoca la siguiente cantidad', await p.locator('#f3Lineas .f3-pasos input').nth(1).evaluate(n => n === document.activeElement));
   await foto('210-pedido-70-oscuro');
+  await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  log('Pedido 70 sin desborde a 360 px en claro', await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth && document.getElementById('acForm').scrollWidth <= innerWidth));
+  await p.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+  await p.setViewportSize({ width: 412, height: 860 });
+  const metricasPedido = await p.evaluate(() => {
+    const filas = [...document.querySelectorAll('#f3Lineas .f3-fila')];
+    const suma = filas.reduce((s, f) => s + f.getBoundingClientRect().height, 0);
+    const medio = suma / filas.length;
+    const summaries = [...document.querySelectorAll('#acCampos summary')];
+    const sinTriangulo = summaries.length > 0 && summaries.every(s => {
+      const cs = getComputedStyle(s), bef = getComputedStyle(s, '::before');
+      return cs.listStyleType === 'none' && cs.display !== 'list-item' && bef.backgroundImage !== 'none';
+    });
+    const botones = filas.slice(0, 5).flatMap(f => [...f.querySelectorAll('[data-paso], [data-quitar-f3]')]);
+    const tactoOk = botones.length === 15 && botones.every(b => {
+      const r = b.getBoundingClientRect();
+      return r.width >= 44 && r.height >= 44;
+    });
+    const barra = document.getElementById('f3CuentaBarra');
+    const fin = document.getElementById('f3AgregarFin');
+    const hoja = document.getElementById('acForm');
+    hoja.scrollTop = 900;
+    const barraTop = barra.getBoundingClientRect().top, hojaTop = hoja.getBoundingClientRect().top;
+    return {
+      medio, sinTriangulo, tactoOk,
+      finVisible: !!fin && !fin.hidden,
+      stickyOk: getComputedStyle(barra).position === 'sticky' && Math.abs(barraTop - hojaTop) <= 4
+    };
+  });
+  log('Alto medio por línea <= 110 px a 412 px en pedido de 70', metricasPedido.medio <= 110, metricasPedido.medio.toFixed(1) + ' px');
+  log('Sin triángulos del navegador en summary de pedido', metricasPedido.sinTriangulo);
+  log('Botones − / + / quitar >= 44 px', metricasPedido.tactoOk);
+  log('Contador fijo sticky y «Agregar artículo» repetido al final (> 8 líneas)', metricasPedido.stickyOk && metricasPedido.finVisible, JSON.stringify(metricasPedido));
+  await foto('215-pedido-compacto');
+  await p.setViewportSize({ width: 360, height: 860 });
   await p.reload();
   await p.click('#btnPedirMaterial');
   log('Recuerda el proyecto con borrador al volver', await p.inputValue('#acProy') === 'PCN-01');
@@ -127,6 +162,28 @@ try {
   await p.locator('.f3-entrega', { hasText: nombres[0] }).locator('input[type=checkbox]').check();
   await p.locator('.f3-entrega', { hasText: nombres[0] }).locator('input[type=text]:visible').fill('Agotado');
   await foto('211-entrega-lineas');
+  await p.evaluate(() => document.documentElement.setAttribute('data-theme', 'light'));
+  const entrega360 = await p.evaluate(() => {
+    const g = document.querySelector('.f3-entrega .f3-ent-grid');
+    const cant = g.querySelector('input').getBoundingClientRect(), bod = g.querySelector('.combo-btn').getBoundingClientRect();
+    const sw = document.querySelector('.f3-entrega .switch-fila').getBoundingClientRect();
+    return {
+      sinDesborde: document.documentElement.scrollWidth <= innerWidth && document.getElementById('acForm').scrollWidth <= innerWidth,
+      apilados: bod.top >= cant.bottom - 1,
+      switchOk: sw.height >= 44
+    };
+  });
+  log('Entrega a 360 px en claro sin desborde, campos apilados e interruptor >= 44 px', entrega360.sinDesborde && entrega360.apilados && entrega360.switchOk, JSON.stringify(entrega360));
+  await p.evaluate(() => document.documentElement.removeAttribute('data-theme'));
+  await p.setViewportSize({ width: 412, height: 860 });
+  const entrega412 = await p.evaluate(() => {
+    const g = document.querySelector('.f3-entrega .f3-ent-grid');
+    const cant = g.querySelector('input').getBoundingClientRect(), bod = g.querySelector('.combo-btn').getBoundingClientRect();
+    return { ladoALado: Math.abs(cant.top - bod.top) < 8 && bod.left > cant.right - 2 };
+  });
+  log('Entrega a 412 px pone cantidad y bodega lado a lado', entrega412.ladoALado, JSON.stringify(entrega412));
+  await foto('216-entrega-compacta');
+  await p.setViewportSize({ width: 360, height: 860 });
   await p.evaluate(id => {
     const guardar = Storage.prototype.setItem;
     Storage.prototype.setItem = function (k, v) {
@@ -160,6 +217,14 @@ try {
   await pegar(nombres.slice(2, 62).map(n => '1\t' + n).join('\n'));
   await p.fill('#acPara', 'Compra larga F3');
   await foto('212-compra-60-oscuro');
+  const compraOk = await p.evaluate(() => {
+    const summaries = [...document.querySelectorAll('#acCampos summary')];
+    const sinTriangulo = summaries.length > 0 && summaries.every(s => getComputedStyle(s).listStyleType === 'none' && getComputedStyle(s).display !== 'list-item');
+    const botones = [...document.querySelectorAll('.f3-compra-lista [data-paso], .f3-compra-lista .f3-quitar')].slice(0, 9);
+    const tacto = botones.length === 9 && botones.every(b => { const r = b.getBoundingClientRect(); return r.width >= 44 && r.height >= 44; });
+    return { sinTriangulo, tacto, finVisible: !document.getElementById('f3AgregarFin').hidden };
+  });
+  log('Compra larga sin triángulos, botones >= 44 px y «Agregar artículo» al final', compraOk.sinTriangulo && compraOk.tacto && compraOk.finVisible, JSON.stringify(compraOk));
   await enviar();
   const compraId = Object.entries((await datos()).compras).find(([, c]) => c.paraQue.startsWith('Compra larga F3'))[0];
   await ir('coordcompras', 'hacer');
