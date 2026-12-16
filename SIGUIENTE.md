@@ -84,8 +84,8 @@
   - **Fase L (ya en `main`, PR #37):** relieve al pasar el mouse y al tocar, color del logo por módulo, estados vacíos trabajados y cifras en 0 sin franja roja. Prueba nueva `vacio.mjs` (app con la base vacía). No cambian reglas ni Workers.
   - **Copiado a `control-real` hasta la Fase L (commit 274387e, publicado).** Desde aquí, **la real no se toca**: cada cambio se hace y publica solo en la demo, y pasa a la real únicamente cuando Jeiler lo vea y diga que le gusta.
 
-## En `desarrollo`, sin publicar (esperando el «sí» de Jeiler)
-- **Fase N — Equipos se reconoce de un vistazo** (commit d9d8eec): lo mejor de la app de Equipos y Entregas. Placa del tipo con el **logo de la marca** (`marcas.js`, 21 marcas; las demás con iniciales) en la lista, Lo que me toca, hoja de vida, Personas, acta y Ctrl+K; **«Agrupar por»** en partes plegables (Tipo, Dónde está, Persona, Marca, Último mantenimiento, Sede, Todo junto); **«Mostrar»** con mantenimiento, agenda, garantía, verificación y baja pedida (sincronizado con el tablero); búsqueda por palabras y serial sin guiones; mantenimiento y días en Recibidos en cada tarjeta. Prueba nueva `equipos-n.mjs`. **No cambian reglas, Workers ni datos de ejemplo.** Ver guía, sección 9.2.
+## Fase N (ya en `main`, PR #39, publicada en GitHub Pages el 2026-12-16)
+- **Fase N — Equipos se reconoce de un vistazo** (commit d9d8eec): lo mejor de la app de Equipos y Entregas. Placa del tipo con el **logo de la marca** (`marcas.js`, 26 marcas; las demás con iniciales) en la lista, Lo que me toca, hoja de vida, Personas, acta y Ctrl+K; **«Agrupar por»** en partes plegables (Tipo, Dónde está, Persona, Marca, Último mantenimiento, Sede, Todo junto); **«Mostrar»** con mantenimiento, agenda, garantía, verificación y baja pedida (sincronizado con el tablero); búsqueda por palabras y serial sin guiones; mantenimiento y días en Recibidos en cada tarjeta. Prueba nueva `equipos-n.mjs`. **No cambian reglas, Workers ni datos de ejemplo.** Ver guía, sección 9.2.
 
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
