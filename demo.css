@@ -1828,3 +1828,21 @@ body.es-demo .top {
 @media (min-width: 540px) {
   .f3-fila { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 6px 8px; }
 }
+
+/* ---------- Tarjeta Automatizaciones en Inicio (Jefe y Administrador) ---------- */
+.auto-card { gap: 10px; min-width: 0; }
+.auto-cab { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.auto-cifras { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.auto-cifra {
+  display: flex; flex-direction: column; gap: 2px;
+  padding: 8px 10px; border-radius: 10px; background: var(--surface-2); border: 1px solid var(--line);
+  min-width: 0;
+}
+.auto-cifra b { font-family: var(--f-mono); font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.auto-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.auto-it {
+  display: flex; flex-direction: column; gap: 2px;
+  padding-top: 6px; border-top: 1px solid var(--line); min-width: 0;
+}
+.auto-nom { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; font-size: .88rem; }
+.auto-card .meta { margin: 0; overflow-wrap: anywhere; }

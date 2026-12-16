@@ -96,6 +96,15 @@
 
 - **F3 · Pedidos y compras largos.** Hasta 100 artículos, borradores en el teléfono, kits, lector local de listas, entregas por línea y compras por faltantes. Los Excel incluyen hojas con cada línea. Guía 8.2 y 8.3. Capturas desde la 210. Publicar las reglas de Firestore con la app y entrar como Jefe de prueba para cargar la versión 33.
 
+- **F4 · Automatizaciones (correos, recordatorios, resumen semanal, alertas y Google Sheets).** Cola `correos` en Firestore (se llena en cada transición de compras y pedidos), enlace directo `#/inventario/compras/<id>` y `#/inventario/pedidos/<id>`, tarjeta «Automatizaciones» en Inicio para Jefe y Administrador (`estado/automatizaciones`), robot de Apps Script (`automatizaciones/Codigo.gs`), guía paso a paso (`automatizaciones/LEEME.md`) y flujo de laboratorio n8n (`automatizaciones/n8n/resumen-telegram.json`). Guía 23 y capturas desde la 220.
+  Qué hay que pegar/crear al activar:
+  1. Pegar el archivo completo `firestore.rules` en **Firebase → Firestore Database → Reglas (Rules)** y publicar.
+  2. Crear la cuenta robot `robot.automatizaciones@example.com` en **Firebase → Authentication → Users** con clave segura y copiar su **UID**.
+  3. Crear en **Firestore** el documento `ajustes/automatizaciones` con el campo `uid` = el UID del paso 2.
+  4. Crear el Google Sheets vacío y copiar su ID (`SHEET_ID`).
+  5. Crear el proyecto en **Google Apps Script**, pegar `automatizaciones/Codigo.gs`, llenar las **Propiedades del script** (ver `automatizaciones/LEEME.md`, nunca en el código; en la demo poner `DESTINO_PRUEBA`), correr `probarTodo()` y luego `instalar()`.
+  6. *(Opcional, laboratorio)* Importar `automatizaciones/n8n/resumen-telegram.json` en n8n y conectar credenciales de Google Sheets y Telegram.
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas.

@@ -156,6 +156,7 @@
   function actualizarHash() {
     const A = App();
     if (!A || !A.S || !A.S.persona) return;
+    if (A.S.enlaceDirecto || (window.Inventario && window.Inventario.tieneEnlacePendiente && window.Inventario.tieneEnlacePendiente())) return;
     const vista = A.S.vista || 'inicio';
     let ruta = vista;
     let hash = '#/inicio';

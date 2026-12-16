@@ -302,6 +302,17 @@
       s => fn(s.docs.map(d => Object.assign({ id: d.id }, d.data()))),
       e => { if (fnError) fnError(e); });
   }
+  /** Escucha un solo documento en vivo. fn recibe { id, ...datos } o null si no existe. */
+  function escucharDoc(col, id, fn, fnError) {
+    return FS.onSnapshot(FS.doc(db, col, id),
+      s => fn(s.exists() ? Object.assign({ id: s.id }, s.data()) : null),
+      e => { if (fnError) fnError(e); });
+  }
+  /** Lee un solo documento UNA vez. Devuelve { id, ...datos } o null si no existe. */
+  async function leerDoc(col, id) {
+    const s = await FS.getDoc(FS.doc(db, col, id));
+    return s.exists() ? Object.assign({ id: s.id }, s.data()) : null;
+  }
   /** Lee una colección entera UNA sola vez (sin quedarse escuchando). Para listas que se miran de vez en cuando, como el historial de permisos. */
   async function leer(col) {
     const s = await FS.getDocs(FS.collection(db, col));
@@ -401,6 +412,6 @@
     }
   }
 
-  window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, leer, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
+  window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, escucharDoc, leer, leerDoc, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
     uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, crearCuentaTemporal, claveTemporalNueva, marcarIngreso, cambiarClaveInicial, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
 })();

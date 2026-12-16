@@ -2701,6 +2701,164 @@ await prueba('F3 guarda tres salidas de Bodega o dos de la Jefe junto al avance 
   }
 });
 
+console.log('F4 · Automatizaciones (robot, cola correos, alertas y estado)');
+await limpiar();
+const UID_ROBOT_AUTO = 'uid-robot-auto-f4';
+const robotAuto = (uid = UID_ROBOT_AUTO, email = 'robot.automatizaciones@example.com', prov = 'password') =>
+  env.authenticatedContext(uid, { email, email_verified: true, firebase: { sign_in_provider: prov } }).firestore();
+const correoDoc = (o = {}) => Object.assign({
+  tipo: 'compra-por-autorizar',
+  paraCorreo: 'rol:coordcompras',
+  asunto: 'Compra por autorizar · Botas',
+  resumen: 'Andrés pide comprar 2 pares de botas.',
+  filas: [{ articulo: 'Botas', cantidad: '2 pares', valor: 120000 }],
+  total: 120000,
+  proyecto: 'PCN-01 · Campo Norte',
+  enlace: '#/inventario/compras/co-f4-1',
+  estado: 'pendiente',
+  en: '2026-12-16T15:00:00.000Z',
+  por: 'Andrés Beltrán'
+}, o);
+const alertaDoc = (o = {}) => Object.assign({
+  tipo: 'presupuesto',
+  proyectoId: 'PCN-01',
+  umbral: 80,
+  pct: 85.2,
+  gasto: 852000,
+  presupuesto: 1000000,
+  en: '2026-12-16T13:00:00.000Z',
+  avisados: ['jefe.carolina.castillo@example.com']
+}, o);
+const estadoAutoDoc = (o = {}) => Object.assign({
+  correosPendientes: 1,
+  correosEnviadosHoy: 4,
+  correosError: 0,
+  fechaHoy: '2026-12-16',
+  corridas: { enviarCorreos: { en: '2026-12-16T15:05:00.000Z', estado: 'ok', detalle: '4 enviados' } },
+  ultimoError: '',
+  actualizadoEn: '2026-12-16T15:05:00.000Z'
+}, o);
+await sembrar(async d => {
+  await setDoc(doc(d, 'ajustes', 'automatizaciones'), { uid: UID_ROBOT_AUTO });
+  await setDoc(doc(d, 'correos', 'cr-f4-1'), correoDoc());
+  await setDoc(doc(d, 'alertas', 'presupuesto_PCN-01_80'), alertaDoc());
+  await setDoc(doc(d, 'estado', 'automatizaciones'), estadoAutoDoc());
+  await setDoc(doc(d, 'proyectos', 'PCN-01'), { ...fichaF1, codigo: 'PCN-01' });
+  await setDoc(doc(d, 'usuarios', 'u-f4-1'), { nombre: 'Persona F4', correo: 'u-f4-1@correo-inventado.test', rol: 'colaborador', codigo: 'X', activo: true, en: '2026-12-16' });
+});
+
+await prueba('F4 · el robot con UID correcto lee y marca correos; con otro UID y el mismo correo, no', async () => {
+  const rOk = robotAuto(), rOtroUid = robotAuto('otro-uid-impostor'), rOtroProv = robotAuto(UID_ROBOT_AUTO, 'robot.automatizaciones@example.com', 'google.com');
+  await assertSucceeds(getDocs(collection(rOk, 'correos')));
+  await assertSucceeds(updateDoc(doc(rOk, 'correos', 'cr-f4-1'), { estado: 'enviado', enviadoEn: '2026-12-16T15:05:00.000Z', intentos: 1, error: '', ultimoIntento: '2026-12-16T15:05:00.000Z' }));
+  await assertFails(updateDoc(doc(rOk, 'correos', 'cr-f4-1'), { asunto: 'Cambiado' }));
+  await assertFails(deleteDoc(doc(rOk, 'correos', 'cr-f4-1')));
+  await assertFails(getDoc(doc(rOtroUid, 'correos', 'cr-f4-1')));
+  await assertFails(getDocs(collection(rOtroUid, 'correos')));
+  await assertFails(updateDoc(doc(rOtroUid, 'correos', 'cr-f4-1'), { estado: 'enviado', intentos: 1 }));
+  await assertFails(getDoc(doc(rOtroProv, 'correos', 'cr-f4-1')));
+});
+
+await prueba('F4 · nadie más lee, actualiza ni borra la cola correos', async () => {
+  const adm = await cuenta('f4Adm', 'admin'), jef = await cuenta('f4Jef', 'jefe'), ger = prueba_('gerente'), com = prueba_('compras'), bod = prueba_('asistente'), col = prueba_('colaborador');
+  for (const db of [adm, jef, prueba_('jefe'), prueba_('admin'), ger, com, bod, col, anonimo()]) {
+    await assertFails(getDoc(doc(db, 'correos', 'cr-f4-1')));
+    await assertFails(getDocs(collection(db, 'correos')));
+    await assertFails(updateDoc(doc(db, 'correos', 'cr-f4-1'), { estado: 'enviado' }));
+    await assertFails(deleteDoc(doc(db, 'correos', 'cr-f4-1')));
+  }
+});
+
+await prueba('F4 · cada rol solo crea los tipos de correo que le tocan y respeta forma/tamaños', async () => {
+  const com = prueba_('compras'), bod = prueba_('asistente'), bodCom = await cuenta('f4BodCom', 'asistente', { extras: ['compra'] });
+  const cProy = prueba_('coordproyecto'), cCom = prueba_('coordcompras'), gerGen = prueba_('gerente');
+  const otroGer = comoPrueba('f4OtroGer', 'gerente.santiago.valencia@example.com');
+  const jef = await cuenta('f4Jef2', 'jefe'), col = prueba_('colaborador'), adm = await cuenta('f4Adm2', 'admin');
+
+  // compra-por-confirmar: Compras y Bodega con extra compra SÍ; otros NO.
+  await assertSucceeds(setDoc(doc(com, 'correos', 'cr-t1'), correoDoc({ tipo: 'compra-por-confirmar', paraCorreo: CORREOS.coordproyecto })));
+  await assertSucceeds(setDoc(doc(bodCom, 'correos', 'cr-t1b'), correoDoc({ tipo: 'compra-por-confirmar', paraCorreo: CORREOS.coordproyecto })));
+  await assertFails(setDoc(doc(cProy, 'correos', 'cr-t1x'), correoDoc({ tipo: 'compra-por-confirmar', paraCorreo: CORREOS.coordproyecto })));
+  await assertFails(setDoc(doc(bod, 'correos', 'cr-t1y'), correoDoc({ tipo: 'compra-por-confirmar', paraCorreo: CORREOS.coordproyecto })));
+
+  // compra-por-autorizar: Bodega, Compras, CoordProyecto, CoordCompras SÍ; Colaborador y Admin NO.
+  await assertSucceeds(setDoc(doc(bod, 'correos', 'cr-t2'), correoDoc({ tipo: 'compra-por-autorizar', paraCorreo: 'rol:coordcompras' })));
+  await assertSucceeds(setDoc(doc(cProy, 'correos', 'cr-t2b'), correoDoc({ tipo: 'compra-por-autorizar', paraCorreo: 'rol:coordcompras' })));
+  await assertSucceeds(setDoc(doc(cCom, 'correos', 'cr-t2c'), correoDoc({ tipo: 'compra-por-autorizar', paraCorreo: 'rol:gerente-general' })));
+  await assertFails(setDoc(doc(col, 'correos', 'cr-t2x'), correoDoc({ tipo: 'compra-por-autorizar', paraCorreo: 'rol:coordcompras' })));
+  await assertFails(setDoc(doc(adm, 'correos', 'cr-t2y'), correoDoc({ tipo: 'compra-por-autorizar', paraCorreo: 'rol:coordcompras' })));
+
+  // compra-por-gerente: CoordCompras, Gerente general y CoordProyecto SÍ; Compras, Bodega y otro Gerente NO.
+  await assertSucceeds(setDoc(doc(cCom, 'correos', 'cr-t3'), correoDoc({ tipo: 'compra-por-gerente', paraCorreo: 'rol:gerente-general' })));
+  await assertSucceeds(setDoc(doc(gerGen, 'correos', 'cr-t3b'), correoDoc({ tipo: 'compra-por-gerente', paraCorreo: 'rol:gerente-general' })));
+  await assertFails(setDoc(doc(com, 'correos', 'cr-t3x'), correoDoc({ tipo: 'compra-por-gerente', paraCorreo: 'rol:gerente-general' })));
+  await assertFails(setDoc(doc(otroGer, 'correos', 'cr-t3y'), correoDoc({ tipo: 'compra-por-gerente', paraCorreo: 'rol:gerente-general' })));
+
+  // compra-devuelta: solo CoordProyecto.
+  await assertSucceeds(setDoc(doc(cProy, 'correos', 'cr-t4'), correoDoc({ tipo: 'compra-devuelta', paraCorreo: CORREOS.asistente })));
+  await assertFails(setDoc(doc(com, 'correos', 'cr-t4x'), correoDoc({ tipo: 'compra-devuelta', paraCorreo: CORREOS.asistente })));
+  await assertFails(setDoc(doc(cCom, 'correos', 'cr-t4y'), correoDoc({ tipo: 'compra-devuelta', paraCorreo: CORREOS.asistente })));
+
+  // compra-rechazada: solo CoordCompras y Gerente general.
+  await assertSucceeds(setDoc(doc(cCom, 'correos', 'cr-t5'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
+  await assertSucceeds(setDoc(doc(gerGen, 'correos', 'cr-t5b'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
+  await assertFails(setDoc(doc(jef, 'correos', 'cr-t5x'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
+  await assertFails(setDoc(doc(otroGer, 'correos', 'cr-t5y'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
+
+  // pedido-entregado / pedido-no-entregado: solo Bodega y Jefe.
+  await assertSucceeds(setDoc(doc(bod, 'correos', 'cr-t6'), correoDoc({ tipo: 'pedido-entregado', paraCorreo: CORREOS.colaborador, enlace: '#/inventario/pedidos/so-f4-1', total: 0 })));
+  await assertSucceeds(setDoc(doc(jef, 'correos', 'cr-t6b'), correoDoc({ tipo: 'pedido-no-entregado', paraCorreo: CORREOS.colaborador, enlace: '#/inventario/pedidos/so-f4-2', total: 0 })));
+  await assertFails(setDoc(doc(com, 'correos', 'cr-t6x'), correoDoc({ tipo: 'pedido-entregado', paraCorreo: CORREOS.colaborador, enlace: '#/inventario/pedidos/so-f4-3', total: 0 })));
+  await assertFails(setDoc(doc(col, 'correos', 'cr-t6y'), correoDoc({ tipo: 'pedido-no-entregado', paraCorreo: CORREOS.colaborador, enlace: '#/inventario/pedidos/so-f4-4', total: 0 })));
+
+  // Validaciones de forma: estado != pendiente, > 100 filas, enlace malo, paraCorreo malo, campo extra.
+  await assertFails(setDoc(doc(bod, 'correos', 'cr-v1'), correoDoc({ estado: 'enviado' })));
+  await assertFails(setDoc(doc(bod, 'correos', 'cr-v2'), correoDoc({ filas: Array.from({ length: 101 }, () => ({ articulo: 'X', cantidad: '1', valor: 1 })) })));
+  await assertFails(setDoc(doc(bod, 'correos', 'cr-v3'), correoDoc({ enlace: 'https://sitio-malo.test/phishing' })));
+  await assertFails(setDoc(doc(bod, 'correos', 'cr-v4'), correoDoc({ paraCorreo: 'rol:otro' })));
+  await assertFails(setDoc(doc(bod, 'correos', 'cr-v5'), correoDoc({ extra: 'no' })));
+});
+
+await prueba('F4 · el robot NO crea compras ni toca usuarios ni ajustes; alertas y estado/automatizaciones', async () => {
+  const rOk = robotAuto(), rOtro = robotAuto('otro-uid-f4');
+  const jef = await cuenta('f4Jef3', 'jefe'), adm = await cuenta('f4Adm3', 'admin'), com = prueba_('compras'), ger = prueba_('gerente');
+
+  // El robot lee usuarios y proyectos, pero NO escribe ni borra compras ni usuarios ni ajustes.
+  await assertSucceeds(getDocs(collection(rOk, 'usuarios')));
+  await assertSucceeds(getDocs(collection(rOk, 'proyectos')));
+  await assertFails(setDoc(doc(rOk, 'compras', 'co-robot'), nueva('compras', { pideRol: 'compras' })));
+  await assertFails(setDoc(doc(rOk, 'usuarios', 'u-robot'), { nombre: 'Robot', correo: 'robot.automatizaciones@example.com', rol: 'admin', codigo: 'X', activo: true, en: '2026-12-16' }));
+  await assertFails(updateDoc(doc(rOk, 'usuarios', 'u-f4-1'), { rol: 'admin' }));
+  await assertFails(deleteDoc(doc(rOk, 'usuarios', 'u-f4-1')));
+  await assertFails(getDoc(doc(rOk, 'ajustes', 'automatizaciones')));
+  await assertFails(setDoc(doc(rOk, 'ajustes', 'automatizaciones'), { uid: 'hack' }));
+
+  // alertas: solo el robot lee y escribe (nadie borra).
+  await assertSucceeds(getDocs(collection(rOk, 'alertas')));
+  await assertSucceeds(setDoc(doc(rOk, 'alertas', 'presupuesto_PCN-01_100'), alertaDoc({ umbral: 100, pct: 102, gasto: 1020000 })));
+  await assertFails(deleteDoc(doc(rOk, 'alertas', 'presupuesto_PCN-01_80')));
+  for (const db of [rOtro, jef, adm, ger, com, anonimo()]) {
+    await assertFails(getDoc(doc(db, 'alertas', 'presupuesto_PCN-01_80')));
+    await assertFails(setDoc(doc(db, 'alertas', 'presupuesto_X_80'), alertaDoc()));
+  }
+
+  // estado/automatizaciones: Jefe, Admin y robot hacen get; nadie list; solo robot escribe.
+  await assertSucceeds(getDoc(doc(rOk, 'estado', 'automatizaciones')));
+  await assertSucceeds(getDoc(doc(jef, 'estado', 'automatizaciones')));
+  await assertSucceeds(getDoc(doc(adm, 'estado', 'automatizaciones')));
+  await assertSucceeds(getDoc(doc(prueba_('jefe'), 'estado', 'automatizaciones')));
+  await assertSucceeds(getDoc(doc(prueba_('admin'), 'estado', 'automatizaciones')));
+  await assertFails(getDocs(collection(jef, 'estado')));
+  await assertFails(getDocs(collection(rOk, 'estado')));
+  await assertSucceeds(setDoc(doc(rOk, 'estado', 'automatizaciones'), estadoAutoDoc({ correosEnviadosHoy: 5 })));
+  for (const db of [rOtro, ger, com, anonimo()]) {
+    await assertFails(getDoc(doc(db, 'estado', 'automatizaciones')));
+  }
+  for (const db of [rOtro, jef, adm, ger, com]) {
+    await assertFails(setDoc(doc(db, 'estado', 'automatizaciones'), estadoAutoDoc()));
+  }
+});
+
 await env.cleanup();
 console.log(`\n${ok} pruebas bien, ${fallas.length} con falla.`);
 if (fallas.length) { console.log('Fallaron:\n - ' + fallas.join('\n - ')); process.exit(1); }

@@ -1,0 +1,282 @@
+{
+  "name": "Control · Resumen a Telegram (laboratorio)",
+  "nodes": [
+    {
+      "id": "nota-guia",
+      "name": "Cómo configurar este flujo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        180,
+        60
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 220,
+        "content": "## Resumen de Control por Telegram (laboratorio)\n1. Conecta tu credencial de **Google Sheets** en los dos nodos «Leer pestaña …».\n2. Conecta tu credencial del **bot de Telegram** en el nodo «Enviar resumen por Telegram».\n3. En el nodo **«Ajustes (pon tus datos aquí)»** pega el ID del Google Sheets que llena `copiarASheets()` y tu chat ID de Telegram (n8n gratis no tiene «Variables»).\n4. Toca **Test workflow** para probar sin esperar al martes."
+      }
+    },
+    {
+      "id": "trig-horario",
+      "name": "Martes 3:30 p. m. (Colombia)",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        200,
+        340
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "cronExpression",
+              "expression": "30 15 * * 2"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "trig-manual",
+      "name": "Probar manualmente",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        200,
+        520
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "sheets-proyectos",
+      "name": "Leer pestaña Proyectos",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        340
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Ajustes (pon tus datos aquí)').first().json.sheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Proyectos"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Conecta tu cuenta de Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "sheets-compras",
+      "name": "Leer pestaña Compras por línea",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        600,
+        520
+      ],
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "={{ $('Ajustes (pon tus datos aquí)').first().json.sheetId }}"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Compras por línea"
+        },
+        "options": {}
+      },
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "",
+          "name": "Conecta tu cuenta de Google Sheets"
+        }
+      }
+    },
+    {
+      "id": "juntar-datos",
+      "name": "Juntar Proyectos y Compras",
+      "type": "n8n-nodes-base.merge",
+      "typeVersion": 3,
+      "position": [
+        860,
+        430
+      ],
+      "parameters": {
+        "mode": "append",
+        "numberInputs": 2
+      }
+    },
+    {
+      "id": "armar-resumen",
+      "name": "Armar resumen corto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        430
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const proyectos = $('Leer pestaña Proyectos').all().map(i => i.json);\nconst filasCompras = $('Leer pestaña Compras por línea').all().map(i => i.json);\n\nconst num = v => {\n  const n = Number(String(v ?? '').replace(/[^0-9.-]/g, ''));\n  return Number.isFinite(n) ? n : 0;\n};\nconst cop = n => '$ ' + Math.round(n).toString().replace(/\\B(?=(\\d{3})+(?!\\d))/g, '.');\n\nconst comprasPorId = new Map();\nfor (const f of filasCompras) {\n  const id = String(f['ID compra'] || '').trim();\n  if (!id || comprasPorId.has(id)) continue;\n  comprasPorId.set(id, {\n    id,\n    estado: String(f['Estado'] || '').trim(),\n    proyecto: String(f['Código proyecto'] || f['Proyecto'] || '').trim(),\n    valorAprox: num(f['Total aprox.']),\n    valorReal: num(f['Total pagado'])\n  });\n}\n\nconst compras = [...comprasPorId.values()];\nconst activas = proyectos.filter(p => String(p['Estado'] || '').trim() !== 'cerrado');\nconst enCurso = compras.filter(c => ['pedido', 'por-proyecto', 'por-gerente', 'autorizado', 'comprado'].includes(c.estado));\nconst porConfirmar = compras.filter(c => c.estado === 'por-proyecto').length;\nconst porAutorizar = compras.filter(c => c.estado === 'pedido' || c.estado === 'por-gerente').length;\nconst porComprar = compras.filter(c => c.estado === 'autorizado').length;\nconst ejecutado = compras\n  .filter(c => ['comprado', 'recibido', 'sin-autorizar'].includes(c.estado))\n  .reduce((s, c) => s + c.valorReal, 0);\n\nconst lineas = [\n  'Control · Resumen rápido',\n  '',\n  `Proyectos abiertos: ${activas.length} de ${proyectos.length}`,\n  `Compras en curso: ${enCurso.length} (por confirmar: ${porConfirmar}, por autorizar: ${porAutorizar}, por comprar: ${porComprar})`,\n  `Total ejecutado en compras: ${cop(ejecutado)}`,\n  '',\n  'Proyectos:'\n];\n\nfor (const p of activas.slice(0, 8)) {\n  const cod = String(p['Código'] || '').trim();\n  const nom = String(p['Nombre'] || '').trim();\n  const pres = num(p['Presupuesto']);\n  lineas.push(`- ${cod} · ${nom}${pres > 0 ? ' (presupuesto ' + cop(pres) + ')' : ''}`);\n}\n\nreturn [{ json: { texto: lineas.join('\\n') } }];"
+      },
+      "notes": "Why Code: junta dos pestañas, deja una fila por compra (la hoja trae una por artículo), cuenta por estado y suma; con nodos sueltos serían más de cuatro."
+    },
+    {
+      "id": "enviar-telegram",
+      "name": "Enviar resumen por Telegram",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1340,
+        430
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "sendMessage",
+        "chatId": "={{ $('Ajustes (pon tus datos aquí)').first().json.chatId }}",
+        "text": "={{ $json.texto }}",
+        "additionalFields": {}
+      },
+      "credentials": {
+        "telegramApi": {
+          "id": "",
+          "name": "Conecta tu bot de Telegram"
+        }
+      }
+    },
+    {
+      "id": "ajustes",
+      "name": "Ajustes (pon tus datos aquí)",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        340,
+        430
+      ],
+      "parameters": {
+        "mode": "manual",
+        "assignments": {
+          "assignments": [
+            {
+              "id": "a1",
+              "name": "sheetId",
+              "value": "PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS",
+              "type": "string"
+            },
+            {
+              "id": "a2",
+              "name": "chatId",
+              "value": "PEGA_AQUI_TU_CHAT_ID_DE_TELEGRAM",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Martes 3:30 p. m. (Colombia)": {
+      "main": [
+        [
+          {
+            "node": "Ajustes (pon tus datos aquí)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Probar manualmente": {
+      "main": [
+        [
+          {
+            "node": "Ajustes (pon tus datos aquí)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer pestaña Proyectos": {
+      "main": [
+        [
+          {
+            "node": "Juntar Proyectos y Compras",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Leer pestaña Compras por línea": {
+      "main": [
+        [
+          {
+            "node": "Juntar Proyectos y Compras",
+            "type": "main",
+            "index": 1
+          }
+        ]
+      ]
+    },
+    "Juntar Proyectos y Compras": {
+      "main": [
+        [
+          {
+            "node": "Armar resumen corto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Armar resumen corto": {
+      "main": [
+        [
+          {
+            "node": "Enviar resumen por Telegram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ajustes (pon tus datos aquí)": {
+      "main": [
+        [
+          {
+            "node": "Leer pestaña Proyectos",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Leer pestaña Compras por línea",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "timezone": "America/Bogota"
+  },
+  "active": false
+}

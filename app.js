@@ -23,7 +23,9 @@
     filtro: { equipos: '', inventario: '', vehiculos: '', reuniones: '' },
     entrando: false,
     vistos: new Set(),     // avisos que estaban sin leer al abrir la campana (conservan el punto en esa apertura)
-    sesion: 0              // sube con cada cambio de sesión; lo que llega tarde de una sesión anterior se ignora
+    sesion: 0,             // sube con cada cambio de sesión; lo que llega tarde de una sesión anterior se ignora
+    estadoAuto: null,
+    enlaceDirecto: null
   };
 
   /* ---------- utilidades ---------- */
@@ -93,7 +95,7 @@
 
   /* ---------- pantallas ---------- */
   const moduloDe = k => ({ equipos: window.Equipos, inventario: window.Inventario, vehiculos: window.Vehiculos, reuniones: window.Reuniones })[k] || null;
-  /** Lee el hash de la dirección: `#modulo` (desde un aviso) o `#/modulo/seccion` (navegación). */
+  /** Lee el hash de la dirección: `#modulo` (desde un aviso), `#/modulo/seccion` o `#/inventario/compras/<id>` y `#/inventario/pedidos/<id>`. */
   function leerHash(h) {
     const raw = String(h || '').replace(/^#/, '');
     if (!raw) return null;
@@ -101,11 +103,14 @@
       const partes = raw.slice(1).split('/').filter(Boolean);
       const vista = partes[0] || '';
       if (!VISTAS[vista]) return null;
-      let sec = '';
+      let sec = '', id = '';
       if (partes[1]) { try { sec = decodeURIComponent(partes[1]); } catch (e) { sec = partes[1]; } }
-      return { vista, sec, aviso: false };
+      if (partes[2]) { try { id = decodeURIComponent(partes[2]); } catch (e) { id = partes[2]; } }
+      const tipo = vista === 'inventario' && (sec === 'compras' || sec === 'pedidos') && id ? sec : '';
+      if (vista === 'inventario' && sec === 'pedidos') sec = 'solicitudes';
+      return { vista, sec, id, tipo, aviso: false };
     }
-    if (VISTAS[raw]) return { vista: raw, sec: '', aviso: true };
+    if (VISTAS[raw]) return { vista: raw, sec: '', id: '', tipo: '', aviso: true };
     return null;
   }
   function mostrar(cual) {
@@ -417,6 +422,8 @@
     if (quien !== S.quien || claveAcceso !== S.claveAcceso) {
       cerrarTodasLasHojas();
       Object.keys(S.datos).forEach(k => { S.datos[k] = []; });
+      S.estadoAuto = null;
+      S.enlaceDirecto = null;
       S.vistos = new Set();
       window.dispatchEvent(new CustomEvent('app:persona-cambio'));
       S.quien = quien;
@@ -458,9 +465,11 @@
         nube.marcarIngreso().catch(() => {});
       }
     }
-    // Enlace directo desde una notificación (./#inventario) o ruta (#/modulo/seccion): abre esa vista si la persona puede verla.
+    // Enlace directo desde una notificación (./#inventario), ruta (#/modulo/seccion) o correo (#/inventario/compras/<id>).
     const leido = leerHash(location.hash);
     const destino = leido && (leido.aviso || !otraPersona) ? leido : null;
+    const enlaceIni = destino && destino.tipo && destino.id ? { tipo: destino.tipo, id: destino.id } : null;
+    S.enlaceDirecto = enlaceIni;
     let secInicial = '';
     if (destino && (destino.vista === 'inicio' || puedeVer(destino.vista))) {
       S.vista = destino.vista;
@@ -484,7 +493,13 @@
       try { const sembro = await nube.sembrar(false, p.rol); if (mia === S.sesion && sembro) toast('Listo: se cargaron los datos de prueba'); }
       catch (e) { if (mia === S.sesion) { S.errorFijo = nube.explicar(e); S.errorFijoSeVa = ['falta-sembrar', 'datos-viejos'].includes(e && e.code); error(S.errorFijo); } }
     }
-    if (mia === S.sesion) escucharTodo();
+    if (mia === S.sesion) {
+      escucharTodo();
+      if (enlaceIni && window.Inventario && typeof window.Inventario.abrirEnlace === 'function') {
+        window.Inventario.abrirEnlace(enlaceIni.tipo, enlaceIni.id);
+      }
+      S.enlaceDirecto = null;
+    }
     if (window.Push && Push.estado() === 'activo') Push.actualizarRol(p.rol);
     pintarAvisoActivar();
   }
@@ -608,6 +623,19 @@
         error(errorVisible()); pintarTodo();
       }, filtro));
     });
+    // Tarjeta «Automatizaciones» en Inicio: solo la Jefe y el Administrador leen estado/automatizaciones (allow get, sin list).
+    if (['jefe', 'admin'].includes(p.rol) && typeof nube.escucharDoc === 'function') {
+      S.suscritas.add('estadoAuto');
+      S.oyentes.push(nube.escucharDoc('estado', 'automatizaciones', doc => {
+        S.estadoAuto = doc;
+        S.llegaron.add('estadoAuto');
+        pintarLuego('estadoAuto');
+      }, () => {
+        S.estadoAuto = null;
+        S.llegaron.add('estadoAuto');
+        pintarLuego('estadoAuto');
+      }));
+    }
   }
 
   /* ---------- encabezado y persona ---------- */
@@ -782,7 +810,19 @@
     if (!S.persona) return;
     let destino;
     try { destino = leerHash(new URL(url || location.href, location.href).hash); } catch (e) { return; }
-    if (!destino || (destino.vista !== 'inicio' && !puedeVer(destino.vista))) return;
+    if (!destino) return;
+    if (destino.tipo && destino.id) {
+      if (!puedeVer('inventario')) {
+        if (window.Inventario && typeof window.Inventario.abrirEnlace === 'function') window.Inventario.abrirEnlace(destino.tipo, destino.id);
+        return;
+      }
+      S.enlaceDirecto = { tipo: destino.tipo, id: destino.id };
+      irA('inventario', destino.sec);
+      if (window.Inventario && typeof window.Inventario.abrirEnlace === 'function') window.Inventario.abrirEnlace(destino.tipo, destino.id);
+      S.enlaceDirecto = null;
+      return;
+    }
+    if (destino.vista !== 'inicio' && !puedeVer(destino.vista)) return;
     irA(destino.vista, destino.sec);
     if (destino.aviso) {
       try { history.replaceState(null, '', location.pathname + location.search); } catch (e) { /* sin limpiar la dirección */ }
@@ -879,6 +919,67 @@
     return m.txt;
   }
 
+  const FUNCIONES_AUTO = [
+    ['enviarCorreos', 'Envío de correos'],
+    ['recordatoriosDiarios', 'Recordatorios diarios'],
+    ['resumenSemanal', 'Resumen semanal'],
+    ['alertaPresupuesto', 'Alerta de presupuesto'],
+    ['copiarASheets', 'Copia a Google Sheets']
+  ];
+  function pintarAutomatizaciones(box) {
+    if (!box) return;
+    const p = S.persona;
+    const ver = !!(p && ['jefe', 'admin'].includes(p.rol));
+    box.hidden = !ver;
+    if (!ver) { UI.poner(box, ''); return; }
+    if (cargando('estadoAuto')) {
+      UI.poner(box, `<div class="section-label">Automatizaciones</div>${UI.esqueleto(1, false, 'fila')}`);
+      return;
+    }
+    const est = S.estadoAuto;
+    if (!est) {
+      UI.poner(box, `<div class="section-label">Automatizaciones</div>
+        <div class="card auto-card">
+          <div class="auto-cab"><b>Automatizaciones</b>${pill('Sin conectar', 'none')}</div>
+          <p class="meta">Todavía no se ha conectado el robot de correos (ver la guía).</p>
+        </div>`);
+      return;
+    }
+    const pend = Number(est.correosPendientes) || 0;
+    const envHoy = Number(est.correosEnviadosHoy) || 0;
+    const errs = Number(est.correosError) || 0;
+    const corridas = (est.corridas && typeof est.corridas === 'object') ? est.corridas : {};
+    const filas = FUNCIONES_AUTO.map(([k, nom]) => {
+      const c = corridas[k];
+      if (!c || typeof c !== 'object') {
+        return `<li class="auto-it"><span class="auto-nom"><b>${esH(nom)}</b></span><span class="meta">Sin corridas todavía</span></li>`;
+      }
+      const okRun = c.estado !== 'error';
+      const cuando = c.en ? `${fechaHora(c.en)} (${hace(c.en)})` : '';
+      const det = [cuando, c.detalle].filter(Boolean).join(' · ');
+      return `<li class="auto-it">
+        <span class="auto-nom"><b>${esH(nom)}</b>${pill(okRun ? 'OK' : 'Error', okRun ? 's-disco' : 's-peligro')}</span>
+        ${det ? `<span class="meta">${esH(det)}</span>` : ''}
+      </li>`;
+    }).join('');
+    const hayErr = errs > 0 || !!est.ultimoError;
+    UI.poner(box, `<div class="section-label">Automatizaciones</div>
+      <div class="card auto-card">
+        <div class="auto-cab">
+          <b>Automatizaciones</b>
+          ${pill(hayErr ? 'Revisar errores' : 'Conectado', hayErr ? 's-peligro' : 's-disco')}
+        </div>
+        <div class="auto-cifras">
+          <div class="auto-cifra"><span class="meta">Pendientes</span><b>${pend}</b></div>
+          <div class="auto-cifra"><span class="meta">Enviados hoy</span><b>${envHoy}</b></div>
+          <div class="auto-cifra"><span class="meta">Con error</span><b${errs ? ' class="err-txt"' : ''}>${errs}</b></div>
+        </div>
+        ${est.ultimoError ? `<div class="aviso warn"><span><b>Último error:</b> ${esH(est.ultimoError)}</span></div>` : ''}
+        <ul class="auto-lista">${filas}</ul>
+        ${est.actualizadoEn ? `<p class="meta">Última actualización: ${esH(fechaHora(est.actualizadoEn))}</p>` : ''}
+      </div>`);
+  }
+
   function pintarInicio() {
     const p = S.persona; if (!p) return;
     $('tInicio').textContent = `Hola, ${p.nombre.split(' ')[0]}`;
@@ -969,6 +1070,7 @@
       boxMiInf.hidden = !htmlMi;
       UI.poner(boxMiInf, htmlMi);
     }
+    pintarAutomatizaciones($('inicioAuto'));
     // En Inicio salen SOLO los módulos que la persona puede usar (lo que no puede usar no se muestra: ni tarjeta con candado ni aviso de «sin permiso»).
     UI.poner($('modulosLista'), MODULOS.filter(m => puedeVer(m.k)).map(m => `<button type="button" class="card modulo" data-ir="${m.k}">
         <span class="ico">${ico(m.ico)}</span><b>${esH(m.n)}</b>

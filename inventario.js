@@ -483,6 +483,7 @@
     $('vInventario').classList.toggle('ancha', seccion === 'consultar' || (seccion === 'existencias' && vistaTabla() && ancho()));
     const html = { proyectos: htmlProyectos, panorama: htmlPanorama, hacer: esProyecto() ? htmlCoordinador : (perm() === 'pide' || esGerente()) ? htmlMios : () => htmlTareas(f), existencias: () => htmlExistencias(f), movimientos: htmlMovimientos, solicitudes: htmlSolicitudes, compras: htmlCompras, kits: htmlKits, proveedores: htmlProveedores, conteo: htmlConteo, resumen: htmlResumen, consultar: htmlConsultar }[seccion];
     if (UI.poner(c, html())) window.llenarIconos(c);
+    resolverEnlace();
   }
 
   const subChips = (clave, ops, etiqueta) => window.UI.selectDesp({
@@ -1798,6 +1799,52 @@
     if (s) doc.sede = s;
     return ['set', 'avisos', window.nube.idNuevo('av'), doc];
   }
+  const RE_CORREO_COLA = /^[^@ ]+@[^@ ]+\.[^@ ]+$/;
+  const RE_ENLACE_COLA = /^#\/inventario\/(compras|pedidos)\/[A-Za-z0-9_-]{2,80}$/;
+  const correoDeQuienPidio = reg => {
+    const c = String(reg && reg.pideCorreo || '').trim().toLowerCase();
+    if (RE_CORREO_COLA.test(c)) return c;
+    const nom = String(reg && reg.pide || '').trim();
+    const p = nom && (window.DEMO.PERSONAS || []).find(x => x.nombre === nom);
+    return p && RE_CORREO_COLA.test(p.correo) ? p.correo.toLowerCase() : '';
+  };
+  const filasCompraCorreo = ls => (Array.isArray(ls) ? ls : []).slice(0, LIMITE_LINEAS).map(l => ({
+    articulo: recorta(l.que || '', 120),
+    cantidad: cantTxt(l.cantidad, l.unidad),
+    valor: Math.max(0, Math.round(num(l.valor)))
+  }));
+  const filasPedidoCorreo = (s, ls) => (Array.isArray(ls) ? ls : lineasSolicitud(s)).slice(0, LIMITE_LINEAS).map(l => ({
+    articulo: recorta(l.articulo || '', 120),
+    cantidad: l.entregado > 0 && l.entregado < num(l.cantidad)
+      ? `${cantTxt(l.entregado, l.unidad)} de ${num(l.cantidad)}`
+      : cantTxt(l.entregado > 0 ? l.entregado : l.cantidad, l.unidad),
+    valor: 0
+  }));
+  /** Encola un correo en la colección «correos» (en el mismo lote que la transición), cumpliendo creaCorreo() de firestore.rules. */
+  function correoCola({ tipo, paraCorreo, asunto, resumen, filas, total, proyecto, enlace }) {
+    const dest = String(paraCorreo || '').trim().toLowerCase();
+    const destOk = dest.length >= 3 && dest.length <= 100 && (dest === 'rol:coordcompras' || dest === 'rol:gerente-general' || RE_CORREO_COLA.test(dest));
+    const link = String(enlace || '').trim();
+    if (!destOk || !RE_ENLACE_COLA.test(link) || link.length < 10 || link.length > 120) return null;
+    const asu = recorta(String(asunto || 'Aviso de Control').trim(), 180);
+    const res = recorta(String(resumen || asu).trim(), 500);
+    const tot = Math.min(9007199254740991, Math.max(0, Math.round(num(total))));
+    const por = recorta(String((persona() && (persona().nombre || persona().correo)) || 'Usuario').trim(), 80);
+    if (asu.length < 3 || !res.length || !por.length) return null;
+    return ['set', 'correos', window.nube.idNuevo('cr'), {
+      tipo,
+      paraCorreo: dest,
+      asunto: asu,
+      resumen: res,
+      filas: (Array.isArray(filas) ? filas : []).slice(0, LIMITE_LINEAS),
+      total: tot,
+      proyecto: recorta(String(proyecto || '').trim(), 120),
+      enlace: link,
+      estado: 'pendiente',
+      en: ahora(),
+      por
+    }];
+  }
   /** Cambia la cantidad de un artículo y deja su movimiento en la misma escritura: el artículo apunta a su movimiento (ultimoMov) y las reglas lo comprueban. */
   /* Kárdex con plata: cada movimiento guarda a cuánto salió o entró cada unidad (costoUnit), cuánto vale el movimiento (valor)
      y cuánto vale lo que quedó (valorSaldo, al costo promedio de ese momento). El costo del artículo es el promedio ponderado:
@@ -2303,7 +2350,17 @@
         return [['set', 'compras', id, doc],
           requiere ? aviso('compras', 'Compra por cotizar', proyecto + ' · ' + resumenTxt, true)
             : general ? aviso('compras', 'Compra autorizada: hay que comprar', `${persona().nombre} autorizó comprar ${resumenTxt} por ${A().cop(total)}.`)
-            : aviso(ROL_DE[aut], 'Compra por autorizar', `${persona().nombre} pide comprar ${resumenTxt} por ${A().cop(total)}.`)];
+            : aviso(ROL_DE[aut], 'Compra por autorizar', `${persona().nombre} pide comprar ${resumenTxt} por ${A().cop(total)}.`),
+          !requiere && !general ? correoCola({
+            tipo: 'compra-por-autorizar',
+            paraCorreo: aut === 'gerente' ? 'rol:gerente-general' : 'rol:coordcompras',
+            asunto: 'Compra por autorizar · ' + resumenTxt,
+            resumen: `${persona().nombre} pide comprar ${resumenTxt} por ${A().cop(total)}. ${valor('acPara')}`,
+            filas: filasCompraCorreo(lineas),
+            total,
+            proyecto: proyecto || '',
+            enlace: '#/inventario/compras/' + id
+          }) : null];
       },
       alGuardar: () => borrador.borrar()
     });
@@ -2560,7 +2617,26 @@
         if (confirmar) Object.assign(cambios, { confirmaCorreo: '', fechaConfirmacion: '', totalConfirmado: 0 });
         accion.listo = confirmar ? 'Cotización enviada al proyecto para confirmar.' : 'Cotización actualizada.';
         return [['mezclar', 'compras', c.id, cambios], confirmar ? avisarProyecto(c, 'Por confirmar del proyecto', que + ' · ' + A().cop(total))
-          : escalar ? aviso('coordcompras', 'Compra por autorizar', que) : null];
+          : escalar ? aviso('coordcompras', 'Compra por autorizar', que) : null,
+          confirmar ? correoCola({
+            tipo: 'compra-por-confirmar',
+            paraCorreo: responsable(c),
+            asunto: 'Cotización por confirmar · ' + que,
+            resumen: `${persona().nombre} cotizó ${que} en ${proveedorSug} por ${A().cop(total)}. Confirma o devuelve la cotización en la app.`,
+            filas: filasCompraCorreo(nuevas),
+            total,
+            proyecto: nombreProyecto(c),
+            enlace: '#/inventario/compras/' + c.id
+          }) : escalar ? correoCola({
+            tipo: 'compra-por-autorizar',
+            paraCorreo: autorizadorDe({ ...c, estado: 'pedido' }) === 'gerente' ? 'rol:gerente-general' : 'rol:coordcompras',
+            asunto: 'Compra por autorizar · ' + que,
+            resumen: `${persona().nombre} actualizó la cotización de ${que} a ${A().cop(total)} y requiere nueva autorización.`,
+            filas: filasCompraCorreo(nuevas),
+            total,
+            proyecto: nombreProyecto(c),
+            enlace: '#/inventario/compras/' + c.id
+          }) : null];
       }
     });
     const actualizar = () => {
@@ -2594,7 +2670,26 @@
         return [['mezclar', 'compras', c.id, { estado: gen ? 'autorizado' : 'pedido', ...dato, historial: paso(c, texto) }],
           aviso('compras', devolver ? 'Cotización devuelta' : gen ? 'Compra autorizada: hay que comprar' : 'Cotización confirmada', c.que + ' · ' + texto),
           devolver ? null : gen ? aviso('gerente', 'Tu compra quedó autorizada', `${persona().nombre} confirmó ${c.que} por ${A().cop(total)}.`, true)
-            : aviso(ROL_DE[autorizadorDe(c)], 'Compra por autorizar', c.que + ' · ' + A().cop(total))];
+            : aviso(ROL_DE[autorizadorDe(c)], 'Compra por autorizar', c.que + ' · ' + A().cop(total)),
+          devolver ? correoCola({
+            tipo: 'compra-devuelta',
+            paraCorreo: correoDeQuienPidio(c),
+            asunto: 'Cotización devuelta · ' + c.que,
+            resumen: `${persona().nombre} devolvió la cotización de ${c.que}: ${motivo}.`,
+            filas: filasCompraCorreo(lineasDe(c)),
+            total,
+            proyecto: nombreProyecto(c),
+            enlace: '#/inventario/compras/' + c.id
+          }) : !gen ? correoCola({
+            tipo: 'compra-por-autorizar',
+            paraCorreo: autorizadorDe({ ...c, estado: 'pedido' }) === 'gerente' ? 'rol:gerente-general' : 'rol:coordcompras',
+            asunto: 'Compra por autorizar · ' + c.que,
+            resumen: `${persona().nombre} confirmó la cotización de ${c.que} por ${A().cop(total)}. Falta tu autorización.`,
+            filas: filasCompraCorreo(lineasDe(c)),
+            total,
+            proyecto: nombreProyecto(c),
+            enlace: '#/inventario/compras/' + c.id
+          }) : null];
       }
     });
   }
@@ -2615,7 +2710,17 @@
         if (!puedoDecidir(c)) return fallar(`Esta compra la autoriza ${nombreRol(autorizadorDe(c))}.`);
         if (pasaAlGerente) {
           return [['mezclar', 'compras', c.id, { estado: 'por-gerente', autorizaJefe: persona().nombre, autorizaCorreo: window.nube.correo(), historial: paso(c, `Autorizó y la pasó al Gerente general (vale ${App.cop(c.valorAprox)}, más de ${App.cop(monto)} decide él)`) }],
-            aviso('gerente', 'Compra por autorizar (segundo paso)', `${persona().nombre} autorizó ${c.que} por ${App.cop(c.valorAprox)} y la pasa a tu decisión.`)];
+            aviso('gerente', 'Compra por autorizar (segundo paso)', `${persona().nombre} autorizó ${c.que} por ${App.cop(c.valorAprox)} y la pasa a tu decisión.`),
+            correoCola({
+              tipo: 'compra-por-gerente',
+              paraCorreo: 'rol:gerente-general',
+              asunto: 'Falta el Gerente · ' + c.que,
+              resumen: `${persona().nombre} autorizó ${c.que} por ${App.cop(c.valorAprox)} (supera ${App.cop(monto)}) y pasa a tu decisión.`,
+              filas: filasCompraCorreo(lineasDe(c)),
+              total: c.valorAprox,
+              proyecto: nombreProyecto(c),
+              enlace: '#/inventario/compras/' + c.id
+            })];
         }
         const campos = { estado: 'autorizado', autoriza: persona().nombre, autorizaCorreo: window.nube.correo(), historial: paso(c, segundo ? 'El Gerente general autorizó la compra' : esGerenteGeneral() ? 'El Gerente general autorizó la compra' : 'Autorizó la compra') };
         if (esCoordinador() && !segundo) campos.autorizaJefe = persona().nombre;
@@ -2639,7 +2744,17 @@
         if (!puedoDecidir(c)) return fallar(`Esta compra la decide ${nombreRol(autorizadorDe(c))}.`);
         return [['mezclar', 'compras', c.id, { estado: 'rechazado', motivoRechazo: valor('acMotivo'), autoriza: persona().nombre, autorizaCorreo: window.nube.correo(), historial: paso(c, `Rechazó la compra: ${valor('acMotivo')}`) }],
           aviso(c.pideRol, 'Rechazaron tu compra', `${c.que}: ${valor('acMotivo')}.`, ['gerente', 'coordcompras'].includes(c.pideRol), c.pideRol === 'asistente' ? sedeCompra(c) : ''),
-          c.estado === 'por-gerente' && c.autorizaJefe ? aviso('coordcompras', 'El Gerente general rechazó la compra', `${c.que}: ${valor('acMotivo')}.`) : null];
+          c.estado === 'por-gerente' && c.autorizaJefe ? aviso('coordcompras', 'El Gerente general rechazó la compra', `${c.que}: ${valor('acMotivo')}.`) : null,
+          correoCola({
+            tipo: 'compra-rechazada',
+            paraCorreo: correoDeQuienPidio(c),
+            asunto: 'Compra rechazada · ' + c.que,
+            resumen: `${persona().nombre} rechazó tu compra de ${c.que}: ${valor('acMotivo')}.`,
+            filas: filasCompraCorreo(lineasDe(c)),
+            total: c.valorAprox,
+            proyecto: nombreProyecto(c),
+            enlace: '#/inventario/compras/' + c.id
+          })];
       }
     });
   }
@@ -3116,8 +3231,9 @@
 
   async function guardarEntrega(s, lineas, cambios) {
     const progreso = lineas.slice(), control = { col: 'solicitudes', id: s.id, estado: s.estado, avance: s.avance || 0 };
+    const huboEntrega = cambios.some(c => !!c.stock);
     let lote = [], ids = new Set(), hechos = 0;
-    const guardarLote = async () => {
+    const guardarLote = async esFinal => {
       if (!lote.length) return;
       vistos = {};
       const ops = [];
@@ -3128,7 +3244,19 @@
       const todas = progreso.every(l => !faltaSol(l)), algunas = progreso.some(l => l.entregado > 0);
       const estado = todas ? 'entregada' : algunas ? 'parcial' : 'pendiente';
       const avance = control.avance + 1;
-      await guardarEscrituras(ops.concat([['mezclar', 'solicitudes', s.id, { lineas: progreso.slice(), estado, avance, entregadaPor: persona().nombre, fechaEntrega: ahora() }]]), 5, control);
+      const opCorreo = esFinal ? correoCola({
+        tipo: huboEntrega ? 'pedido-entregado' : 'pedido-no-entregado',
+        paraCorreo: correoDeQuienPidio(s),
+        asunto: (huboEntrega ? (estado === 'entregada' ? 'Pedido entregado' : 'Entrega parcial de tu pedido') : 'Pedido sin stock') + ' · ' + s.articulo,
+        resumen: huboEntrega
+          ? `${persona().nombre} actualizó la entrega de tu pedido (${s.articulo}): ${estado === 'entregada' ? 'entregado completo' : 'entregado en parte'}.`
+          : `${persona().nombre} indicó que no hay existencias para tu pedido (${s.articulo}).`,
+        filas: filasPedidoCorreo(s, progreso),
+        total: 0,
+        proyecto: nombreProyecto(s),
+        enlace: '#/inventario/pedidos/' + s.id
+      }) : null;
+      await guardarEscrituras(ops.concat([['mezclar', 'solicitudes', s.id, { lineas: progreso.slice(), estado, avance, entregadaPor: persona().nombre, fechaEntrega: ahora() }], opCorreo].filter(Boolean)), 5, control);
       hechos++;
       control.avance = avance;
       control.estado = estado;
@@ -3137,11 +3265,11 @@
     };
     try {
       for (const c of cambios) {
-        if (lote.length >= (esJefe() ? 2 : LOTE_INVENTARIO_F3) || (c.stock && ids.has(c.stock.a.id))) await guardarLote();
+        if (lote.length >= (esJefe() ? 2 : LOTE_INVENTARIO_F3) || (c.stock && ids.has(c.stock.a.id))) await guardarLote(false);
         lote.push(c);
         if (c.stock) ids.add(c.stock.a.id);
       }
-      await guardarLote();
+      await guardarLote(true);
     } catch (e) { e.hechos = hechos; throw e; }
   }
 
@@ -3185,7 +3313,19 @@
           avisarProyecto(s, 'Pedido entregado', s.articulo + ' · ' + n),
           aviso(s.pideRol, 'Tu pedido está listo', otra
             ? `${persona().nombre} te entregó ${cantTxt(n, desde.unidad)} de ${desde.nombre}: salió de la bodega de ${bod} (pediste para ${ped}). ${sinPunto(motivoBod)}.`
-            : `${persona().nombre} te entregó ${cantTxt(n, desde.unidad)} de ${desde.nombre} (bodega ${bod}).`, false, s.pideRol === 'asistente' ? bodegaSol(s) : '')
+            : `${persona().nombre} te entregó ${cantTxt(n, desde.unidad)} de ${desde.nombre} (bodega ${bod}).`, false, s.pideRol === 'asistente' ? bodegaSol(s) : ''),
+          correoCola({
+            tipo: 'pedido-entregado',
+            paraCorreo: correoDeQuienPidio(s),
+            asunto: 'Pedido entregado · ' + s.articulo,
+            resumen: otra
+              ? `${persona().nombre} te entregó ${cantTxt(n, desde.unidad)} de ${desde.nombre}: salió de la bodega de ${bod} (pediste para ${ped}). ${sinPunto(motivoBod)}.`
+              : `${persona().nombre} te entregó ${cantTxt(n, desde.unidad)} de ${desde.nombre} (bodega ${bod}).${parcial ? ' ' + parcial + '.' : ''}`,
+            filas: [{ articulo: recorta(desde.nombre || s.articulo || '', 120), cantidad: cantTxt(n, desde.unidad), valor: 0 }],
+            total: 0,
+            proyecto: nombreProyecto(s),
+            enlace: '#/inventario/pedidos/' + s.id
+          })
         ];
       }
     });
@@ -3210,7 +3350,17 @@
         if (!valor('acMotivo')) return fallar('Escribe el motivo.', 'acMotivo');
         return [['mezclar', 'solicitudes', s.id, { estado: 'rechazada', entregadaPor: persona().nombre, fechaEntrega: ahora(), motivo: valor('acMotivo') }],
           avisarProyecto(s, 'Pedido no entregado', s.articulo + ' · ' + valor('acMotivo')),
-          aviso(s.pideRol, 'Tu pedido no se entregó', `${s.articulo}: ${valor('acMotivo')}.`, false, s.pideRol === 'asistente' ? bodegaSol(s) : '')];
+          aviso(s.pideRol, 'Tu pedido no se entregó', `${s.articulo}: ${valor('acMotivo')}.`, false, s.pideRol === 'asistente' ? bodegaSol(s) : ''),
+          correoCola({
+            tipo: 'pedido-no-entregado',
+            paraCorreo: correoDeQuienPidio(s),
+            asunto: 'Pedido no entregado · ' + s.articulo,
+            resumen: `${persona().nombre} cerró tu pedido de ${s.articulo} sin entregar: ${valor('acMotivo')}.`,
+            filas: filasPedidoCorreo(s),
+            total: 0,
+            proyecto: nombreProyecto(s),
+            enlace: '#/inventario/pedidos/' + s.id
+          })];
       }
     });
   }
@@ -4838,11 +4988,86 @@
     return out;
   }
 
+  /* ---------- enlace directo (#/inventario/compras/<id> y #/inventario/pedidos/<id>) ---------- */
+  let enlacePendiente = null;
+  window.addEventListener('app:persona-cambio', () => { enlacePendiente = null; });
+  function puedeVerRegistro(reg) {
+    if (!reg || !persona() || perm() === 'no') return false;
+    if (perm() === 'pide') return esMio(reg);
+    if (esProyecto()) return esMio(reg) || (!!reg.proyectoId && responsable(reg) === persona().correo);
+    return true;
+  }
+  function avisarEnlace(titulo, texto) {
+    abrirAccion({
+      titulo,
+      sub: texto,
+      campos: ''
+    });
+  }
+  function abrirEnlace(tipo, id) {
+    const t = tipo === 'pedidos' ? 'pedidos' : 'compras';
+    const limpio = String(id || '').trim();
+    if (!limpio) return false;
+    if (!persona() || perm() === 'no') {
+      enlacePendiente = null;
+      avisarEnlace('No tienes permiso para ver esto', 'Tu cuenta no tiene acceso a Inventario para abrir este registro.');
+      return true;
+    }
+    enlacePendiente = { tipo: t, id: limpio, sesion: A().S.sesion };
+    resolverEnlace();
+    return true;
+  }
+  function resolverEnlace() {
+    if (!enlacePendiente || !persona()) return;
+    const req = enlacePendiente;
+    if (req.sesion !== A().S.sesion) { enlacePendiente = null; return; }
+    const col = req.tipo === 'pedidos' ? 'solicitudes' : 'compras';
+    if (A().cargando(col) || (esProyecto() && A().cargando('proyectos'))) return;
+    enlacePendiente = null;
+    const reg = (D()[col] || []).find(x => x.id === req.id);
+    if (reg) {
+      if (!puedeVerRegistro(reg)) {
+        avisarEnlace('No tienes permiso para ver esto', 'Este registro pertenece a otra persona o proyecto.');
+        return;
+      }
+      if (req.tipo === 'pedidos') verSolicitud(reg); else verCompra(reg);
+      return;
+    }
+    if (!esProyecto() && perm() !== 'pide') {
+      avisarEnlace('Ya no existe', 'Ese registro fue borrado o el enlace ya no está disponible.');
+      return;
+    }
+    if (typeof window.nube.leerDoc !== 'function') {
+      avisarEnlace('No tienes permiso para ver esto', 'No puedes ver este registro o ya no existe.');
+      return;
+    }
+    window.nube.leerDoc(col, req.id).then(doc => {
+      if (!persona() || req.sesion !== A().S.sesion) return;
+      if (!doc) {
+        avisarEnlace('Ya no existe', 'Ese registro fue borrado o el enlace ya no está disponible.');
+        return;
+      }
+      if (!puedeVerRegistro(doc)) {
+        avisarEnlace('No tienes permiso para ver esto', 'Este registro pertenece a otra persona o proyecto.');
+        return;
+      }
+      if (req.tipo === 'pedidos') verSolicitud(doc); else verCompra(doc);
+    }, e => {
+      if (!persona() || req.sesion !== A().S.sesion) return;
+      if (e && e.code === 'permission-denied') {
+        avisarEnlace('No tienes permiso para ver esto', 'Tu cuenta no tiene permiso para ver este registro.');
+      } else {
+        avisarEnlace('Ya no existe', 'No se pudo encontrar ese registro.');
+      }
+    });
+  }
+  const tieneEnlacePendiente = () => !!enlacePendiente;
+
   // Al agrandar o achicar la ventana cruzando los 900 px, la tabla aparece o se vuelve tarjetas.
   try { window.matchMedia('(min-width: 900px)').addEventListener('change', () => { if (A().S.persona && A().S.vista === 'inventario' && seccion === 'existencias') pintar(); }); } catch (e) { /* navegador viejo: se repinta al tocar algo */ }
   window.Inventario = Object.freeze({
     pintar, resumen, tareas, leerFoto, cargarXlsx, fechaLocal, funcion: miFuncion,
-    irA, informe: construirInforme,
+    irA, informe: construirInforme, abrirEnlace, tieneEnlacePendiente,
     secciones, seccion: seccionActual, irSeccion, acciones: accionesModulo, buscar: buscarModulo
   });
 })();

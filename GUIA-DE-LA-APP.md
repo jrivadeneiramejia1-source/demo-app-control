@@ -30,6 +30,7 @@ Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace
 20. [Sedes: quién ve qué](#20-sedes-quién-ve-qué)
 21. [Informes para la reunión del miércoles](#21-informes-para-la-reunión-del-miércoles)
 22. [Consultar: filtros, fechas y totales](#22-consultar-filtros-fechas-y-totales)
+23. [Automatizaciones: correos, recordatorios, resumen semanal y Google Sheets](#23-automatizaciones-correos-recordatorios-resumen-semanal-y-google-sheets)
 
 ---
 
@@ -1216,6 +1217,37 @@ Arriba de los totales en **Consultar** (en Inventario, Vehículos y Equipos) apa
   4. Que el estado del equipo coincida con su última acta (no figurar «en bodega» con entrega abierta ni «asignado» si ya se devolvió).
   5. Que ningún equipo dado de baja siga con una entrega abierta.
 - **Qué hacer si algo no cuadra:** toca la tarjeta **«Cuadre»** para ver los problemas agrupados por tipo y gravedad (**Alta**, **Media** o **Baja**). Toca cualquier caso para abrir su registro o su historia en Consultar, revisa qué pasó y corrígelo en el módulo que corresponda (por ejemplo, un ajuste por conteo físico, registrar la llegada del carro o cerrar el acta). Luego toca **«Revisar otra vez»** para confirmar que ya cuadra. También puedes bajar la lista con **«Descargar Excel»**. Respeta las bodegas y sedes que puede ver cada persona.
+
+---
+
+## 23. Automatizaciones: correos, recordatorios, resumen semanal y Google Sheets
+
+Para que los avisos importantes lleguen al correo y la base quede respaldada en Google Sheets incluso con el computador apagado, la app cuenta con un **robot de Google Apps Script** (`automatizaciones/Codigo.gs`) que corre gratis en Google, siempre en **hora de Colombia** (`America/Bogota`).
+
+### 23.1 Qué correos llegan, a quién y cuándo
+
+| Evento | A quién le llega | Cuándo |
+|---|---|---|
+| **Compra «Por confirmar del proyecto»** | Al coordinador del proyecto | Apenas Compras guarda la cotización |
+| **Compra «Por autorizar»** | Al Coordinador de compras (o al Gerente general si la pidió la Coordinadora) | Al pedir una compra sin proyecto, al confirmar el coordinador la cotización o al recotizar sobre el monto del Gerente |
+| **Compra «Falta el Gerente»** | Al Gerente general | Cuando la Coordinadora autoriza una compra mayor al monto del Gerente |
+| **Compra devuelta o rechazada** | A quien la pidió | Al devolver el coordinador una cotización o al rechazar una compra |
+| **Pedido de material entregado o no entregado** | A quien pidió el material | Al entregar (total o parcial) o al cerrar sin entregar |
+| **Recordatorio diario** | Un solo correo por persona (solo a quien tiene pendientes) | Lunes a sábado a las **7:00 a. m.** (compras por confirmar > 1 día, por autorizar > 1 día, autorizadas sin comprar > 3 días, pedidos sin entregar > 2 días, artículos bajos del mínimo para Bodega/Compras) |
+| **Resumen semanal** | Jefe y Gerentes (general y todos los proyectos); cada coordinador de proyecto (**solo sus proyectos**) | Martes a las **3:00 p. m.** (corte miércoles–martes, igual que los informes de la app) |
+| **Alerta de presupuesto (80 % y 100 %)** | Coordinador del proyecto, Jefe y Gerente general | Diario a las **8:00 a. m.**, una sola vez por umbral (no se repite) |
+
+**Importante sobre aprobar desde el correo:**
+- Los correos **nunca traen botón «Aprobar»**. Traen el resumen, la tabla de artículos, el total y un botón **«Revisar en la app»** (pie fijo: *«Aprueba dentro de la app; este correo no aprueba nada.»*).
+- Al tocar **«Revisar en la app»** se abre directo la compra (`#/inventario/compras/<id>`) o el pedido (`#/inventario/pedidos/<id>`), incluso después de iniciar sesión. Si la persona no tiene permiso ve **«No tienes permiso para ver esto»**; si el registro fue borrado ve **«Ya no existe»**.
+
+### 23.2 Copia a Google Sheets y tarjeta en Inicio
+- **Cada hora** el robot actualiza 11 pestañas en un Google Sheets (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, más una pestaña **Registro** y una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días).
+- En **Inicio**, la **Jefe** y el **Administrador** ven la tarjeta **«Automatizaciones»** (solo lectura): cuántos correos hay pendientes, enviados hoy y con error, y la última corrida de cada función. Si aún no se conecta el robot, avisa *«Todavía no se ha conectado el robot de correos (ver la guía)»*.
+- El paso a paso para configurarlo (y cómo importar el flujo opcional de laboratorio en n8n `automatizaciones/n8n/resumen-telegram.json`) está en **`automatizaciones/LEEME.md`**.
+
+### 23.3 Cómo se apaga
+Para detener todos los correos automáticos y las copias a Google Sheets, abre el proyecto en `script.google.com`, elige la función **`desinstalar`** y toca **Run (Ejecutar)**. Para volver a prenderlo, ejecuta **`instalar`**.
 
 ---
 

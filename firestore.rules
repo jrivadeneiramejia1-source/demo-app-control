@@ -305,8 +305,8 @@ service cloud.firestore {
         && d.historial is list && d.historial.size() > 0 && pasoProyectoOk(d.historial);
     }
     match /proyectos/{id} {
-      allow read: if esDemo() && (nivel('inventario') == 'proyecto' ? antes().coordinadorCorreo == request.auth.token.email
-        : nivel('inventario') != 'no' || nivel('equipos') != 'no');
+      allow read: if esRobotAuto() || (esDemo() && (nivel('inventario') == 'proyecto' ? antes().coordinadorCorreo == request.auth.token.email
+        : nivel('inventario') != 'no' || nivel('equipos') != 'no'));
       allow create: if proyectoOk(id) && nuevo().historial.size() == 1;
       allow update: if proyectoOk(id) && nuevo().codigo == antes().codigo
         && nuevo().por == antes().por && nuevo().en == antes().en && historialSigue();
@@ -403,7 +403,7 @@ service cloud.firestore {
         && nuevo().verificadoPor is string && nuevo().verificadoPor.size() <= 80;
     }
     match /equipos/{id} {
-      allow read: if leeEquipos();
+      allow read: if esRobotAuto() || leeEquipos();
       allow delete: if esJefePrueba();
       allow create: if proyectoIdOk() && creaEquipo(id);
       allow update: if proyectoIdOk() && actualizaEqMovimiento();
@@ -463,7 +463,7 @@ service cloud.firestore {
             && (tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))));
     }
     match /hojas/{id} {
-      allow read: if leeEquipos();
+      allow read: if esRobotAuto() || leeEquipos();
       allow delete: if esJefePrueba();
       allow create: if proyectoIdOk() && creaHoja(id);
       allow update: if proyectoIdOk() && actualizaHoja();
@@ -564,7 +564,7 @@ service cloud.firestore {
         && nuevo().km is number && nuevo().km >= 0 && esFecha(nuevo().soat) && esFecha(nuevo().tecno) && nuevo().historial.size() == 1;
     }
     match /vehiculos/{id} {
-      allow read: if leeVeh();
+      allow read: if esRobotAuto() || leeVeh();
       allow create: if (esJefePrueba() && enBodegas(nuevo().get('sede', 'Bogotá'))) || creaVehTransporte(id);
       allow delete: if esJefePrueba();
       allow update: if actualizaVehJefe();
@@ -618,7 +618,7 @@ service cloud.firestore {
     }
     // Novedades de un carro: siempre con foto, sin revisar al nacer. Las revisa Transporte (de esa sede o con «todasSedes»).
     match /novedades/{id} {
-      allow read: if leeVeh();
+      allow read: if esRobotAuto() || leeVeh();
       allow create: if creaNovedad();
       allow update: if actualizaNovedad();
       allow delete: if esJefePrueba();
@@ -700,7 +700,7 @@ service cloud.firestore {
             && nuevo().foto is string && nuevo().foto.size() < 400000 && nuevo().foto.matches('^data:image/jpeg;base64,.*')));
     }
     match /tanqueos/{id} {
-      allow read: if leeVeh();
+      allow read: if esRobotAuto() || leeVeh();
       allow create: if creaTanqueo();
       allow update, delete: if esJefePrueba();
     }
@@ -779,6 +779,15 @@ service cloud.firestore {
         && request.auth.token.firebase.sign_in_provider == 'password'
         && exists(rutaAjusteBuzon()) && request.auth.uid == get(rutaAjusteBuzon()).data.uid;
     }
+    function rutaAjusteAuto() { return /databases/$(database)/documents/ajustes/automatizaciones; }
+    // La cuenta robot de automatizaciones: su UID tiene que ser el que se guardó a mano en
+    // ajustes/automatizaciones = { uid: <UID de la cuenta robot.automatizaciones@example.com> }
+    // (así nadie se hace pasar por ella aunque se registre primero con ese correo).
+    function esRobotAuto() {
+      return request.auth != null && request.auth.token.email == 'robot.automatizaciones@example.com'
+        && request.auth.token.firebase.sign_in_provider == 'password'
+        && exists(rutaAjusteAuto()) && request.auth.uid == get(rutaAjusteAuto()).data.uid;
+    }
     // Bandeja de correos: los correos que llegan al Gmail de prueba. Los sube un Apps Script con la cuenta robot
     // (solo puede crear aquí: no tiene perfil ni rol, así que no ve ni toca nada más).
     // Los leen la Jefe, la Administrativa encargada y el Administrador; la Jefe los reparte con el agente o los borra.
@@ -794,7 +803,7 @@ service cloud.firestore {
     }
 
     match /reuniones/{id} {
-      allow read: if veReuniones();
+      allow read: if esRobotAuto() || veReuniones();
       allow create: if esJefe() && proyectoIdOk();
       allow delete: if esJefePrueba();
       // La Jefe actualiza, reprograma o cancela reuniones (no las marca realizadas; eso es del acta).
@@ -939,7 +948,7 @@ service cloud.firestore {
     function conteoArtOk() { let f = nuevo().get('ultimoConteo', ''); return f is string && (f == '' || esFecha(f)); }
     // Quien solo pide material (nivel «pide») NO lee los artículos (traen cantidad y costo): lee «disponibilidad», que dice solo si hay o no hay.
     match /articulos/{id} {
-      allow read: if veInventario() && nivel('inventario') != 'proyecto' && fn('veCantidades', nivel('inventario') != 'pide');
+      allow read: if esRobotAuto() || (veInventario() && nivel('inventario') != 'proyecto' && fn('veCantidades', nivel('inventario') != 'pide'));
       // La cantidad nunca queda negativa (si dos personas sacan al tiempo lo último, la segunda recibe un error).
       allow create: if bodegaOk() && (esJefePrueba()
         || (esBodega() && codigoArtOk() && conteoArtOk() && nuevo().cantidad is number && nuevo().cantidad >= 0 && (nuevo().cantidad == 0 || movOk(id, 0))))
@@ -972,7 +981,7 @@ service cloud.firestore {
       allow delete: if esJefePrueba() && !existsAfter(rutaArt(id));
     }
     match /movimientos/{id} {
-      allow read: if veMovimientos();
+      allow read: if esRobotAuto() || veMovimientos();
       // Un movimiento nace solo junto con el cambio de su artículo (el artículo apunta a él con ultimoMov). Entradas y salidas llevan una
       // cantidad mayor que 0 (un ajuste puede ser negativo o 0), y el costo y el valor, si vienen, son números de 0 en adelante.
       allow create: if proyectoIdOk() && (esJefePrueba()
@@ -1004,7 +1013,7 @@ service cloud.firestore {
         && nuevo().entregadaPor is string && esFechaOHora(nuevo().fechaEntrega);
     }
     match /solicitudes/{id} {
-      allow read: if veLoSuyo();
+      allow read: if esRobotAuto() || veLoSuyo();
       allow get: if resource == null && idPropio(id, 'so');
       allow create: if proyectoIdOk() && pedidoMaterialOk(id) && (esJefePrueba()
         || (puedePedir() && (nivel('inventario') != 'proyecto' || destinoPropio(nuevo())) && nuevo().pideRol == rol() && nuevo().estado == 'pendiente'
@@ -1158,7 +1167,7 @@ service cloud.firestore {
           : false));
     }
     match /compras/{id} {
-      allow read: if veLoSuyo();
+      allow read: if esRobotAuto() || veLoSuyo();
       allow get: if resource == null && (idPropio(id, 'co') || (id.matches('^co-falta-.*') && atiendePedido()));
       // Pedir: a su propio nombre y en estado "pedido" (también el Gerente: otro Gerente la decide). Compras también registra
       // compras hechas sin autorización (nacen sin revisar). La Jefe de prueba crea cualquier compra porque carga y reinicia los datos de ejemplo.
@@ -1252,7 +1261,7 @@ service cloud.firestore {
     //   compras.montoGerente: por encima de ese valor, el Gerente general también autoriza. Solo lo cambia el Gerente general (cuenta propia).
     //   seguridad.personasPrueba: el Administrador (cuenta propia) lo pone en false para apagar las personas de prueba (clave pública).
     match /ajustesApp/{id} {
-      allow read: if esDemo();
+      allow read: if esRobotAuto() || esDemo();
       allow write: if (id == 'compras' && esCuentaDe(['gerente']) && tieneExtra('general') && nuevo().keys().hasOnly(['montoGerente'])
           && nuevo().montoGerente is int && nuevo().montoGerente >= 0 && nuevo().montoGerente <= 1000000000)
         || (id == 'seguridad' && esCuentaDe(['admin']) && nuevo().keys().hasOnly(['personasPrueba']) && nuevo().personasPrueba is bool);
@@ -1326,8 +1335,8 @@ service cloud.firestore {
     match /usuarios/{uid} {
       // Cada quien lee el suyo; solo el Administrador con cuenta propia ve a todos (panel «Personas y permisos»).
       // Las personas de prueba (clave pública) no ven ni manejan cuentas propias.
-      allow get: if (request.auth != null && request.auth.uid == uid) || esCuentaDe(['admin']);
-      allow list: if esCuentaDe(['admin']);
+      allow get: if (request.auth != null && request.auth.uid == uid) || esCuentaDe(['admin']) || esRobotAuto();
+      allow list: if esRobotAuto() || esCuentaDe(['admin']);
       // Crear el perfil: solo el dueño, y de dos formas: con un código que exista, esté activo y sea del mismo rol, o con la
       // invitación que el Administrador hizo a su correo (ya confirmado). Los códigos de Dirección y las invitaciones son de un solo uso.
       allow create: if request.auth != null && request.auth.uid == uid && !correoDePrueba()
@@ -1432,6 +1441,95 @@ service cloud.firestore {
         || (leeAviso() && soloCambia(['leido'])
             && nuevo().leido.diff(antes().get('leido', {})).affectedKeys().hasOnly([request.auth.uid]));
       allow delete: if esJefePrueba();
+    }
+
+    // Cola de correos de automatizaciones: la app encola un correo al cambiar de paso una compra o un pedido
+    // (según el rol que dispara ese paso). Solo el robot de automatizaciones la lee y actualiza su estado de envío.
+    // Nadie más puede leerla ni borrarla.
+    function rolCreaCorreo(p, r, n, tipo) {
+      return tipo == 'compra-por-confirmar' ? (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra')))
+        : tipo == 'compra-por-autorizar' ? (pideCompraOk(p, n) || n == 'proyecto' || n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra')))
+        : tipo == 'compra-por-gerente' ? (n == 'coordina' || n == 'proyecto' || (r == 'gerente' && tieneExtraDe(p, r, 'general')))
+        : tipo == 'compra-devuelta' ? (n == 'proyecto')
+        : tipo == 'compra-rechazada' ? (n == 'coordina' || (r == 'gerente' && tieneExtraDe(p, r, 'general')))
+        : tipo in ['pedido-entregado', 'pedido-no-entregado'] ? (n in ['bodega', 'jefe'])
+        : false;
+    }
+    function creaCorreo() {
+      let p = request.auth != null && correoDePrueba();
+      let r = rolActivo(p);
+      let n = r != '' ? nivelDe(p, r, 'inventario') : '';
+      let d = nuevo();
+      return r != ''
+        && d.keys().hasOnly(['tipo', 'paraCorreo', 'asunto', 'resumen', 'filas', 'total', 'proyecto', 'enlace', 'estado', 'en', 'por'])
+        && d.keys().hasAll(['tipo', 'paraCorreo', 'asunto', 'resumen', 'filas', 'total', 'proyecto', 'enlace', 'estado', 'en', 'por'])
+        && d.estado == 'pendiente'
+        && d.tipo in ['compra-por-confirmar', 'compra-por-autorizar', 'compra-por-gerente', 'compra-devuelta', 'compra-rechazada', 'pedido-entregado', 'pedido-no-entregado']
+        && d.paraCorreo is string && d.paraCorreo.size() >= 3 && d.paraCorreo.size() <= 100
+        && (d.paraCorreo.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$') || d.paraCorreo in ['rol:coordcompras', 'rol:gerente-general'])
+        && d.asunto is string && d.asunto.size() >= 3 && d.asunto.size() <= 180
+        && d.resumen is string && d.resumen.size() >= 1 && d.resumen.size() <= 500
+        && d.filas is list && d.filas.size() <= 100
+        && d.total is number && d.total >= 0 && d.total <= 9007199254740991
+        && d.proyecto is string && d.proyecto.size() <= 120
+        && d.enlace is string && d.enlace.size() >= 10 && d.enlace.size() <= 120
+        && d.enlace.matches('^#/inventario/(compras|pedidos)/[A-Za-z0-9_-]{2,80}$')
+        && esFechaOHora(d.en) && d.en.size() <= 40
+        && d.por is string && d.por.size() >= 1 && d.por.size() <= 80
+        && rolCreaCorreo(p, r, n, d.tipo);
+    }
+    match /correos/{id} {
+      allow read: if esRobotAuto();
+      allow create: if creaCorreo();
+      allow update: if esRobotAuto()
+        && soloCambia(['estado', 'enviadoEn', 'intentos', 'error', 'ultimoIntento'])
+        && nuevo().estado in ['pendiente', 'enviado', 'error']
+        && (!('enviadoEn' in nuevo()) || (nuevo().enviadoEn is string && nuevo().enviadoEn.size() <= 40))
+        && (!('intentos' in nuevo()) || (nuevo().intentos is int && nuevo().intentos >= 0 && nuevo().intentos <= 10))
+        && (!('error' in nuevo()) || (nuevo().error is string && nuevo().error.size() <= 300))
+        && (!('ultimoIntento' in nuevo()) || (nuevo().ultimoIntento is string && nuevo().ultimoIntento.size() <= 40));
+      allow delete: if false;
+    }
+
+    // Alertas de presupuesto (80% y 100%): las escribe y lee solo el robot de automatizaciones para no repetir el mismo aviso.
+    function alertaOk(id) {
+      let d = nuevo();
+      return id.size() <= 60
+        && d.keys().hasOnly(['tipo', 'proyectoId', 'umbral', 'pct', 'gasto', 'presupuesto', 'en', 'avisados'])
+        && d.keys().hasAll(['tipo', 'proyectoId', 'umbral', 'pct', 'gasto', 'presupuesto', 'en', 'avisados'])
+        && d.tipo == 'presupuesto'
+        && d.proyectoId is string && d.proyectoId.size() <= 40
+        && d.umbral in [80, 100]
+        && d.pct is number && d.pct >= 0
+        && d.gasto is number && d.gasto >= 0
+        && d.presupuesto is number && d.presupuesto > 0
+        && d.en is string && d.en.size() <= 40
+        && d.avisados is list && d.avisados.size() <= 20;
+    }
+    match /alertas/{id} {
+      allow read: if esRobotAuto();
+      allow create, update: if esRobotAuto() && alertaOk(id);
+      allow delete: if false;
+    }
+
+    // Estado de las automatizaciones: tarjeta de solo lectura en Inicio para la Jefe y el Administrador.
+    // Solo el robot de automatizaciones escribe el documento estado/automatizaciones.
+    function estadoAutoOk() {
+      let d = nuevo();
+      return d.keys().hasOnly(['correosPendientes', 'correosEnviadosHoy', 'correosError', 'fechaHoy', 'corridas', 'ultimoError', 'actualizadoEn'])
+        && d.get('correosPendientes', 0) is int && d.get('correosPendientes', 0) >= 0
+        && d.get('correosEnviadosHoy', 0) is int && d.get('correosEnviadosHoy', 0) >= 0
+        && d.get('correosError', 0) is int && d.get('correosError', 0) >= 0
+        && d.get('fechaHoy', '') is string && d.get('fechaHoy', '').size() <= 20
+        && d.get('corridas', {}) is map
+        && d.get('ultimoError', '') is string && d.get('ultimoError', '').size() <= 300
+        && d.get('actualizadoEn', '') is string && d.get('actualizadoEn', '').size() <= 40;
+    }
+    match /estado/{id} {
+      allow get: if id == 'automatizaciones' && (esRobotAuto() || esJefe() || esAdmin());
+      allow list: if false;
+      allow create, update: if esRobotAuto() && id == 'automatizaciones' && estadoAutoOk();
+      allow delete: if false;
     }
 
     // Los teléfonos con avisos activados NO están en Firestore: los guarda el Worker de avisos (Cloudflare KV), que revisa el token
