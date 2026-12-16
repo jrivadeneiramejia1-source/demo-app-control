@@ -18,7 +18,7 @@
   'use strict';
   const A = () => window.App;
   const $ = id => document.getElementById(id);
-  const ABIERTA = ['pedido', 'por-gerente', 'autorizado', 'comprado'];
+  const ABIERTA = ['pedido', 'por-proyecto', 'por-gerente', 'autorizado', 'comprado'];
   const SECCIONES = [['hacer', 'Qué hay que hacer'], ['existencias', 'Bodega'], ['movimientos', 'Movimientos'], ['solicitudes', 'Pedidos de material'], ['compras', 'Compras'], ['proveedores', 'Proveedores'], ['conteo', 'Conteo'], ['resumen', 'Resumen'], ['consultar', 'Consultar']];
   const SEC = Object.fromEntries(SECCIONES);
   const sec = (...ks) => ks.map(k => [k, SEC[k]]);
@@ -29,6 +29,7 @@
     bodega: SECCIONES,
     compra: sec('hacer', 'existencias', 'compras', 'proveedores', 'solicitudes', 'movimientos', 'resumen', 'consultar'),
     coordina: sec('hacer', 'compras', 'proveedores', 'existencias', 'solicitudes', 'movimientos', 'resumen', 'consultar'),
+    proyecto: [['hacer', 'Lo que me toca']].concat(sec('existencias', 'solicitudes', 'compras', 'movimientos')),
     pide: [['hacer', 'Lo mío']].concat(sec('existencias', 'solicitudes', 'compras')),
     ver: sec('existencias', 'movimientos', 'solicitudes', 'compras', 'resumen', 'consultar'),
     finanzas: sec('existencias', 'movimientos', 'solicitudes', 'compras', 'proveedores', 'resumen', 'consultar'),
@@ -36,7 +37,8 @@
   };
   // Una sola lista para Inventario y las actas de Equipos. La etiqueta se guarda también
   // como foto del nombre al registrar la operación. Para agrupar manda el código.
-  const proyectos = () => D().proyectos || [];
+  const esProyecto = () => perm() === 'proyecto';
+  const proyectos = () => (D().proyectos || []).filter(p => !esProyecto() || p.coordinadorCorreo === persona().correo);
   const porCodigo = codigo => proyectos().find(p => p.codigo === codigo);
   const rotulo = p => `${p.codigo} · ${p.nombre}`;
   const vigentes = () => proyectos().filter(p => ['activo', 'campo'].includes(p.estado)).sort((a, b) => a.codigo.localeCompare(b.codigo));
@@ -46,23 +48,23 @@
   };
   const opcionesProyecto = registros => proyectos().map(rotulo).concat(registros.map(nombreProyecto));
   function elegirProyecto(id, anterior = {}) {
-    const ops = [{ k: '', t: 'Oficina / sin proyecto' }, ...vigentes().map(p => ({ k: p.codigo, t: rotulo(p) }))];
+    const ops = [{ k: '', t: esProyecto() ? 'Escoge tu proyecto' : 'Oficina / sin proyecto' }, ...vigentes().map(p => ({ k: p.codigo, t: rotulo(p) }))];
     let actual = anterior.proyectoId || '';
     // Solo al corregir o atender un registro se puede conservar su texto anterior.
     if (!actual && anterior.proyecto && anterior.proyecto !== 'Oficina') {
       actual = 'anterior';
       ops.push({ k: actual, t: anterior.proyecto });
     } else if (actual && !ops.some(o => o.k === actual)) {
-      ops.push({ k: actual, t: nombreProyecto(anterior) + ' (cerrado)', disabled: id !== 'ehProy' });
+      ops.push({ k: actual, t: nombreProyecto(anterior) + ' (cerrado)', disabled: !['ehProy', 'rcProy'].includes(id) });
     }
     return UI.selectDesp({ id, etiqueta: 'Proyecto', actual, ops, clase: 'field' });
   }
   function datosProyecto(id, anterior = {}) {
     const codigo = valor(id);
-    if (!codigo) return { proyectoId: '', proyecto: 'Oficina' };
+    if (!codigo) return esProyecto() ? null : { proyectoId: '', proyecto: 'Oficina' };
     if (codigo === 'anterior') return { proyectoId: '', proyecto: anterior.proyecto };
     const p = porCodigo(codigo);
-    if (id === 'ehProy' && anterior.proyectoId === codigo && p?.estado === 'cerrado') return { proyectoId: codigo, proyecto: anterior.proyecto };
+    if (['ehProy', 'rcProy'].includes(id) && anterior.proyectoId === codigo && p?.estado === 'cerrado') return { proyectoId: codigo, proyecto: anterior.proyecto };
     if (p && p.estado !== 'cerrado') return { proyectoId: p.codigo, proyecto: rotulo(p) };
     return null;
   }
@@ -72,6 +74,7 @@
   const SINGULAR = { unidades: 'unidad', pares: 'par', cajas: 'caja', resmas: 'resma', rollos: 'rollo', galones: 'galón', paquetes: 'paquete' };
   const EST_ART = { agotado: ['Agotado', 's-peligro', 'peligro'], bajo: ['Bajo del mínimo', 's-warn', 'org'], bien: ['Bien', 's-disco', 'disco'] };
   const EST_CO = {
+    'por-proyecto': ['Por confirmar del proyecto', 's-org', 'org'],
     pedido: ['Por autorizar', 's-org', 'org'], 'por-gerente': ['Falta el Gerente', 's-org', 'org'], autorizado: ['Falta comprar', 's-listo', 'listo'], rechazado: ['Rechazada', 'none', 'pend'],
     comprado: ['Falta recibir', 's-listo', 'listo'], recibido: ['Recibida', 's-disco', 'disco'], 'sin-autorizar': ['Sin autorizar', 's-peligro', 'peligro']
   };
@@ -177,12 +180,17 @@
   const esGerenteGeneral = () => esGerente() && A().tieneExtra('general');
   const ROL_DE = { coordina: 'coordcompras', gerente: 'gerente', jefe: 'jefe', compras: 'compras', asistente: 'asistente' };   // papel -> rol (para nombrarlo y avisarle)
   const autorizadorDe = c => (c.estado === 'por-gerente' || c.pideRol === 'coordcompras' ? 'gerente' : 'coordina');
-  const esPorAutorizar = c => c.estado === 'pedido' || c.estado === 'por-gerente';
+  const responsable = c => porCodigo(c.proyectoId)?.coordinadorCorreo || '';
+  const porCotizar = c => c.estado === 'pedido' && !!responsable(c) && c.confirmaCorreo !== responsable(c);
+  const porConfirmar = c => c.estado === 'por-proyecto' && esProyecto() && responsable(c) === persona().correo;
+  const estadoCompra = c => porCotizar(c) ? ['Pedido', 's-org', 'org'] : EST_CO[c.estado];
+  const esPorAutorizar = c => (c.estado === 'pedido' && !porCotizar(c)) || c.estado === 'por-gerente';
   // Nadie decide lo suyo (se compara el correo que dejó la compra al crearse; las de antes, sin correo, por el nombre).
   // «Lo mío»: por la cuenta que lo pidió (pideUid) y, en lo viejo que no la trae, por el nombre (dos personas pueden llamarse igual).
   const esMio = x => (x.pideCorreo ? String(x.pideCorreo).toLowerCase() === String((persona() || {}).correo || '').toLowerCase() : x.pideUid ? x.pideUid === window.nube.uid() : x.pide === (persona() || {}).nombre);
   const esMiaLaCompra = c => (c.pideCorreo ? c.pideCorreo === persona().correo : c.pide === persona().nombre);
-  const puedoDecidir = c => esPorAutorizar(c) && !esMiaLaCompra(c) && puedoHacer(autorizadorDe(c));
+  const puedoDecidir = c => esPorAutorizar(c) && !esMiaLaCompra(c)
+    && puedoHacer(autorizadorDe(c));   // el Gerente general decide cualquiera (en un proyecto, después de que el coordinador confirma)
   // Quien registró la compra no la recibe (compra uno, recibe otro). La Jefe sí puede todo. Las compras de antes, sin quién compró, las recibe quien le toque.
   const comproYo = c => !!c.compradaPorCorreo && String(c.compradaPorCorreo).toLowerCase() === String((persona() || {}).correo || '').toLowerCase();
   const puedoRecibir = c => puedoHacer('asistente') && !comproYo(c);
@@ -197,7 +205,7 @@
   const veMovs = () => veTodo() && !esGerente();                                // el Gerente ve el resumen, no cada movimiento
   const puedeInforme = () => ['bodega', 'coordina', 'compra', 'finanzas', 'jefe', 'gerente'].includes(perm()) || (esAdminRol() && perm() !== 'no');
   const btnInforme = () => (puedeInforme() ? boton('informe', 'Informe', 'hojas') : '');
-  const puedoPedirMaterial = () => ['pide', 'finanzas', 'coordina', 'compra', 'bodega', 'gerente'].includes(perm());   // la Jefe no opera; el Gerente sí pide material
+  const puedoPedirMaterial = () => ['proyecto', 'pide', 'finanzas', 'coordina', 'compra', 'bodega', 'gerente'].includes(perm());   // la Jefe no opera; el Gerente sí pide material
   // Piden COMPRAS: los Gerentes, Bodega, Compras y la Coordinadora (la Jefe no opera). Los demás solo piden MATERIAL.
   const puedoPedirCompra = () => !esJefe() && window.DEMO.funcionDe(persona(), 'pideCompra');
   // Marcas que exigen las reglas al pedir: la cuenta, su correo y la hora del servidor (no se pueden inventar).
@@ -364,7 +372,8 @@
     });
     d.compras.forEach(c => {
       const a = c.articuloId ? artPorId(c.articuloId) : null;
-      if (esPorAutorizar(c)) {
+      if (porCotizar(c)) out.push({ tipo: 'cotizar', rol: 'compras', urg: 1, compra: c });
+      else if (esPorAutorizar(c)) {
         out.push({ tipo: 'autorizar', rol: autorizadorDe(c), urg: a && estadoArt(a) === 'agotado' ? 0 : 2, compra: c, art: a });
       }
       else if (c.estado === 'autorizado') out.push({ tipo: 'comprar', rol: 'compras', urg: 3, compra: c, art: a });
@@ -388,13 +397,15 @@
     return {
       faltan: articulos().filter(a => estadoArt(a) !== 'bien' && (!soloMiBod || bodegaDe(a) === miBod)).length,
       porEntregar: d.solicitudes.filter(s => s.estado === 'pendiente' && (!soloMiBod || !bodegaSol(s) || bodegaSol(s) === miBod)).length,
+      porConfirmar: d.compras.filter(porConfirmar).length,
+      porCotizar: d.compras.filter(porCotizar).length,
       porAutorizar: d.compras.filter(esPorAutorizar).length,
       porAutorizarMias: p ? d.compras.filter(c => esPorAutorizar(c) && !esMiaLaCompra(c) && autorizadorDe(c) === miFuncion()).length : 0,
       porComprar: d.compras.filter(c => c.estado === 'autorizado').length,
       enCurso: d.compras.filter(c => ABIERTA.includes(c.estado)).length,
       sinAutorizar: d.compras.filter(c => c.estado === 'sin-autorizar' && !c.revisada).length,
       misPedidos: p ? d.solicitudes.filter(s => s.estado === 'pendiente' && esMio(s)).length + d.compras.filter(c => esMio(c) && ABIERTA.includes(c.estado)).length : 0,
-      mias: tareas().filter(t => esMia(t) && deMiBod(t)).length
+      mias: esProyecto() ? d.compras.filter(porConfirmar).length : tareas().filter(t => esMia(t) && deMiBod(t)).length
     };
   }
 
@@ -453,7 +464,10 @@
     const cifrasAgot = soloHay() ? [{ k: 'v-ago', n: arts.filter(a => !a.hay).length, lbl: perm() === 'pide' ? 'Lo que no hay' : 'Artículos que no hay', icono: 'aviso', tono: 'peligro', filtro: 'agotado' }] : [
       { k: 'v-ago', n: arts.filter(a => estadoArt(a) === 'agotado').length, lbl: 'Agotados', icono: 'aviso', tono: 'peligro', filtro: 'agotado' },
       { k: 'v-baj', n: arts.filter(a => estadoArt(a) === 'bajo').length, lbl: 'Bajos del mínimo', icono: 'caja', tono: 'sol', filtro: 'bajo' }];
-    App.tablero('inventario', cifrasAgot.concat(perm() === 'pide' ? [
+    App.tablero('inventario', cifrasAgot.slice(0, esProyecto() ? 1 : 2).concat(esProyecto() ? [
+      { k: 'v-proy', n: resumen().porConfirmar, lbl: 'Por confirmar', icono: 'carrito', tono: 'org', filtro: 'compras' },
+      { k: 'v-mis', n: resumen().misPedidos, lbl: 'Tus pedidos en curso', icono: 'entrega', tono: 'listo', filtro: 'mios' }
+    ] : perm() === 'pide' ? [
       { k: 'v-mis', n: resumen().misPedidos, lbl: 'Tus pedidos en espera', icono: 'entrega', tono: 'listo', filtro: 'mios' }
     ] : [
       { k: 'v-ent', n: S.datos.solicitudes.filter(s => s.estado === 'pendiente').length, lbl: 'Pedidos por entregar', icono: 'entrega', tono: 'listo', filtro: 'entregar' },
@@ -465,9 +479,9 @@
     q.hidden = !['proyectos', 'existencias', 'movimientos', 'compras', 'proveedores'].includes(seccion);
     q.placeholder = seccion === 'proyectos' ? 'Código, nombre o coordinador' : seccion === 'movimientos' ? 'Buscar artículo, persona o proyecto' : seccion === 'compras' ? 'Buscar compra, proveedor o persona' : seccion === 'proveedores' ? 'Buscar proveedor, NIT o contacto' : 'Buscar artículo, categoría o ubicación';
     const c = $('invContenido');
-    if (['proyectos', 'articulos', 'disponibilidad', 'compras', 'solicitudes', 'movimientos'].some(App.cargando) || (seccion === 'proveedores' && App.cargando('proveedores'))) { UI.poner(c, UI.esqueleto(seccion === 'movimientos' ? 5 : 3, true, seccion === 'movimientos' ? 'fila' : undefined)); return; }
+    if (['proyectos', 'articulos', 'existenciasProyecto', 'disponibilidad', 'compras', 'solicitudes', 'movimientos'].some(App.cargando) || (seccion === 'proveedores' && App.cargando('proveedores'))) { UI.poner(c, UI.esqueleto(seccion === 'movimientos' ? 5 : 3, true, seccion === 'movimientos' ? 'fila' : undefined)); return; }
     $('vInventario').classList.toggle('ancha', seccion === 'consultar' || (seccion === 'existencias' && vistaTabla() && ancho()));
-    const html = { proyectos: htmlProyectos, panorama: htmlPanorama, hacer: (perm() === 'pide' || esGerente()) ? htmlMios : () => htmlTareas(f), existencias: () => htmlExistencias(f), movimientos: htmlMovimientos, solicitudes: htmlSolicitudes, compras: htmlCompras, proveedores: htmlProveedores, conteo: htmlConteo, resumen: htmlResumen, consultar: htmlConsultar }[seccion];
+    const html = { proyectos: htmlProyectos, panorama: htmlPanorama, hacer: esProyecto() ? htmlCoordinador : (perm() === 'pide' || esGerente()) ? htmlMios : () => htmlTareas(f), existencias: () => htmlExistencias(f), movimientos: htmlMovimientos, solicitudes: htmlSolicitudes, compras: htmlCompras, proveedores: htmlProveedores, conteo: htmlConteo, resumen: htmlResumen, consultar: htmlConsultar }[seccion];
     if (UI.poner(c, html())) window.llenarIconos(c);
   }
 
@@ -489,7 +503,7 @@
   function htmlTareas(f) {
     let lista = tareas();
     if (f === 'entregar') lista = lista.filter(t => t.tipo === 'entregar');
-    if (f === 'compras') lista = lista.filter(t => ['autorizar', 'comprar', 'recibir'].includes(t.tipo));
+    if (f === 'compras') lista = lista.filter(t => ['cotizar', 'autorizar', 'comprar', 'recibir'].includes(t.tipo));
     const sinBodega = lista, chips = chipsBodega('bodHacer', sinBodega, bodsTarea);
     lista = lista.filter(t => enBodFiltro('bodHacer', bodsTarea(t)));
     const mias = lista.filter(esMia), otras = lista.filter(t => !esMia(t));
@@ -542,6 +556,11 @@
           (t.alcanza || compraAbierta(base.id) ? '' : boton('pedir', 'Pedir compra', 'carrito', ` data-id="${esH(base.id)}" data-sol="${esH(s.id)}" data-cant="${esH(Math.max(num(s.cantidad) - d.hayPed, num(base.maximo) - num(base.cantidad), 1))}"`));
       }
       botones += boton('noentregar', 'No entregar', '', ` data-id="${esH(s.id)}"`, 'ghost small');
+    } else if (t.tipo === 'cotizar') {
+      icono = 'carrito'; tono = 'org';
+      titulo = 'Cotizar · ' + c.que;
+      detalle.push(nombreProyecto(c), c.pide, c.motivoDevolucion);
+      botones = boton('cotizar', 'Cotizar', 'carrito', ` data-id="${esH(c.id)}"`, 'primary small');
     } else if (t.tipo === 'autorizar') {
       icono = 'carrito'; tono = 'org';
       titulo = `${c.estado === 'por-gerente' ? 'Autorizar (segundo paso)' : 'Autorizar compra'}: ${a ? a.nombre : c.que}`;
@@ -573,7 +592,7 @@
     extra += bodsTarea(t).map(pillBod).join('');
     const detalleBtn = c ? boton('vercompra', 'Ver detalle', '', ` data-id="${esH(c.id)}"`, 'ghost small') : s ? boton('versol', 'Ver detalle', '', ` data-id="${esH(s.id)}"`, 'ghost small') : '';
     // Nadie autoriza ni rechaza lo que pidió.
-    const puede = puedoHacer(t.rol) && !(t.tipo === 'autorizar' && c && esMiaLaCompra(c)) && !(t.tipo === 'recibir' && c && !puedoRecibir(c));
+    const puede = t.tipo === 'autorizar' ? puedoDecidir(c) : puedoHacer(t.rol) && (t.tipo !== 'recibir' || puedoRecibir(c));
     const pie = puede ? botones + detalleBtn : App.pill('Le toca a ' + nombreRol(t.rol), 'none', 'persona') + detalleBtn;
     return `<div class="card tarea st-${tono}">
       <div class="tarea-cab"><span class="ico t-${tono}" aria-hidden="true">${window.ico(icono)}</span>
@@ -584,6 +603,15 @@
   }
 
   /* --- Lo mío (quien solo pide) --- */
+  function htmlCoordinador() {
+    const pendientes = D().compras.filter(porConfirmar);
+    const mios = D().solicitudes.filter(s => esMio(s) && s.estado === 'pendiente').map(tarjetaSolicitud)
+      .concat(D().compras.filter(c => esMio(c) && ABIERTA.includes(c.estado) && !porConfirmar(c)).map(tarjetaCompra));
+    return `<div class="section-label">Por confirmar del proyecto (${pendientes.length})</div>
+      <div class="list">${pendientes.map(tarjetaCompra).join('') || '<p class="meta">No tienes cotizaciones pendientes.</p>'}</div>
+      <div class="section-label">Tus pedidos en curso (${mios.length})</div>
+      <div class="list">${mios.join('') || '<p class="meta">No tienes otros pedidos en curso.</p>'}</div>` + htmlProyectos(true);
+  }
   function htmlMios() {
     const sols = D().solicitudes.filter(esMio).sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)));
     const comps = D().compras.filter(esMio).sort((a, b) => String(b.fechaPedido).localeCompare(String(a.fechaPedido)));
@@ -599,8 +627,8 @@
   const vistaToggle = tabla => `<div class="vista-toggle" role="group" aria-label="Cómo ver los artículos"><button type="button" data-accion="vista" data-id="tarjetas" aria-pressed="${!tabla}">Tarjetas</button><button type="button" data-accion="vista" data-id="tabla" aria-pressed="${tabla}">Tabla</button></div>`;
   const tarjetaArt = a => {
     const App = A();
-    if (a._hay) return `<button type="button" class="card art st-${a.hay ? 'disco' : 'peligro'}" data-accion="verart" data-id="${esH(a.id)}">
-        <span class="card-head"><span class="card-title">${esH(a.nombre)}</span>${App.pill(a.hay ? 'Hay' : 'No hay', a.hay ? 's-disco' : 's-peligro', a.hay ? 'check' : 'aviso')}</span>
+    if (a._hay || esProyecto()) return `<button type="button" class="card art st-${a.hay ? 'disco' : 'peligro'}" data-accion="verart" data-id="${esH(a.id)}">
+        <span class="card-head"><span class="card-title">${esH(a.nombre)}</span>${App.pill(a._hay ? (a.hay ? 'Hay' : 'No hay') : textoHay(a), a.hay ? 's-disco' : 's-peligro', a.hay ? 'check' : 'aviso')}</span>
         <span class="card-sub">${esH([a.codigo ? 'Cód. ' + a.codigo : '', a.categoria, 'Bodega ' + bodegaDe(a)].filter(Boolean).join(' · '))}</span></button>`;
     const e = estadoArt(a), st = EST_ART[e], abierta = compraAbierta(a.id);
     const pct = Math.max(0, Math.min(100, Math.round(num(a.cantidad) / Math.max(1, num(a.maximo)) * 100)));
@@ -643,8 +671,8 @@
     const baseBod = todos.filter(a => (!['agotado', 'bajo'].includes(f) || f === estadoArt(a)) && (sub.bodega === 'todas' || bodegaDe(a) === sub.bodega));
     const cats = Array.from(new Set(baseBod.map(a => a.categoria).filter(Boolean).concat(sub.categoria !== 'todas' ? [sub.categoria] : []))).sort((a, b) => String(a).localeCompare(String(b), 'es'));
     const vis = baseBod.filter(a => (sub.categoria === 'todas' || a.categoria === sub.categoria) && (!q || texto(a.nombre, a.categoria, bodegaDe(a), a.ubicacion, a.proveedor, a.codigo).includes(q) || (nq.length >= 3 && a.codigo && normCod(a.codigo).includes(nq))));
-    const tabla = vistaTabla();
-    let h = `<div class="row acciones-inv barra-vista">${boton('escanear', 'Escanear código', 'codigo', ' data-id=""')}${soloHay() ? '' : vistaToggle(tabla)}</div>`;
+    const tabla = !esProyecto() && vistaTabla();
+    let h = `<div class="row acciones-inv barra-vista">${boton('escanear', 'Escanear código', 'codigo', ' data-id=""')}${soloHay() || esProyecto() ? '' : vistaToggle(tabla)}</div>`;
     const btsEx = esBodega()
       ? [boton('nuevoart', 'Agregar artículo', 'mas'), boton('entrada', 'Registrar entrada', 'importar'), boton('salida', 'Registrar salida', 'entrega'),
           boton('bdexcel', 'Descargar base de datos', 'excel'),
@@ -760,11 +788,11 @@
     return bs.length ? 'llegó a ' + bs.join(' y ') : '';
   };
   function tarjetaCompra(c) {
-    const App = A(), e = EST_CO[c.estado] || ['Sin estado', 'none', 'pend'];
+    const App = A(), e = estadoCompra(c) || ['Sin estado', 'none', 'pend'];
     const valor = c.valorReal ? App.cop(c.valorReal) : 'aprox. ' + App.cop(c.valorAprox), bods = bodegasCompra(c);
     return `<button type="button" class="card tarea st-${e[2]}" data-accion="vercompra" data-id="${esH(c.id)}">
       <span class="card-head"><span class="card-title">${esH(c.que)}</span>${App.pill(e[0], e[1], c.estado === 'sin-autorizar' ? 'aviso' : '')}</span>
-      <span class="meta">${esH([lineasDe(c).length > 1 ? `${lineasDe(c).length} artículos` : cantTxt(c.cantidad, c.unidad), c.categoria, valor].join(' · '))}</span>
+      <span class="meta">${esH([lineasDe(c).length > 1 ? `${lineasDe(c).length} artículos` : cantTxt(c.cantidad, c.unidad), c.categoria, valor, c.proyectoId].filter(Boolean).join(' · '))}</span>
       <span class="meta">${esH([`Pidió ${c.pide} el ${App.fechaCorta(c.fechaPedido || c.fechaCompra)}`, c.proveedor, bods.length ? 'va a ' + bods.join(' y ') : c.articuloId ? 'va a bodega' : '', llegoAOtra(c)].filter(Boolean).join(' · '))}</span>
       <span class="docs">${bods.map(pillBod).join('')}${c.factura ? App.pill('Con foto de factura', 's-pend', 'camara') : ''}${c.estado === 'sin-autorizar' && c.revisada ? App.pill('Revisada', 's-pend', 'check') : ''}${esPorAutorizar(c) ? App.pill('Le toca a ' + nombreRol(autorizadorDe(c)), 'none', 'persona') : ''}${sobrecosto(c) ? App.pill(`Pagó ${sobrecosto(c).pct} % más de lo autorizado`, 's-peligro', 'aviso') : ''}${c.pideRol === 'gerente' ? App.pill('La pidió el Gerente', 's-pend', 'info') : ''}</span>
     </button>`;
@@ -916,7 +944,7 @@
         { t: 'Estado', k: 'estado' }, { t: 'Bodega', k: 'bodega' }, { t: 'Valor', k: 'valor', tipo: 'dinero' }
       ],
       filas: ord.map(c => {
-        const e = EST_CO[c.estado] || [c.estado, 'none', 'pend'];
+        const e = estadoCompra(c) || [c.estado, 'none', 'pend'];
         const v = valFn(c), f = c.fechaCompra || c.fechaPedido || '', bods = bodegasRealesCompra(c).join(', ') || bodegasCompra(c).join(', ') || 'No va a bodega';
         return {
           titulo: c.que,
@@ -1265,7 +1293,7 @@
       const mias = tareas().filter(esMia);
       h += `<div class="section-label">Te toca a ti (${mias.length})</div>`;
       h += mias.length ? `<div class="list">${mias.map(tarjeta).join('')}</div>` : '<p class="meta">Nada por autorizar. Las compras de más de ' + esH(cop(App.montoGerente())) + ' y las que pida la Coordinadora te llegan aquí y al teléfono.</p>';
-      h += `<div class="card"><b>Compras que decides tú</b><span class="meta">Las de más de ${esH(cop(App.montoGerente()))} (la Coordinadora las autoriza antes y te las pasa) y las que pide la Coordinadora. Lo que pides tú nace autorizado. También puedes decidir cualquier pedido sin esperar.</span>
+      h += `<div class="card"><b>Compras que decides tú</b><span class="meta">Las de más de ${esH(cop(App.montoGerente()))} (la Coordinadora las autoriza antes y te las pasa) y las que pide la Coordinadora. Si el proyecto tiene coordinador, primero debe confirmar la cotización. Para los demás destinos puedes decidir directamente y tus compras nacen autorizadas.</span>
         ${persona().real ? `<div class="row">${boton('monto', 'Cambiar el monto', 'lapiz', '', 'small')}</div>` : '<span class="meta">El monto lo cambia el Gerente general con su cuenta propia (la persona de prueba no puede).</span>'}</div>`;
     } else if (esGerente()) {
       h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autoriza el Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves el resumen del mes; si necesitas el detalle, consúltalo con la Jefe.</span></div>`;
@@ -1556,7 +1584,7 @@
     const item = (tono, icono, titulo, detalle, datos) => `<button type="button" class="card tarea st-${tono}"${datos}><div class="tarea-cab"><span class="ico t-${tono}" aria-hidden="true">${window.ico(icono)}</span><div class="tarea-t"><b>${esH(titulo)}</b><span class="meta">${esH(detalle)}</span></div></div></button>`;
     const suma = l => l.reduce((x, c) => x + num(c.valorAprox), 0);
     const ago = articulos().filter(a => estadoArt(a) === 'agotado'), baj = articulos().filter(a => estadoArt(a) === 'bajo');
-    const pedJefe = d.compras.filter(c => c.estado === 'pedido' && autorizadorDe(c) === 'coordina'), esperaG = d.compras.filter(c => (c.estado === 'por-gerente') || (c.estado === 'pedido' && autorizadorDe(c) === 'gerente'));
+    const pedJefe = d.compras.filter(c => c.estado === 'pedido' && !porCotizar(c) && autorizadorDe(c) === 'coordina'), esperaG = d.compras.filter(c => (c.estado === 'por-gerente') || (c.estado === 'pedido' && !porCotizar(c) && autorizadorDe(c) === 'gerente'));
     const falta = d.compras.filter(c => c.estado === 'autorizado'), llegar = d.compras.filter(c => c.estado === 'comprado');
     const sinAut = d.compras.filter(c => c.estado === 'sin-autorizar' && !c.revisada), demas = d.compras.filter(c => sobrecosto(c));
     const viejos = d.solicitudes.filter(s => s.estado === 'pendiente' && Date.now() - Date.parse(s.fecha) > 2 * 86400000);
@@ -1604,7 +1632,7 @@
     const gasto = pagado + autorizado + entregado;
     const pendientes = pedidos.filter(s => s.estado === 'pendiente').map(s => 'Entregar · ' + s.articulo)
       .concat(compras.filter(c => ABIERTA.includes(c.estado) || (c.estado === 'sin-autorizar' && !c.revisada))
-        .map(c => EST_CO[c.estado][0] + ' · ' + c.que));
+        .map(c => estadoCompra(c)[0] + ' · ' + c.que));
     return { pedidos, compras, salidas, pagado, autorizado, entregado, gasto, pendientes };
   }
   function presupuestoProyecto(p, b) {
@@ -1616,10 +1644,11 @@
       <div class="proy-barra" aria-hidden="true"><span class="${pct >= 100 ? 'proy-rojo' : pct >= 80 ? 'proy-ambar' : ''}" style="width:${Math.min(100, pct)}%"></span></div>
       ${aviso}`;
   }
-  function htmlProyectos() {
-    const q = sinTildes($('qInventario').value);
+  function htmlProyectos(resumen = false) {
+    const orden = { campo: 0, activo: 1, cerrado: 2 };
+    const q = resumen ? '' : sinTildes($('qInventario').value);
     const lista = proyectos().filter(p => sinTildes([rotulo(p), p.coordinadorNombre, p.coordinadorCorreo].join(' ')).includes(q))
-      .sort((a, b) => Number(a.estado === 'cerrado') - Number(b.estado === 'cerrado') || a.nombre.localeCompare(b.nombre, 'es'));
+      .sort((a, b) => orden[a.estado] - orden[b.estado] || a.codigo.localeCompare(b.codigo, 'es'));
     const cab = `<div class="proy-linea"><strong>Proyectos (${lista.length})</strong>${puedeEditarProyecto() ? boton('nuevoproy', 'Nuevo proyecto', 'mas', '', 'primary') : ''}</div>`;
     if (!lista.length) return cab + UI.vacio('archivo', q ? 'Ningún proyecto coincide' : 'Aún no hay proyectos', q ? 'Busca por código, nombre o coordinador.' : 'Aquí verás el gasto de cada proyecto.');
     return cab + lista.map(p => {
@@ -1634,13 +1663,13 @@
   }
   function verProyecto(p) {
     const b = balanceProyecto(p), { cop, fechaCorta } = A();
-    const bloque = (titulo, filas, vacio) => `<details class="proy-bloque"><summary>${esH(titulo)} (${filas.length})</summary>
+    const bloque = (titulo, filas, vacio) => `<details class="proy-bloque grupo-eq"><summary>${esH(titulo)} (${filas.length})</summary>
       ${filas.length ? filas.map(f => `<div>${esH(f)}</div>`).join('') : `<p class="meta">${esH(vacio)}</p>`}</details>`;
     const ordenar = (a, b) => String(b.fecha || b.fechaPedido || b.fechaCompra).localeCompare(String(a.fecha || a.fechaPedido || a.fechaCompra));
     const compra = c => {
       const pago = HECHAS.includes(c.estado) ? cop(c.valorReal) + ' pagados'
         : cop(c.valorAprox) + (c.estado === 'autorizado' ? ' autorizados sin pagar' : ' solicitados, fuera del gasto');
-      return `${fechaCorta(c.fechaCompra || c.fechaPedido)} · ${c.que} · ${pago} · ${EST_CO[c.estado][0]}`;
+      return `${fechaCorta(c.fechaCompra || c.fechaPedido)} · ${c.que} · ${pago} · ${estadoCompra(c)[0]}`;
     };
     abrirAccion({ titulo: rotulo(p), sub: [p.sede, p.cliente].filter(Boolean).join(' · '),
       campos: `<div class="proy-ficha"><div class="proy-linea">${estadoProyecto(p)}<span>${esH(fechaCorta(p.inicio))} al ${esH(fechaCorta(p.fin))}</span></div>
@@ -1678,8 +1707,8 @@
     const perfiles = new Map();
     const agregar = x => { if (x.correo && x.nombre && x.activo !== false) perfiles.set(x.correo, x.nombre); };
     proyectos().forEach(x => agregar({ correo: x.coordinadorCorreo, nombre: x.coordinadorNombre }));
-    agregar(persona());
-    (persona().prueba ? window.DEMO.PERSONAS : D().usuarios).forEach(agregar);
+    (persona().prueba ? window.DEMO.PERSONAS : D().usuarios).filter(x =>
+      (x.permisos?.inventario || window.DEMO.rolDe(x.rol)?.permisos.inventario) === 'proyecto').forEach(agregar);
     const opciones = Array.from(perfiles, ([k, t]) => ({ k, t: t + ' · ' + k })).sort((a, b) => a.t.localeCompare(b.t, 'es'));
     const fecha = (id, label, f) => `<div class="field"><label for="${id}">${label}</label><input type="date" id="${id}" value="${esH(f)}"></div>`;
     abrirAccion({ titulo: p ? 'Editar proyecto' : 'Nuevo proyecto', sub: p ? rotulo(p) : 'El código queda fijo cuando guardas.',
@@ -1745,7 +1774,15 @@
   const entero = id => { const v = valor(id); return /^-?\d+$/.test(v) ? Number(v) : NaN; };
   function fallar(msg, id) { const e = $('acErr'); e.textContent = msg; e.hidden = false; window.UI.marcarInvalido(id ? $(id) : null, 'acErr'); if (id && $(id)) $(id).focus(); return false; }
   /** Aviso en la campana de un rol; después de guardar también va al teléfono de quien tenga ese rol. No se avisa a uno mismo. */
+  function avisarProyecto(c, titulo, texto) {
+    const paraCorreo = responsable(c);
+    if (!paraCorreo) return null;
+    const aviso = { paraCorreo, titulo, texto: recorta(c.proyectoId + ' · ' + texto, 780) };
+    pushPendientes.push(aviso);
+    return ['set', 'avisos', window.nube.idNuevo('av'), { ...aviso, en: ahora(), modulo: 'inventario', leido: {}, deUid: window.nube.uid() }];
+  }
   function aviso(para, titulo, txt, aOtros, sede) {
+    if (para === 'coordproyecto') return null; // jamás enviar a todos los proyectos
     if (!para || (!aOtros && persona() && para === persona().rol)) return null;
     const s = BODEGAS.includes(sede) ? sede : '';
     pushPendientes.push(s ? { para, titulo, texto: txt, sede: s } : { para, titulo, texto: txt });
@@ -1780,33 +1817,38 @@
 
   /** «Hay» o «No hay» de un artículo: lo único que ve quien solo pide material (sin cantidad, costo, mínimo ni máximo). */
   const dispDe = (a, hay) => ({ nombre: String(a.nombre || ''), categoria: String(a.categoria || ''), unidad: String(a.unidad || ''), bodega: bodegaDe(a), codigo: String(a.codigo || ''), hay: hay == null ? num(a.cantidad) > 0 : hay });
-  /** A cada escritura que toca un artículo (lo crea, cambia su cantidad o sus datos de pantalla, o lo borra) le suma su disponibilidad, para que se guarden juntas.
+  /** Al crear, editar o borrar un artículo, prepara las dos vistas que leen quienes piden material.
       La cantidad final sale del propio dato, del saldo del movimiento que va en el mismo lote (la cantidad se cambia con un incremento) o, si no cambia, de lo que hay hoy. */
   function conDisponibilidad(lista) {
     const movs = new Map(lista.filter(o => o[1] === 'movimientos').map(o => [o[2], o[3]])), vistas = new Set(), extra = [];
     lista.forEach(([t, col, id, datos]) => {
       if (col !== 'articulos' || vistas.has(id)) return;
-      if (t === 'borrar') { vistas.add(id); extra.push(['borrar', 'disponibilidad', id]); return; }
-      if (t !== 'set' && !['cantidad', 'nombre', 'categoria', 'unidad', 'codigo', 'bodega'].some(k => datos && k in datos)) return;   // solo cambió el costo o la fecha del conteo: «hay» sigue igual
+      if (t === 'borrar') { vistas.add(id); extra.push(['borrar', 'disponibilidad', id], ['borrar', 'existenciasProyecto', id]); return; }
+      if (t !== 'set' && !['cantidad', 'nombre', 'categoria', 'unidad', 'codigo', 'bodega'].some(k => datos && k in datos)) return;
       vistas.add(id);
       const act = artPorId(id) || {}, d = Object.assign({}, act, datos || {});
       const cant = datos && typeof datos.cantidad === 'number' ? datos.cantidad : datos && datos.ultimoMov && movs.has(datos.ultimoMov) ? num(movs.get(datos.ultimoMov).saldo) : num(act.cantidad);
-      extra.push(['set', 'disponibilidad', id, dispDe(d, cant > 0)]);
+      const disp = dispDe(d, cant > 0);
+      extra.push(['set', 'disponibilidad', id, disp], ['set', 'existenciasProyecto', id, { ...disp, cantidad: cant }]);
     });
     return lista.concat(extra);
   }
   /** Parte las escrituras en lotes de máximo `max` artículos con movimiento (cada actualización de artículo va con su movimiento).
       Así Firebase no se pasa de su límite de lecturas al revisar las reglas de cada lote. */
   function partirLotes(lista, max) {
-    const movs = new Map(lista.filter(o => o[1] === 'movimientos').map(o => [o[2], o])), disps = new Map(lista.filter(o => o[1] === 'disponibilidad').map(o => [o[2], o]));
+    const porId = col => new Map(lista.filter(o => o[1] === col).map(o => [o[2], o]));
+    const movs = porId('movimientos'), disps = porId('disponibilidad'), existencias = porId('existenciasProyecto');
     const usados = new Set(), grupos = [];
-    // Cada artículo va con su movimiento y con su disponibilidad (la regla de la disponibilidad mira el artículo ya guardado). Cada una gasta lecturas de las reglas, así que cuenta como «pesado».
+    // Las reglas revisan el artículo, su movimiento y sus dos vistas en el mismo lote.
     lista.forEach(o => {
       if (usados.has(o)) return;
-      const esArt = o[1] === 'articulos', m = esArt && o[3] && o[3].ultimoMov ? movs.get(o[3].ultimoMov) : null, dp = esArt ? disps.get(o[2]) : null, ops = [o];
-      if (m) { usados.add(m); ops.push(m); }
-      if (dp) { usados.add(dp); ops.push(dp); }
-      grupos.push({ ops, pesado: !!m || !!dp || o[1] === 'movimientos' || o[1] === 'disponibilidad' });
+      const ops = [o];
+      if (o[1] === 'articulos') {
+        const acompanantes = [movs.get(o[3]?.ultimoMov), disps.get(o[2]), existencias.get(o[2])].filter(Boolean);
+        acompanantes.forEach(x => usados.add(x));
+        ops.push(...acompanantes);
+      }
+      grupos.push({ ops, pesado: ops.length > 1 || ['movimientos', 'disponibilidad', 'existenciasProyecto'].includes(o[1]) });
     });
     const lotes = []; let cur = [], pesados = 0;
     grupos.forEach(g => {
@@ -1833,7 +1875,7 @@
     if (guardando || !accion || !accion.ops) return;
     $('acErr').hidden = true;
     if (preparando) return fallar('Espera un momento: todavía se está preparando una foto.');
-    if ($('acProy') && !datosProyecto('acProy')) return fallar('Este proyecto se cerró. Escoge otro destino.', 'acProy');
+    if ($('acProy') && !datosProyecto('acProy')) return fallar(esProyecto() ? 'Escoge uno de tus proyectos abiertos.' : 'Este proyecto se cerró. Escoge otro destino.', 'acProy');
     pushPendientes = []; vistos = {};
     const act = accion, ops = act.ops();
     if (!ops) return;
@@ -1856,7 +1898,7 @@
   // Manda las notificaciones al teléfono (si hay teléfonos con avisos activados para ese rol). Nunca frena la app.
   function notificar(envios) {
     if (!window.Push || !envios.length) return;
-    envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { titulo: e.titulo, texto: e.texto, url: './#inventario', etiqueta: window.Push.etiqueta('inventario', e.titulo, e.texto), sede: e.sede })).catch(() => {}));
+    envios.forEach(e => Promise.resolve(window.Push.enviar(e.para, { paraCorreo: e.paraCorreo, titulo: e.titulo, texto: e.texto, url: './#inventario', etiqueta: window.Push.etiqueta('inventario', e.titulo, e.texto), sede: e.sede })).catch(() => {}));
   }
 
   /* ---------- acciones: compras ---------- */
@@ -1895,7 +1937,7 @@
         `<div id="acExtra"></div><div class="row"><button class="btn small ghost" type="button" data-accion="masLinea">${window.ico('mas')}Agregar otro artículo a esta compra</button></div>` +
         campoProv('acProvSug', 'A quién se le va a comprar (opcional)', a ? a.proveedor : '', 'Ej: Ferretería El Faro', 80) +
         campoTxt('acPara', 'Para qué', a ? 'Reponer la bodega' : '', 'Ej: para la cuadrilla de campo', 140) +
-        elegirProyecto('acProy', origen) +
+        elegirProyecto('acProy', origen) + '<p class="meta">Si el proyecto tiene coordinador, Compras cotiza y el proyecto confirma antes de autorizar.</p>' +
         `<div class="field"><span class="lbl">Cotizaciones (opcional, hasta 3 fotos)</span><label class="btn foto-btn"><span data-ico="camara"></span><span id="acCotTxt">Adjuntar fotos de cotizaciones</span><input id="acCot" class="archivo-oculto" type="file" accept="image/*" multiple></label><div id="acCotVer" class="cot-mini"></div></div>`,
       primario: hagoCompras() ? 'Enviar para autorizar' : 'Pedir la compra', icono: 'enviar',
       listo: general ? `Listo: compra autorizada. Le llegó el aviso a ${nombreRol('compras')} para comprarla.` : hagoCompras() ? `Listo: le llegó el aviso a ${quienAut}. Cuando la autorice, haces la compra y la registras.` : `Listo: compra pedida. Le llegó el aviso a ${quienAut} para autorizarla.`,
@@ -1932,15 +1974,20 @@
         if (abierta) return fallar(`Ya hay una compra en curso de ${abierta.que}. Revísala en Compras.`, 'acArt');
         const unico = lineas.length === 1, total = lineas.reduce((x, l) => x + l.valor, 0);
         const { proyectoId, proyecto } = datosProyecto('acProy', origen), resumenTxt = unico ? valor('acQue') : `${valor('acQue')} y ${lineas.length - 1} más`;
+        const requiere = !!responsable({ proyectoId });
+        if (requiere) accion.listo = 'Compra pedida. Compras debe cotizarla para que el proyecto confirme.';
         const doc = Object.assign({ que: resumenTxt, cantidad: unico ? n : lineas.reduce((x, l) => x + l.cantidad, 0), unidad: unico ? valor('acUni') : 'artículos', categoria: valor('acCat'), valorAprox: total,
           paraQue: valor('acPara') + (proyecto ? ` (${proyecto})` : ''), proyectoId, proyecto, proveedorSug: valor('acProvSug'), lineas, cotizaciones: cotizaciones.slice(),
-          pide: persona().nombre, pideRol: persona().rol, autoriza: general ? persona().nombre : '', autorizaJefe: '', estado: general ? 'autorizado' : 'pedido', proveedor: '', valorReal: 0, fechaPedido: A().hoyISO(), fechaCompra: '', entregadoA: '', motivoRechazo: '',
+          pide: persona().nombre, pideRol: persona().rol, autoriza: general && !requiere ? persona().nombre : '', autorizaJefe: '', estado: general && !requiere ? 'autorizado' : 'pedido', proveedor: '', valorReal: 0, fechaPedido: A().hoyISO(), fechaCompra: '', entregadoA: '', motivoRechazo: '',
           articuloId: unico && art ? art.id : '', factura: '', revisada: false }, misMarcas());
         if (solId) doc.solicitudId = solId;
+        // Lo que pide el Gerente general nace autorizado; en un proyecto queda autorizado cuando el coordinador confirma la cotización.
+        if (general && requiere) doc.pideGeneral = true;
         doc.historial = [{ fecha: ahora(), texto: solId ? 'Pidió la compra para un pedido de material' : 'Pidió la compra', por: persona().nombre }];
-        if (general) { doc.autorizaCorreo = window.nube.correo(); doc.historial.push({ fecha: ahora(), texto: 'Autorizó la compra (Gerente general: lo que pide no necesita autorización)', por: persona().nombre }); }
+        if (general && !requiere) { doc.autorizaCorreo = window.nube.correo(); doc.historial.push({ fecha: ahora(), texto: 'Autorizó la compra (Gerente general: lo que pide no necesita autorización)', por: persona().nombre }); }
         return [['set', 'compras', window.nube.idNuevo('co'), doc],
-          general ? aviso('compras', 'Compra autorizada: hay que comprar', `${persona().nombre} autorizó comprar ${resumenTxt} por ${A().cop(total)}.`)
+          requiere ? aviso('compras', 'Compra por cotizar', proyecto + ' · ' + resumenTxt, true)
+            : general ? aviso('compras', 'Compra autorizada: hay que comprar', `${persona().nombre} autorizó comprar ${resumenTxt} por ${A().cop(total)}.`)
             : aviso(ROL_DE[aut], 'Compra por autorizar', `${persona().nombre} pide comprar ${resumenTxt} por ${A().cop(total)}.`)];
       }
     });
@@ -1965,6 +2012,9 @@
       if (!valor('acPara')) $('acPara').value = 'Reponer la bodega';
       if (!valor('acProvSug')) $('acProvSug').value = x.proveedor || '';
     }
+    prepararCotizaciones();
+  }
+  function prepararCotizaciones() {
     $('acCot').addEventListener('change', async e => {
       const fs = [...(e.target.files || [])].slice(0, 3); e.target.value = ''; if (!fs.length) return;
       $('acCotTxt').textContent = 'Preparando las fotos…';
@@ -2022,7 +2072,7 @@
     }).join('');
     const cots = Array.isArray(c.cotizaciones) ? c.cotizaciones.filter(x => /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(typeof x === 'string' ? x : '')) : [];
     const tabla = `<table class="lineas-tabla"><thead><tr><th>Qué</th><th>Cantidad</th><th>Cada uno</th><th>Total</th></tr></thead><tbody>${filas}</tbody>
-      <tfoot><tr><td colspan="3"><b>Total aprox.</b></td><td><b>${esH(cop(c.valorAprox))}</b></td></tr></tfoot></table>`;
+      <tfoot><tr><td colspan="3"><b>Total aprox.</b></td><td><b>${esH(cop(totalLineas(c)))}</b></td></tr></tfoot></table>`;
     return `${tablaPropia || tabla}
       <dl class="datos"><dt>Pidió</dt><dd>${esH(c.pide)}${c.fechaPedido ? ' el ' + esH(App.fechaCorta(c.fechaPedido)) : ''}</dd><dt>Para qué</dt><dd>${esH(c.paraQue)}</dd>
         ${c.proveedorSug ? `<dt>A quién se le compra</dt><dd>${esH(c.proveedorSug)}</dd>` : ''}
@@ -2093,6 +2143,91 @@
     return true;
   }
 
+  const totalLineas = c => lineasDe(c).reduce((s, l) => s + Number(l.valor), 0);
+  const cuadra = c => Number.isSafeInteger(c.valorAprox) && totalLineas(c) === c.valorAprox;
+  const puedeCotizar = c => hagoCompras() && responsable(c) && ['pedido', 'por-gerente', 'autorizado'].includes(c.estado);
+  const sigueIgual = c => {
+    const actual = D().compras.find(x => x.id === c.id);
+    return actual && actual.estado === c.estado && historial(actual).length === historial(c).length;
+  };
+  function cotizar(c) {
+    if (!puedeCotizar(c)) return;
+    const lineas = lineasDe(c);
+    cotizaciones = Array.isArray(c.cotizaciones) ? c.cotizaciones.slice() : [];
+    abrirAccion({
+      titulo: porCotizar(c) ? 'Cotizar' : 'Recotizar', sub: nombreProyecto(c),
+      campos: (c.motivoDevolucion ? `<p class="err-txt">Devolución del proyecto · ${esH(c.motivoDevolucion)}</p>` : '') +
+        campoProv('cotProv', 'Proveedor', c.proveedorSug, 'Escribe o escoge el proveedor', 80) +
+        lineas.map((l, i) => `<div class="linea-extra">
+          ${l.articuloId ? campoSel('cotArt' + i, 'Artículo de bodega', opsArt(''), l.articuloId) : campoTxt('cotQue' + i, 'Artículo', l.que, '', 100)}
+          ${campoNum('cotValor' + i, 'Valor total en pesos · ' + esH(cantTxt(l.cantidad, l.unidad)), l.valor, 1)}</div>`).join('') +
+        '<p><b id="cotTotal"></b></p><div class="field"><label class="btn foto-btn"><span data-ico="camara"></span><span id="acCotTxt">Adjuntar o cambiar cotizaciones (hasta 3 fotos)</span><input id="acCot" class="archivo-oculto" type="file" accept="image/*" multiple></label><div id="acCotVer" class="cot-mini"></div></div>',
+      primario: 'Guardar cotización', icono: 'enviar', listo: 'Cotización guardada.',
+      ops: () => {
+        if (!puedeCotizar(c) || !sigueIgual(c)) return fallar('La compra cambió. Vuelve a abrirla.');
+        const proveedorSug = valor('cotProv');
+        if (proveedorSug.length < 2) return fallar('Escribe el proveedor.', 'cotProv');
+        const nuevas = lineas.map((l, i) => {
+          const a = l.articuloId && artPorId(valor('cotArt' + i));
+          const articulo = l.articuloId ? a && a.id !== l.articuloId
+            ? { que: a.nombre, articuloId: a.id, unidad: a.unidad, categoria: a.categoria, bodega: bodegaDe(a) } : {}
+            : { que: valor('cotQue' + i) };
+          return { ...l, ...articulo, valor: entero('cotValor' + i) };
+        });
+        const total = totalLineas({ lineas: nuevas });
+        if (!Number.isSafeInteger(total) || nuevas.some(l => !l.que || !(l.valor > 0))) return fallar('Revisa el artículo y su valor en pesos en cada línea.');
+        if (nuevas.some((l, i) => l.articuloId && nuevas.findIndex(x => x.articuloId === l.articuloId) !== i)) return fallar('Hay un artículo repetido.');
+        const cambio = nuevas.some((l, i) => l.que !== lineas[i].que || l.articuloId !== lineas[i].articuloId);
+        const confirmar = !c.lineas?.length || cambio || c.confirmaCorreo !== responsable(c) || !(c.totalConfirmado > 0) || total * 10 > c.totalConfirmado * 11;
+        const escalar = c.estado === 'autorizado' && total > A().montoGerente() && c.valorAprox <= A().montoGerente();
+        const primero = nuevas[0], que = primero.que + (nuevas.length > 1 ? ' y ' + (nuevas.length - 1) + ' más' : '');
+        const cambios = { estado: confirmar ? 'por-proyecto' : escalar ? 'pedido' : c.estado,
+          que, articuloId: nuevas.length === 1 ? primero.articuloId || '' : '', unidad: nuevas.length === 1 ? primero.unidad : c.unidad,
+          categoria: primero.categoria || c.categoria, lineas: nuevas, valorAprox: total, proveedorSug, cotizaciones: cotizaciones.slice(),
+          motivoDevolucion: '', historial: paso(c, 'Cotizó ' + que + ' en ' + proveedorSug + ' por ' + A().cop(total)) };
+        if (confirmar || escalar) Object.assign(cambios, { autoriza: '', autorizaJefe: '', autorizaCorreo: '' });
+        if (confirmar) Object.assign(cambios, { confirmaCorreo: '', fechaConfirmacion: '', totalConfirmado: 0 });
+        accion.listo = confirmar ? 'Cotización enviada al proyecto para confirmar.' : 'Cotización actualizada.';
+        return [['mezclar', 'compras', c.id, cambios], confirmar ? avisarProyecto(c, 'Por confirmar del proyecto', que + ' · ' + A().cop(total))
+          : escalar ? aviso('coordcompras', 'Compra por autorizar', que) : null];
+      }
+    });
+    const actualizar = () => {
+      $('cotTotal').textContent = 'Total · ' + A().cop(lineas.reduce((s, l, i) => s + num(entero('cotValor' + i)), 0));
+    };
+    $('acCampos').oninput = actualizar;
+    actualizar();
+    prepararCotizaciones();
+    $('acCotVer').innerHTML = cotizaciones.filter(x => /^data:image\/jpeg;base64,/.test(x)).map((x, i) => `<img src="${esH(x)}" alt="Cotización ${i + 1}">`).join('');
+  }
+  function revisarCotizacion(c, devolver = false) {
+    const p = porCodigo(c.proyectoId), b = balanceProyecto(p), total = totalLineas(c);
+    const saldo = p.presupuesto - b.gasto - total;
+    abrirAccion({
+      titulo: devolver ? 'Devolver cotización' : 'Por confirmar del proyecto', sub: rotulo(p),
+      campos: detalleCompra(c) + '<div class="section-label">Gasto vs presupuesto</div>' + presupuestoProyecto(p, b) +
+        (p.presupuesto ? `<p><b>${saldo < 0 ? 'Te pasarías por ' : 'Te quedarían '}${A().cop(Math.abs(saldo))}</b> con esta compra.</p>` : '') +
+        (devolver ? campoTxt('cotMotivo', 'Motivo de la devolución', '', 'Qué debe revisar Compras', 200) : ''),
+      primario: devolver ? 'Devolver a Compras' : 'Confirmar', secundario: devolver ? '' : 'Devolver',
+      alSecundario: () => revisarCotizacion(c, true),
+      listo: devolver ? 'Cotización devuelta a Compras.' : c.pideGeneral ? 'Cotización confirmada. Queda autorizada: la pidió el Gerente general.' : 'Cotización confirmada. Falta la autorización.',
+      ops: () => {
+        if (!porConfirmar(c) || !sigueIgual(c)) return fallar('La compra cambió. Vuelve a abrirla.');
+        const motivo = valor('cotMotivo');
+        if (devolver && !motivo) return fallar('Escribe qué debe revisar Compras.', 'cotMotivo');
+        if (!devolver && !cuadra(c)) return fallar('El total no coincide con las líneas. Devuelve la cotización a Compras.');
+        const gen = !devolver && c.pideGeneral === true;
+        const texto = devolver ? 'Devolvió la cotización · ' + motivo : 'Confirmó la cotización por ' + A().cop(total) + (gen ? '. Queda autorizada: la pidió el Gerente general' : '');
+        const dato = devolver ? { motivoDevolucion: motivo } : { confirmaCorreo: window.nube.correo(), fechaConfirmacion: ahora(), totalConfirmado: total };
+        if (gen) Object.assign(dato, { autoriza: c.pide || '', autorizaCorreo: c.pideCorreo || '' });
+        return [['mezclar', 'compras', c.id, { estado: gen ? 'autorizado' : 'pedido', ...dato, historial: paso(c, texto) }],
+          aviso('compras', devolver ? 'Cotización devuelta' : gen ? 'Compra autorizada: hay que comprar' : 'Cotización confirmada', c.que + ' · ' + texto),
+          devolver ? null : gen ? aviso('gerente', 'Tu compra quedó autorizada', `${persona().nombre} confirmó ${c.que} por ${A().cop(total)}.`, true)
+            : aviso(ROL_DE[autorizadorDe(c)], 'Compra por autorizar', c.que + ' · ' + A().cop(total))];
+      }
+    });
+  }
+
   function autorizar(c) {
     const App = A(), monto = App.montoGerente(), segundo = c.estado === 'por-gerente';
     // La Coordinadora pasa al Gerente general lo que vale MÁS del monto (lo que pidió ella siempre lo decide el Gerente general, y él decide directo).
@@ -2104,6 +2239,7 @@
       listo: pasaAlGerente ? 'Listo: autorizada. Le llegó el aviso al Gerente general para el segundo paso.' : `Listo: compra autorizada. Le llegó el aviso a ${nombreRol('compras')} para comprarla.`,
       ops: () => {
         if (esMiaLaCompra(c)) return fallar('No puedes autorizar una compra que pediste tú.');
+        if (!cuadra(c)) return fallar('El total no coincide con las líneas. Pide a Compras que revise la cotización.');
         if (!puedoDecidir(c)) return fallar(`Esta compra la autoriza ${nombreRol(autorizadorDe(c))}.`);
         if (pasaAlGerente) {
           return [['mezclar', 'compras', c.id, { estado: 'por-gerente', autorizaJefe: persona().nombre, autorizaCorreo: window.nube.correo(), historial: paso(c, `Autorizó y la pasó al Gerente general (vale ${App.cop(c.valorAprox)}, más de ${App.cop(monto)} decide él)`) }],
@@ -2175,14 +2311,18 @@
           return [...opsProv, ['set', 'compras', window.nube.idNuevo('co'), { ...datosProyecto('acProy'), que: valor('acQue'), cantidad: entero('acCant'), unidad: valor('acUni'), categoria: valor('acCat'), valorAprox: v, paraQue: valor('acPara') || 'Sin dato',
             pide: valor('acQuien'), pideRol: persona().rol, autoriza: '', estado: 'sin-autorizar', proveedor: provNom, proveedorId: provId, valorReal: v, fechaPedido: A().hoyISO(), fechaCompra: A().hoyISO(), entregadoA: '', motivoRechazo: '', articuloId: '',
             factura: fotoFactura, ...window.UI.datosFoto(fotoFacturaInfo), revisada: false, historial: [{ fecha: ahora(), texto: `Registró una compra de ${valor('acQuien')} hecha sin autorización en ${provNom}`, por: persona().nombre }], ...misMarcas() }],
+            avisarProyecto(datosProyecto('acProy'), 'Compra sin autorización', valor('acQue') + ' · ' + A().cop(v)),
             aviso('coordcompras', 'Compra sin autorización', `${valor('acQuien')} compró ${valor('acQue')} en ${provNom} (${A().cop(v)}) sin autorización.`),
             aviso('compras', 'Compra sin autorización', `${valor('acQuien')} compró ${valor('acQue')} (${A().cop(v)}) sin autorización.`)];
         }
+        if (responsable(c) && (!c.confirmaCorreo || v * 10 > c.totalConfirmado * 11))
+          return fallar('El proyecto debe confirmar el nuevo valor. Abre el detalle de la compra y toca «Recotizar».', 'acValor');
         const tope = num(c.valorAprox) > 0 ? num(c.valorAprox) * 1.5 : A().montoGerente();
         if (v > tope) return fallar(`Eso pasa mucho de lo autorizado (${A().cop(c.valorAprox)}; lo más que se puede pagar son ${A().cop(Math.round(tope))}). Pide una autorización nueva.`, 'acValor');
         // Más del 10 % sobre lo autorizado: queda dicho en el historial y le avisa a la Coordinadora (y al Gerente general si él la había autorizado).
         const sobre = num(c.valorAprox) > 0 && v > num(c.valorAprox) * 1.1, pct = Math.round((v / Math.max(1, num(c.valorAprox)) - 1) * 100);
         return [...opsProv, ['mezclar', 'compras', c.id, { estado: 'comprado', proveedor: provNom, proveedorId: provId, valorReal: v, fechaCompra: A().hoyISO(), factura: fotoFactura || c.factura || '', ...(fotoFactura ? window.UI.datosFoto(fotoFacturaInfo) : {}), compradaPorCorreo: persona().correo, historial: paso(c, `Compró en ${provNom} por ${A().cop(v)}${sobre ? ` (${pct} % más de lo autorizado)` : ''}`) }],
+          avisarProyecto(c, 'Ya se compró', c.que + ' · ' + A().cop(v)),
           aviso('asistente', 'Compra en camino: hay que recibirla', `${persona().nombre} compró ${cantTxt(c.cantidad, c.unidad)} de ${c.que} en ${provNom}. ${a || lineasDe(c).some(esNueva) ? 'Recíbela en bodega cuando llegue.' : `Cuando llegue, entrégala a ${c.pide}.`}`, false, sedeCompra(c)),
           c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Ya se compró', `Se compró ${c.que} en ${provNom}.`) : null,
           sobre ? aviso('coordcompras', 'Pagaron más de lo autorizado', `${c.que}: autorizado ${A().cop(c.valorAprox)}, pagado ${A().cop(v)} (${pct} % más).`) : null,
@@ -2302,7 +2442,7 @@
         const nota = [valor('acNota'), faltan.length ? 'Llegó menos: ' + faltan.join('; ') : '', ...creados, ...donde.map(o => `${o.que} llegó a ${o.dest} (se pidió para ${o.ped}): ${sinPunto(o.motivo)}`)].filter(Boolean).join('. ');
         const aBod = llegoA.length ? ` a ${llegoA.length > 1 ? 'las bodegas' : 'la bodega'} de ${llegoA.join(' y ')}` : '';
         return [['mezclar', 'compras', c.id, { estado: 'recibido', entregadoA: hayFuera ? valor('acQuien') : '', historial: paso(c, `Recibida${nota ? '. ' + nota : ''}`) }]].concat(ops,
-          [c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Llegó tu compra', recorta(`${c.que} ya llegó${aBod}.${creados.length ? ' ' + creados.map(x => sinPunto(x) + '.').join(' ') : ''}${donde.length ? ' ' + donde.map(o => `${o.que} se pidió para ${o.ped}: ${sinPunto(o.motivo)}.`).join(' ') : ''}`, 780)) : null],
+          [avisarProyecto(c, 'Compra recibida', c.que), c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Llegó tu compra', recorta(`${c.que} ya llegó${aBod}.${creados.length ? ' ' + creados.map(x => sinPunto(x) + '.').join(' ') : ''}${donde.length ? ' ' + donde.map(o => `${o.que} se pidió para ${o.ped}: ${sinPunto(o.motivo)}.`).join(' ') : ''}`, 780)) : null],
           faltan.length ? [aviso('coordcompras', 'Llegó menos de lo comprado', `${c.que}. ${faltan.join('; ')}.`), autorizoGerente(c) ? aviso('gerente', 'Llegó menos de lo comprado', `${c.que}. ${faltan.join('; ')}.`) : null] : []);
       }
     });
@@ -2332,6 +2472,7 @@
         if (!a) {
           if (!valor('acQuien')) return fallar('Escribe a quién se entregó.', 'acQuien');
           return [['mezclar', 'compras', c.id, { estado: 'recibido', entregadoA: valor('acQuien'), historial: paso(c, `Entregado a ${valor('acQuien')}${valor('acNota') ? '. ' + valor('acNota') : ''}`) }],
+            avisarProyecto(c, 'Compra recibida', c.que),
             aviso(c.pideRol, 'Llegó tu compra', `${c.que} ya llegó y se entregó a ${valor('acQuien')}.`)];
         }
         const act = (a.id && artPorId(a.id)) || a, n = entero('acCant'), dest = valor('acBodLlego') || ped, otra = dest !== ped, motivoBod = valor('acMotivoBod');
@@ -2349,6 +2490,7 @@
         return [
           ['mezclar', 'compras', c.id, { estado: 'recibido', historial: paso(c, `${nuevoCreado ? `Artículo nuevo creado en la bodega de ${dest}` : 'Recibido en bodega'}: ${cantTxt(n, a.unidad)}${otra ? `. Llegó a ${dest} (se pidió para ${ped}): ${sinPunto(motivoBod)}` : ''}${nota ? '. ' + nota : ''}`) }],
           ...r.ops,
+          avisarProyecto(c, 'Compra recibida', c.que),
           c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Llegó tu compra', recorta(`${c.que} ya está en la bodega de ${dest}${nuevoCreado ? ' (artículo nuevo creado)' : ''}${otra ? ` (se pidió para ${ped}). ${sinPunto(motivoBod)}.` : '.'}`, 780)) : null,
           n < num(c.cantidad) ? aviso('coordcompras', 'Llegó menos de lo comprado', `${c.que}: llegaron ${n} de ${num(c.cantidad)}.`) : null,
           n < num(c.cantidad) && autorizoGerente(c) ? aviso('gerente', 'Llegó menos de lo comprado', `${c.que}: llegaron ${n} de ${num(c.cantidad)}.`) : null
@@ -2376,8 +2518,10 @@
   }
 
   function verCompra(c) {
-    const App = A(), e = EST_CO[c.estado] || ['Sin estado', 'none'], sobre = sobrecosto(c);
+    if (porConfirmar(c)) return revisarCotizacion(c);
+    const App = A(), e = estadoCompra(c) || ['Sin estado', 'none'], sobre = sobrecosto(c);
     const botones = [];
+    if (puedeCotizar(c)) botones.push(boton('cotizar', porCotizar(c) ? 'Cotizar' : 'Recotizar', 'carrito', ` data-id="${esH(c.id)}"`, 'primary small'));
     if (puedoDecidir(c)) botones.push(boton('autorizar', 'Autorizar', 'check', ` data-id="${esH(c.id)}"`, 'primary small'), boton('rechazar', 'Rechazar', '', ` data-id="${esH(c.id)}"`, 'ghost small'));
     if (c.estado === 'autorizado' && puedoHacer('compras')) botones.push(boton('comprar', 'Registrar compra', 'carrito', ` data-id="${esH(c.id)}"`, 'primary small'));
     if (['autorizado', 'comprado', 'recibido'].includes(c.estado)) botones.push(boton('imprimirorden', 'Orden de compra (imprimir o PDF)', 'pdf', ` data-id="${esH(c.id)}"`, 'small'));
@@ -2505,6 +2649,7 @@
         return [
           ['mezclar', 'solicitudes', s.id, datosSol],
           ...mover(desde, -n, datosMov),
+          avisarProyecto(s, 'Pedido entregado', s.articulo + ' · ' + n),
           aviso(s.pideRol, 'Tu pedido está listo', otra
             ? `${persona().nombre} te entregó ${cantTxt(n, desde.unidad)} de ${desde.nombre}: salió de la bodega de ${bod} (pediste para ${ped}). ${sinPunto(motivoBod)}.`
             : `${persona().nombre} te entregó ${cantTxt(n, desde.unidad)} de ${desde.nombre} (bodega ${bod}).`, false, s.pideRol === 'asistente' ? bodegaSol(s) : '')
@@ -2531,6 +2676,7 @@
       ops: () => {
         if (!valor('acMotivo')) return fallar('Escribe el motivo.', 'acMotivo');
         return [['mezclar', 'solicitudes', s.id, { estado: 'rechazada', entregadaPor: persona().nombre, fechaEntrega: ahora(), motivo: valor('acMotivo') }],
+          avisarProyecto(s, 'Pedido no entregado', s.articulo + ' · ' + valor('acMotivo')),
           aviso(s.pideRol, 'Tu pedido no se entregó', `${s.articulo}: ${valor('acMotivo')}.`, false, s.pideRol === 'asistente' ? bodegaSol(s) : '')];
       }
     });
@@ -2791,9 +2937,9 @@
   }
   const repintarHist = a => { const x = $('artHist'); if (x) { x.innerHTML = htmlHistArt(a); } return true; };
   function verArticulo(a) {
-    if (a._hay) {   // quien solo pide: si hay o no hay, dónde está y el botón para pedirlo (sin cantidades, precio ni historial)
+    if (a._hay || esProyecto()) {   // quien solo pide: si hay o no hay, dónde está y el botón para pedirlo (sin cantidades, precio ni historial)
       abrirAccion({ titulo: a.nombre, sub: [a.categoria, 'Bodega ' + bodegaDe(a)].filter(Boolean).join(' · '),
-        campos: `<div class="row">${A().pill(a.hay ? 'Hay' : 'No hay', a.hay ? 's-disco' : 's-peligro', a.hay ? 'check' : 'aviso')}</div><dl class="datos">${a.codigo ? `<dt>Código</dt><dd><span class="serial-chip">${esH(a.codigo)}</span></dd>` : ''}<dt>Bodega</dt><dd>${esH(bodegaDe(a))}</dd></dl>
+        campos: `<div class="row">${A().pill(a._hay ? (a.hay ? 'Hay' : 'No hay') : textoHay(a), a.hay ? 's-disco' : 's-peligro', a.hay ? 'check' : 'aviso')}</div><dl class="datos">${a.codigo ? `<dt>Código</dt><dd><span class="serial-chip">${esH(a.codigo)}</span></dd>` : ''}<dt>Bodega</dt><dd>${esH(bodegaDe(a))}</dd></dl>
           ${puedoPedirMaterial() ? `<div class="tarea-pie">${boton('pedirmat', 'Pedir de este artículo', 'mas', ` data-id="${esH(a.id)}"`, 'primary small')}</div>` : ''}` });
       return;
     }
@@ -3284,6 +3430,7 @@
     // Si se sube otra vez el mismo archivo, las filas nuevas (sin ID) no vuelven a crear la misma compra: se compara con lo que ya pidió esta persona.
     revisar: x => {
       const v = x.v, k = c => [normNom(c.que), num(c.cantidad), String(c.unidad || ''), num(c.valorAprox != null ? c.valorAprox : c.valor)].join('|'), mia = [normNom(v.que), num(v.cantidad), String(v.unidad || ''), num(v.valor)].join('|');
+      if (esProyecto() && !vigentes().some(p => rotulo(p) === v.proyecto)) x.errores.push('Escoge un proyecto tuyo abierto.');
       const hace30 = Date.now() - 30 * 86400000;
       const ya = D().compras.find(c => esMio(c) && c.estado !== 'rechazado' && k(c) === mia && Date.parse(c.fechaPedido || c.fechaCompra || '') >= hace30);
       if (ya) x.errores.push(`Ya pediste esta misma compra el ${A().fechaCorta(ya.fechaPedido || ya.fechaCompra)} (mismo artículo, cantidad y valor). Si es otra, cambia algo; si es la misma, quita la fila.`);
@@ -3296,7 +3443,7 @@
       });
     },
     opsAgregar: x => {
-      const g = esGerenteGeneral(), v = x.v;
+      const v = x.v, g = esGerenteGeneral() && !vigentes().some(p => rotulo(p) === v.proyecto && p.coordinadorCorreo);
       const doc = Object.assign({ que: v.que, cantidad: v.cantidad, unidad: v.unidad, categoria: v.categoria, valorAprox: v.valor, paraQue: v.paraQue + (v.proyecto ? ` (${v.proyecto})` : ''), proyecto: v.proyecto, proyectoId: vigentes().find(p => rotulo(p) === v.proyecto)?.codigo || '', proveedorSug: v.provSug,
         lineas: [{ que: v.que, cantidad: v.cantidad, unidad: v.unidad, valor: v.valor, articuloId: '', bodega: '' }], cotizaciones: [], pide: persona().nombre, pideRol: persona().rol, autoriza: g ? persona().nombre : '', autorizaJefe: '', estado: g ? 'autorizado' : 'pedido',
         proveedor: '', valorReal: 0, fechaPedido: A().hoyISO(), fechaCompra: '', entregadoA: '', motivoRechazo: '', articuloId: '', factura: '', revisada: false }, misMarcas());
@@ -3306,7 +3453,11 @@
     },
     alGuardar: buenas => {
       pushPendientes = [];
-      return [esGerenteGeneral() ? aviso('compras', 'Compras autorizadas: hay que comprar', `${persona().nombre} autorizó ${buenas.length} ${buenas.length === 1 ? 'compra' : 'compras'} desde un Excel.`)
+      const cotizar = buenas.filter(x => vigentes().some(p => rotulo(p) === x.v.proyecto && p.coordinadorCorreo)).length;
+      const avisos = cotizar ? [aviso('compras', 'Compras por cotizar', persona().nombre + ' pidió cotizar ' + cotizar + ' desde Excel.', true)] : [];
+      buenas = buenas.slice(cotizar);
+      if (!buenas.length) return avisos;
+      return [...avisos, esGerenteGeneral() ? aviso('compras', 'Compras autorizadas: hay que comprar', `${persona().nombre} autorizó ${buenas.length} ${buenas.length === 1 ? 'compra' : 'compras'} desde un Excel.`)
         : aviso(ROL_DE[autorizadorDe({ pideRol: persona().rol, estado: 'pedido' })], 'Compras por autorizar', `${persona().nombre} pidió ${buenas.length} ${buenas.length === 1 ? 'compra' : 'compras'} desde un Excel.`)];
     },
     despues: () => notificar(pushPendientes.slice())
@@ -3402,6 +3553,7 @@
     const mapa = {
       nuevoproy: () => editarProyecto(null), verproy: () => proy && verProyecto(proy),
       editarproy: () => proy && editarProyecto(proy), cerrarproy: () => proy && cerrarProyecto(proy),
+      cotizar: () => c && cotizar(c),
       pedir: () => a && pedirCompra(a.id, Number(b.dataset.cant) || 0, null, b.dataset.sol || ''), pedirbajo: () => pedirBajo(), autorizar: () => c && autorizar(c), rechazar: () => c && rechazar(c),
       comprar: () => c && registrarCompra(c), imprimirorden: () => c && imprimirOrden(c), recibir: () => c && puedoRecibir(c) && recibir(c), revisada: () => c && marcarRevisada(c), vercompra: () => c && verCompra(c),
       entregar: () => s && entregar(s, b.dataset.desde || ''), versol: () => s && (verSolicitud(s), true), traer: () => a && esBodega() && (trasladar(a, b.dataset.dest, Number(b.dataset.cant) || 0), true), noentregar: () => s && noEntregar(s), sinaut: () => registrarCompra(null, true),

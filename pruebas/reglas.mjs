@@ -8,7 +8,7 @@ import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBa
 // Una persona de prueba por rol (del organigrama de la empresa). El rol va al principio del correo.
 const CORREOS = {
   admin: 'admin.andrea.rincon@example.com', gerente: 'gerente.oscar.munoz@example.com', jefe: 'jefe.carolina.castillo@example.com', equipos: 'equipos.fabian.barbosa@example.com', soporte: 'soporte.angel.ortiz@example.com',
-  compras: 'compras.fredy.torres@example.com', coordcompras: 'coordcompras.mauricio.giraldo@example.com', asistente: 'asistente.andres.beltran@example.com', carros: 'carros.wilson.munoz@example.com', conductor: 'conductor.oscar.farfan@example.com',
+  compras: 'compras.fredy.torres@example.com', coordproyecto: 'coordproyecto.sara@example.com', coordcompras: 'coordcompras.mauricio.giraldo@example.com', asistente: 'asistente.andres.beltran@example.com', carros: 'carros.wilson.munoz@example.com', conductor: 'conductor.oscar.farfan@example.com',
   logistica: 'logistica.elkin.bruno@example.com', profesional: 'profesional.margaret.pulido@example.com', administrativo: 'administrativo.paola.martinez@example.com',
   colaborador: 'colaborador.yuliana.murcia@example.com', financiero: 'financiero.adriana.patino@example.com', consulta: 'consulta.revisor.fiscal@example.com'
 };
@@ -20,6 +20,15 @@ async function prueba(nombre, fn) {
 }
 const sembrar = fn => env.withSecurityRulesDisabled(async c => fn(c.firestore()));
 const limpiar = () => env.clearFirestore();
+const lote = (db, escribir) => { const b = writeBatch(db); escribir(b); return b.commit(); };
+const existenciaDe = ({ cantidad, nombre = 'Guantes', categoria = 'EPP', unidad = 'pares', codigo = '', bodega = 'Riohacha' }) =>
+  ({ ...disponibleDe({ cantidad, nombre, categoria, unidad, codigo, bodega }), cantidad });
+const disponibleDe = ({ cantidad, nombre, categoria, unidad, codigo, bodega }) => ({ nombre, categoria, unidad, codigo, bodega, hay: cantidad > 0 });
+const ponerExistencia = (b, db, id, datos) => b.set(doc(db, 'existenciasProyecto', id), existenciaDe(datos));
+const crearArticulo = (db, id, datos) => lote(db, b => {
+  b.set(doc(db, 'articulos', id), datos);
+  ponerExistencia(b, db, id, { categoria: '', unidad: '', ...datos });
+});
 
 /** Persona de prueba (clave pública): se reconoce por el correo. */
 const prueba_ = rol => env.authenticatedContext('uid-' + rol, { email: CORREOS[rol], email_verified: true, firebase: { sign_in_provider: 'password' } }).firestore();
@@ -54,7 +63,7 @@ console.log('Bodega');
 await limpiar();
 await prueba('el Conductor no crea artículos', () => assertFails(setDoc(doc(prueba_('conductor'), 'articulos', 'ar-9'), { nombre: 'X', cantidad: 1 })));
 await prueba('Bodega no deja la cantidad en negativo', () => assertFails(setDoc(doc(prueba_('asistente'), 'articulos', 'ar-9'), { nombre: 'X', cantidad: -1 })));
-await prueba('Bodega crea un artículo con cantidad válida (empieza en 0; con más, trae su movimiento: ver paso 6)', () => assertSucceeds(setDoc(doc(prueba_('asistente'), 'articulos', 'ar-9'), { nombre: 'X', cantidad: 0, bodega: 'Riohacha' })));
+await prueba('Bodega crea un artículo con cantidad válida (empieza en 0; con más, trae su movimiento: ver paso 6)', () => assertSucceeds(crearArticulo(prueba_('asistente'), 'ar-9', { nombre: 'X', cantidad: 0, bodega: 'Riohacha' })));
 
 console.log('Compras');
 await limpiar();
@@ -131,7 +140,7 @@ await prueba('Bodega con «Equipos: solo ver» lee pero no cambia nada', async (
 await prueba('Bodega sin ese permiso no lee Equipos', async () => assertFails(getDoc(doc(await cuenta('bod3', 'asistente'), 'equipos', 'eq-1'))));
 await prueba('Pedir material con «Equipos: encargado» sí crea equipos', async () => assertSucceeds(setDoc(doc(await cuenta('prof1', 'profesional', { permisos: { equipos: 'encargado' } }), 'equipos', 'eq-nuevo2'), equipoNuevo)));
 await prueba('Bodega con «Inventario: solo ver» no crea artículos', async () => assertFails(setDoc(doc(await cuenta('bod4', 'asistente', { permisos: { inventario: 'ver' } }), 'articulos', 'ar-77'), { nombre: 'X', cantidad: 1 })));
-await prueba('Conductor con «Inventario: bodega» sí crea artículos', async () => assertSucceeds(setDoc(doc(await cuenta('con1', 'conductor', { permisos: { inventario: 'bodega' } }), 'articulos', 'ar-78'), { nombre: 'X', cantidad: 0, bodega: 'Guamal' })));
+await prueba('Conductor con «Inventario: bodega» sí crea artículos', async () => assertSucceeds(crearArticulo(await cuenta('con1', 'conductor', { permisos: { inventario: 'bodega' } }), 'ar-78', { nombre: 'X', cantidad: 0, bodega: 'Guamal' })));
 await prueba('«Sin acceso» a Inventario quita hasta la lectura', async () => assertFails(getDoc(doc(await cuenta('bod5', 'asistente', { permisos: { inventario: 'no' } }), 'articulos', 'ar-9'))));
 await prueba('Persona con Reuniones «solo ver» no cambia una tarea', async () => {
   await sembrar(db => setDoc(doc(db, 'necesidades', 'ne-1'), { tipo: 'viaje', responsableRol: 'conductor', estado: 'pendiente', reunionId: 're-1' }));
@@ -479,17 +488,24 @@ console.log('Revisión de seguridad, paso 6: la bodega deja rastro de cada cambi
 await limpiar();
 const sinVacios = m => { for (const k of Object.keys(m)) if (m[k] === undefined) delete m[k]; return m; };
 const movDe = (o = {}) => sinVacios(Object.assign({ articuloId: 'ar-m', articulo: 'Guantes', tipo: 'entrada', motivo: 'compra', cantidad: 2, saldo: 7, persona: '', proyecto: '', nota: '', compraId: '', solicitudId: '', bodega: 'Riohacha', por: 'Bodega', porRol: 'asistente', fecha: '2026-11-20T10:00:00Z' }, o));
-const lote = (db, escribir) => { const b = writeBatch(db); escribir(b); return b.commit(); };
 const bodegaR = await cuenta('bodR', 'asistente');
 const sembrarArt = (id = 'ar-m', extra = {}) => sembrar(db => setDoc(doc(db, 'articulos', id), Object.assign({ nombre: 'Guantes', categoria: 'EPP', unidad: 'pares', cantidad: 5, minimo: 2, maximo: 10, ubicacion: 'A1', costo: 100, proveedor: 'X', bodega: 'Riohacha' }, extra)));
 await prueba('Bodega no cambia la cantidad sin dejar el movimiento (ni con la prueba pública ni con cuenta propia)', async () => { await sembrarArt();
   await assertFails(updateDoc(doc(prueba_('asistente'), 'articulos', 'ar-m'), { cantidad: 99 }));
   await assertFails(updateDoc(doc(bodegaR, 'articulos', 'ar-m'), { cantidad: 99 }));
   await assertFails(updateDoc(doc(bodegaR, 'articulos', 'ar-m'), { cantidad: 6, ultimoMov: 'mo-que-no-existe' })); });
-await prueba('con su movimiento en la misma escritura y la diferencia exacta, sí (entrada, salida y ajuste)', async () => {
-  await assertSucceeds(lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-m'), { cantidad: 7, ultimoMov: 'mo-1' }); b.set(doc(bodegaR, 'movimientos', 'mo-1'), movDe()); }));
-  await assertSucceeds(lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-m'), { cantidad: 4, ultimoMov: 'mo-2' }); b.set(doc(bodegaR, 'movimientos', 'mo-2'), movDe({ tipo: 'salida', motivo: 'entrega', cantidad: 3, saldo: 4 })); }));
-  await assertSucceeds(lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-m'), { cantidad: 1, ultimoMov: 'mo-3' }); b.set(doc(bodegaR, 'movimientos', 'mo-3'), movDe({ tipo: 'ajuste', motivo: 'conteo', cantidad: -3, saldo: 1 })); })); });
+await prueba('con su movimiento y su copia de existencias en la misma escritura, sí (entrada, salida y ajuste)', async () => {
+  const guardar = (id, cantidad, mov, copia) => lote(bodegaR, b => {
+    b.update(doc(bodegaR, 'articulos', 'ar-m'), { cantidad, ultimoMov: id });
+    b.set(doc(bodegaR, 'movimientos', id), movDe(mov));
+    if (copia != null) ponerExistencia(b, bodegaR, 'ar-m', { cantidad: copia });
+  });
+  await assertFails(guardar('mo-1', 7, {}, null));
+  await assertFails(guardar('mo-1', 7, {}, 6));
+  await assertSucceeds(guardar('mo-1', 7, {}, 7));
+  await assertSucceeds(guardar('mo-2', 4, { tipo: 'salida', motivo: 'entrega', cantidad: 3, saldo: 4 }, 4));
+  await assertSucceeds(guardar('mo-3', 1, { tipo: 'ajuste', motivo: 'conteo', cantidad: -3, saldo: 1 }, 1));
+});
 await prueba('la diferencia tiene que ser la del movimiento (no más, no menos, no con otro signo)', async () => { await sembrarArt();
   await assertFails(lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-m'), { cantidad: 50, ultimoMov: 'mo-4' }); b.set(doc(bodegaR, 'movimientos', 'mo-4'), movDe()); }));
   await assertFails(lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-m'), { cantidad: 7, ultimoMov: 'mo-5' }); b.set(doc(bodegaR, 'movimientos', 'mo-5'), movDe({ tipo: 'salida' })); }));
@@ -507,10 +523,17 @@ await prueba('Kárdex: el costo (promedio) solo cambia con un ajuste de cantidad
   await assertSucceeds(lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-c1'), { costo: 150, ultimoMov: 'mo-c1' }); b.set(doc(bodegaR, 'movimientos', 'mo-c1'), movDe({ articuloId: 'ar-c1', tipo: 'ajuste', motivo: 'precio', cantidad: 0, saldo: 5, costoUnit: 150 })); })); });
 await prueba('un artículo nuevo con cantidad trae su movimiento; sin cantidad no hace falta', async () => {
   await assertFails(setDoc(doc(bodegaR, 'articulos', 'ar-n1'), { nombre: 'Nuevo', cantidad: 8, bodega: 'Riohacha' }));
-  await assertSucceeds(setDoc(doc(bodegaR, 'articulos', 'ar-n2'), { nombre: 'Nuevo', cantidad: 0, bodega: 'Riohacha' }));
-  await assertSucceeds(lote(bodegaR, b => { b.set(doc(bodegaR, 'articulos', 'ar-n3'), { nombre: 'Nuevo', cantidad: 8, ultimoMov: 'mo-n3', bodega: 'Bogotá' }); b.set(doc(bodegaR, 'movimientos', 'mo-n3'), movDe({ articuloId: 'ar-n3', bodega: 'Bogotá', motivo: 'inicial', cantidad: 8, saldo: 8 })); })); });
+  const nuevo = { nombre: 'Nuevo', categoria: '', unidad: '', cantidad: 0, bodega: 'Riohacha' };
+  await assertFails(setDoc(doc(bodegaR, 'articulos', 'ar-n2'), nuevo));
+  await assertSucceeds(crearArticulo(bodegaR, 'ar-n2', nuevo));
+  await assertSucceeds(lote(bodegaR, b => {
+    const datos = { ...nuevo, cantidad: 8, ultimoMov: 'mo-n3', bodega: 'Bogotá' };
+    b.set(doc(bodegaR, 'articulos', 'ar-n3'), datos);
+    ponerExistencia(b, bodegaR, 'ar-n3', datos);
+    b.set(doc(bodegaR, 'movimientos', 'mo-n3'), movDe({ articuloId: 'ar-n3', bodega: 'Bogotá', motivo: 'inicial', cantidad: 8, saldo: 8 }));
+  })); });
 await prueba('las 3 bodegas: un artículo nuevo solo nace en Riohacha, Guamal o Bogotá (sin bodega o con otra, no)', async () => {
-  for (const b of ['Riohacha', 'Guamal', 'Bogotá']) await assertSucceeds(setDoc(doc(bodegaR, 'articulos', 'ar-b-' + b), { nombre: 'Nuevo ' + b, cantidad: 0, bodega: b }));
+  for (const b of ['Riohacha', 'Guamal', 'Bogotá']) await assertSucceeds(crearArticulo(bodegaR, 'ar-b-' + b, { nombre: 'Nuevo ' + b, cantidad: 0, bodega: b }));
   await assertFails(setDoc(doc(bodegaR, 'articulos', 'ar-b-sin'), { nombre: 'Sin bodega', cantidad: 0 }));
   await assertFails(setDoc(doc(bodegaR, 'articulos', 'ar-b-otra'), { nombre: 'Otra', cantidad: 0, bodega: 'Medellín' }));
   await assertFails(setDoc(doc(bodegaR, 'articulos', 'ar-b-min'), { nombre: 'Minúscula', cantidad: 0, bodega: 'riohacha' })); });
@@ -520,10 +543,14 @@ await prueba('un artículo no cambia de bodega con una edición (para eso es el 
 await prueba('traslado entre bodegas: sale de una (con su movimiento) y entra a la otra, en una sola escritura', async () => {
   await sembrarArt('ar-t1', { cantidad: 10, bodega: 'Riohacha' }); await sembrarArt('ar-t2', { cantidad: 1, bodega: 'Guamal' });
   await assertSucceeds(lote(bodegaR, b => {
+    ponerExistencia(b, bodegaR, 'ar-t1', { cantidad: 6 });
+    ponerExistencia(b, bodegaR, 'ar-t2', { cantidad: 5, bodega: 'Guamal' });
     b.update(doc(bodegaR, 'articulos', 'ar-t1'), { cantidad: 6, ultimoMov: 'mo-t1' }); b.set(doc(bodegaR, 'movimientos', 'mo-t1'), movDe({ articuloId: 'ar-t1', tipo: 'salida', motivo: 'traslado', cantidad: 4, saldo: 6, trasladoId: 'tr-1', bodegaOtra: 'Guamal' }));
     b.update(doc(bodegaR, 'articulos', 'ar-t2'), { cantidad: 5, ultimoMov: 'mo-t2' }); b.set(doc(bodegaR, 'movimientos', 'mo-t2'), movDe({ articuloId: 'ar-t2', bodega: 'Guamal', bodegaOtra: 'Riohacha', tipo: 'entrada', motivo: 'traslado', cantidad: 4, saldo: 5, trasladoId: 'tr-1' })); }));
   // Si en la bodega de destino no estaba, se crea ahí con su movimiento.
   await assertSucceeds(lote(bodegaR, b => {
+    ponerExistencia(b, bodegaR, 'ar-t1', { cantidad: 4 });
+    ponerExistencia(b, bodegaR, 'ar-t3', { cantidad: 2, bodega: 'Bogotá' });
     b.update(doc(bodegaR, 'articulos', 'ar-t1'), { cantidad: 4, ultimoMov: 'mo-t3' }); b.set(doc(bodegaR, 'movimientos', 'mo-t3'), movDe({ articuloId: 'ar-t1', tipo: 'salida', motivo: 'traslado', cantidad: 2, saldo: 4, trasladoId: 'tr-2', bodegaOtra: 'Bogotá' }));
     b.set(doc(bodegaR, 'articulos', 'ar-t3'), { nombre: 'Guantes', categoria: 'EPP', unidad: 'pares', cantidad: 2, ultimoMov: 'mo-t4', minimo: 2, maximo: 10, ubicacion: '', costo: 100, proveedor: 'X', bodega: 'Bogotá' });
     b.set(doc(bodegaR, 'movimientos', 'mo-t4'), movDe({ articuloId: 'ar-t3', bodega: 'Bogotá', bodegaOtra: 'Riohacha', tipo: 'entrada', motivo: 'traslado', cantidad: 2, saldo: 2, trasladoId: 'tr-2' })); }));
@@ -536,10 +563,17 @@ await prueba('recibir una compra de 5 artículos (cuenta propia de Bodega) cabe 
   await sembrar(async db => { for (const [k, i] of ids.entries()) await setDoc(doc(db, 'articulos', 'ar-' + i), { nombre: i, cantidad: 1, bodega: bodegasR[k] });
     await setDoc(doc(db, 'compras', 'cp-5'), compra({ estado: 'comprado', historial: H1 })); });
   await assertSucceeds(lote(bodegaR, b => { b.update(doc(bodegaR, 'compras', 'cp-5'), { estado: 'recibido', entregadoA: '', historial: H2 });
-    for (const i of ids) { b.update(doc(bodegaR, 'articulos', 'ar-' + i), { cantidad: 3, ultimoMov: 'mo-' + i }); b.set(doc(bodegaR, 'movimientos', 'mo-' + i), movDe({ articuloId: 'ar-' + i, bodega: bodegasR[ids.indexOf(i)], lineaArticuloId: i === 'r3' ? 'ar-r1' : undefined })); } })); });
+    for (const [k, i] of ids.entries()) {
+      const bodega = bodegasR[k], artId = 'ar-' + i;
+      b.update(doc(bodegaR, 'articulos', artId), { cantidad: 3, ultimoMov: 'mo-' + i });
+      b.set(doc(bodegaR, 'movimientos', 'mo-' + i), movDe({ articuloId: artId, bodega, saldo: 3, lineaArticuloId: i === 'r3' ? 'ar-r1' : undefined }));
+      const copia = existenciaDe({ nombre: i, cantidad: 3, bodega, categoria: '', unidad: '' });
+      b.set(doc(bodegaR, 'existenciasProyecto', artId), copia);
+      b.set(doc(bodegaR, 'disponibilidad', artId), disponibleDe(copia));
+    } })); });
 await prueba('movimientos: Bodega solo crea entrada, salida o ajuste con números', async () => {
   await sembrarArt('ar-x');
-  const con = (id, o) => lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-x'), { cantidad: 7, ultimoMov: id }); b.set(doc(bodegaR, 'movimientos', id), movDe(Object.assign({ articuloId: 'ar-x', saldo: 7 }, o))); });
+  const con = (id, o) => lote(bodegaR, b => { ponerExistencia(b, bodegaR, 'ar-x', { cantidad: 7 }); b.update(doc(bodegaR, 'articulos', 'ar-x'), { cantidad: 7, ultimoMov: id }); b.set(doc(bodegaR, 'movimientos', id), movDe(Object.assign({ articuloId: 'ar-x', saldo: 7 }, o))); });
   await assertFails(con('mo-x1', { tipo: 'regalo' }));
   await assertFails(con('mo-x2', { cantidad: 'dos' }));
   await assertSucceeds(con('mo-x3', {})); });
@@ -547,14 +581,14 @@ await prueba('Kárdex: un movimiento no se crea suelto (sin tocar su artículo),
   await sembrarArt('ar-y');
   await assertFails(setDoc(doc(bodegaR, 'movimientos', 'mo-y1'), movDe({ articuloId: 'ar-y' })));
   await assertFails(setDoc(doc(bodegaR, 'movimientos', 'mo-y2'), movDe({ articuloId: 'ar-y', tipo: 'salida', cantidad: 3, costoUnit: 1000000, valor: 3000000 })));
-  const con = (id, delta, o) => lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-y'), { cantidad: 5 + delta, ultimoMov: id }); b.set(doc(bodegaR, 'movimientos', id), movDe(Object.assign({ articuloId: 'ar-y', saldo: 5 + delta }, o))); });
+  const con = (id, delta, o) => lote(bodegaR, b => { ponerExistencia(b, bodegaR, 'ar-y', { cantidad: 5 + delta }); b.update(doc(bodegaR, 'articulos', 'ar-y'), { cantidad: 5 + delta, ultimoMov: id }); b.set(doc(bodegaR, 'movimientos', id), movDe(Object.assign({ articuloId: 'ar-y', saldo: 5 + delta }, o))); });
   await assertFails(con('mo-y3', 4, { tipo: 'salida', cantidad: -4 }));
   await assertFails(con('mo-y4', 0, { tipo: 'entrada', cantidad: 0 }));
   await assertFails(con('mo-y5', 2, { costoUnit: -1 }));
   await assertFails(con('mo-y6', 2, { valor: -100 }));
   await assertSucceeds(con('mo-y7', 2, { costoUnit: 100, valor: 200 }));
   await sembrarArt('ar-y2');
-  await assertSucceeds(lote(bodegaR, b => { b.update(doc(bodegaR, 'articulos', 'ar-y2'), { cantidad: 2, ultimoMov: 'mo-y8' }); b.set(doc(bodegaR, 'movimientos', 'mo-y8'), movDe({ articuloId: 'ar-y2', tipo: 'ajuste', motivo: 'conteo', cantidad: -3, saldo: 2 })); })); });
+  await assertSucceeds(lote(bodegaR, b => { ponerExistencia(b, bodegaR, 'ar-y2', { cantidad: 2 }); b.update(doc(bodegaR, 'articulos', 'ar-y2'), { cantidad: 2, ultimoMov: 'mo-y8' }); b.set(doc(bodegaR, 'movimientos', 'mo-y8'), movDe({ articuloId: 'ar-y2', tipo: 'ajuste', motivo: 'conteo', cantidad: -3, saldo: 2 })); })); });
 await prueba('pedidos de material: Bodega solo los entrega o los cierra y nunca cambia de quién son', async () => {
   const sol = { articulo: 'Guantes', cantidad: 1, pideUid: 'pide1', pideRol: 'profesional', estado: 'pendiente', pide: 'Persona', fecha: '2026-11-20', bodega: 'Riohacha' };
   await sembrar(async db => { await setDoc(doc(db, 'solicitudes', 'so-1'), sol); await setDoc(doc(db, 'solicitudes', 'so-2'), sol); await setDoc(doc(db, 'solicitudes', 'so-3'), Object.assign({}, sol, { estado: 'entregada' })); });
@@ -568,9 +602,14 @@ await prueba('pedidos de material: Bodega solo los entrega o los cierra y nunca 
 console.log('Las 3 bodegas en cada cosa: movimientos y pedidos de material');
 await limpiar(); await cuenta('bodR', 'asistente');   // (limpiar borra también el perfil de la cuenta de Bodega: se vuelve a crear)
 // Un cambio de cantidad de un artículo (artículo + su movimiento en una escritura). delta: lo que cambia la cantidad (entrada +, salida -).
-const conMov = (db, artId, id, delta, o = {}) => lote(db, b => {
-  b.update(doc(db, 'articulos', artId), { cantidad: 10 + delta, ultimoMov: id });
-  b.set(doc(db, 'movimientos', id), movDe(Object.assign({ articuloId: artId, tipo: delta < 0 ? 'salida' : 'entrada', cantidad: Math.abs(delta), saldo: 10 + delta }, o))); });
+const conMov = async (db, artId, id, delta, o = {}) => {
+  const art = (await getDoc(doc(db, 'articulos', artId))).data();
+  return lote(db, b => {
+    ponerExistencia(b, db, artId, { categoria: '', unidad: '', ...art, cantidad: 10 + delta });
+    b.update(doc(db, 'articulos', artId), { cantidad: 10 + delta, ultimoMov: id });
+    b.set(doc(db, 'movimientos', id), movDe(Object.assign({ articuloId: artId, tipo: delta < 0 ? 'salida' : 'entrada', cantidad: Math.abs(delta), saldo: 10 + delta }, o)));
+  });
+};
 const artB = (id, extra = {}) => sembrarArt(id, Object.assign({ cantidad: 10 }, extra));
 await prueba('movimientos con bodega: sin bodega, con otra bodega que la del artículo, con una que no existe o en minúscula no pasan; la correcta sí', async () => {
   await artB('ar-mb1');
@@ -648,10 +687,12 @@ await prueba('cuenta propia de Bodega: entregar un pedido de Riohacha desde Bogo
     await setDoc(doc(d, 'solicitudes', 'so-sb'), pedidoNuevo('x', 'logistica', { bodega: 'Riohacha', articulo: 'Botas', cantidad: 4 })); });
   const motivo = 'En Riohacha no hay botas: salieron de Bogotá', aviso = { para: 'logistica', titulo: 'Pedido entregado', texto: 'Tus 4 pares de botas salieron de la bodega de Bogotá.', en: '2026-11-20T10:00:00Z', modulo: 'inventario', leido: {}, deUid: 'bodR' };
   await assertFails(lote(bodegaR, b => {   // sin motivo en el pedido ni en el movimiento: no
+    ponerExistencia(b, bodegaR, 'ar-sb', { nombre: 'Botas', categoria: '', bodega: 'Bogotá', cantidad: 6 });
     b.set(doc(bodegaR, 'solicitudes', 'so-sb'), { estado: 'entregada', entregadaPor: 'Bodega', fechaEntrega: '2026-11-20', motivo: '', bodegaSurte: 'Bogotá', articuloSurteId: 'ar-sb' }, { merge: true });
     b.update(doc(bodegaR, 'articulos', 'ar-sb'), { cantidad: 6, ultimoMov: 'mo-sb' });
     b.set(doc(bodegaR, 'movimientos', 'mo-sb'), movDe({ articuloId: 'ar-sb', bodega: 'Bogotá', bodegaPedida: 'Riohacha', tipo: 'salida', motivo: 'entrega', cantidad: 4, saldo: 6, solicitudId: 'so-sb' })); }));
   await assertSucceeds(lote(bodegaR, b => {
+    ponerExistencia(b, bodegaR, 'ar-sb', { nombre: 'Botas', categoria: '', bodega: 'Bogotá', cantidad: 6 });
     b.set(doc(bodegaR, 'solicitudes', 'so-sb'), { estado: 'entregada', entregadaPor: 'Bodega', fechaEntrega: '2026-11-20', motivo: '', bodegaSurte: 'Bogotá', articuloSurteId: 'ar-sb', motivoBodega: motivo }, { merge: true });
     b.update(doc(bodegaR, 'articulos', 'ar-sb'), { cantidad: 6, ultimoMov: 'mo-sb' });
     b.set(doc(bodegaR, 'movimientos', 'mo-sb'), movDe({ articuloId: 'ar-sb', bodega: 'Bogotá', bodegaPedida: 'Riohacha', motivoBodega: motivo, tipo: 'salida', motivo: 'entrega', cantidad: 4, saldo: 6, solicitudId: 'so-sb' }));
@@ -660,15 +701,21 @@ await prueba('la Jefe de prueba carga TODOS los datos de ejemplo (versión actua
   globalThis.window = globalThis.window || {};
   if (!globalThis.window.DEMO) await import('../personas.js');
   if (!globalThis.window.DatosDemo) await import('../datos-demo.js');
-  const datos = globalThis.window.DatosDemo.generar(new Date()), cols = Object.keys(datos), jefe = prueba_('jefe'), ops = [];
+  const datos = globalThis.window.DatosDemo.generar(new Date()), jefe = prueba_('jefe'), ops = [];
+  const colsArt = ['articulos', 'existenciasProyecto', 'disponibilidad'];
+  const cols = Object.keys(datos).filter(col => !colsArt.includes(col));
   for (const col of cols) for (const [id, v] of Object.entries(datos[col])) ops.push([col, id, v]);
   if (!ops.length) throw new Error('los datos de ejemplo salieron vacíos');
-  if (globalThis.window.DatosDemo.VERSION !== 31) throw new Error('se esperaba DatosDemo.VERSION 31 y salió ' + globalThis.window.DatosDemo.VERSION);
+  if (globalThis.window.DatosDemo.VERSION !== 32) throw new Error('se esperaba DatosDemo.VERSION 32 y salió ' + globalThis.window.DatosDemo.VERSION);
   for (const m of Object.values(datos.movimientos)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('movimiento sin bodega válida: ' + (m.articulo || ''));
   for (const m of Object.values(datos.solicitudes)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('pedido sin bodega válida: ' + (m.articulo || ''));
   for (const col of ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'equipos', 'hojas', 'tareasEq'])
     for (const [id, x] of Object.entries(datos[col])) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(x.sede)) throw new Error(`${col}/${id} sin sede válida`);
   for (const [id, x] of Object.entries(datos.avisos)) if ('sede' in x && !['Riohacha', 'Guamal', 'Bogotá'].includes(x.sede)) throw new Error(`avisos/${id} con sede inválida: ${x.sede}`);
+  const ids = Object.keys(datos.articulos);
+  for (let i = 0; i < ids.length; i += 5) await assertSucceeds(lote(jefe, b => {
+    for (const id of ids.slice(i, i + 5)) for (const col of colsArt) b.set(doc(jefe, col, id), datos[col][id]);
+  }));
   for (let i = 0; i < ops.length; i += 450) await assertSucceeds(lote(jefe, b => ops.slice(i, i + 450).forEach(([col, id, v]) => b.set(doc(jefe, col, id), v)))); });
 
 console.log('Revisión de seguridad, paso 7: los teléfonos con avisos ya no están en Firestore');
@@ -881,6 +928,7 @@ await prueba('cuenta propia de Bodega: entregar un pedido de material (pedido + 
   await sembrar(async d => { await setDoc(doc(d, 'articulos', 'ar-e'), { nombre: 'Guantes', cantidad: 9, minimo: 1, maximo: 20, bodega: 'Riohacha' });
     await setDoc(doc(d, 'solicitudes', 'so-e'), { articulo: 'Guantes', cantidad: 2, pideUid: 'x', pideRol: 'profesional', estado: 'pendiente', bodega: 'Riohacha' }); });
   await assertSucceeds(lote(db, b => { b.set(doc(db, 'solicitudes', 'so-e'), { estado: 'entregada', entregadaPor: 'Bodega', fechaEntrega: '2026-11-20', motivo: '' }, { merge: true });
+    ponerExistencia(b, db, 'ar-e', { cantidad: 7, categoria: '', unidad: '' });
     b.update(doc(db, 'articulos', 'ar-e'), { cantidad: 7, ultimoMov: 'mo-e' }); b.set(doc(db, 'movimientos', 'mo-e'), movDe({ articuloId: 'ar-e', tipo: 'salida', motivo: 'entrega', cantidad: 2, saldo: 7, solicitudId: 'so-e' })); })); });
 await prueba('cuenta propia de Transporte: el Conductor registra una salida (vehículo + salida con 5 fotos)', async () => { const db = await cuenta('lmV', 'conductor');
   await sembrar(db0 => setDoc(doc(db0, 'vehiculos', 've-l'), { placa: 'AAA111', estado: 'disponible', km: 1000, conductor: 'Persona', conductorCorreo: correoCuenta('lmV'), historial: H1, soat: '2027-01-01', tecno: '2027-01-01' }));
@@ -1199,20 +1247,25 @@ await limpiar();
 const AR13 = extra => Object.assign({ nombre: 'Guantes', categoria: 'EPP', unidad: 'pares', cantidad: 0, minimo: 2, maximo: 10, ubicacion: 'Estante A1', costo: 12000, proveedor: 'Ferretería', bodega: 'Riohacha' }, extra);
 await prueba('Código: Bodega crea un artículo con código de 3 a 30 letras o números en mayúscula, o sin código', async () => {
   const bod = await cuenta('cdBod', 'asistente');
-  await assertSucceeds(setDoc(doc(bod, 'articulos', 'ar-cd1'), AR13({ codigo: 'BOT042' })));
-  await assertSucceeds(setDoc(doc(bod, 'articulos', 'ar-cd2'), AR13({ codigo: 'ABC' })));
-  await assertSucceeds(setDoc(doc(bod, 'articulos', 'ar-cd3'), AR13({ codigo: '7'.repeat(30) })));
-  await assertSucceeds(setDoc(doc(bod, 'articulos', 'ar-cd4'), AR13({ codigo: '' })));
-  await assertSucceeds(setDoc(doc(bod, 'articulos', 'ar-cd5'), AR13())); });
+  await assertSucceeds(crearArticulo(bod, 'ar-cd1', AR13({ codigo: 'BOT042' })));
+  await assertSucceeds(crearArticulo(bod, 'ar-cd2', AR13({ codigo: 'ABC' })));
+  await assertSucceeds(crearArticulo(bod, 'ar-cd3', AR13({ codigo: '7'.repeat(30) })));
+  await assertSucceeds(crearArticulo(bod, 'ar-cd4', AR13({ codigo: '' })));
+  await assertSucceeds(crearArticulo(bod, 'ar-cd5', AR13())); });
 await prueba('Código: en minúscula, con guion, con espacio, muy corto, muy largo o que no es texto, no pasa', async () => {
   const bod = await cuenta('cdBod2', 'asistente');
-  for (const [i, c] of [['a', 'bot042'], ['b', 'BOT-042'], ['c', 'BOT 042'], ['d', 'AB'], ['e', '7'.repeat(31)], ['f', 12345], ['g', 'ÑANDÚ1']]) await assertFails(setDoc(doc(bod, 'articulos', 'ar-cx' + i), AR13({ codigo: c }))); });
+  for (const [i, c] of [['a', 'bot042'], ['b', 'BOT-042'], ['c', 'BOT 042'], ['d', 'AB'], ['e', '7'.repeat(31)], ['f', 12345], ['g', 'ÑANDÚ1']]) await assertFails(crearArticulo(bod, 'ar-cx' + i, AR13({ codigo: c }))); });
 await prueba('Código y último conteo: Bodega los pone y los cambia en un artículo que ya existe (sin tocar la cantidad)', async () => {
   await sembrar(d => setDoc(doc(d, 'articulos', 'ar-cd6'), AR13({ cantidad: 5 })));
   const bod = await cuenta('cdBod3', 'asistente');
-  await assertSucceeds(updateDoc(doc(bod, 'articulos', 'ar-cd6'), { codigo: 'GUA001' }));
+  const editar = datos => lote(bod, b => {
+    b.update(doc(bod, 'articulos', 'ar-cd6'), datos);
+    ponerExistencia(b, bod, 'ar-cd6', AR13({ cantidad: 5, ...datos }));
+  });
+  await assertFails(updateDoc(doc(bod, 'articulos', 'ar-cd6'), { codigo: 'GUA001' }));
+  await assertSucceeds(editar({ codigo: 'GUA001' }));
   await assertSucceeds(updateDoc(doc(bod, 'articulos', 'ar-cd6'), { ultimoConteo: '2026-11-25' }));
-  await assertSucceeds(updateDoc(doc(bod, 'articulos', 'ar-cd6'), { codigo: '', ultimoConteo: '' })); });
+  await assertSucceeds(editar({ codigo: '', ultimoConteo: '' })); });
 await prueba('Código y último conteo: con formato malo no pasan (código con guion, fecha «ayer» o con otro formato, fecha que no es texto)', async () => {
   await sembrar(d => setDoc(doc(d, 'articulos', 'ar-cd7'), AR13({ cantidad: 5 })));
   const bod = await cuenta('cdBod4', 'asistente');
@@ -1230,13 +1283,14 @@ await prueba('Conteo con diferencia: la cantidad cambia junto con su movimiento 
   const bod = await cuenta('cdBod5', 'asistente');
   await assertFails(updateDoc(doc(bod, 'articulos', 'ar-cd9'), { cantidad: 3, ultimoConteo: '2026-11-25' }));
   await assertSucceeds(lote(bod, b => { b.update(doc(bod, 'articulos', 'ar-cd9'), { cantidad: 3, ultimoMov: 'mo-cd9', ultimoConteo: '2026-11-25' });
+    ponerExistencia(b, bod, 'ar-cd9', AR13({ cantidad: 3 }));
     b.set(doc(bod, 'movimientos', 'mo-cd9'), movDe({ articuloId: 'ar-cd9', tipo: 'ajuste', motivo: 'conteo', cantidad: -2, saldo: 3 })); })); });
 await prueba('Conteo: un lote de 100 artículos que cuadran (solo la fecha del conteo) de una cuenta propia de Bodega cabe en el límite de las reglas', async () => {
   await sembrar(async d => { for (let i = 0; i < 100; i++) await setDoc(doc(d, 'articulos', 'ar-lc' + i), AR13({ nombre: 'Art ' + i, cantidad: 4 })); });
   const bod = await cuenta('cdBod6', 'asistente');
   await assertSucceeds(lote(bod, b => { for (let i = 0; i < 100; i++) b.set(doc(bod, 'articulos', 'ar-lc' + i), { ultimoConteo: '2026-11-25' }, { merge: true }); })); });
 await prueba('Código: la Jefe de prueba carga los datos de ejemplo con códigos sin pasar por las revisiones', async () => {
-  await assertSucceeds(setDoc(doc(prueba_('jefe'), 'articulos', 'ar-ej9'), AR13({ cantidad: 4, codigo: '7700000000013', ultimoConteo: '2026-10-11' }))); });
+  await assertSucceeds(crearArticulo(prueba_('jefe'), 'ar-ej9', AR13({ cantidad: 4, codigo: '7700000000013', ultimoConteo: '2026-10-11' }))); });
 
 console.log('Fase 12: proveedores');
 await limpiar();
@@ -1640,26 +1694,41 @@ await prueba('Quien solo pide material sí pide MATERIAL (solicitudes) a su nomb
 await prueba('Disponibilidad: Bodega la escribe con el artículo, y «hay» tiene que coincidir con la cantidad que queda (0 = no hay)', async () => {
   await sembrarDisp(); const b = await cuenta('dpBod', 'asistente');
   const baja = (hay, extra = {}) => lote(b, bt => { bt.update(doc(b, 'articulos', 'ar-d1'), { cantidad: 0, ultimoMov: 'mo-d1' }); bt.set(doc(b, 'movimientos', 'mo-d1'), movDe({ articuloId: 'ar-d1', tipo: 'salida', motivo: 'entrega', cantidad: 5, saldo: 0 }));
+    ponerExistencia(bt, b, 'ar-d1', { cantidad: 0 });
     bt.set(doc(b, 'disponibilidad', 'ar-d1'), DISP(Object.assign({ hay }, extra))); });
   await assertFails(baja(true)); await assertFails(baja('no')); await assertFails(baja(false, { cantidad: 0 })); await assertFails(baja(false, { costo: 9000 }));
   await assertSucceeds(baja(false)); });
 await prueba('Disponibilidad: al subir de 0 a más, «hay» tiene que ser verdadero; un artículo nuevo con cantidad la trae con su movimiento', async () => {
   const b = await cuenta('dpBod2', 'asistente');
-  await assertFails(lote(b, bt => { bt.update(doc(b, 'articulos', 'ar-d1'), { cantidad: 4, ultimoMov: 'mo-d2' }); bt.set(doc(b, 'movimientos', 'mo-d2'), movDe({ articuloId: 'ar-d1', tipo: 'entrada', motivo: 'compra', cantidad: 4, saldo: 4 })); bt.set(doc(b, 'disponibilidad', 'ar-d1'), DISP({ hay: false })); }));
-  await assertSucceeds(lote(b, bt => { bt.update(doc(b, 'articulos', 'ar-d1'), { cantidad: 4, ultimoMov: 'mo-d2' }); bt.set(doc(b, 'movimientos', 'mo-d2'), movDe({ articuloId: 'ar-d1', tipo: 'entrada', motivo: 'compra', cantidad: 4, saldo: 4 })); bt.set(doc(b, 'disponibilidad', 'ar-d1'), DISP({ hay: true })); }));
-  await assertSucceeds(lote(b, bt => { bt.set(doc(b, 'articulos', 'ar-d2'), { nombre: 'Casco', cantidad: 3, bodega: 'Guamal', ultimoMov: 'mo-d3' }); bt.set(doc(b, 'movimientos', 'mo-d3'), movDe({ articuloId: 'ar-d2', tipo: 'entrada', motivo: 'inicial', cantidad: 3, saldo: 3, bodega: 'Guamal' })); bt.set(doc(b, 'disponibilidad', 'ar-d2'), DISP({ nombre: 'Casco', bodega: 'Guamal', hay: true })); })); });
+  const subida = hay => lote(b, bt => {
+    ponerExistencia(bt, b, 'ar-d1', { cantidad: 4 });
+    bt.update(doc(b, 'articulos', 'ar-d1'), { cantidad: 4, ultimoMov: 'mo-d2' });
+    bt.set(doc(b, 'movimientos', 'mo-d2'), movDe({ articuloId: 'ar-d1', tipo: 'entrada', motivo: 'compra', cantidad: 4, saldo: 4 }));
+    bt.set(doc(b, 'disponibilidad', 'ar-d1'), DISP({ hay }));
+  });
+  await assertFails(subida(false));
+  await assertSucceeds(subida(true));
+  await assertSucceeds(lote(b, bt => {
+    const art = { nombre: 'Casco', cantidad: 3, bodega: 'Guamal', ultimoMov: 'mo-d3' };
+    ponerExistencia(bt, b, 'ar-d2', { categoria: '', unidad: '', ...art });
+    bt.set(doc(b, 'articulos', 'ar-d2'), art);
+    bt.set(doc(b, 'movimientos', 'mo-d3'), movDe({ articuloId: 'ar-d2', tipo: 'entrada', motivo: 'inicial', cantidad: 3, saldo: 3, bodega: 'Guamal' }));
+    bt.set(doc(b, 'disponibilidad', 'ar-d2'), DISP({ nombre: 'Casco', bodega: 'Guamal', hay: true }));
+  })); });
 await prueba('Disponibilidad: quien solo pide (o Compras, Financiero, la Jefe con cuenta propia) no la escribe ni borra; solo la Jefe de prueba la borra con el artículo', async () => {
   await sembrarDisp();
   for (const [uid, rol] of [['dpW1', 'profesional'], ['dpW2', 'compras'], ['dpW3', 'financiero'], ['dpW4', 'colaborador'], ['dpW5', 'jefe']]) await assertFails(setDoc(doc(await cuenta(uid, rol), 'disponibilidad', 'ar-d1'), DISP()));
   const j = await cuenta('dpJef', 'jefe'), b = await cuenta('dpBod3', 'asistente'), jp = prueba_('jefe');
   await assertFails(deleteDoc(doc(b, 'disponibilidad', 'ar-d1')));
   await assertFails(lote(j, bt => { bt.delete(doc(j, 'articulos', 'ar-d1')); bt.delete(doc(j, 'disponibilidad', 'ar-d1')); }));
-  await assertSucceeds(lote(jp, bt => { bt.delete(doc(jp, 'articulos', 'ar-d1')); bt.delete(doc(jp, 'disponibilidad', 'ar-d1')); })); });
+  // Desde F2 el artículo se borra junto con su copia sin precios (existenciasProyecto), en el mismo lote.
+  await assertSucceeds(lote(jp, bt => { bt.delete(doc(jp, 'articulos', 'ar-d1')); bt.delete(doc(jp, 'disponibilidad', 'ar-d1')); bt.delete(doc(jp, 'existenciasProyecto', 'ar-d1')); })); });
 await prueba('Disponibilidad: Bodega entrega un pedido con cuenta propia (pedido + artículo + movimiento + disponibilidad) y cabe en el límite de las reglas', async () => {
   const b = await cuenta('dpBod4', 'asistente');
   await sembrar(async d => { await setDoc(doc(d, 'articulos', 'ar-d9'), { nombre: 'Guantes', cantidad: 9, minimo: 1, maximo: 20, bodega: 'Riohacha' }); await setDoc(doc(d, 'disponibilidad', 'ar-d9'), DISP());
     await setDoc(doc(d, 'solicitudes', 'so-d9'), { articulo: 'Guantes', cantidad: 2, pideUid: 'x', pideRol: 'profesional', estado: 'pendiente', bodega: 'Riohacha' }); });
   await assertSucceeds(lote(b, bt => { bt.set(doc(b, 'solicitudes', 'so-d9'), { estado: 'entregada', entregadaPor: 'Bodega', fechaEntrega: '2026-11-20', motivo: '' }, { merge: true });
+    ponerExistencia(bt, b, 'ar-d9', { cantidad: 7, categoria: '', unidad: '' });
     bt.update(doc(b, 'articulos', 'ar-d9'), { cantidad: 7, ultimoMov: 'mo-d9' }); bt.set(doc(b, 'movimientos', 'mo-d9'), movDe({ articuloId: 'ar-d9', tipo: 'salida', motivo: 'entrega', cantidad: 2, saldo: 7, solicitudId: 'so-d9' }));
     bt.set(doc(b, 'disponibilidad', 'ar-d9'), DISP({ hay: true })); })); });
 await prueba('Disponibilidad: la Jefe de prueba carga la de todos los artículos de ejemplo, y Bodega (cuenta propia) rehace las de todos por tandas de 15', async () => {
@@ -2307,7 +2376,7 @@ const fjJef = await cuenta('fjJef', 'jefe'), fjCol = await cuenta('fjCol', 'cola
 await prueba('Fase J (1): Administrador (cuenta propia y de prueba) lee todo lo que lee la Jefe, incluidos proveedores, buzón e informes semanales', async () => {
   for (const db of [fjAdm, prueba_('admin')]) {
     for (const col of ['equipos', 'hojas', 'tareasEq', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'buzon', 'reuniones', 'necesidades', 'articulos', 'disponibilidad', 'movimientos', 'solicitudes', 'proveedores', 'compras', 'informesSemanales', 'avisos']) {
-      const r = await assertSucceeds(getDocs(collection(db, col)));
+      const r = await assertSucceeds(getDocs(col === 'avisos' ? query(collection(db, col), where('para', '==', 'jefe')) : collection(db, col)));
       if (r.size < 1) throw new Error('admin no leyó ' + col);
     }
   }
@@ -2457,6 +2526,119 @@ await prueba('F1 · proyectoId opcional de hasta 40 caracteres, incluso en la si
     const db = prueba_('jefe');
     for (const proyectoId of [42, 'x'.repeat(41)]) await assertFails(setDoc(doc(db, col, 'invalido'), { proyectoId }));
   }
+});
+
+console.log('F2 · Coordinación de proyectos');
+await limpiar();
+const saraF2 = prueba_('coordproyecto'), nicoF2 = comoPrueba('nicoF2', 'coordproyecto.nicolas@example.com');
+const comprasF2 = prueba_('compras'), autorizaF2 = prueba_('coordcompras');
+const pcnF2 = 'PCN-01', praF2 = 'PRA-02', correoF2 = CORREOS.coordproyecto;
+const coF2 = db => doc(db, 'compras', 'co-f2');
+const pedidoF2 = proyectoId => nueva('coordproyecto', { pideRol: 'coordproyecto', proyectoId });
+const cotF2 = (valor, n) => ({ estado: 'por-proyecto', lineas: [{ que: 'Botas', cantidad: 2, valor }], valorAprox: valor,
+  proveedorSug: 'Calzado del Norte', cotizaciones: [], historial: hist(n), confirmaCorreo: '', fechaConfirmacion: '', totalConfirmado: 0,
+  autoriza: '', autorizaCorreo: '', autorizaJefe: '', motivoDevolucion: '' });
+const firmaF2 = { estado: 'pedido', historial: H2, confirmaCorreo: correoF2, fechaConfirmacion: H2[1].fecha, totalConfirmado: 100000 };
+const decisionF2 = { estado: 'autorizado', autorizaCorreo: CORREOS.coordcompras, autoriza: 'Mauricio', historial: H1 };
+await sembrar(async db => {
+  for (const [codigo, coordinadorCorreo] of [[pcnF2, correoF2], [praF2, 'coordproyecto.nicolas@example.com']]) {
+    await setDoc(refF1(db, codigo), { ...fichaF1, codigo, coordinadorCorreo, coordinadorNombre: 'Coordinador' });
+    for (const col of ['compras', 'solicitudes', 'movimientos']) await setDoc(doc(db, col, codigo), { proyectoId: codigo });
+  }
+  await setDoc(doc(db, 'existenciasProyecto', 'ar-f2'), { cantidad: 5 });
+});
+await prueba('F2 · consultas reales por proyecto, nunca el catálogo completo ni los costos', async () => {
+  await assertSucceeds(getDocs(query(collection(saraF2, 'proyectos'), where('coordinadorCorreo', '==', correoF2))));
+  for (const col of ['compras', 'solicitudes', 'movimientos', 'proyectos']) {
+    await assertSucceeds(getDoc(doc(saraF2, col, pcnF2)));
+    await assertFails(getDoc(doc(saraF2, col, praF2)));
+    await assertFails(getDocs(collection(saraF2, col)));
+    if (col !== 'proyectos') await assertSucceeds(getDocs(query(collection(saraF2, col), where('proyectoId', '==', pcnF2))));
+  }
+  await assertSucceeds(getDocs(collection(saraF2, 'existenciasProyecto')));
+  await assertFails(getDocs(collection(saraF2, 'articulos')));
+  await assertFails(getDocs(collection(prueba_('colaborador'), 'existenciasProyecto')));
+});
+await prueba('F2 · material y compras requieren proyecto propio y no nacen firmadas', async () => {
+  const sol = { pideRol: 'coordproyecto', estado: 'pendiente', bodega: 'Bogotá' };
+  for (const proyectoId of ['', praF2]) {
+    await assertFails(setDoc(coF2(saraF2), pedidoF2(proyectoId)));
+    await assertFails(setDoc(doc(saraF2, 'solicitudes', 's-f2'), { ...sol, proyectoId }));
+  }
+  await assertFails(setDoc(coF2(saraF2), { ...pedidoF2(pcnF2), ...firmaF2 }));
+  await assertSucceeds(setDoc(doc(saraF2, 'solicitudes', 's-f2'), { ...sol, proyectoId: pcnF2 }));
+  await assertSucceeds(setDoc(coF2(saraF2), pedidoF2(pcnF2)));
+});
+await prueba('F2 · Compras y Coordinador de compras no pueden saltarse el proyecto', async () => {
+  await assertFails(updateDoc(coF2(comprasF2), { ...decisionF2, autorizaCorreo: CORREOS.compras }));
+  await assertFails(updateDoc(coF2(autorizaF2), decisionF2));
+  await assertFails(updateDoc(coF2(saraF2), cotF2(100000, 1)));
+  await assertFails(updateDoc(coF2(comprasF2), { ...cotF2(100000, 1), valorAprox: 120000 }));
+  await assertSucceeds(updateDoc(coF2(comprasF2), cotF2(100000, 1)));
+  await assertFails(updateDoc(coF2(autorizaF2), { ...decisionF2, historial: H2 }));
+});
+await prueba('F2 · solo Sara confirma su propio pedido, con correo y total correctos', async () => {
+  await assertFails(updateDoc(coF2(nicoF2), { ...firmaF2, confirmaCorreo: 'coordproyecto.nicolas@example.com' }));
+  await assertFails(updateDoc(coF2(saraF2), { ...firmaF2, totalConfirmado: 5 }));
+  await assertSucceeds(updateDoc(coF2(saraF2), firmaF2));
+  const otroGerente = comoPrueba('uid-ger-2', 'gerente.santiago.valencia@example.com');
+  await assertFails(updateDoc(coF2(otroGerente), { ...decisionF2, historial: H3, autorizaCorreo: 'gerente.santiago.valencia@example.com' }));
+  await assertSucceeds(updateDoc(coF2(autorizaF2), { ...decisionF2, historial: H3 }));
+});
+await prueba('F2 · el Gerente general decide una compra de proyecto, pero solo después de la confirmación', async () => {
+  const ref = db => doc(db, 'compras', 'co-f2g'), ger = prueba_('gerente');
+  await assertSucceeds(setDoc(ref(saraF2), pedidoF2(pcnF2)));
+  await assertSucceeds(updateDoc(ref(comprasF2), cotF2(100000, 1)));
+  const decideGer = { estado: 'autorizado', autorizaCorreo: CORREOS.gerente, autoriza: 'Oscar Muñoz' };
+  await assertFails(updateDoc(ref(ger), { ...decideGer, historial: H2 }));          // todavía «Por confirmar del proyecto»
+  await assertSucceeds(updateDoc(ref(saraF2), firmaF2));
+  await assertSucceeds(updateDoc(ref(ger), { ...decideGer, historial: H3 }));
+});
+await prueba('F2 · lo que pide el Gerente general en un proyecto queda autorizado cuando el coordinador confirma', async () => {
+  const ref = db => doc(db, 'compras', 'co-f2gg'), ger = prueba_('gerente'), otroGerente = comoPrueba('uid-ger-3', 'gerente.santiago.valencia@example.com');
+  const pedidoGer = (quien, extra) => nueva(quien, { pideRol: 'gerente', pide: 'Oscar Muñoz', proyectoId: pcnF2, pideGeneral: true, ...extra });
+  await assertFails(setDoc(doc(otroGerente, 'compras', 'co-f2gx'), pedidoGer('gerente.santiago.valencia@example.com', { pide: 'Santiago Valencia' })));   // solo el general
+  await assertFails(setDoc(doc(ger, 'compras', 'co-f2gy'), pedidoGer('gerente', { proyectoId: '' })));                                              // y solo en un proyecto con coordinador
+  await assertSucceeds(setDoc(ref(ger), pedidoGer('gerente')));
+  await assertSucceeds(updateDoc(ref(comprasF2), cotF2(100000, 1)));
+  const confirma = { historial: H2, confirmaCorreo: correoF2, fechaConfirmacion: H2[1].fecha, totalConfirmado: 100000 };
+  await assertFails(updateDoc(ref(saraF2), { ...confirma, estado: 'pedido' }));                                                                // debe quedar autorizada
+  await assertFails(updateDoc(ref(saraF2), { ...confirma, estado: 'autorizado', autoriza: 'Sara', autorizaCorreo: correoF2 }));                  // a nombre de quien pidió
+  await assertSucceeds(updateDoc(ref(saraF2), { ...confirma, estado: 'autorizado', autoriza: 'Oscar Muñoz', autorizaCorreo: CORREOS.gerente }));
+});
+await prueba('F2 · cambiar artículo o subir más de 10 % exige otra confirmación, y devolver exige motivo', async () => {
+  const cambio = { lineas: [{ que: 'Botas', cantidad: 2, valor: 110001 }], valorAprox: 110001, historial: hist(4) };
+  await assertFails(updateDoc(coF2(comprasF2), cambio));
+  await assertFails(updateDoc(coF2(comprasF2), { historial: hist(4), lineas: [{ que: 'Otro', cantidad: 2, valor: 100000 }] }));
+  await assertSucceeds(updateDoc(coF2(comprasF2), cotF2(110001, 4)));
+  const vuelta = { estado: 'pedido', historial: hist(5), motivoDevolucion: 'Revisar precio' };
+  await assertFails(updateDoc(coF2(nicoF2), vuelta));
+  await assertFails(updateDoc(coF2(saraF2), { ...vuelta, motivoDevolucion: '' }));
+  await assertSucceeds(updateDoc(coF2(saraF2), vuelta));
+  await assertFails(updateDoc(coF2(autorizaF2), { ...decisionF2, historial: hist(6) }));
+});
+await prueba('F2 · campana personal y proyecto opcional de Reuniones', async () => {
+  const aviso = avisoNuevo('uid-compras', { paraCorreo: correoF2 });
+  delete aviso.para;
+  await assertSucceeds(setDoc(doc(comprasF2, 'avisos', 'a-f2'), aviso));
+  await assertSucceeds(getDocs(query(collection(saraF2, 'avisos'), where('paraCorreo', '==', correoF2))));
+  for (const db of [nicoF2, prueba_('admin')]) await assertFails(getDoc(doc(db, 'avisos', 'a-f2')));
+  const ref = doc(prueba_('jefe'), 'reuniones', 'r-f2');
+  await assertSucceeds(setDoc(ref, { proyectoId: pcnF2 }));
+  await assertFails(updateDoc(ref, { proyectoId: 'x'.repeat(41) }));
+});
+await prueba('F2 · ni la Jefe de prueba puede guardar o retirar solo una mitad de las existencias', async () => {
+  const jefe = prueba_('jefe'), id = 'ar-demo-f2', art = doc(jefe, 'articulos', id), copia = doc(jefe, 'existenciasProyecto', id);
+  const datos = { nombre: 'Casco', categoria: 'EPP', unidad: 'unidades', cantidad: 2, bodega: 'Riohacha' };
+  await assertFails(setDoc(art, datos));
+  await assertFails(setDoc(copia, existenciaDe(datos)));
+  await assertSucceeds(crearArticulo(jefe, id, datos));
+  await assertFails(updateDoc(art, { cantidad: 3 }));
+  await assertFails(updateDoc(copia, { costo: 5000 }));
+  await assertFails(updateDoc(copia, { nombre: 'Otro' }));
+  await assertFails(deleteDoc(copia));
+  await assertFails(deleteDoc(art));
+  await assertSucceeds(lote(jefe, b => { b.delete(art); b.delete(copia); }));
 });
 
 await env.cleanup();

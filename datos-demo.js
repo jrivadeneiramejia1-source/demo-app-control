@@ -1082,8 +1082,18 @@
       const c = compras[m.compraId];
       if (m.tipo === 'entrada' && c && c.proyectoId) asignar(m, c.proyectoId);
     }
-    return { proyectos, equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad, informesSemanales };
+    // Ejemplos que ya pasaron por la revisión del proyecto.
+    for (const id of ['co-001', 'co-003', 'co-019']) {
+      const c = compras[id], p = proyectos[c.proyectoId];
+      c.confirmaCorreo = p.coordinadorCorreo;
+      c.fechaConfirmacion = c.fechaPedido;
+      c.totalConfirmado = c.valorAprox;
+      c.proveedorSug = id === 'co-003' ? 'Papelería Central' : 'Ferretería El Faro';
+    }
+    const existenciasProyecto = {};
+    for (const [id, d] of Object.entries(disponibilidad)) existenciasProyecto[id] = { ...d, cantidad: articulos[id].cantidad };
+    return { existenciasProyecto, proyectos, equipos, hojas, tareasEq, compras, proveedores, vehiculos, novedades, entregas, tanqueos, reservas, reuniones, necesidades, avisos, articulos, movimientos, solicitudes, disponibilidad, informesSemanales };
   }
 
-  window.DatosDemo = Object.freeze({ VERSION: 31, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
+  window.DatosDemo = Object.freeze({ VERSION: 32, generar, ITEMS_LOG: ['Sonido y micrófono', 'Sillas', 'Mesas', 'Refrigerios recibidos'] });
 })();

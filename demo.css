@@ -26,7 +26,7 @@
   font-family: var(--f-display); font-weight: 760; font-size: .82rem; letter-spacing: .02em; color: #fff; background: var(--av, var(--accent));
 }
 .avatar.grande { width: 46px; height: 46px; font-size: 1rem; }
-.av-admin { --av: #2B4C6F; } .av-gerente { --av: #3A4A5C; } .av-jefe { --av: #0B7563; } .av-compras { --av: #8F5200; } .av-carros { --av: #1D5BA6; } .av-conductor { --av: #6B4FA0; } .av-asistente { --av: #A3364F; }
+.av-coordproyecto { --av: #516337; } .av-admin { --av: #2B4C6F; } .av-gerente { --av: #3A4A5C; } .av-jefe { --av: #0B7563; } .av-compras { --av: #8F5200; } .av-carros { --av: #1D5BA6; } .av-conductor { --av: #6B4FA0; } .av-asistente { --av: #A3364F; }
 
 /* Tarjetas de persona (entrada y cambio de persona) */
 .persona-card { flex-direction: row; align-items: center; gap: 12px; min-height: 72px; cursor: pointer; }
@@ -131,7 +131,7 @@
 .proy-barra .proy-rojo { background: var(--danger); }
 .proy-ficha .datos dd { text-align: right; font-variant-numeric: tabular-nums; }
 .proy-bloque { border-top: 1px solid var(--line); }
-.proy-bloque summary { padding: 11px 0; font-weight: 750; cursor: pointer; min-height: 44px; }
+.proy-bloque summary { display: flex; align-items: center; padding: 11px 0; font-weight: 750; cursor: pointer; min-height: 44px; }
 .proy-bloque div { padding: 8px 0; font-size: .92rem; }
 .proy-bloque div + div { border-top: 1px solid var(--line); }
 #acT { overflow-wrap: anywhere; }

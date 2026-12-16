@@ -80,6 +80,7 @@ async function recorrido() {
   const cerrar = async () => { await p.click('#acCerrar'); await p.waitForSelector('#shAccion', { state: 'hidden' }); };
   await abrir(p);
   log('Lista de cuatro proyectos con acceso de Jefe', await p.locator('.proy-tarjeta').count() === 4 && await p.isVisible(nuevo));
+  log('Proyectos ordenados por estado y código', await p.locator('.proy-tarjeta').evaluateAll(tarjetas => tarjetas.map(x => x.dataset.id).join()) === 'PCN-01,CPV-03,OFI-00,PRA-02');
   log('El menú lateral incluye Proyectos', await p.locator('#navLateral [data-mod="inventario"][data-sec="proyectos"]').count() === 1);
   await foto(p, '190-proyectos-lista', true);
   await p.fill('#qInventario', 'nicolas');
@@ -88,6 +89,16 @@ async function recorrido() {
   await p.waitForSelector(tarjeta('PCN-01'));
   await p.click(tarjeta('PRA-02'));
   await p.waitForSelector('.proy-ficha .proy-barra');
+  const detalles = p.locator('.proy-bloque');
+  log('Los cinco plegables tienen la flecha de Equipos', await detalles.count() === 5 && await detalles.evaluateAll(ds => ds.every(d => {
+    const flecha = getComputedStyle(d.querySelector('summary'), '::before');
+    return flecha.backgroundImage !== 'none' && flecha.transform !== 'none';
+  })));
+  await detalles.first().locator('summary').click();
+  log('La flecha gira al abrir', await hasta(p, () => {
+    const s = document.querySelector('.proy-bloque[open] > summary');
+    return !!s && getComputedStyle(s, '::before').transform === 'none';
+  }));
   const ficha = await p.textContent('.proy-ficha');
   log('Suma salidas, pagos y autorizaciones sin pagar', /88 %/.test(ficha) && /80 %/.test(ficha) && /132.000/.test(ficha) && /396.000/.test(ficha) && /1.674.000/.test(ficha), ficha);
   await foto(p, '191-proyecto-presupuesto');

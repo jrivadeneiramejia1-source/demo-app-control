@@ -150,14 +150,14 @@ try {
     await hasta(t.page, () => !document.getElementById('vEntrada').hidden && !!document.querySelector('#ctForm') && document.getElementById('panelEjemplo').hidden && !!document.querySelector('img.logo-empresa'))
     && !(await visible(t.page, '#entradaLista .persona-card')));
   await abrirEjemplos(t.page);
-  log('muestra las 58 personas agrupadas en 8 unidades, con un buscador y el aviso de qué es real y qué inventado', await hasta(t.page, () => document.querySelectorAll('#entradaLista .persona-card').length === 58 && document.querySelectorAll('#entradaLista details.grupo-personas').length === 8 && !!document.querySelector('#entradaLista .filtro-personas') && /nombres y cargos son los del organigrama/.test(document.querySelector('#panelEjemplo .ej-nota').textContent) && !!document.querySelector('img.logo-empresa')));
+  log('muestra las 60 personas agrupadas en 8 unidades, con un buscador y el aviso de qué es real y qué inventado', await hasta(t.page, () => document.querySelectorAll('#entradaLista .persona-card').length === 60 && document.querySelectorAll('#entradaLista details.grupo-personas').length === 8 && !!document.querySelector('#entradaLista .filtro-personas') && /nombres y cargos son los del organigrama/.test(document.querySelector('#panelEjemplo .ej-nota').textContent) && !!document.querySelector('img.logo-empresa')));
   await t.page.screenshot({ path: path.join(CAPTURAS, '01b-entrada-organigrama.png'), fullPage: true });
   await t.page.fill('#entradaLista .filtro-personas', 'contab');
   log('el buscador deja solo a quien coincide («contab»: Asist. Contable, Profesional Contable y Auxiliar Contable) y abre su grupo', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).length === 3 && [...document.querySelectorAll('#entradaLista details.grupo-personas')].filter(d => !d.hidden).length === 1));
   await t.page.fill('#entradaLista .filtro-personas', 'angel');
   log('el buscador no distingue tildes («angel» encuentra a Ángel Ortiz)', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).map(c => c.textContent).join().includes('Ángel Ortiz')));
   await t.page.fill('#entradaLista .filtro-personas', '');
-  log('al borrar la búsqueda vuelven las 58', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).length === 58));
+  log('al borrar la búsqueda vuelven las 60', await hasta(t.page, () => [...document.querySelectorAll('#entradaLista .persona-card')].filter(c => !c.hidden).length === 60));
   log('la entrada ya no tiene la franja «Versión pagada»', !(await t.page.$('#vEntrada .pagada')));
   log('entra como Carolina Castillo (Jefe)', await entrar(t.page, 'jefe'));
   log('siembra los datos y llena el tablero', await datosListos(t.page));
@@ -524,6 +524,7 @@ try {
   await hasta(t.page, () => !document.getElementById('shAccion') || document.getElementById('shAccion').hidden);
   const d2 = await datosApp(), enBogota = Object.values(d2.articulos).filter(a => a.nombre === 'Guantes de vaqueta' && a.bodega === 'Bogotá');
   log('un segundo traslado se suma al que ya estaba en Bogotá (no crea otro): 5 allá y 5 en Riohacha', enBogota.length === 1 && enBogota[0].cantidad === 5 && d2.articulos['ar-004'].cantidad === 5);
+  log('El traslado actualiza las dos copias sin precio', !!destino && d2.existenciasProyecto[destino[0]]?.cantidad === 5 && d2.existenciasProyecto['ar-004']?.cantidad === 5);
   log('el detalle del artículo dice en qué bodega está y el Resumen suma el valor de cada bodega', await t.page.evaluate(async () => { document.querySelector('#invSecciones [data-sec="resumen"]').click(); await new Promise(r => setTimeout(r, 300)); const x = document.getElementById('invContenido').textContent; return /Riohacha: \$[\s\d.]+ · Guamal: \$[\s\d.]+ · Bogotá: \$[\s\d.]+/.test(x); }), (await texto(t.page, '#invContenido')).slice(0, 400));
   await tocar(t.page, '#invSecciones [data-sec="resumen"]');
   await tocar(t.page, '#invSecciones [data-sec="compras"]');
@@ -841,7 +842,13 @@ try {
   log('Luis se queda en Inventario porque también lo puede ver', !(await t.page.locator('#vInventario').isHidden()));
   await tocar(t.page, '.tab[data-vista="inicio"]');
   await esp(900);
-  log('Luis ve 3 cifras: compras por hacer (3), sin autorizar y sus tareas de reuniones', (await t.page.locator('#sumInicio .sum').count()) === 3 && (await cifra(t.page, 'sumInicio', 0)) === 3 && /Tareas de reuniones para ti/.test(await texto(t.page, '#sumInicio')), await texto(t.page, '#sumInicio'));
+  log('Compras ve cuatro cifras en Inicio, incluida la de compras por cotizar', await hasta(t.page, () => {
+    const cifras = [...document.querySelectorAll('#sumInicio .sum')];
+    const de = etiqueta => cifras.find(x => x.textContent.includes(etiqueta));
+    return cifras.length === 4 && Number(de('Compras por cotizar')?.querySelector('.num')?.textContent) === 0
+      && Number(de('Compras autorizadas por hacer')?.querySelector('.num')?.textContent) === 3
+      && !!de('Compras sin autorizar') && !!de('Tareas de reuniones para ti');
+  }), await texto(t.page, '#sumInicio'));
   log('la insignia de Inventario dice 3 (las 3 compras autorizadas por hacer)', (await texto(t.page, '[data-badge="inventario"]')) === '3');
   await t.page.click('#btnAvisos');
   log('la campana muestra 4 avisos (resmas y jabón autorizados, los portátiles que autorizó el Gerente general y el de todos)', await hasta(t.page, () => document.querySelectorAll('#avisosLista .aviso-it').length === 4 && /portátiles/i.test(document.getElementById('avisosLista').textContent)));
@@ -913,6 +920,11 @@ try {
   await t.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas');
   log('Sofía ve sus tareas con botones (pedir, entregar, recibir) y ya no compra', await hasta(t.page, () => ['pedir', 'entregar', 'recibir'].every(a => document.querySelector(`#invContenido [data-accion="${a}"]`)) && !document.querySelector('#invContenido [data-accion="comprar"]')));
   const art = id => t.page.evaluate(i => JSON.parse(localStorage.getItem('__fb_datos')).articulos[i].cantidad, id);
+  const existencia = id => t.page.evaluate(i => {
+    const d = JSON.parse(localStorage.getItem('__fb_datos')), a = d.articulos[i], c = d.existenciasProyecto[i];
+    return !!c && c.cantidad === a.cantidad && c.hay === (a.cantidad > 0)
+      && c.nombre === a.nombre && c.codigo === (a.codigo || '') && !('costo' in c);
+  }, id);
   const chal0 = await art('ar-003');
   const solChal = await t.page.evaluate(() => Object.entries(JSON.parse(localStorage.getItem('__fb_datos')).solicitudes).find(([, s]) => s.estado === 'pendiente' && s.articuloId === 'ar-003')[0]);
   await t.page.click(`#invContenido [data-accion="entregar"][data-id="${solChal}"]`);
@@ -921,6 +933,7 @@ try {
   log('entregar más de lo que hay no deja guardar', await hasta(t.page, () => !document.getElementById('acErr').hidden && /Solo hay/.test(document.getElementById('acErr').textContent)));
   await t.page.fill('#acCant', '2'); await t.page.click('#acPrimario');
   log('entregar 2 chalecos resta 2 de la bodega', await hasta(t.page, x => JSON.parse(localStorage.getItem('__fb_datos')).articulos['ar-003'].cantidad === x, chal0 - 2), String(await art('ar-003')));
+  log('La entrega actualiza las existencias sin precio', await existencia('ar-003'));
   const mov = await t.page.evaluate(i => Object.values(JSON.parse(localStorage.getItem('__fb_datos')).movimientos).find(m => m.solicitudId === i), solChal);
   log('la entrega deja su movimiento (quién, a quién y saldo)', mov && mov.tipo === 'salida' && mov.persona === 'Oscar Farfán' && mov.por === 'Andrés Beltrán' && mov.saldo === chal0 - 2, JSON.stringify(mov));
   log('el pedido de Carlos queda entregado y le llega un aviso', await t.page.evaluate(i => { const d = JSON.parse(localStorage.getItem('__fb_datos')); return d.solicitudes[i].estado === 'entregada' && Object.values(d.avisos).some(a => a.para === 'conductor' && /entregó/.test(a.texto)); }, solChal));
@@ -944,6 +957,7 @@ try {
   await t.page.click('#invContenido [data-accion="recibir"][data-id="co-kx"]');
   await t.page.waitForSelector('#shAccion:not([hidden])'); await t.page.click('#acPrimario');
   log('10 a $1.000 y llegan 5 a $1.300: el costo promedio queda en $1.100 y hay 15', await hasta(t.page, () => { const a = JSON.parse(localStorage.getItem('__fb_datos')).articulos['ar-kx']; return a.cantidad === 15 && a.costo === 1100; }));
+  log('Recibir la compra actualiza las existencias sin precio', await existencia('ar-kx'));
   await tocar(t.page, '#invSecciones [data-sec="movimientos"]');
   await t.page.click('#invContenido [data-accion="salida"]'); await t.page.waitForSelector('#shAccion:not([hidden])');
   await t.page.selectOption('#acBod', 'Riohacha'); await t.page.selectOption('#acArt', 'ar-kx'); await t.page.fill('#acCant', '3'); await t.page.selectOption('#acMotivoMov', 'dano'); await t.page.fill('#acNota', 'Se dañaron en la prueba'); await t.page.click('#acPrimario');
@@ -1000,12 +1014,14 @@ try {
   await t.page.selectOption('#acArt', 'ar-004'); await t.page.fill('#acCant', '3'); await t.page.fill('#acPersona', 'Paola Ríos');
   await t.page.click('#acPrimario');
   log('una devolución suma a la bodega', await hasta(t.page, x => JSON.parse(localStorage.getItem('__fb_datos')).articulos['ar-004'].cantidad === x, guantes0 + 3));
+  log('La entrada actualiza las existencias sin precio', await existencia('ar-004'));
   await t.page.click('#invContenido [data-accion="salida"]'); await t.page.waitForSelector('#shAccion:not([hidden])');
   await t.page.selectOption('#acArt', 'ar-004'); await t.page.fill('#acCant', '1'); await t.page.selectOption('#acMotivoMov', 'dano');
   await t.page.click('#acPrimario');
   log('daño o pérdida pide la nota', await hasta(t.page, () => !document.getElementById('acErr').hidden && /nota/.test(document.getElementById('acErr').textContent)));
   await t.page.fill('#acNota', 'Se rompieron en campo'); await t.page.click('#acPrimario');
   log('la salida por daño resta y le avisa a la Jefe', await hasta(t.page, x => { const d = JSON.parse(localStorage.getItem('__fb_datos')); return d.articulos['ar-004'].cantidad === x && Object.values(d.avisos).some(a => a.para === 'jefe' && /daño o pérdida/.test(a.texto)); }, guantes0 + 2));
+  log('La salida actualiza las existencias sin precio', await existencia('ar-004'));
   // Conteo físico: por bodega, a ciegas y con borrador en el teléfono
   await tocar(t.page, '#invSecciones [data-sec="conteo"]');
   await t.page.click('#invContenido [data-accion="conteo"]'); await t.page.waitForSelector('#shAccion:not([hidden])');
@@ -1050,6 +1066,12 @@ try {
   log('el máximo menor que el mínimo no deja guardar', await hasta(t.page, () => /máximo debe ser mayor/.test(document.getElementById('acErr').textContent)));
   await t.page.fill('#acMax', '12'); await t.page.click('#acPrimario');
   log('el artículo nuevo entra a la bodega con su movimiento inicial (y sale bajo del mínimo)', await hasta(t.page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')); const a = Object.entries(d.articulos).find(([, x]) => x.nombre === 'Guantes de nitrilo talla M'); return a && a[1].cantidad === 4 && Object.values(d.movimientos).some(m => m.articuloId === a[0] && m.motivo === 'inicial') && /Guantes de nitrilo talla M/.test(document.getElementById('invContenido').textContent); }));
+  log('El artículo nuevo nace con sus existencias sin precio', await t.page.evaluate(() => {
+    const d = JSON.parse(localStorage.getItem('__fb_datos'));
+    const id = Object.keys(d.articulos).find(k => d.articulos[k].nombre === 'Guantes de nitrilo talla M');
+    const c = d.existenciasProyecto[id];
+    return !!c && c.cantidad === 4 && !('costo' in c);
+  }));
   await tocar(t.page, '#invSecciones [data-sec="hacer"]');
   await t.page.screenshot({ path: path.join(CAPTURAS, '05-inventario-sofia.png'), fullPage: true });
   console.log('4d. Compras con varias líneas, monto del Gerente general en dos pasos, sobrecosto, kárdex');
@@ -2359,14 +2381,19 @@ try {
   await tocarReu('correo', 'nueva');
   log('el agente lee el correo nuevo (respaldo) y llena la reunión: comunidad, 40 personas, 2 camionetas y falta el lugar', await hasta(t.page, () => document.getElementById('rcCom') && document.getElementById('rcCom').value === 'Comunidad Ejemplo Oriente' && document.getElementById('rcAsis').value === '40' && document.getElementById('rcCarros').value === '2' && document.getElementById('rcLugar').value === '' && /respaldo/i.test(document.getElementById('reCampos').textContent)));
   await t.page.screenshot({ path: path.join(CAPTURAS, '09-correo-agente.png') });
+  await t.page.selectOption('#rcProy', 'PCN-01');
   const nProf = await t.page.evaluate(() => window.DEMO.PERSONAS.filter(p => p.rol === 'profesional').length);
-  log('la Jefe ve a quiénes invita (todos los profesionales marcados) y crea la reunión: 5 tareas más una de asistencia por profesional, con su aviso', await t.page.evaluate(n => document.querySelectorAll('#rcInvitados input[type="checkbox"]:checked').length === n, nProf) && await guardarReu() && await (async () => { const o = await oriente(); const d = await reu(); return o && o.r.faltan.includes('lugar') && o.ns.length === 5 + nProf && o.ns.filter(n => n.tipo === 'asistencia').every(n => /^profesional\..*@example\.com$/.test(n.responsableCorreo) && n.responsableNombre) && ['compras', 'carros', 'logistica', 'profesional', 'administrativo'].every(rol => Object.values(d.avisos).some(a => a.para === rol && /Reunión nueva/.test(a.titulo))); })());
+  // Desde F2 la lista también ofrece a los coordinadores de proyecto: al escoger PCN-01 queda marcada solo su coordinadora (Sara).
+  log('la Jefe ve a quiénes invita (todos los profesionales y la coordinadora del proyecto escogido marcados) y crea la reunión: 5 tareas más una de asistencia por persona, con su aviso', await t.page.evaluate(n => { const m = [...document.querySelectorAll('#rcInvitados input[type="checkbox"]:checked')].map(x => x.closest('label').textContent); return m.length === n + 1 && m.filter(x => /coordinador de proyecto/.test(x)).length === 1 && m.some(x => /Sara/.test(x)); }, nProf) && await guardarReu() && await (async () => { const o = await oriente(); const d = await reu(); return o && o.r.faltan.includes('lugar') && o.ns.length === 6 + nProf && o.ns.filter(n => n.tipo === 'asistencia').every(n => /^(profesional|coordproyecto)\..*@example\.com$/.test(n.responsableCorreo) && n.responsableNombre && n.responsableRol === n.responsableCorreo.split('.')[0]) && ['compras', 'carros', 'logistica', 'profesional', 'administrativo'].every(rol => Object.values(d.avisos).some(a => a.para === rol && /Reunión nueva/.test(a.titulo))); })());
   await tocarReu('correo', 'nueva');
   log('si el mismo correo llega otra vez, no crea otra reunión', await hasta(t.page, () => /ya existe/.test(document.getElementById('reT').textContent)));
+  log('La reunión nueva guarda el código y el nombre del proyecto', (await oriente())?.r.proyecto === 'PCN-01 · Costa Norte' && (await oriente()).r.proyectoId === 'PCN-01');
   await t.page.keyboard.press('Escape');
   await tocarReu('correo', 'faltantes');
   await hasta(t.page, () => !!document.getElementById('rcLugar'));
+  await t.page.selectOption('#rcProy', 'CPV-03');
   log('con el correo de datos que faltaban llega el lugar y 45 personas', await guardarReu() && await (async () => { const o = await oriente(); return o.r.lugar === 'Casa de la cultura de Ejemplo Oriente' && o.r.asistentes === 45 && o.r.faltan.length === 0 && o.ns.filter(n => ['refrigerios', 'almuerzo'].includes(n.tipo)).every(n => n.cantidad === 45); })());
+  log('Editar una reunión guarda el nuevo proyecto', (await oriente())?.r.proyectoId === 'CPV-03');
   let o = await oriente();
   const nec = tipo => o.ns.find(n => n.tipo === tipo && n.estado !== 'cancelado' && n.estado !== 'no-va');
   const informar = async (id, texto) => { await tocarReu('informar', id); await t.page.fill('#rcInf', texto); return guardarReu(); };
@@ -2427,7 +2454,7 @@ try {
   const suya = () => o.ns.find(n => n.tipo === 'asistencia' && n.responsableNombre === 'Margaret Pulido');
   log('el Profesional solo ve SUS tareas de asistencia (la de ayer y la nueva), no las de los demás', await hasta(t.page, () => document.querySelectorAll('#reuContenido [data-accion="voy"]').length === 2));
   await tocarReu('voy', suya().id);
-  log('el Profesional confirma que va (solo cambia la suya)', await guardarReu() && await (async () => { o = await oriente(); return suya().estado === 'listo' && o.ns.filter(n => n.tipo === 'asistencia' && n.estado === 'pendiente').length === nProf - 1; })());
+  log('el Profesional confirma que va (solo cambia la suya)', await guardarReu() && await (async () => { o = await oriente(); return suya().estado === 'listo' && o.ns.filter(n => n.tipo === 'asistencia' && n.estado === 'pendiente').length === nProf; })());   // los demás profesionales y la coordinadora invitada
   log('cambia a Natalia (Administrativo)', await cambiar(t.page, 'administrativo'));
   await irReu('hacer');
   log('Administrativo tiene el acta de la reunión de ayer y no la de la reunión futura', await hasta(t.page, () => document.querySelectorAll('#reuContenido [data-accion="acta"]').length === 1 && /Occidente/.test(document.getElementById('reuContenido').textContent)));
@@ -2779,6 +2806,7 @@ try {
   log('el botón de escanear del formulario escribe el código limpio (sin guiones) en el campo', await hasta(t.page, () => document.getElementById('acCodigo').value === '770123'));
   await t.page.click('#acPrimario');
   log('guarda el código nuevo y el artículo se encuentra con él', await hasta(t.page, () => document.getElementById('shAccion').hidden && window.App.S.datos.articulos.find(a => a.id === 'ar-012').codigo === '770123'));
+  log('Editar el código actualiza la copia sin precio', await existencia('ar-012'));
   // «Te toca contar hoy»: contar solo esos artículos
   await t.page.evaluate(() => localStorage.setItem('conteo.Riohacha', JSON.stringify({ vals: { 'ar-009': '12' }, en: new Date().toISOString() })));
   await tocar(t.page, '#invSecciones [data-sec="conteo"]');
@@ -2948,7 +2976,7 @@ try {
     await tocar(m.page, '.tab[data-vista="inventario"]'); await tocar(m.page, '#invSecciones [data-sec="hacer"]');
     await m.page.selectOption('#invContenido select[data-sub-sel="bodHacer"]', 'todas').catch(() => {});
     log('otra encargada de Bodega (Daniela Gómez) sí puede recibirla', await hasta(m.page, () => !!document.querySelector('#invContenido [data-accion="recibir"][data-id="co-f5"]'), null, 4000));
-    log('recorrido por los 16 roles: sin errores de consola', m.errores.length === 0, m.errores.join(' | '));
+    log('recorrido por los 17 roles: sin errores de consola', m.errores.length === 0, m.errores.join(' | '));
     await m.ctx.close();
   }
 
@@ -2968,11 +2996,11 @@ try {
     await abrirEjemplos(s.page);
     await s.page.waitForSelector('#entradaLista .agrupar-personas');
     await s.page.selectOption('#entradaLista .agrupar-personas', 'sede');
-    log('Sedes entrada: «Agrupar por: Sede» muestra 3 grupos (Bogotá, Riohacha, Guamal) con las 58 personas y cada tarjeta dice qué ve',
+    log('Sedes entrada: «Agrupar por: Sede» muestra 3 grupos (Bogotá, Riohacha, Guamal) con las 60 personas y cada tarjeta dice qué ve',
       await hasta(s.page, () => {
         const gs = [...document.querySelectorAll('#entradaLista details.grupo-personas')].map(d => d.dataset.grupo);
         const cs = [...document.querySelectorAll('#entradaLista .persona-card')];
-        return gs.join(',') === 'Bogotá,Riohacha,Guamal' && cs.length === 58
+        return gs.join(',') === 'Bogotá,Riohacha,Guamal' && cs.length === 60
           && cs.every(c => (c.querySelector('.pc-ve')?.textContent || '').trim().length > 0)
           && /Ve solo su carro/.test(document.querySelector('#entradaLista [data-correo="conductor.riohacha.hernan.brito@example.com"] .pc-ve').textContent)
           && /Ve los carros de Riohacha/.test(document.querySelector('#entradaLista [data-correo="carros.riohacha.ana.fuentes@example.com"] .pc-ve').textContent)
@@ -3315,6 +3343,7 @@ try {
     });
 
     // 11.1 Carolina (Jefe): ve los 3 avisos (Bogotá, Riohacha y general).
+    await hasta(f3.page, () => ['av-f3-jef-bog', 'av-f3-jef-rio', 'av-f3-jef-gen'].every(id => window.App.S.datos.avisos.some(a => a.id === id)));
     const txtJefe = await abrirCampana3();
     log('Fase 3 campana Jefe (Carolina): muestra avisos de Bogotá, Riohacha y general (los 3)',
       /Jefe F3 Bogotá/.test(txtJefe) && /Jefe F3 Riohacha/.test(txtJefe) && /Jefe F3 general/.test(txtJefe), txtJefe.slice(0, 300));

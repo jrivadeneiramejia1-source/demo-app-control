@@ -88,7 +88,11 @@
 - **Fase N — Equipos se reconoce de un vistazo** (commit d9d8eec): lo mejor de la app de Equipos y Entregas. Placa del tipo con el **logo de la marca** (`marcas.js`, 26 marcas; las demás con iniciales) en la lista, Lo que me toca, hoja de vida, Personas, acta y Ctrl+K; **«Agrupar por»** en partes plegables (Tipo, Dónde está, Persona, Marca, Último mantenimiento, Sede, Todo junto); **«Mostrar»** con mantenimiento, agenda, garantía, verificación y baja pedida (sincronizado con el tablero); búsqueda por palabras y serial sin guiones; mantenimiento y días en Recibidos en cada tarjeta. Prueba nueva `equipos-n.mjs`. **No cambian reglas, Workers ni datos de ejemplo.** Ver guía, sección 9.2.
 
 ## En `desarrollo`, sin publicar
-- **F1 · Proyectos con código.** Inventario y Equipos usan la colección `proyectos`. Ficha con pedidos, compras, entregas, gasto y alertas. Antes de publicar la demo, pegar las nuevas `firestore.rules` en Firebase → Firestore Database → Reglas y publicarlas. Entrar con la Jefe de prueba para cargar los datos versión 31. Al reiniciar se conservan los proyectos existentes y su historial. Sin cambios en Workers ni en las autorizaciones. Guía 8.8 y capturas desde la 190.
+- **F1 · Proyectos con código.** Inventario y Equipos usan la colección `proyectos`. Ficha con pedidos, compras, entregas, gasto y alertas. Al reiniciar se conservan los proyectos existentes y su historial. Guía 8.8 y capturas desde la 190.
+- **F2 · Coordinador de proyecto.** Pide material y compras, confirma cotizaciones y consulta los gastos de sus proyectos. Incluye avisos personales, existencias sin precios y el catálogo de proyectos en Reuniones. Guía 7.5, 8.2, 8.8 y 11.1. Capturas desde la 200.
+  1. Al publicar la demo, pegar el archivo completo `firestore.rules` en **Firebase → Firestore Database → Reglas** y publicar junto con la app.
+  2. Volver a pegar el archivo completo `avisos/worker.js` en el **Worker de avisos de la demo** en Cloudflare y publicarlo para activar el envío a un correo.
+  3. Entrar en la demo con la **Jefe de prueba** para que se carguen los datos de ejemplo **versión 32**.
 
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.

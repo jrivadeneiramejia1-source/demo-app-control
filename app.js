@@ -505,10 +505,11 @@
     // Cada persona se suscribe solo a lo de los módulos que puede ver (las reglas de Firebase hacen lo mismo).
     const ve = m => permiso(m) !== 'no';
     // Funciones sueltas: sin la de «ve cantidades» solo se lee «disponibilidad» (Hay / No hay); sin la de «ve todos los carros» solo se lee lo del carro asignado.
+    const deProyecto = permiso('inventario') === 'proyecto';
     const soloHayInv = !window.DEMO.funcionDe(p, 'veCantidades'), soloSuyoVeh = !window.DEMO.funcionDe(p, 'veTodosCarros');
     const veInfSem = ['jefe', 'gerente', 'admin'].includes(p.rol) || window.DEMO.funcionDe(p, 'informeSemanal');
     const cols = ['avisos', 'ajustesApp']
-      .concat(ve('inventario') || ve('equipos') ? ['proyectos'] : [], veInfSem ? ['informesSemanales'] : [], ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], (['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) || p.rol === 'admin') ? ['proveedores'] : []) : [],
+      .concat(ve('inventario') || ve('equipos') ? ['proyectos'] : [], veInfSem ? ['informesSemanales'] : [], ve('equipos') ? ['equipos', 'hojas', 'tareasEq'] : [], ve('inventario') ? ['compras', soloHayInv ? 'disponibilidad' : deProyecto ? 'existenciasProyecto' : 'articulos', 'solicitudes'].concat(permiso('inventario') === 'jefe' ? ['disponibilidad'] : [], permiso('inventario') === 'pide' ? [] : ['movimientos'], (['compra', 'coordina', 'bodega', 'jefe', 'finanzas', 'gerente'].includes(permiso('inventario')) || p.rol === 'admin') ? ['proveedores'] : []) : [],
         ve('vehiculos') ? ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'] : [], ve('reuniones') ? ['reuniones', 'necesidades'] : [], panel);
     // Quien solo pide material (cuenta propia o persona de prueba) solo puede leer SUS pedidos y compras (las reglas lo exigen): se piden filtrados por su correo
     // y, en una cuenta propia, también por su id de cuenta (lo que se pidió antes de que los pedidos llevaran el correo).
@@ -525,8 +526,56 @@
       if (col === 'informesSemanales' && !['jefe', 'gerente', 'admin'].includes(p.rol)) return ['autor', miCorreo];
       return null;
     };
+    // Las reglas comprueban al responsable actual, también al reasignar un proyecto.
+    const registros = ['compras', 'solicitudes', 'movimientos'];
+    let cancelar = [], firma = null;
+    const detener = () => { cancelar.forEach(f => f()); cancelar = []; };
+    if (deProyecto) S.oyentes.push(detener);
+    function seguirProyectos(lista) {
+      const codigos = lista.filter(x => x.coordinadorCorreo === miCorreo).map(x => x.codigo).sort();
+      const clave = JSON.stringify(codigos);
+      if (clave === firma) return;
+      detener();
+      firma = clave;
+      registros.forEach(col => {
+        S.datos[col] = [];
+        S.llegaron.delete(col);
+        const filtros = codigos.map(id => ['proyectoId', id]);
+        if (col !== 'movimientos') {
+          filtros.push(['pideCorreo', miCorreo]);
+          if (p.real) filtros.push(['pideUid', nube.uid()]);
+        }
+        const partes = new Map();
+        const juntar = () => {
+          if (partes.size !== filtros.length) return;
+          const filas = new Map();
+          partes.forEach(xs => xs.forEach(x => filas.set(x.id, x)));
+          S.datos[col] = [...filas.values()];
+          S.llegaron.add(col);
+          pintarLuego(col);
+        };
+        filtros.forEach((f, i) => cancelar.push(nube.escuchar(col, xs => {
+          if (firma !== clave) return;
+          partes.set(i, xs); juntar();
+        }, e => {
+          if (firma !== clave) return;
+          partes.set(i, []); juntar(); error(nube.explicar(e));
+        }, f)));
+        juntar();
+      });
+    }
     const entradas = [];
     cols.forEach(col => {
+      if (deProyecto && registros.includes(col)) { S.suscritas.add(col); return; }
+      if (deProyecto && col === 'proyectos') { entradas.push({ col, parte: '', donde: ['coordinadorCorreo', miCorreo] }); return; }
+      if (col === 'avisos') {
+        entradas.push({ col, parte: 'personal', donde: ['paraCorreo', miCorreo] });
+        if (!deProyecto) {
+          const destinos = new Set([p.rol, 'todos', 'compras', 'coordcompras', 'asistente', 'equipos', 'soporte', 'carros']);
+          destinos.forEach(rol => entradas.push({ col, parte: rol, donde: ['para', rol] }));
+        }
+        return;
+      }
       if (soloMiCarro && col === 'reservas') entradas.push({ col, parte: 'pide', donde: ['pideCorreo', miCorreo] }, { col, parte: 'cond', donde: ['conductorCorreo', miCorreo] });
       else if (soloSedeVeh && col === 'reservas') entradas.push({ col, parte: 'sede', donde: ['sede', miSede] }, { col, parte: 'pide', donde: ['pideCorreo', miCorreo] });
       else if (soloLoMio && ['compras', 'solicitudes'].includes(col)) { entradas.push({ col, parte: 'correo', donde: ['pideCorreo', miCorreo] }); if (p.real) entradas.push({ col, parte: 'uid', donde: ['pideUid', nube.uid()] }); }
@@ -540,6 +589,8 @@
         partes[col] = partes[col] || {}; partes[col][parte] = lista;
         if (Object.keys(partes[col]).length < nPartes) return;
         const todos = new Map(); Object.values(partes[col]).forEach(l => l.forEach(x => todos.set(x.id, x)));
+        if (col === 'existenciasProyecto') S.datos.articulos = [...todos.values()];
+        if (deProyecto && col === 'proyectos') seguirProyectos([...todos.values()]);
         S.datos[col] = Array.from(todos.values()).map(LIMPIAR[col] || (x => x)); S.llegaron.add(col);
         // «Faltan los datos de prueba» se quita cuando llegan artículos. Un error de permiso al cargar o al leer
         // (por ejemplo, reglas sin pegar) se queda a la vista hasta recargar.
@@ -781,7 +832,7 @@
     const per = window.Informes ? window.Informes.periodo('mes') : null;
     const sub = per ? `${per.etiqueta} · cifras clave por módulo` : 'Cifras clave del mes por módulo';
     const cab = `<div class="pan-cab"><h3 class="pan-titulo" id="gerResumenT">Resumen del mes</h3><p class="meta">${esH(sub)}</p></div>`;
-    const carg = ['equipos', 'compras', 'articulos', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
+    const carg = ['equipos', 'compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
     if (carg) {
       UI.poner(box, `<section class="ger-res" aria-labelledby="gerResumenT">${cab}${UI.esqueleto(2, false, 'fila')}</section>`);
       return;
@@ -853,13 +904,15 @@
       if (puedeVer('inventario') && tieneExtra('general')) {
         todas = [{ mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org' }];
       }
-      algoCargando = todas.length > 0 && ['compras', 'articulos', 'disponibilidad', 'solicitudes'].some(cargando);
+      algoCargando = todas.length > 0 && ['compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'solicitudes'].some(cargando);
       if (pendT) { pendT.textContent = 'Por autorizar'; pendT.hidden = !todas.length; }
     } else {
       const n = pendientes();
       todas = [
         { mod: 'inventario', k: 'i-bod', n: n.inv.faltan, lbl: 'Artículos agotados o bajos', icono: 'caja', tono: 'peligro', roles: () => ['jefe', 'bodega', 'coordina', 'ver'].includes(permiso('inventario')) },
         { mod: 'inventario', k: 'i-ent', n: n.inv.porEntregar, lbl: 'Pedidos de material por entregar', icono: 'entrega', tono: 'listo', roles: () => ['jefe', 'bodega'].includes(permiso('inventario')) },
+        { mod: 'inventario', k: 'i-proy', n: n.inv.porConfirmar, lbl: 'Compras por confirmar del proyecto', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'proyecto' },
+        { mod: 'inventario', k: 'i-cot', n: n.inv.porCotizar, lbl: 'Compras por cotizar', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'compra' || (permiso('inventario') === 'bodega' && tieneExtra('compra')) },
         { mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'coordina' },
         { mod: 'inventario', k: 'i-com', n: n.inv.porComprar, lbl: 'Compras autorizadas por hacer', icono: 'carrito', tono: 'listo', roles: () => permiso('inventario') === 'compra' || (permiso('inventario') === 'bodega' && tieneExtra('compra')) },
         { mod: 'inventario', k: 'i-cur', n: n.inv.enCurso, lbl: 'Compras en curso', icono: 'carrito', tono: 'listo', roles: () => ['coordina', 'finanzas', 'ver'].includes(permiso('inventario')) },
@@ -876,7 +929,7 @@
         { mod: 'equipos', k: 'i-eac', n: n.eq.actas, lbl: 'Actas de equipos por revisar', icono: 'hojas', tono: 'org', roles: () => ['jefe', 'soporte', 'ver'].includes(permiso('equipos')) },
         { mod: 'equipos', k: 'i-eta', n: n.eq.tareas, lbl: 'Mantenimientos y backups programados', icono: 'mantenimiento', tono: n.eq.atrasadas ? 'peligro' : 'listo', roles: () => ['encargado', 'soporte'].includes(permiso('equipos')) }
       ].filter(c => (typeof c.roles === 'function' ? c.roles() : c.roles.includes(p.rol)) && puedeVer(c.mod));
-      algoCargando = ['equipos', 'compras', 'articulos', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
+      algoCargando = ['equipos', 'compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'solicitudes', 'vehiculos', 'reuniones'].some(cargando);
       if (pendT) { pendT.textContent = 'Lo pendiente'; pendT.hidden = !todas.length; }
     }
     sum.hidden = !todas.length;
@@ -926,7 +979,7 @@
 
   /** Tablero con filtro: al tocar una cifra filtra la lista; tocarla otra vez quita el filtro. */
   // Colecciones de las que sale cada tablero: mientras no lleguen, se muestran cuadritos fantasma y no un «0» falso.
-  const COLS_MOD = { equipos: ['equipos', 'hojas', 'tareasEq'], inventario: ['articulos', 'disponibilidad', 'compras', 'solicitudes'], vehiculos: ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'], reuniones: ['reuniones', 'necesidades'] };
+  const COLS_MOD = { equipos: ['equipos', 'hojas', 'tareasEq'], inventario: ['articulos', 'existenciasProyecto', 'disponibilidad', 'compras', 'solicitudes'], vehiculos: ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas'], reuniones: ['reuniones', 'necesidades'] };
   function tablero(mod, cifras) {
     const el = $('sum' + mod[0].toUpperCase() + mod.slice(1));
     el.className = 'summary' + (cifras.length === 2 || cifras.length === 4 ? ' dos' : '');
@@ -958,7 +1011,7 @@
       return false;
     };
     const sedeOk = a => !a.sede || !window.DEMO.SEDES.includes(a.sede) || !soloMiSede(a.modulo) || a.sede === window.DEMO.sedeDe(S.persona);
-    return S.datos.avisos.filter(a => modOk(a) && !rebajado(a) && sedeOk(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
+    return S.datos.avisos.filter(a => a.paraCorreo ? modOk(a) && a.paraCorreo === nube.correo() : modOk(a) && !rebajado(a) && sedeOk(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
   };
   // Cada persona marca SUS avisos como leídos (la marca es su id de cuenta), aunque haya varias personas con el mismo rol.
   const yo = () => nube.uid();
@@ -1071,7 +1124,7 @@
   function abrirGente() {
     if (!gestionaCuentas(S.persona)) return;
     cerrarHoja('shPersona');
-    UI.cargarScript('gente.js?v=19').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
+    UI.cargarScript('gente.js?v=21').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
   }
 
   /* ---------- eventos ---------- */

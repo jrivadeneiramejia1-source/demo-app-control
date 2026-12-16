@@ -552,13 +552,29 @@
   const origen = f => (f === 'gemini' ? 'Agente (Gemini)' : 'Agente (respaldo)');
   const plural = (n, uno, varios) => `${n} ${n === 1 ? uno : varios}`;
 
-  /** Profesionales a los que se les puede preguntar si van: las personas de prueba (mientras estén encendidas) y las cuentas propias con ese rol. */
+  /** A quiénes se les puede preguntar si van: los profesionales y, después, los coordinadores de proyecto (personas de prueba mientras
+      estén encendidas y cuentas propias con ese rol). Cada uno lleva su rol: su tarea de asistencia va a nombre de ese rol. */
+  const ROLES_INVITA = ['profesional', 'coordproyecto'];
   function invitables() {
     const vistos = new Set(), out = [];
-    const sumar = (nombre, correo) => { const k = String(correo || '').toLowerCase(); if (k && nombre && !vistos.has(k)) { vistos.add(k); out.push({ nombre, correo: k }); } };
-    if (window.PERSONAS_PRUEBA !== false) window.DEMO.PERSONAS.filter(p => p.rol === 'profesional').forEach(p => sumar(p.nombre, p.correo));
-    (D().usuarios || []).filter(u => u.rol === 'profesional' && u.activo !== false).forEach(u => sumar(u.nombre, u.correo));
+    const sumar = (nombre, correo, rol) => { const k = String(correo || '').toLowerCase(); if (k && nombre && !vistos.has(k)) { vistos.add(k); out.push({ nombre, correo: k, rol }); } };
+    ROLES_INVITA.forEach(rol => {
+      if (window.PERSONAS_PRUEBA !== false) window.DEMO.PERSONAS.filter(p => p.rol === rol).forEach(p => sumar(p.nombre, p.correo, rol));
+      (D().usuarios || []).filter(u => u.rol === rol && u.activo !== false).forEach(u => sumar(u.nombre, u.correo, rol));
+    });
     return out;
+  }
+  /** El correo del coordinador del proyecto escogido en el formulario (vacío si no tiene). */
+  const coordDe = sel => { const d = window.Proyectos.datos(sel); const p = d && d.proyectoId ? (D().proyectos || []).find(x => x.codigo === d.proyectoId || x.id === d.proyectoId) : null; return p ? String(p.coordinadorCorreo || '').toLowerCase() : ''; };
+  /** Lista «¿Quiénes van?»: los profesionales marcados; los coordinadores sin marcar, salvo el del proyecto escogido (se marca solo al cambiar de proyecto). */
+  const htmlInvitados = inv => {
+    if (!inv.length) return '';
+    const np = inv.filter(p => p.rol === 'profesional').length, nc = inv.length - np;
+    return `<details class="field" id="rcInvitados"><summary class="lbl">¿Quiénes van? (${np} profesionales${nc ? ` y ${nc} coordinadores de proyecto` : ''}: cada uno confirma por su cuenta)</summary>${inv.map((p, k) => marca('rcInv' + k, p.rol === 'coordproyecto' ? `${p.nombre} (coordinador de proyecto)` : p.nombre, p.rol === 'profesional')).join('')}</details>`;
+  };
+  function marcarCoordinador(inv) {
+    const c = coordDe('rcProy');
+    inv.forEach((p, k) => { const x = $('rcInv' + k); if (x && p.rol === 'coordproyecto') x.checked = !!c && p.correo === c; });
   }
   /** El correo de un conductor: de la persona de prueba o la cuenta con ese nombre; si no, el del conductor asignado al carro (así también sale el de los que solo figuran como nombre). */
   const correoDeConductor = (nombre, vehiculoId) => {
@@ -574,7 +590,7 @@
     const { com, fecha, hora, lugar, asis, carros, ref, alm, items, inv, invitados, correoTxt, correoId, fuente, historial } = p;
     const faltan = [!lugar && 'lugar', !asis && 'personas'].filter(Boolean);
     const id = window.nube.idNuevo('re'), yo = persona().nombre;
-    const r = { comunidad: com, fecha, hora, lugar, asistentes: asis, jefe: yo, estado: 'programada', faltan, proyecto: 'Proyecto Costa Norte', correo: correoTxt, correos: correoId ? [correoId] : [], origen: fuente, historial };
+    const r = { comunidad: com, fecha, hora, lugar, asistentes: asis, jefe: yo, estado: 'programada', faltan, ...(p.destino || { proyectoId: '', proyecto: 'Oficina' }), correo: correoTxt, correos: correoId ? [correoId] : [], origen: fuente, historial };
     const n = (tipo, detalle, cantidad, rol, extra) => ['set', 'necesidades', window.nube.idNuevo('ne'), Object.assign({ reunionId: id, comunidad: com, fechaReunion: fecha, tipo, detalle, cantidad, responsableRol: rol, estado: 'pendiente', por: '', en: '', motivo: '', conductor: '', items: [], acta: null, informes: [] }, extra || {})];
     const quienes = asis ? plural(asis, 'persona', 'personas') : 'las personas que lleguen';
     const ops = [['set', 'reuniones', id, r]];
@@ -584,7 +600,7 @@
     ops.push(n('logistica', `Alistar ${lugar || 'el lugar'} para ${quienes}`, asis, 'logistica', { items: (items.length ? items : ITEMS_LOG()).map(t => ({ t, ok: false })) }));
     // Una tarea de asistencia por cada profesional invitado (cada quien decide la suya). Si no se conoce a ninguno, queda una para el rol.
     if (!inv.length) ops.push(n('asistencia', 'Confirmar si vas a la reunión', 0, 'profesional'));
-    invitados.forEach(p => ops.push(n('asistencia', 'Confirmar si vas a la reunión', 0, 'profesional', { responsableCorreo: p.correo, responsableNombre: p.nombre })));
+    invitados.forEach(p => ops.push(n('asistencia', 'Confirmar si vas a la reunión', 0, p.rol || 'profesional', { responsableCorreo: p.correo, responsableNombre: p.nombre })));
     ops.push(n('acta', 'Registrar el acta y el formato diario', 0, 'administrativo'));
     const cuandoTxt = `${A().fechaCorta(fecha)} a las ${hora12(hora)}`;
     const comidaTxt = [ref && 'refrigerio', alm && 'almuerzo'].filter(Boolean).join(' y ');
@@ -600,13 +616,13 @@
     const inv = invitables();
     abrir({
       titulo: 'Reunión nueva: revisa y reparte', sub: 'Corrige lo que haga falta antes de repartir. Lo vacío queda como «falta».',
-      campos: encabezado + campoTxt('rcCom', 'Comunidad', d.comunidad, '', 80) +
+      campos: encabezado + window.Proyectos.elegir('rcProy') + campoTxt('rcCom', 'Comunidad', d.comunidad, '', 80) +
         `<div class="fields cols">${campoTxt('rcFecha', 'Fecha', d.fecha, '', 10, 'date')}${campoTxt('rcHora', 'Hora', d.hora, '', 5, 'time')}</div>` +
         campoTxt('rcLugar', 'Lugar', d.lugar, 'Falta: déjalo vacío si no ha llegado', 120) +
         `<div class="fields cols">${campoNum('rcAsis', 'Personas esperadas', d.asistentes || '', 0, 5000)}${campoNum('rcCarros', 'Camionetas', d.carros, 0, 20)}</div>` +
         `<div class="field"><span class="lbl">Comida</span>${marca('rcRef', 'Refrigerio', d.refrigerios)}${marca('rcAlm', 'Almuerzo', d.almuerzo)}</div>` +
         `<div class="field"><span class="lbl">Logística</span>${ITEMS_LOG().map((t, k) => marca('rcLog' + k, t, d.logistica.includes(t) || t === 'Refrigerios recibidos' && (d.refrigerios || d.almuerzo))).join('')}</div>` +
-        (inv.length ? `<details class="field" id="rcInvitados"><summary class="lbl">¿Quiénes van? (${inv.length} profesionales: cada uno confirma por su cuenta)</summary>${inv.map((p, k) => marca('rcInv' + k, p.nombre, true)).join('')}</details>` : ''),
+        htmlInvitados(inv),
       primario: 'Crear reunión y repartir', icono: 'enviar', listo: 'Listo: reunión creada. Cada persona ya tiene su tarea y su aviso.',
       ops: () => {
         const com = valor('rcCom'), fecha = valor('rcFecha'), hora = valor('rcHora'), lugar = valor('rcLugar'), asis = entero('rcAsis') || 0, carros = entero('rcCarros') || 0;
@@ -619,23 +635,31 @@
         const items = ITEMS_LOG().filter((t, k) => $('rcLog' + k).checked);
         const invitados = inv.filter((p, k) => $('rcInv' + k) && $('rcInv' + k).checked);
         const yo = persona().nombre;
-        return opsReunionNueva({ com, fecha, hora, lugar, asis, carros, ref, alm, items, inv, invitados, correoTxt: c.texto, correoId: c.id, fuente,
+        const destino = window.Proyectos.datos('rcProy');
+        if (!destino) return fallar('Escoge un proyecto abierto.', 'rcProy');
+        return opsReunionNueva({ destino, com, fecha, hora, lugar, asis, carros, ref, alm, items, inv, invitados, correoTxt: c.texto, correoId: c.id, fuente,
           historial: [{ fecha: ahora(), texto: 'El agente leyó el correo y armó la reunión', por: origen(fuente) }, { fecha: ahora(), texto: 'La Jefe la revisó y repartió las tareas', por: yo }] });
       }
     });
+    // El coordinador del proyecto escogido queda marcado (y cambia si se escoge otro proyecto).
+    marcarCoordinador(inv);
+    const sp = $('rcProy'); if (sp) sp.addEventListener('change', () => marcarCoordinador(inv));
   }
 
   function confirmarFaltantes(c, d, r, encabezado, fuente) {
     abrir({
       titulo: `Datos nuevos: ${r.comunidad}`, sub: `${fechaTxt(r)}. Revisa los cambios antes de avisar.`,
-      campos: encabezado + campoTxt('rcLugar', 'Lugar', d.lugar || r.lugar, 'Falta', 120) + campoNum('rcAsis', 'Personas esperadas', d.asistentes || r.asistentes || '', 0, 5000),
+      campos: encabezado + window.Proyectos.elegir('rcProy', r) + campoTxt('rcLugar', 'Lugar', d.lugar || r.lugar, 'Falta', 120) + campoNum('rcAsis', 'Personas esperadas', d.asistentes || r.asistentes || '', 0, 5000),
       primario: 'Actualizar y avisar', icono: 'enviar', listo: 'Listo: reunión actualizada y avisos enviados.',
       ops: () => {
         const lugar = valor('rcLugar'), asis = entero('rcAsis') || 0;
-        if (lugar === (r.lugar || '') && asis === num(r.asistentes)) return fallar('No hay nada que cambiar.');
-        const cambios = [lugar !== (r.lugar || '') && `lugar: ${lugar || 'sin lugar'}`, asis !== num(r.asistentes) && `personas: ${num(r.asistentes)} → ${asis}`].filter(Boolean).join('; ');
+        const destino = window.Proyectos.datos('rcProy', r);
+        if (!destino) return fallar('Escoge un proyecto abierto.', 'rcProy');
+        const cambiaProyecto = destino.proyectoId !== (r.proyectoId || '') || destino.proyecto !== r.proyecto;
+        if (!cambiaProyecto && lugar === (r.lugar || '') && asis === num(r.asistentes)) return fallar('No hay nada que cambiar.');
+        const cambios = [cambiaProyecto && destino.proyecto, lugar !== (r.lugar || '') && `lugar: ${lugar || 'sin lugar'}`, asis !== num(r.asistentes) && `personas: ${num(r.asistentes)} → ${asis}`].filter(Boolean).join('; ');
         const faltan = [!lugar && 'lugar', !asis && 'personas'].filter(Boolean);
-        const ops = [['mezclar', 'reuniones', r.id, { lugar, asistentes: asis, faltan, correos: (Array.isArray(r.correos) ? r.correos : []).concat([c.id]), historial: paso(r, `Datos nuevos del correo (${cambios})`, persona().nombre) }]];
+        const ops = [['mezclar', 'reuniones', r.id, { ...destino, lugar, asistentes: asis, faltan, correos: (Array.isArray(r.correos) ? r.correos : []).concat([c.id]), historial: paso(r, `Datos nuevos del correo (${cambios})`, persona().nombre) }]];
         const comida = necDe(r.id).filter(n => ['refrigerios', 'almuerzo'].includes(n.tipo) && n.estado !== 'cancelado');
         if (asis !== num(r.asistentes)) comida.forEach(n => ops.push(['mezclar', 'necesidades', n.id, Object.assign({ cantidad: asis, detalle: `${(TIPO[n.tipo] || [''])[0]} para ${plural(asis, 'persona', 'personas')}` },
           n.estado === 'autorizado' || n.estado === 'rechazado' ? { estado: 'pendiente', informes: [], por: '', en: '', motivo: `Cambió el número de personas a ${asis}: revísalo otra vez` } : {})]));
@@ -653,7 +677,7 @@
   function confirmarReprograma(c, d, r, encabezado, fuente) {
     abrir({
       titulo: `Cambio de fecha: ${r.comunidad}`, sub: `Antes: ${fechaTxt(r)}. Al cambiar la fecha, los carros, el viaje, la comida y la asistencia se revisan otra vez.`,
-      campos: encabezado + `<div class="fields cols">${campoTxt('rcFecha', 'Fecha nueva', d.fecha, '', 10, 'date')}${campoTxt('rcHora', 'Hora', d.hora || r.hora, '', 5, 'time')}</div>` + campoTxt('rcMotivo', 'Motivo', d.motivo, '', 200),
+      campos: encabezado + window.Proyectos.elegir('rcProy', r) + `<div class="fields cols">${campoTxt('rcFecha', 'Fecha nueva', d.fecha, '', 10, 'date')}${campoTxt('rcHora', 'Hora', d.hora || r.hora, '', 5, 'time')}</div>` + campoTxt('rcMotivo', 'Motivo', d.motivo, '', 200),
       primario: 'Reprogramar y avisar', icono: 'calendario', listo: 'Listo: reunión reprogramada. Todos tienen el aviso para revisar otra vez.',
       ops: () => {
         const fecha = valor('rcFecha'), hora = valor('rcHora'), motivo = valor('rcMotivo');
@@ -662,7 +686,9 @@
         if (carroEnRuta(r.id)) return fallar(MSG_EN_RUTA);
         if (D().reuniones.some(x => x.id !== r.id && ACTIVA.includes(x.estado) && normal(x.comunidad) === normal(r.comunidad) && x.fecha === fecha)) return fallar('Ya hay otra reunión de esa comunidad ese día.', 'rcFecha');
         const antes = `${A().fechaCorta(r.fecha)} ${hora12(r.hora)}`, despues = `${A().fechaCorta(fecha)} ${hora12(hora)}`;
-        const ops = [['mezclar', 'reuniones', r.id, { fecha, hora, estado: 'reprogramada', correos: (Array.isArray(r.correos) ? r.correos : []).concat([c.id]), historial: paso(r, `Cambió del ${antes} al ${despues}${motivo ? ': ' + motivo : ''}`, persona().nombre) }]];
+        const destino = window.Proyectos.datos('rcProy', r);
+        if (!destino) return fallar('Escoge un proyecto abierto.', 'rcProy');
+        const ops = [['mezclar', 'reuniones', r.id, { ...destino, fecha, hora, estado: 'reprogramada', correos: (Array.isArray(r.correos) ? r.correos : []).concat([c.id]), historial: paso(r, `Cambió del ${antes} al ${despues}${motivo ? ': ' + motivo : ''}`, persona().nombre) }]];
         const roles = new Set();
         necDe(r.id).filter(n => n.estado !== 'cancelado').forEach(n => {
           let cambio = { fechaReunion: fecha };
@@ -969,7 +995,7 @@
       const vistos = new Set(), envios = pushPendientes.filter(e => { const k = e.para + '|' + e.titulo + '|' + e.texto; if (vistos.has(k)) return false; vistos.add(k); return true; });
       pushPendientes = []; notificar(envios);
     },
-    opsAgregar: x => opsReunionNueva({ com: x.v.comunidad, fecha: x.v.fecha, hora: x.v.hora, lugar: x.v.lugar, asis: x.v.asis || 0, carros: x.v.carros || 0, ref: x.v.ref === 'Sí', alm: x.v.alm === 'Sí', items: [], inv: invitables(), invitados: invitables(), correoTxt: '', correoId: '', fuente: 'excel',
+    opsAgregar: x => opsReunionNueva({ com: x.v.comunidad, fecha: x.v.fecha, hora: x.v.hora, lugar: x.v.lugar, asis: x.v.asis || 0, carros: x.v.carros || 0, ref: x.v.ref === 'Sí', alm: x.v.alm === 'Sí', items: [], inv: invitables(), invitados: invitables().filter(p => p.rol === 'profesional'), correoTxt: '', correoId: '', fuente: 'excel',
       historial: [{ fecha: ahora(), texto: 'Se creó desde un Excel', por: persona().nombre }, { fecha: ahora(), texto: 'La Jefe la revisó y repartió las tareas', por: persona().nombre }] })
   });
   window.ExcelBD.conectar($('reuContenido'), { reuniones: cfgReuniones }, () => pintar());

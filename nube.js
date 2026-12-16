@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'proyectos', 'compras', 'articulos', 'disponibilidad', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
+  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'proyectos', 'compras', 'articulos', 'existenciasProyecto', 'disponibilidad', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
   let AppMod = null, A = null, FS = null, auth = null, db = null;
 
   /** ¿config.js ya tiene los datos del proyecto? (si no, la app explica qué falta en vez de fallar). */
@@ -324,8 +324,9 @@
       if (s.exists()) forzar = true;
     }
     const datos = window.DatosDemo.generar(new Date());
-    // Primero se borra lo que sobre (solo al reiniciar), en lotes de máximo 450 operaciones (el límite de Firebase es 500).
-    const ops = [];
+    // Cada artículo y sus vistas se cargan o se retiran juntos. Las reglas cruzan sus datos en el lote.
+    const colsArt = ['articulos', 'existenciasProyecto', 'disponibilidad'];
+    const sobrantesArt = new Set(), ops = [];
     // Los proyectos no se borran ni se sobrescribe su historial al reiniciar la demo.
     const existentes = await FS.getDocs(FS.collection(db, 'proyectos'));
     existentes.docs.forEach(d => { delete datos.proyectos[d.id]; });
@@ -333,16 +334,21 @@
       for (const col of COLECCIONES) {
         if (col === 'proyectos') continue;
         const s = await FS.getDocs(FS.collection(db, col));
-        s.docs.forEach(d => { if (!(datos[col] && datos[col][d.id])) ops.push(['del', FS.doc(db, col, d.id)]); });
+        s.docs.forEach(d => {
+          if (datos[col]?.[d.id]) return;
+          if (colsArt.includes(col)) sobrantesArt.add(d.id);
+          else ops.push(['borrar', col, d.id]);
+        });
       }
     }
-    COLECCIONES.forEach(col => Object.entries(datos[col] || {}).forEach(([id, v]) => ops.push(['set', FS.doc(db, col, id), v])));
-    ops.push(['set', estadoRef, { sembrado: new Date().toISOString(), version: window.DatosDemo.VERSION, por: rol || '' }]);
-    for (let i = 0; i < ops.length; i += 450) {
-      const b = FS.writeBatch(db);
-      ops.slice(i, i + 450).forEach(([t, ref, v]) => (t === 'del' ? b.delete(ref) : b.set(ref, v)));
-      await b.commit();
-    }
+    const gruposArt = [...sobrantesArt].map(id => colsArt.map(col => ['borrar', col, id]))
+      .concat(Object.keys(datos.articulos).map(id => colsArt.map(col => ['set', col, id, datos[col][id]])));
+    for (let i = 0; i < gruposArt.length; i += 5) await lote(gruposArt.slice(i, i + 5).flat());
+    COLECCIONES.filter(col => !colsArt.includes(col)).forEach(col => {
+      Object.entries(datos[col] || {}).forEach(([id, v]) => ops.push(['set', col, id, v]));
+    });
+    ops.push(['set', 'demo', 'estado', { sembrado: new Date().toISOString(), version: window.DatosDemo.VERSION, por: rol || '' }]);
+    for (let i = 0; i < ops.length; i += 450) await lote(ops.slice(i, i + 450));
     return true;
   }
 

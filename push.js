@@ -143,9 +143,10 @@
   async function enviar(para, aviso) {
     try {
       if (!cfg().url) return { ok: false, enviados: 0, motivo: 'sin-configurar' };
-      if (typeof para !== 'string' || !para) return { ok: true, enviados: 0, motivo: '' };
+      if ((!aviso || !aviso.paraCorreo) && (typeof para !== 'string' || !para)) return { ok: true, enviados: 0, motivo: '' };
       const a = aviso || {};
       const cuerpo = { para, titulo: a.titulo, texto: a.texto, url: a.url, etiqueta: a.etiqueta, exige: a.exige };
+      if (a.paraCorreo) cuerpo.paraCorreo = a.paraCorreo;
       if (a.sede) cuerpo.sede = a.sede;
       const { j } = await llamar('/avisar', 'POST', cuerpo);
       const enviados = Number(j.enviados) || 0;

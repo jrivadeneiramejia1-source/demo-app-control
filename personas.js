@@ -27,6 +27,8 @@
     // Coordinador de compras: autoriza las compras (hasta el monto del Gerente; arriba de ese monto las pasa al Gerente general). No las hace: las hace Compras.
     { rol: 'coordcompras', area: 'Inventario', rolTxt: 'Coordinador de compras', cargo: 'Coordinador de compras', pref: 'CCO',
       permisos: { equipos: 'no', inventario: 'coordina', vehiculos: 'no', reuniones: 'no' } },
+    { rol: 'coordproyecto', area: 'Proyectos', rolTxt: 'Coordinador de proyecto', cargo: 'Coordinador de proyecto', pref: 'CPR',
+      permisos: { equipos: 'no', inventario: 'proyecto', vehiculos: 'no', reuniones: 'asiste' } },
     { rol: 'asistente', area: 'Inventario', rolTxt: 'Bodega', cargo: 'Encargada de bodega', pref: 'BOD',
       permisos: { equipos: 'no', inventario: 'bodega', vehiculos: 'no', reuniones: 'informa' } },
     { rol: 'carros', area: 'Vehículos', rolTxt: 'Transporte', cargo: 'Coordinadora de transporte', pref: 'TRA',
@@ -69,7 +71,7 @@
   ];
   // Funciones sueltas por persona (no dependen del rol): la Jefe las pone o las quita con interruptores. Si una persona no tiene la marca, vale lo de su nivel en el módulo.
   // `porDefecto(permisos)` dice qué vale sin marca. Debe coincidir con firestore.rules (función fn y sus usos).
-  const NIVELES_COMPRA = ['jefe', 'gerente', 'bodega', 'compra', 'coordina'];
+  const NIVELES_COMPRA = ['jefe', 'gerente', 'bodega', 'compra', 'coordina', 'proyecto'];
   const FUNCIONES = [
     { id: 'pideCompra', txt: 'Puede pedir compras', modulo: 'inventario', porDefecto: p => NIVELES_COMPRA.includes(p.inventario),
       si: 'Podrá pedir compras; las autoriza la Coordinadora de compras.', no: 'Ya no podrá pedir compras (solo material).', rol: 'Piden compras la Jefe, los Gerentes, Bodega, Compras y la Coordinadora.' },
@@ -125,6 +127,7 @@
     if (persona.rol === 'soporte') return 'Ve las 3 sedes (equipos)';
     if (persona.rol === 'asistente') return `Ve las 3 bodegas · abre en ${s}`;
     if (persona.rol === 'compras') return 'Ve las 3 bodegas · hace compras';
+    if (persona.rol === 'coordproyecto') return 'Pide material y confirma cotizaciones de sus proyectos';
     if (persona.rol === 'coordcompras') return 'Ve las 3 bodegas · autoriza compras';
     if (persona.rol === 'financiero') return 'Ve las 3 bodegas · compras y facturas';
     if (persona.rol === 'logistica') return 'Reuniones · pide material';
@@ -155,6 +158,8 @@
     ['profesional', 'Mauricio Sabogal', 'Profesional Licitaciones', U_PRO], ['profesional', 'Wilson Rodríguez', 'Profesional Licitaciones', U_PRO],
     ['jefe', 'Carolina Castillo', 'Líder Abastecimiento y Coord. Seguimiento y Control', U_ABA],
     ['administrativo', 'Paola Martínez', 'Asistente Seguimiento y Control', U_ABA], ['administrativo', 'Solanyi Surquira', 'Asistente Administrativa', U_ABA, ['encargada']],
+    ['coordproyecto', 'Sara Arenas', 'Coordinadora de proyecto', U_PRO],
+    ['coordproyecto', 'Nicolás Prado', 'Coordinador de proyecto', U_PRO],
     ['coordcompras', 'Mauricio Giraldo', 'Coord. Compras', U_ABA], ['carros', 'Wilson Muñoz', 'Coord. Transporte', U_ABA, ['todasSedes']], ['compras', 'Fredy Torres', 'Auxiliar Compras MGC', U_ABA],
     ['colaborador', 'Iveth Pardo', 'Recepcionista', U_ABA], ['colaborador', 'Alexander Beltrán', 'Mensajero', U_ABA], ['colaborador', 'Giovanna Bohórquez', 'Servicios Generales', U_ABA],
     ['conductor', 'Oscar Farfán', 'Conductor', U_ABA],
@@ -181,16 +186,16 @@
   ];
   const sinTildes = t => String(t).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '.').replace(/^\.|\.$/g, '');
   /** Correo inventado de una persona de prueba: «rol.nombre.apellido@example.com» o, si lleva sede, «rol.sede.nombre.apellido@example.com» (el rol va primero y la sede segunda; los leen las reglas). */
-  const correoPrueba = (rol, nombre, sede) => `${rol}.${sede ? sinTildes(sede) + '.' : ''}${sinTildes(nombre)}@example.com`;
+  const correoPrueba = (rol, nombre, sede) => `${rol}.${sede ? sinTildes(sede) + '.' : ''}${sinTildes(rol === 'coordproyecto' ? nombre.split(' ')[0] : nombre)}@example.com`;
   const PERMISO_TXT = { no: 'Sin acceso', ver: 'Solo ver', pide: 'Pide material', edita: 'Edita', reporta: 'Conductor: su carro', autoriza: 'Transporte: aprueba carros',
-    coordina: 'Coordina y autoriza las compras', compra: 'Hace las compras', bodega: 'Encargada de bodega', finanzas: 'Ve compras y facturas', gerente: 'Resumen del mes', jefe: 'Ve todo y aprueba',
+    proyecto: 'Pide y confirma cotizaciones de sus proyectos', coordina: 'Coordina y autoriza las compras', compra: 'Hace las compras', bodega: 'Encargada de bodega', finanzas: 'Ve compras y facturas', gerente: 'Resumen del mes', jefe: 'Ve todo y aprueba',
     encargado: 'Mantenimiento y actas de entrega', soporte: 'Recibe los registros y sigue las entregas', logistica: 'Logística de la reunión', asiste: 'Asiste a reuniones', actas: 'Registra actas y formatos', informa: 'Informa lo que hay' };
 
   // Niveles que la Jefe puede dar a una persona en cada módulo (además de «Como su rol», que es no marcar nada, y «Sin acceso»).
   // Nunca «jefe» ni «gerente». Debe coincidir con firestore.rules (función permisosOk).
   const NIVELES = {
     equipos: [['ver', 'Solo ver'], ['encargado', 'Encargado: mantenimiento y entregas'], ['soporte', 'Soporte: recibe y revisa']],
-    inventario: [['ver', 'Solo ver'], ['coordina', 'Coordina las compras: autoriza hasta el monto del Gerente'], ['finanzas', 'Ve todas las compras y facturas, y también pide'], ['pide', 'Pide material (ve «Hay» o «No hay»)'], ['compra', 'Hace las compras'], ['bodega', 'Encargada de bodega']],
+    inventario: [['ver', 'Solo ver'], ['proyecto', 'Coordina sus proyectos'], ['coordina', 'Coordina las compras: autoriza hasta el monto del Gerente'], ['finanzas', 'Ve todas las compras y facturas, y también pide'], ['pide', 'Pide material (ve «Hay» o «No hay»)'], ['compra', 'Hace las compras'], ['bodega', 'Encargada de bodega']],
     vehiculos: [['ver', 'Solo ver'], ['reporta', 'Conductor: su carro, salidas, llegadas, novedades y tanqueos'], ['autoriza', 'Transporte: aprueba pedidos de carro, asigna conductor, documentos y novedades']],
     reuniones: [['ver', 'Solo ver']]   // en Reuniones cada rol hace su tarea: aquí solo se sube o se baja a «ver»
   };
