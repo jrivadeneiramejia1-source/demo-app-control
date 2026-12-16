@@ -92,6 +92,7 @@ Una franja roja a la izquierda marca peligro en el tablero. Los colores de las e
 - **Tarjetas que se tocan** (`.card.clic`, con `role="button"` y `tabindex="0"`): borde y sombra al pasar el mouse, aro de foco visible y se activan con Enter o Espacio (por ejemplo, «Cómo está cada bodega»).
 - **Quitar un ítem de una lista de verificados:** botón `×` de 36 px (`.btn-x`) con `aria-label` que dice qué quita.
 - **Impresión:** el acta y la orden de compra se imprimen siempre en negro sobre blanco, aunque el teléfono esté en modo oscuro.
+- **Placa de equipo con la marca (Equipos):** como en la app de Equipos y Entregas. `.ico.i-<tipo>` (44 px, 13 px de radio) con el icono Phosphor del tipo, un color por familia, y la insignia `.marca` de `marcas.js` (logo en su color sobre píldora blanca, o iniciales). Tamaños: normal, `.eq-grande` (64 px, hoja de vida) y `.eq-mini` (30 px, Personas y acta). La insignia comparte nombre con el logo del encabezado: en `demo.css` se fuerza la píldora con `body.en-app .ico > .marca`. Los grupos de «Agrupar por» son `details.grupo-eq` (flecha que gira, placa o logo, cuenta y resumen a la derecha).
 - **Fases por venir:** nota con borde punteado y fondo transparente, para que no se confunda con un aviso.
 
 

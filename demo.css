@@ -555,6 +555,60 @@ main:has(> #vInventario.ancha:not([hidden]), > #vVehiculos.ancha:not([hidden]), 
 .eq-card .menu-mas[open] { flex-basis: 100%; }
 .eq-card .menu-mas > summary { display: inline-flex; align-items: center; gap: 6px; }
 
+/* Equipos: placa del tipo con la insignia de la marca (marcas.js), como en la app de Equipos y Entregas.
+   Cada familia de equipos tiene su color; la insignia blanca con el logo va en la esquina de la placa. */
+.eq-card .cab { align-items: center; gap: 14px; }
+.eq-card .card-head > .eq-ver + * { flex: none; }
+.eq-card .card-title { display: flex; flex-direction: column; min-width: 0; }
+.eq-card .card-title small { font-family: var(--f-mono, ui-monospace, Consolas, monospace); font-weight: 500; font-size: 1.15rem; letter-spacing: .01em; margin: 0; }
+.eq-desc { font-weight: 700; font-size: .95rem; overflow-wrap: anywhere; }
+.ico.i-pc, .ico.i-monitor { background: var(--accent-soft); color: var(--accent-txt); }
+.ico.i-camaraEq, .ico.i-bafle, .ico.i-radio { background: var(--warn-bg); color: var(--warn); }
+.ico.i-disco, .ico.i-otro { background: var(--pend-bg); color: var(--fg); }
+.ico.t-pend { background: var(--pend-bg); color: var(--fg); }
+.eq-lineas { display: flex; flex-direction: column; gap: 2px; }
+.eq-linea { display: inline-flex; align-items: center; gap: 6px; font-size: .84rem; color: var(--muted); }
+.eq-linea .ph { width: 1.05em; height: 1.05em; flex: none; }
+.eq-linea .mono { font-family: var(--f-mono, ui-monospace, Consolas, monospace); }
+.eq-linea.viejo { color: var(--danger); font-weight: 700; }
+.eq-linea.sin { color: var(--warn); font-weight: 700; }
+.eq-fila { display: flex; align-items: flex-start; gap: 14px; min-width: 0; }
+.eq-fila > .tarea-t { min-width: 0; flex: 1 1 auto; }
+/* Grupos plegables (Agrupar por): título con la placa del tipo o el logo de la marca, la cuenta y cómo están. */
+.grupo-eq { margin: 10px 0 4px; }
+.grupo-eq > summary { font-family: var(--f-display); font-size: 1.02rem; gap: 10px; padding: 6px 4px; border-bottom: 1px solid var(--line); list-style: none; }
+.grupo-eq > summary::-webkit-details-marker { display: none; }
+.grupo-eq > summary::before { content: ''; width: 14px; height: 14px; flex: none; background: var(--flecha) no-repeat center / 14px 14px; transform: rotate(-90deg); transition: transform .15s; }
+.grupo-eq[open] > summary::before { transform: none; }
+.grupo-eq > summary .ico { width: 32px; height: 32px; border-radius: 9px; }
+.grupo-eq > summary .ico .ph { width: 18px; height: 18px; }
+.grupo-eq > summary .meta { font-family: var(--f-body); font-size: .8rem; font-weight: 600; }
+.grupo-eq > summary .marca-sola { display: inline-flex; }
+.grupo-eq > .list { margin-top: 10px; }
+@media (prefers-reduced-motion: reduce) { .grupo-eq > summary::before { transition: none; } }
+/* La insignia comparte nombre (.marca) con el logo del encabezado, que en la app la achica a un cuadro: aquí manda la píldora. */
+body .ico > .marca, body.en-app .ico > .marca { width: 36px; height: 20px; border-radius: 999px; box-shadow: 0 0 0 2px var(--surface), 0 1px 3px rgba(0, 0, 0, .25); }
+body .marca-sola > .marca, body.en-app .marca-sola > .marca { width: 48px; height: 28px; border-radius: 999px; box-shadow: 0 0 0 1px var(--line); }
+body .ico.eq-grande > .marca, body.en-app .ico.eq-grande > .marca { width: 46px; height: 24px; }
+body .ico.eq-mini > .marca, body.en-app .ico.eq-mini > .marca { width: 26px; height: 15px; box-shadow: 0 0 0 1.5px var(--surface); }
+/* Hoja de vida: ficha grande arriba. */
+.eq-ficha { display: flex; align-items: center; gap: 18px; padding: 4px 0 8px; }
+.ico.eq-grande { width: 64px; height: 64px; border-radius: 16px; }
+.ico.eq-grande .ph { width: 34px; height: 34px; }
+.ico.eq-grande .marca { width: 46px; height: 24px; right: -14px; bottom: -8px; }
+.ico.eq-grande .marca svg { width: 38px; height: 17px; }
+.eq-serial-g { font-family: var(--f-mono, ui-monospace, Consolas, monospace); font-weight: 500; font-size: 1.35rem; }
+.eq-ficha .row { margin-top: 4px; }
+/* Placa chica: equipos de cada persona y la lista para marcar en el acta. */
+.ico.eq-mini { width: 30px; height: 30px; border-radius: 9px; }
+.ico.eq-mini .ph { width: 17px; height: 17px; }
+.ico.eq-mini .marca { width: 26px; height: 15px; right: -9px; bottom: -5px; box-shadow: 0 0 0 1.5px var(--surface); }
+.ico.eq-mini .marca svg { width: 21px; height: 10px; }
+.ico.eq-mini .marca.m-ini { font-size: .48rem; }
+.eq-minis { display: flex; flex-wrap: wrap; gap: 8px 16px; margin-top: 6px; }
+.eq-mini-it { display: inline-flex; align-items: center; gap: 12px; font-size: .82rem; font-weight: 600; color: var(--muted); }
+.marca-fila .ico.eq-mini { margin-right: 10px; vertical-align: middle; }
+
 /* ---------- Informes para la reunión (informes.js) ---------- */
 .sheet.sheet-informe { max-width: 920px; }
 .inf-fechas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 8px; }
