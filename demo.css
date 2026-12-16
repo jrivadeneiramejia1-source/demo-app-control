@@ -1792,9 +1792,20 @@ body.es-demo .top {
 .f3-panel { margin: 0; border-bottom: 1px solid var(--line); }
 .f3-panel-cuerpo { display: grid; gap: 8px; padding-bottom: 10px; }
 .f3-panel .btn { min-height: 44px; }
+.f3-pegar-acciones { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .f3-previa {
   min-width: 0; padding: 8px 0; border-top: 1px solid var(--line);
   display: grid; gap: 6px;
+}
+.f3-previa.f3-previa-duda {
+  border-left: 3px solid var(--warn); padding-left: 10px; padding-right: 8px;
+  background: var(--warn-bg); border-radius: 0 8px 8px 0;
+}
+.f3-previa-txt { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.f3-previa-tag {
+  display: inline-block; padding: 1px 7px; border-radius: 999px;
+  font-size: .76rem; font-weight: 700; color: var(--warn); background: var(--surface);
+  border: 1px solid var(--warn);
 }
 .f3-previa label { display: flex; align-items: start; gap: .5rem; overflow-wrap: anywhere; min-height: 36px; }
 .f3-previa small { display: block; color: var(--muted); }

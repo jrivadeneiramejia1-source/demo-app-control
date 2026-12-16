@@ -105,6 +105,12 @@
   5. Crear el proyecto en **Google Apps Script**, pegar `automatizaciones/Codigo.gs`, llenar las **Propiedades del script** (ver `automatizaciones/LEEME.md`, nunca en el código; en la demo poner `DESTINO_PRUEBA`), correr `probarTodo()` y luego `instalar()`.
   6. *(Opcional, laboratorio)* Importar `automatizaciones/n8n/resumen-telegram.json` en n8n y conectar credenciales de Google Sheets y Telegram.
 
+- **F5 · Pedido desde texto con Gemini (solo demo).** Ruta nueva `POST /pedido` en `agente/worker.js` (verificación de token de Firebase, orígenes permitidos, límite por minuto y por día por cuenta, habilitada para cualquier cuenta activa con nivel de Inventario que pide, valida cantidades 1..100000, descarta ids inventados por la IA y tope de 120 líneas). En **Pegar una lista** (Pedidos y Compras) aparece el botón **«Leer con IA (prueba)»** solo cuando `config.js` tiene `IA_PEDIDOS = true` (en la app real va en `false` porque Gemini gratis puede usar los datos), muestra «Leyendo con Gemini…», marca en ámbar las líneas de baja confianza en la misma tabla de revisión de F3 y, si falla, avisa «No se pudo leer con IA. Usé el lector normal.» y usa el lector sin IA. Guía 8.3 y 17, capturas desde la 230. No cambian reglas de Firestore ni datos de ejemplo.
+  Qué hay que pegar al activar en la demo:
+  1. Volver a pegar el archivo completo `agente/worker.js` en **Cloudflare → Workers → `agente-demo`** y publicarlo (**Deploy**).
+  2. En el mismo Worker, verificar o pegar la clave **`GEMINI_API_KEY`** en **Settings → Variables and Secrets (Configuración → Variables y secretos)** como tipo **Secret (Secreto)** (la pega Jeiler; nunca va en el código).
+  3. En la app real (`control-real`), mantener `window.IA_PEDIDOS = false` en `config.js` (no mandar datos reales a Gemini gratis).
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas.

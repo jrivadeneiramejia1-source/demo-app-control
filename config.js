@@ -23,3 +23,6 @@ window.AVISOS_DEMO = {
 };
 // Agente de reuniones (Worker «agente-demo» en Cloudflare con Gemini). Vacío = se usa la respuesta de respaldo de cada correo.
 window.AGENTE_DEMO = { url: "https://agente-demo.jrivadeneiramejia1.workers.dev" };
+// Lectura de pedidos pegados con Gemini (solo en la demo con datos inventados).
+// En la app real va en false porque Gemini gratis puede usar los datos que se envían.
+window.IA_PEDIDOS = true;

@@ -1988,26 +1988,110 @@
     b.setAttribute('aria-label', txt);
     b.title = txt;
   };
-  const panelPegar = `<details class="f3-panel plegable"><summary>Pegar una lista</summary><div class="f3-panel-cuerpo">
+  const UMBRAL_CONFIANZA_IA = 0.75;
+  const panelPegar = () => `<details class="f3-panel plegable"><summary>Pegar una lista</summary><div class="f3-panel-cuerpo">
     <div class="field"><label for="f3Texto">Lista de Excel o correo</label><textarea id="f3Texto" rows="4" maxlength="24000" data-no-cambio placeholder="5 camisas talla M"></textarea></div>
-    ${botonFila('Revisar lista', 'id="f3Leer"')}<p id="f3Aviso" class="meta" role="status"></p><div id="f3Previa"></div>
+    <div class="f3-pegar-acciones">${botonFila('Revisar lista', 'id="f3Leer"')}${window.IA_PEDIDOS === true ? botonFila('Leer con IA (prueba)', 'id="f3LeerIa"', 'btn small ghost') : ''}</div>
+    <p id="f3Aviso" class="meta" role="status" aria-live="polite"></p><div id="f3Previa"></div>
     ${botonFila('Agregar selección', 'id="f3UsarLista" hidden', 'btn small primary')}</div></details>`;
 
   function conectarPegar(bodega, agregar, fuera = false) {
-    let previa = [];
-    $('f3Leer').onclick = async () => {
-      const texto = $('f3Texto'), cont = $('f3Previa');
-      const { leerLista } = await import('./lista-pedido.js?v=1');
-      if ($('f3Texto') !== texto) return;
-      previa = leerLista(texto.value, opcionesPedido(bodega()).propios);
-      const omitidas = Math.max(0, previa.length - LIMITE_LINEAS);
-      previa = previa.slice(0, LIMITE_LINEAS);
-      $('f3Aviso').textContent = omitidas ? `Revisa las primeras 100 líneas. Quedaron ${omitidas} fuera de esta revisión.` : previa.length ? '' : 'Pega al menos una línea.';
-      cont.innerHTML = previa.map((l, i) => `<div class="f3-previa"><label><input type="checkbox" id="f3Elegir${i}" data-no-cambio ${l.estado === 'lista' ? 'checked' : ''} ${l.cantidad ? '' : 'disabled'}>
-        <span>${esH(l.texto)}<small>${esH(l.estado === 'ausente' ? 'No está en la bodega' : l.estado === 'revisar' ? 'Revisar' : 'Coincide')}${l.articulo ? ' · ' + esH(l.articulo.nombre) : ''}${l.cantidad ? ' · ' + esH(cantTxt(l.cantidad, l.unidad || l.articulo?.unidad)) : ' · Cantidad inválida'}</small></span></label>
-        ${l.estado === 'lista' ? '' : campoSel('f3Corregir' + i, 'Artículo de esta línea', [['', fuera ? 'Comprar por nombre' : 'Escoge un artículo'], ...opcionesPedido(bodega()).propios.map(a => [a.id, a.nombre])], l.articulo?.id || '')}</div>`).join('');
+    let previa = [], lectura = 0;
+    const pintarPrevia = (lista, avisoFijo, desdeIa = false) => {
+      const propios = opcionesPedido(bodega()).propios;
+      const omitidas = Math.max(0, lista.length - LIMITE_LINEAS);
+      previa = lista.slice(0, LIMITE_LINEAS);
+      let avisoTxt = avisoFijo || '';
+      if (!avisoTxt) {
+        if (omitidas) avisoTxt = `Revisa las primeras 100 líneas. Quedaron ${omitidas} fuera de esta revisión.`;
+        else if (!previa.length) avisoTxt = desdeIa ? 'Gemini no encontró artículos en ese texto.' : 'Pega al menos una línea.';
+        else if (desdeIa) {
+          const dudas = previa.filter(l => l.bajaConfianza).length;
+          avisoTxt = dudas
+            ? `Leído con Gemini: ${previa.length} ${previa.length === 1 ? 'línea' : 'líneas'} (${dudas} con baja confianza para revisar).`
+            : `Leído con Gemini: ${previa.length} ${previa.length === 1 ? 'línea lista' : 'líneas listas'}.`;
+        }
+      } else if (omitidas) {
+        avisoTxt += ` Revisa las primeras 100 líneas (quedaron ${omitidas} fuera).`;
+      }
+      $('f3Aviso').textContent = avisoTxt;
+      $('f3Previa').innerHTML = previa.map((l, i) => {
+        const estadoTxt = l.estado === 'ausente' ? 'No está en la bodega' : l.estado === 'revisar' ? 'Revisar' : 'Coincide';
+        const tagDuda = l.bajaConfianza ? `<span class="f3-previa-tag">Baja confianza${typeof l.confianza === 'number' ? ' (' + Math.round(l.confianza * 100) + ' %)' : ''}</span>` : '';
+        const notaTxt = l.nota ? ' · ' + esH(l.nota) : '';
+        return `<div class="f3-previa${l.bajaConfianza ? ' f3-previa-duda' : ''}"><label><input type="checkbox" id="f3Elegir${i}" data-no-cambio ${l.estado === 'lista' ? 'checked' : ''} ${l.cantidad ? '' : 'disabled'}>
+          <span><span class="f3-previa-txt"><span>${esH(l.texto)}</span>${tagDuda}</span><small>${esH(estadoTxt)}${l.articulo ? ' · ' + esH(l.articulo.nombre) : ''}${l.cantidad ? ' · ' + esH(cantTxt(l.cantidad, l.unidad || l.articulo?.unidad)) : ' · Cantidad inválida'}${notaTxt}</small></span></label>
+          ${l.estado === 'lista' ? '' : campoSel('f3Corregir' + i, 'Artículo de esta línea', [['', fuera ? 'Comprar por nombre' : 'Escoge un artículo'], ...propios.map(a => [a.id, a.nombre])], l.articulo?.id || '')}</div>`;
+      }).join('');
       $('f3UsarLista').hidden = !previa.length;
     };
+    const leerLocal = async (avisoFijo = '') => {
+      const texto = $('f3Texto'), mia = ++lectura;
+      const { leerLista } = await import('./lista-pedido.js?v=1');
+      if (mia !== lectura || $('f3Texto') !== texto) return;
+      pintarPrevia(leerLista(texto.value, opcionesPedido(bodega()).propios), avisoFijo, false);
+    };
+    $('f3Leer').onclick = () => leerLocal('');
+    const btnIa = $('f3LeerIa');
+    if (btnIa) {
+      btnIa.onclick = async () => {
+        const texto = $('f3Texto'), crudo = texto.value.trim();
+        if (!crudo) { $('f3Aviso').textContent = 'Pega al menos una línea.'; return; }
+        const mia = ++lectura, btnLocal = $('f3Leer');
+        btnIa.disabled = true; btnLocal.disabled = true;
+        $('f3UsarLista').hidden = true;
+        $('f3Aviso').textContent = 'Leyendo con Gemini…';
+        $('f3Previa').innerHTML = `<div class="leyendo">${UI.esqueleto(2)}</div>`;
+        let ctl, timer;
+        try {
+          const base = String(window.AGENTE_DEMO?.url || '').replace(/\/+$/, '');
+          if (!base || crudo.length > 12000) throw new Error('no-disponible');
+          const propios = opcionesPedido(bodega()).propios;
+          const articulos = propios.slice(0, 600).map(a => ({ id: a.id, nombre: a.nombre, unidad: a.unidad || '', categoria: a.categoria || '' }));
+          const token = await window.nube.token();
+          ctl = new AbortController();
+          timer = setTimeout(() => ctl.abort(), 30000);
+          const r = await fetch(base + '/pedido', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json', authorization: 'Bearer ' + token },
+            body: JSON.stringify({ texto: crudo, articulos }),
+            signal: ctl.signal
+          });
+          clearTimeout(timer);
+          const j = await r.json().catch(() => null);
+          if (!r.ok || !j || !j.ok || !Array.isArray(j.lineas)) throw new Error((j && j.error) || 'gemini');
+          if (mia !== lectura || $('f3Texto') !== texto) return;
+          const porId = new Map(propios.map(a => [a.id, a]));
+          const lineasIa = j.lineas.map(g => {
+            const art = g && typeof g.articuloId === 'string' ? porId.get(g.articuloId) || null : null;
+            const n = Number(g && g.cantidad);
+            const cant = Number.isInteger(n) && n > 0 && n <= 99999 ? n : 0;
+            const cf = Number(g && g.confianza);
+            const confianza = Number.isFinite(cf) ? Math.max(0, Math.min(1, cf)) : 0;
+            const bajaConfianza = !art || !cant || confianza < UMBRAL_CONFIANZA_IA;
+            const estado = !art ? 'ausente' : bajaConfianza ? 'revisar' : 'lista';
+            const nombre = String(g && g.nombre || '').trim();
+            const txtLinea = String(g && g.texto || '').trim() || nombre;
+            return {
+              texto: txtLinea, nombre: nombre || txtLinea, cantidad: cant,
+              unidad: String(g && g.unidad || '').trim(),
+              articulo: art, estado, confianza, bajaConfianza,
+              nota: String(g && g.nota || '').trim()
+            };
+          }).filter(l => l.texto);
+          pintarPrevia(lineasIa, '', true);
+        } catch (e) {
+          clearTimeout(timer);
+          if (mia !== lectura || $('f3Texto') !== texto) return;
+          await leerLocal('No se pudo leer con IA. Usé el lector normal.');
+        } finally {
+          if ($('f3Texto') === texto) {
+            btnIa.disabled = false;
+            btnLocal.disabled = false;
+          }
+        }
+      };
+    }
     $('f3UsarLista').onclick = () => {
       const ls = previa.flatMap((l, i) => {
         if (!$('f3Elegir' + i).checked) return [];
@@ -2285,7 +2369,7 @@
       sub: general ? `Como Gerente general no necesitas que nadie la autorice: queda autorizada y le llega el aviso a ${nombreRol('compras')} para comprarla.`
         : hagoCompras() ? `Escribe qué vas a comprar. Antes de comprar, ${quienAut} la autoriza (le llega el aviso)${aut === 'coordina' ? `; si vale más de ${A().cop(monto)}, después la autoriza el Gerente general` : ''}.`
         : `Escribe qué se va a comprar. Le llega el aviso a ${quienAut} para que la autorice${aut === 'coordina' ? `; si vale más de ${A().cop(monto)}, después la autoriza el Gerente general` : ''}.`,
-      campos: (faltantes ? campoSel('acProy', 'Proyecto del pedido', [[origen.proyectoId || '', nombreProyecto(origen) || 'Oficina']], origen.proyectoId || '') : elegirProyecto('acProy', origen)) + avisoBorrador + campoSel('f3BodCompra', 'Bodega para buscar', BODEGAS.map(b => [b, b]), origen ? bodegaSol(origen) : a ? bodegaDe(a) : bodegaNuevaDefecto()) + panelPegar + barraLineas() + '<div class="f3-compra-lista"><div class="linea-extra f3-compra">' +
+      campos: (faltantes ? campoSel('acProy', 'Proyecto del pedido', [[origen.proyectoId || '', nombreProyecto(origen) || 'Oficina']], origen.proyectoId || '') : elegirProyecto('acProy', origen)) + avisoBorrador + campoSel('f3BodCompra', 'Bodega para buscar', BODEGAS.map(b => [b, b]), origen ? bodegaSol(origen) : a ? bodegaDe(a) : bodegaNuevaDefecto()) + panelPegar() + barraLineas() + '<div class="f3-compra-lista"><div class="linea-extra f3-compra">' +
         `<div class="field"><label class="sr" for="acVa">Artículo 1: ¿va a la bodega?</label><select id="acVa">${optionsHtml([['no', 'No va a la bodega: se entrega a quien la pide'], ['si', 'Sí, va a la bodega: se suma a un artículo']], a ? 'si' : 'no')}</select></div>` +
         `<div id="acArtBox"${a ? '' : ' hidden'}><div class="field"><label class="sr" for="acArt">Artículo 1 de la bodega</label><select id="acArt">${optionsHtml(opsArtCompra(), a ? a.id : NUEVO_ART)}</select></div><span class="meta">Escoge «Artículo nuevo» si todavía no está en la bodega: se crea cuando se reciba la compra.</span>
           <div id="acBodNuevoBox"${a ? ' hidden' : ''}><div class="field"><label class="sr" for="acBodNuevo">¿En qué bodega va?</label><select id="acBodNuevo">${optionsHtml(BODEGAS.map(b => [b, b]), bodegaNuevaDefecto())}</select></div></div></div>` +
@@ -3413,7 +3497,7 @@
         campoTxt('acPara', 'Para qué', '', 'Ej: viaje de campo', 120) +
         (kits.length ? `<details class="f3-panel plegable"><summary>Usar un kit</summary><div class="f3-panel-cuerpo">${campoSel('f3Kit', 'Kit', kits.map(k => [k.id, k.nombre]), kits[0].id)}
         ${campoNum('f3Personas', '¿Para cuántas personas?', 1, 1, 9999)}${botonFila('Agregar kit', 'id="f3UsarKit"')}</div></details>` : '') +
-        panelPegar + barraLineas() + '<div id="f3Lineas"></div>' + botonAgregarFin() + botonEscanear('art'),
+        panelPegar() + barraLineas() + '<div id="f3Lineas"></div>' + botonAgregarFin() + botonEscanear('art'),
       primario: 'Pedir', icono: 'enviar', listo: 'Listo: pedido enviado a Bodega.',
       ops: () => {
         if (!borrador.listo()) return false;
