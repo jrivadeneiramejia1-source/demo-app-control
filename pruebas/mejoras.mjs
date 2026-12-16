@@ -695,12 +695,12 @@ try {
   await cerrarEq();
   await inyectar(Array.from({ length: 22 }, (_, i) => ['borrar', 'equipos', 'eq-v20-' + i]));
   // Corregir acta con proyecto personalizado
-  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')); d.hojas.ac3.proyecto = 'Proyecto Personalizado Z'; d.hojas.ac3.revision = 'problema'; d.hojas.ac3.notaRevision = 'La cédula no coincide'; localStorage.setItem('__fb_datos', JSON.stringify(d)); });
+  await page.evaluate(() => { const d = JSON.parse(localStorage.getItem('__fb_datos')); delete d.hojas.ac3.proyectoId; d.hojas.ac3.proyecto = 'Proyecto Personalizado Z'; d.hojas.ac3.revision = 'problema'; d.hojas.ac3.notaRevision = 'La cédula no coincide'; localStorage.setItem('__fb_datos', JSON.stringify(d)); });
   await refrescar();
   await page.click('#eqContenido [data-accion="corregir"][data-id="ac3"]').catch(async () => { await tocar(page, '#eqSecciones [data-sec="hacer"]'); await page.click('#eqContenido [data-accion="corregir"][data-id="ac3"]'); });
   await page.waitForSelector('#ehProy');
-  log('corregir un acta con un proyecto que no está en la lista lo conserva (no lo cambia por el primero)', await page.evaluate(() => document.getElementById('ehProy').value === 'Proyecto Personalizado Z'));
-  await page.selectOption('#ehProy', 'Proyecto Ruta Alta').catch(() => {});
+  log('corregir un acta con un proyecto que no está en la lista lo conserva (no lo cambia por el primero)', await page.evaluate(() => document.getElementById('ehProy').selectedOptions[0].textContent === 'Proyecto Personalizado Z'));
+  await page.selectOption('#ehProy', 'PRA-02');
   await page.click('#eqPrimario');
   log('al guardar la corrección: la nota de la revisión queda vacía y el equipo de esa persona cambia de proyecto', await hasta(page, () => { const d = JSON.parse(localStorage.getItem('__fb_datos')); return d.hojas.ac3.revision === 'pendiente' && d.hojas.ac3.notaRevision === '' && d.equipos['eq-005'].proyecto === d.hojas.ac3.proyecto; }));
   // Hoja de vida: Pasar a bodega, sin Entregar con baja pedida

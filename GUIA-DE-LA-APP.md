@@ -268,7 +268,7 @@ Cómo entra el Gerente:
 ### 5.3 Qué puede hacer el Gerente (y el Gerente general)
 | Módulo | Qué hace |
 |---|---|
-| **Inventario** | Ve el **resumen a detalle** y **todas las compras** (qué, cuánto vale cada cosa, a quién, para qué, cotizaciones). **Autoriza compras solo si es el Gerente general** (ver abajo); los demás Gerentes solo ven. Puede **pedir** compras (la del Gerente general nace autorizada). Cambia el **monto del Gerente** (solo el Gerente general). No ve cada movimiento de bodega, solo el resumen. |
+| **Inventario** | Ve el **resumen a detalle** y **todas las compras** (qué, cuánto vale cada cosa, a quién, para qué, cotizaciones). **Autoriza compras solo si es el Gerente general** (ver abajo); los demás Gerentes solo ven. Puede **pedir** compras (la del Gerente general nace autorizada). Cambia el **monto del Gerente** (solo el Gerente general). En **Proyectos** puede revisar las salidas de bodega que corresponden a cada proyecto. |
 | **Equipos** | Solo ver (Resumen, Equipos, Actas, Personas). |
 | **Vehículos** | Solo ver (Resumen, Reportes, Carros, Novedades). |
 | **Reuniones** | Solo ver (Resumen, Próximas, Realizadas y canceladas). |
@@ -365,16 +365,18 @@ En Equipos, Vehículos e Inventario, si escribiste algo (o tomaste una foto o di
 | **Bodega** | Bodega (Andrés Beltrán) | Qué hay que hacer, Existencias, Movimientos, Pedidos de material, Compras, Proveedores (solo ver, salvo con el extra «compra»), Conteo, Resumen |
 | **Compra** | Compras | Qué hay que hacer, Existencias, Compras, Proveedores, Pedidos de material, Movimientos, Resumen |
 | **Coordina** | Coordinador de compras (Mauricio Giraldo) | Qué hay que hacer, Compras, Proveedores (solo ver), Existencias, Pedidos de material, Movimientos, Resumen |
-| **Gerente** | Los Gerentes | Resumen, Compras, Proveedores (solo ver), Existencias, Pedidos de material |
+| **Gerente** | Los Gerentes | Resumen, Proyectos y «Lo mío» si ya pidieron algo |
 | **Finanzas** | Financieros (3 personas) | Existencias, Movimientos, Pedidos, Compras, Proveedores (solo ver), Resumen |
 | **Ver** | Consulta | Existencias, Movimientos, Pedidos, Compras, Resumen (solo mirar) |
 | **Pide** | Casi todos los demás | **Lo mío**, Existencias (solo «Hay» o «No hay») y Pedidos de material. **«Compras» solo sale** si puede pedir compras o tiene compras suyas de antes (y entonces solo las lee). Las cifras de arriba son «Lo que no hay» y «Tus pedidos en espera» |
+
+**Proyectos** también aparece en el menú de Inventario para todos los niveles de la tabla excepto «Pide». El Administrador puede ver y gestionar proyectos. Consulta la sección 8.8.
 
 **Qué significa «Pide»:** la persona pide **material** a la bodega, pero **no ve los movimientos**, **no ve cantidades ni precios** (de cada artículo solo ve **«Hay»** o **«No hay»**, la «disponibilidad»), **no pide compras** y, con cuenta propia, **solo ve sus propios pedidos y compras**. Sin tabla de existencias, sin clase ABC y sin «bajo del mínimo».
 
 **El Gerente también pide material** (no solo compras). **Quien compra no recibe:** al registrar una compra queda su correo y esa persona no puede recibirla; la recibe otra persona de Bodega o la Jefe. **La Jefe no autoriza compras** (las autoriza la Coordinadora; si vale más del monto, el Gerente general); la Jefe puede dar el nivel «Coordina las compras» a una persona.
 
-**Quién pide COMPRAS:** la Jefe, los Gerentes, Bodega, Compras y la Coordinadora de compras (los demás solo piden material). **Quién ve cantidades y el resumen:** todos los que manejan inventario (Jefe, Gerentes, Bodega, Compras, Coordinadora, Financiero y Consulta). A una persona que solo pide, la Jefe le puede dar las funciones «Puede pedir compras» o «Ve las cantidades de la bodega». Lo cumple Firebase: quien solo pide no puede leer la colección de artículos (ahí están las cantidades), solo la de disponibilidad.
+**Quién pide COMPRAS:** los Gerentes, Bodega, Compras y la Coordinadora de compras (los demás solo piden material). **Quién ve cantidades y el resumen:** todos los que manejan inventario (Jefe, Gerentes, Bodega, Compras, Coordinadora, Financiero y Consulta). A una persona que solo pide, la Jefe le puede dar las funciones «Puede pedir compras» o «Ve las cantidades de la bodega». Lo cumple Firebase: quien solo pide no puede leer la colección de artículos (ahí están las cantidades), solo la de disponibilidad.
 
 ### 8.2 El camino de una compra (de principio a fin)
 
@@ -387,7 +389,8 @@ Alguien pide → (se autoriza) → Compras la compra → Bodega la recibe
 **Paso 1. Pedir.**
 - Quién: **todos los roles menos Consulta** (con nivel de pedir o más).
 - Cómo: botón **«Pedir una compra»**.
-- Se escribe: qué se compra, cantidad, unidad, categoría, valor, para qué, proyecto y, si quieres, a quién se le compra.
+- Escribe qué necesitas, la cantidad, la unidad, la categoría, el valor y para qué lo necesitas. Puedes sugerir un proveedor.
+- En **Proyecto**, busca por código o nombre y escoge el destino. Si la compra viene de un pedido de material, revisa el proyecto propuesto. Elige **Oficina / sin proyecto** para un gasto general. En el Excel, «Oficina» o una celda vacía tienen ese mismo efecto. Para imputar un gasto al proyecto Oficina, escoge **OFI-00 · Oficina**.
 - Se puede agregar **hasta 5 artículos** en una misma compra y **hasta 3 fotos de cotización**.
 - **«¿Va a la bodega?»** se contesta en dos pasos. Con **«No va a la bodega»** no sale ninguna lista: la compra se entrega a quien la pidió. Con **«Sí, va a la bodega»** aparece **«¿Cuál artículo de la bodega?»**: al escoger uno se llena solo el nombre, unidad, categoría y valor, y al recibir la compra la cantidad se suma a ese artículo.
 - Si el artículo **todavía no existe**, se escoge la primera opción, **«Artículo nuevo (todavía no está en la bodega)»**, y la app pregunta **«¿En qué bodega va?»**. El artículo se **crea al recibir la compra**, con su primera entrada en el kárdex (mínimo 1 y máximo igual a lo comprado; se pueden cambiar después con «Editar artículo»). Si ya existe uno igual en esa bodega, la app lo avisa y se escoge de la lista; si alguien lo crea mientras tanto, lo que llega se suma a ese.
@@ -431,10 +434,10 @@ Quien decide deja su **correo** en la compra (para que nadie se haga pasar por o
 **Pedir compra de todo lo bajo.** En **Qué hay que hacer**, cuando hay **dos o más** artículos agotados o bajos del mínimo sin compra en curso, sale el botón **«Pedir compra de todo lo bajo (N)»**: abre **una sola compra** con esos artículos ya puestos (el agotado primero, con la cantidad que falta para llegar al máximo y su valor). Una compra lleva hasta 5 artículos: si hay más, van los 5 más urgentes y después se hace otra con el resto. Se revisa y se envía como cualquier compra.
 
 ### 8.3 Pedidos de material (cosas de la bodega)
-1. Cualquiera con nivel de pedir (también quien solo pide): botón **«Pedir material»**: escoge **«¿Para qué bodega?»** (el teléfono recuerda la última), el artículo (primero los de esa bodega y, aparte, «Solo en otras bodegas»), cantidad, para qué y proyecto. El pedido guarda su bodega (`bodega`).
+1. Toca **Pedir material**. Escoge la bodega, el artículo y la cantidad. Escribe para qué lo necesitas y busca el proyecto por código o nombre. Para uso general, deja **Oficina / sin proyecto**. El teléfono recuerda la última bodega.
 2. **Bodega** ve el pedido en «Qué hay que hacer» o «Pedidos de material» (con filtro por bodega y su etiqueta gris).
 3. Bodega lo **entrega** (también puede entregar **parcial** lo que haya) o **no lo entrega** con un motivo.
-4. Al entregar, el stock baja y queda el movimiento.
+4. Al entregar, revisa el proyecto que viene del pedido. La salida baja las existencias y carga el costo al proyecto que elijas. Si cambias el destino, el pedido conserva el proyecto original.
 5. Si el artículo no alcanza **en la bodega pedida**, la tarjeta dice «No alcanza: en Riohacha hay 0 pares. En Bogotá hay 10 pares.» y trae **«Entregar desde Bogotá»**; también puede proponer **pedir una compra**.
 6. **«Sale de la bodega».** La hoja «Entregar material» trae este selector con cada bodega que tiene el artículo y cuánto hay (propone la pedida si alcanza; si no, la primera que alcanza). Si sale de una bodega **distinta de la pedida**, aparece **«¿Por qué sale de otra bodega?»** (ya escrito con «En Riohacha no había»; mínimo 5 letras, obligatorio: si no, «Escribe por qué sale de otra bodega (lo verá quien pidió y queda en el registro).»).
 7. **Cómo queda registrado:** una sola salida en el kárdex de la bodega que entregó, con «pedido para Riohacha» y el motivo (no hay traslado automático; la cantidad de Riohacha no cambia); el pedido queda «Entregado» con `bodegaSurte`, `articuloSurteId` y `motivoBodega` y la tarjeta dice «Salió de Bogotá: motivo»; y quien pidió recibe el aviso «salió de la bodega de Bogotá».
@@ -500,6 +503,20 @@ Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanz
 - Entregar un pedido desde otra bodega, o recibir una compra en otra bodega, sin escribir por qué.
 - Ver lo de otros, si solo tiene nivel «Pide».
 
+### 8.8 Proyectos
+
+Abre **Inventario → Proyectos** en el menú lateral o en las pestañas. Busca por código, nombre o coordinador y toca la tarjeta para ver la ficha. Las cifras cubren toda la vida del proyecto y todas las bodegas.
+
+Solo la **Jefe** y el **Administrador** pueden crear, editar y cerrar proyectos. En **Nuevo proyecto**, escribe un código único de 3 a 12 letras, números o guiones. Se guarda en mayúsculas y queda fijo aunque cambies el nombre. Indica las fechas de inicio y fin, y elige Activo o En campo. Puedes dejar vacíos el cliente, la sede y el coordinador. Escoger coordinador identifica a la persona y conserva su correo. Las autorizaciones de compras siguen igual.
+
+- **Pedido** muestra quién pidió material, para qué, cuánto y en qué estado quedó.
+- **Comprado** muestra compras, valores y estado. **Entregado** detalla las salidas de bodega.
+- **Pendientes** reúne pedidos en espera y compras por autorizar, comprar, recibir o revisar.
+- **Gasto vs presupuesto** suma lo pagado, lo autorizado aún sin pagar y el valor de las salidas, excluidos los traslados. Al registrar el pago, el valor real reemplaza al autorizado. Las compras pendientes de autorización y las rechazadas quedan fuera. Cada salida usa el costo registrado en el kárdex. Si falta el valor en un movimiento antiguo, se multiplica la cantidad por el costo actual del artículo. Si asignas al mismo proyecto una compra para reponer bodega y la salida de ese material, se suman ambas. Usa «Oficina / sin proyecto» para la reposición general.
+- Con presupuesto, la barra avisa en ámbar desde el **80 %** y en rojo desde el **100 %**. Si dejas el presupuesto vacío o en cero, ves el gasto sin alertas. En la demo, Ruta Alta lleva $2.202.000 de $2.500.000.
+
+**Cerrar proyecto** pide confirmación. El proyecto conserva su ficha e historial y deja de ofrecerse en operaciones nuevas. En **Consultar** y **Resumen** los registros enlazados se agrupan por el código con el nombre actual. Los registros antiguos sin código se consultan por el texto que tenían.
+
 ---
 
 ## 9. Equipos
@@ -550,7 +567,7 @@ Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanz
 
 ### 9.3 El acta virtual
 1. El Encargado toca **«Entregar»** y escoge a quién y qué equipos.
-2. Se escribe el nombre y la cédula de quien recibe, el proyecto, otros elementos (cargador, mouse, etc.).
+2. Escribe el nombre y la cédula de quien recibe. Busca el proyecto y selecciónalo para que el acta complete el código. Para uso general elige **Oficina / sin proyecto**. Añade los demás elementos, como cargador o mouse.
 3. **La persona firma en la pantalla.**
 4. Queda un acta con **número** (ac1, ac2…).
 5. **Soporte** (con permiso de actas) o la **Jefe** la **revisa**: queda «Revisada» o «Con problema». **Nadie revisa lo suyo.**

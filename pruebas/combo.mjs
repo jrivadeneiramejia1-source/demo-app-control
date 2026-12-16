@@ -332,6 +332,8 @@ try {
       JSON.stringify(cajaTeclado));
 
     await m.page.setViewportSize({ width: 360, height: 640 });
+    // axe mide el contraste: si la lista todavía está apareciendo (animación de opacidad), el texto sale casi transparente.
+    await m.page.waitForFunction(() => document.getAnimations().every(x => x.playState !== 'running'), null, { timeout: 3000 }).catch(() => {});
     await correrAxe(m.page, 'hoja a 360 px');
     log('Teléfono 360 px: 0 errores de consola o página', m.errores.length === 0, m.errores.join(' | '));
     await m.ctx.close();

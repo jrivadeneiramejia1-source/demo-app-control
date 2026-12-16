@@ -87,6 +87,9 @@
 ## Fase N (ya en `main`, PR #39, publicada en GitHub Pages el 2026-12-16)
 - **Fase N — Equipos se reconoce de un vistazo** (commit d9d8eec): lo mejor de la app de Equipos y Entregas. Placa del tipo con el **logo de la marca** (`marcas.js`, 26 marcas; las demás con iniciales) en la lista, Lo que me toca, hoja de vida, Personas, acta y Ctrl+K; **«Agrupar por»** en partes plegables (Tipo, Dónde está, Persona, Marca, Último mantenimiento, Sede, Todo junto); **«Mostrar»** con mantenimiento, agenda, garantía, verificación y baja pedida (sincronizado con el tablero); búsqueda por palabras y serial sin guiones; mantenimiento y días en Recibidos en cada tarjeta. Prueba nueva `equipos-n.mjs`. **No cambian reglas, Workers ni datos de ejemplo.** Ver guía, sección 9.2.
 
+## En `desarrollo`, sin publicar
+- **F1 · Proyectos con código.** Inventario y Equipos usan la colección `proyectos`. Ficha con pedidos, compras, entregas, gasto y alertas. Antes de publicar la demo, pegar las nuevas `firestore.rules` en Firebase → Firestore Database → Reglas y publicarlas. Entrar con la Jefe de prueba para cargar los datos versión 31. Al reiniciar se conservan los proyectos existentes y su historial. Sin cambios en Workers ni en las autorizaciones. Guía 8.8 y capturas desde la 190.
+
 ## Pendiente por hacer
 1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
 2. **Inventario (resto de Fase B):** préstamos de herramientas y pedidos de material con varias líneas.

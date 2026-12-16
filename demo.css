@@ -119,6 +119,22 @@
 .chips.secciones .chip { flex: none; display: inline-flex; align-items: center; gap: 5px; }
 .chips.secciones .chip .ph { width: 14px; height: 14px; opacity: .7; }
 .inv-contenido { display: flex; flex-direction: column; gap: 12px; }
+.proy-tarjeta, .proy-ficha { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; text-align: left; overflow-wrap: anywhere; font: inherit; color: var(--fg); }
+.proy-tarjeta { width: 100%; }
+.proy-ficha .meta { display: block; }
+.proy-linea { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; }
+.proy-linea b { min-width: 0; }
+.proy-tarjeta .pill, .proy-ficha .pill { justify-self: start; }
+.proy-barra { height: 8px; border-radius: 8px; background: var(--surface-2); overflow: hidden; }
+.proy-barra span { display: block; height: 100%; background: var(--disco); }
+.proy-barra .proy-ambar { background: var(--warn); }
+.proy-barra .proy-rojo { background: var(--danger); }
+.proy-ficha .datos dd { text-align: right; font-variant-numeric: tabular-nums; }
+.proy-bloque { border-top: 1px solid var(--line); }
+.proy-bloque summary { padding: 11px 0; font-weight: 750; cursor: pointer; min-height: 44px; }
+.proy-bloque div { padding: 8px 0; font-size: .92rem; }
+.proy-bloque div + div { border-top: 1px solid var(--line); }
+#acT { overflow-wrap: anywhere; }
 /* Tarea de «Qué hay que hacer»: icono, qué pasa y el botón */
 .tarea { gap: 10px; }
 .tarea-cab { display: flex; gap: 12px; align-items: flex-start; }

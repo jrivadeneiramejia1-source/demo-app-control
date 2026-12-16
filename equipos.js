@@ -47,7 +47,7 @@
   const FILA_DE = { 'Portátil': 'COMPUTADORA PORTÁTIL', 'Monitor': 'MONITOR', 'GPS': 'GPS', 'Tableta': 'TABLET', 'Cámara semi': 'CÁMARA SEMI', 'Cámara digital': 'CÁMARA DIGITAL', 'Cámara': 'CÁMARA DIGITAL',
     'Celular': 'CELULAR', 'Video beam': 'VIDEO BEAM', 'Impresora': 'IMPRESORA', 'Bafle': 'BAFLE', 'Radio': 'RADIOS', 'Disco duro externo': 'DISCO DURO' };
   const OTROS = ['Base portátil', 'Base monitor', 'Mouse', 'Teclado', 'Pad mouse', 'Pad teclado', 'Descansapiés', 'Morral', 'Diadema', 'Cargador'];
-  const PROYECTOS = [['Proyecto Costa Norte', 'PCN-01'], ['Proyecto Ruta Alta', 'PRA-02']];
+  const camposProyecto = (h = {}) => `<div class="fields cols">${window.Proyectos.elegir('ehProy', h)}<div class="field"><label for="ehCodigo">Código del proyecto</label><input id="ehCodigo" readonly value="${esH(h.proyectoId || h.codigoProyecto || '')}"></div></div>`;
   const MAX_FIRMA = 79000;
   let seccion = '', rolPintado = '', guardando = false, accion = null, pushPendientes = [], buscar = '', tipoEq = '', filtroSede = 'todas', perRes = 'mes', diaRes = '', desdeRes = '', hastaRes = '', detReg = null, buscarActa = '', buscarPers = '', hechasAbiertas = false, bajasAbiertas = false, verif = null;
   const pasaSede = x => !veTodasSedes() || filtroSede === 'todas' || sedeDe(x) === filtroSede;
@@ -722,7 +722,7 @@
         opEq('sede', 'Sede', porSede, 'Equipos por sede', 'Equipos sede', { lecturaEn: 'de los equipos activos' }),
         opEq('estado', 'Estado', porEst, 'Equipos por estado', 'Equipos estado', { lecturaEn: 'de los equipos' }),
         opEq('persona', 'Persona asignada', agruparEq(asigList, e => e.asignadoA || 'Sin nombre'), 'Asignados a', 'Equipos persona', { vacio: 'No hay equipos asignados.', lecturaEn: 'de los equipos asignados' }),
-        opEq('proyecto', 'Proyecto', agruparEq(asigList, e => e.proyecto || 'Sin proyecto'), 'Asignados por proyecto', 'Equipos proyecto', { vacio: 'No hay equipos asignados.', lecturaEn: 'de los equipos asignados' })
+        opEq('proyecto', 'Proyecto', agruparEq(asigList, e => window.Proyectos.nombre(e) || 'Sin proyecto'), 'Asignados por proyecto', 'Equipos proyecto', { vacio: 'No hay equipos asignados.', lecturaEn: 'de los equipos asignados' })
       ]
     });
 
@@ -789,7 +789,7 @@
         out.push({
           _tipo: 'entregas', fecha: h.fecha || fColEq(h.en), sede: sedeDe(h),
           equiposIds: ids, seriales: items.map(x => x.serial).filter(Boolean).join(', '),
-          tiposEq: tipos, persona: h.persona || '', proyecto: h.proyecto || '',
+          tiposEq: tipos, persona: h.persona || '', proyecto: window.Proyectos.nombre(h) || '',
           costo: costoDeIds(ids),
           titulo: `Entrega · ${numActa(h)} · ${h.persona || 'Sin nombre'}`,
           sub: [items.map(x => `${x.serial} (${x.tipo})`).join(', '), h.proyecto].filter(Boolean).join(' · '),
@@ -805,7 +805,7 @@
           out.push({
             _tipo: 'devoluciones', fecha: d.fecha || fColEq(d.en), sede: sedeDe(h),
             equiposIds: dIds, seriales: dSers.join(', '),
-            tiposEq: dTipos, persona: h.persona || '', proyecto: h.proyecto || '',
+            tiposEq: dTipos, persona: h.persona || '', proyecto: window.Proyectos.nombre(h) || '',
             costo: costoDeIds(dIds),
             titulo: `Devolución · ${numActa(h)} · ${h.persona || 'Sin nombre'}`,
             sub: [dSers.join(', '), d.obs].filter(Boolean).join(' · '),
@@ -826,7 +826,7 @@
             out.push({
               _tipo: 'mantenimientos', fecha: p.fecha, sede: sedeDe(e),
               equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
-              persona: p.persona || e.asignadoA || p.por || '', proyecto: e.proyecto || '',
+              persona: p.persona || e.asignadoA || p.por || '', proyecto: window.Proyectos.nombre(e) || '',
               costo: Math.round(Number(e.costo) || 0),
               titulo: `Mantenimiento · ${e.serial} (${e.tipo} ${e.marca})`,
               sub: p.nota || 'Mantenimiento registrado',
@@ -839,7 +839,7 @@
             out.push({
               _tipo: 'backups', fecha: p.fecha, sede: sedeDe(e),
               equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
-              persona: p.persona || e.asignadoA || p.por || '', proyecto: e.proyecto || '',
+              persona: p.persona || e.asignadoA || p.por || '', proyecto: window.Proyectos.nombre(e) || '',
               costo: Math.round(Number(e.costo) || 0),
               titulo: `Backup · ${e.serial} (${e.tipo} ${e.marca})`,
               sub: p.nota || 'Backup registrado',
@@ -853,7 +853,7 @@
           out.push({
             _tipo: 'mantenimientos', fecha: e.ultimoMtto, sede: sedeDe(e),
             equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
-            persona: e.asignadoA || '', proyecto: e.proyecto || '',
+            persona: e.asignadoA || '', proyecto: window.Proyectos.nombre(e) || '',
             costo: Math.round(Number(e.costo) || 0),
             titulo: `Mantenimiento · ${e.serial} (${e.tipo} ${e.marca})`,
             sub: 'Último mantenimiento registrado',
@@ -864,7 +864,7 @@
           out.push({
             _tipo: 'backups', fecha: e.ultimoBackup, sede: sedeDe(e),
             equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
-            persona: e.asignadoA || '', proyecto: e.proyecto || '',
+            persona: e.asignadoA || '', proyecto: window.Proyectos.nombre(e) || '',
             costo: Math.round(Number(e.costo) || 0),
             titulo: `Backup · ${e.serial} (${e.tipo} ${e.marca})`,
             sub: 'Último backup registrado',
@@ -879,7 +879,7 @@
           out.push({
             _tipo: 'bajas', fecha: fBaja, sede: sedeDe(e),
             equiposIds: [e.id], seriales: e.serial, tiposEq: [e.tipo],
-            persona: (b && b.por) || e.bajaPor || '', proyecto: e.proyecto || '',
+            persona: (b && b.por) || e.bajaPor || '', proyecto: window.Proyectos.nombre(e) || '',
             costo: Math.round(Number(e.costo) || 0),
             titulo: `${e.estado === 'baja' ? 'Baja' : 'Baja pedida'} · ${e.serial} (${e.tipo} ${e.marca})`,
             sub: [mot, b && b.nota].filter(Boolean).join(': '),
@@ -900,7 +900,7 @@
           _tipo: 'tareas', fecha: t.fecha || fColEq(t.hechaEn), sede: sedeDe(e || t),
           equiposIds: t.equipoId ? [t.equipoId] : [], seriales: (e && e.serial) || t.serial || '',
           tiposEq: e && e.tipo ? [e.tipo] : [], persona: (e && e.asignadoA) || t.pidio || t.hechaPor || '',
-          proyecto: (e && e.proyecto) || '', costo: e ? Math.round(Number(e.costo) || 0) : 0,
+          proyecto: (e && window.Proyectos.nombre(e)) || '', costo: e ? Math.round(Number(e.costo) || 0) : 0,
           hecha, atrasada: atr,
           titulo: `Tarea: ${TIPO_TAREA[t.tipo] || t.tipo} · ${(e && e.serial) || t.serial || ''}`,
           sub: [t.nota, hecha && t.resultado ? t.resultado : ''].filter(Boolean).join(' · '),
@@ -981,7 +981,7 @@
         },
         {
           k: 'proyecto', t: 'Proyecto', tipo: 'lista', todoTxt: 'Todos los proyectos',
-          opciones: () => listaOrd(PROYECTOS.map(p => p[0]).concat(hsAll.map(h => h.proyecto), eqsAll.map(e => e.proyecto))),
+          opciones: () => listaOrd(window.Proyectos.opciones([...hsAll, ...eqsAll])),
           coincide: (r, val) => String(r.proyecto || '') === val
         },
         {
@@ -1221,14 +1221,15 @@
       campos: `<datalist id="ehNombres">${nombres.map(n => `<option value="${esH(n)}">`).join('')}</datalist>` +
         `<div class="fields cols">${campoTxt('ehFecha', 'Fecha', hoy(), '', 10, 'date')}${campoTxt('ehCedula', 'Cédula', '', 'Solo números', 12, 'text')}</div>` +
         campoTxt('ehPersona', 'Nombre', '', 'Nombre completo de quien recibe', 80, 'text', 'ehNombres') +
-        `<div class="fields cols">${campoSel('ehProy', 'Proyecto', PROYECTOS.map(p => [p[0], p[0]]), PROYECTOS[0][0])}${campoTxt('ehCodigo', 'Código del proyecto', PROYECTOS[0][1], '', 20)}</div>` +
+        camposProyecto() +
         `<div class="field"><span class="lbl">Equipos (serial, cantidad y observaciones)</span>${libres.length ? boton('escanear', 'Escanear un equipo', 'codigo', '', 'small', ' data-modo="entrega"') + libres.map(e => filaEq(e, e.id === preId)).join('') : '<p class="meta">No hay equipos en bodega para entregar.</p>'}</div>` +
         `<div class="field"><span class="lbl">Otros (cantidad)</span><div class="otros">${OTROS.map(filaOtro).join('')}${filaOtroLibre(0)}${filaOtroLibre(1)}</div></div>` +
         campoFirma('ehFirmaP', 'Firma de quien recibe', '—'),
       primario: 'Guardar el acta', icono: 'entrega', listo: 'Listo: acta guardada. Soporte ya la tiene para revisarla.', base: fotoBase(libres), numerada: true,
       ops: () => {
         const ids = Array.from($('eqCampos').querySelectorAll('input[data-eq]:checked')).map(x => x.dataset.eq);
-        const p = valor('ehPersona'), ced = valor('ehCedula').replace(/\D/g, ''), fecha = valor('ehFecha'), proy = valor('ehProy'), cod = valor('ehCodigo');
+        const p = valor('ehPersona'), ced = valor('ehCedula').replace(/\D/g, ''), fecha = valor('ehFecha'), proy = window.Proyectos.datos('ehProy');
+        if (!proy) return fallar('Escoge un proyecto que siga abierto.', 'ehProy');
         if (!/^\d{4}-\d{2}-\d{2}$/.test(fecha) || fecha > hoy()) return fallar('Revisa la fecha.', 'ehFecha');
         if (p.length < 5) return fallar('Escribe el nombre completo de quien recibe.', 'ehPersona');
         if (ced.length < 5 || ced.length > 12) return fallar('Escribe la cédula (solo números).', 'ehCedula');
@@ -1240,10 +1241,10 @@
         const es = ids.map(eqPorId);
         if (new Set(es.map(sedeDe)).size > 1) return fallar('Un acta lleva equipos de una sola sede. Haz un acta aparte para cada sede.');
         const sedeActa = sedeDe(es[0]), numero = siguienteNumero(sedeActa), hid = 'ac-' + codSede(sedeActa) + '-' + numero;
-        const ops = [['set', 'hojas', hid, { numero, sede: sedeActa, fecha, persona: p, cedula: ced, proyecto: proy, codigoProyecto: cod,
+        const ops = [['set', 'hojas', hid, { numero, sede: sedeActa, fecha, persona: p, cedula: ced, ...proy, codigoProyecto: proy.proyectoId,
           equipos: es.map(e => ({ id: e.id, serial: e.serial, tipo: e.tipo, marca: e.marca, modelo: e.modelo || '', cantidad: 1, obs: valor('ehObs_' + e.id) })), otros: leerOtros(),
           firmaPersona: fp, encargado: persona().nombre, por: persona().nombre, porRol: miRol(), en: ahora(), devoluciones: [], revision: 'pendiente', revisadaPor: '', revisadaEn: '', notaRevision: '' }]];
-        es.forEach(e => ops.push(['mezclar', 'equipos', e.id, { estado: 'asignado', asignadoA: p, asignadoCedula: ced, proyecto: proy, pendientes: { mtto: false, backup: false }, historial: conPaso(e, { fecha, tipo: 'entrega', persona: p, nota: `Acta ${numActa({ numero })} (${proy})`, hojaId: hid }) }]));
+        es.forEach(e => ops.push(['mezclar', 'equipos', e.id, { estado: 'asignado', asignadoA: p, asignadoCedula: ced, ...proy, pendientes: { mtto: false, backup: false }, historial: conPaso(e, { fecha, tipo: 'entrega', persona: p, nota: `Acta ${numActa({ numero })} (${proy.proyecto})`, hojaId: hid }) }]));
         return ops.concat([aviso('soporte', 'Acta de entrega para revisar', `${persona().nombre} le entregó a ${p}: ${es.map(e => e.serial).join(', ')} (acta ${numActa({ numero })}).`, true, sedeActa)]);
       } });
     activarFirma('ehFirmaP');
@@ -1315,7 +1316,7 @@
   function aBodega(e) {
     abrir({ titulo: `Pasar el ${e.serial} a bodega`, sub: 'Ya tiene mantenimiento y backup. Queda listo para entregar.', primario: 'Pasar a bodega', icono: 'bolsa', listo: 'Listo: el equipo está en bodega.', base: fotoBase([e]),
       ops: () => (cambiaron([e.id]) ? fallar('El equipo cambió. Ciérralo y ábrelo otra vez.')
-        : [['mezclar', 'equipos', e.id, { estado: 'bodega', asignadoA: '', asignadoCedula: '', proyecto: '', pendientes: { mtto: false, backup: false }, historial: conPaso(e, { tipo: 'bodega', persona: persona().nombre, nota: 'Listo y guardado en bodega' }) }]]) });
+        : [['mezclar', 'equipos', e.id, { estado: 'bodega', asignadoA: '', asignadoCedula: '', proyecto: '', proyectoId: '', pendientes: { mtto: false, backup: false }, historial: conPaso(e, { tipo: 'bodega', persona: persona().nombre, nota: 'Listo y guardado en bodega' }) }]]) });
   }
   function revisar(h) {
     abrir({ titulo: `Revisar acta ${numActa(h)}`, sub: `${h.persona}${lista(h.devoluciones).length ? ' · con devolución' : ''}`,
@@ -1333,17 +1334,19 @@
   function corregir(h) {
     abrir({ titulo: `Corregir acta ${numActa(h)}`, sub: `Problema: ${h.notaRevision || 'sin nota'}`,
       campos: `<div class="fields cols">${campoTxt('ehPersona', 'Nombre', h.persona, '', 80)}${campoTxt('ehCedula', 'Cédula', h.cedula, '', 12)}</div>` +
-        `<div class="fields cols">${campoSel('ehProy', 'Proyecto', (PROYECTOS.some(p => p[0] === h.proyecto) || !h.proyecto ? PROYECTOS.map(p => p[0]) : [h.proyecto].concat(PROYECTOS.map(p => p[0]))).map(n => [n, n]), h.proyecto || PROYECTOS[0][0])}${campoTxt('ehCodigo', 'Código del proyecto', h.codigoProyecto, '', 20)}</div>` +
+        camposProyecto(h) +
         '<p class="meta">Si el problema es la firma de la entrega, que la persona firme otra vez (si no, déjalo en blanco):</p>' + campoFirma('ehFirmaP', 'Firma de quien recibe (otra vez)', ''),
       primario: 'Mandar otra vez a Soporte', icono: 'enviar', listo: 'Listo: el acta volvió a Soporte para revisarla.', baseHoja: Object.assign({}, h),
       ops: () => {
         const ced = valor('ehCedula').replace(/\D/g, ''), p = valor('ehPersona');
         if (p.length < 5 || ced.length < 5 || ced.length > 12) return fallar('Revisa el nombre y la cédula.');
-        const cambio = { persona: p, cedula: ced, proyecto: valor('ehProy'), codigoProyecto: valor('ehCodigo'), revision: 'pendiente', revisadaPor: '', revisadaEn: '', notaRevision: '' };
+        const proy = window.Proyectos.datos('ehProy', h);
+        if (!proy) return fallar('Escoge un proyecto que siga abierto.', 'ehProy');
+        const cambio = { persona: p, cedula: ced, ...proy, codigoProyecto: proy.proyectoId || (valor('ehProy') === 'anterior' ? h.codigoProyecto || '' : ''), revision: 'pendiente', revisadaPor: '', revisadaEn: '', notaRevision: '' };
         if (firmada('ehFirmaP')) { cambio.firmaPersona = leerFirma('ehFirmaP'); if (cambio.firmaPersona.length > MAX_FIRMA) return fallar('La firma quedó muy pesada. Bórrala y fírmala más sencilla.'); }
         const ops = [['mezclar', 'hojas', h.id, cambio]];
         // Si cambió el nombre o la cédula, los equipos que siguen con esa persona quedan con el dato corregido.
-        porDevolver(h).forEach(x => { const e = eqPorId(x.id); if (e && e.estado === 'asignado' && (e.asignadoA !== p || e.asignadoCedula !== ced || (e.proyecto || '') !== valor('ehProy'))) ops.push(['mezclar', 'equipos', e.id, { asignadoA: p, asignadoCedula: ced, proyecto: valor('ehProy'), historial: conPaso(e, { tipo: 'correccion', persona: p, nota: `Se corrigió el acta ${numActa(h)}`, hojaId: h.id }) }]); });
+        porDevolver(h).forEach(x => { const e = eqPorId(x.id); if (e && e.estado === 'asignado' && (e.asignadoA !== p || e.asignadoCedula !== ced || (e.proyecto || '') !== proy.proyecto || e.proyectoId !== proy.proyectoId)) ops.push(['mezclar', 'equipos', e.id, { asignadoA: p, asignadoCedula: ced, ...proy, historial: conPaso(e, { tipo: 'correccion', persona: p, nota: `Se corrigió el acta ${numActa(h)}`, hojaId: h.id }) }]); });
         return ops.concat([aviso('soporte', 'Acta corregida para revisar', `${persona().nombre} corrigió el acta ${numActa(h)} de ${p}.`, true, sedeDe(h))]);
       } });
     activarFirma('ehFirmaP');
@@ -1840,7 +1843,7 @@
   $('eqCampos').addEventListener('change', e => {
     if (e.target.id === 'ehQuien') pintarListaDevolucion();
     if (e.target.id === 'evAlcance' && verif) { verif.alcance = e.target.value; pintarVerif(); guardarVerif(); }
-    if (e.target.id === 'ehProy') { const p = PROYECTOS.find(x => x[0] === e.target.value); if (p && $('ehCodigo')) $('ehCodigo').value = p[1]; }
+    if (e.target.id === 'ehProy' && $('ehCodigo')) $('ehCodigo').value = e.target.value === 'anterior' ? $('ehCodigo').defaultValue : e.target.value;
     // Al marcar un equipo se abren sus observaciones; si es un portátil, se suma un cargador en «Otros».
     const c = e.target.closest('input[data-eq]');
     if (c) {

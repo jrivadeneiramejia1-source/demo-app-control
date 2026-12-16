@@ -5,7 +5,7 @@
 (function () {
   'use strict';
   const SDK = 'https://www.gstatic.com/firebasejs/10.12.2/';
-  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'compras', 'articulos', 'disponibilidad', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
+  const COLECCIONES = ['equipos', 'hojas', 'tareasEq', 'proyectos', 'compras', 'articulos', 'disponibilidad', 'movimientos', 'solicitudes', 'vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'proveedores', 'reuniones', 'necesidades', 'avisos', 'informesSemanales'];
   let AppMod = null, A = null, FS = null, auth = null, db = null;
 
   /** ¿config.js ya tiene los datos del proyecto? (si no, la app explica qué falta en vez de fallar). */
@@ -326,8 +326,12 @@
     const datos = window.DatosDemo.generar(new Date());
     // Primero se borra lo que sobre (solo al reiniciar), en lotes de máximo 450 operaciones (el límite de Firebase es 500).
     const ops = [];
+    // Los proyectos no se borran ni se sobrescribe su historial al reiniciar la demo.
+    const existentes = await FS.getDocs(FS.collection(db, 'proyectos'));
+    existentes.docs.forEach(d => { delete datos.proyectos[d.id]; });
     if (forzar) {
       for (const col of COLECCIONES) {
+        if (col === 'proyectos') continue;
         const s = await FS.getDocs(FS.collection(db, col));
         s.docs.forEach(d => { if (!(datos[col] && datos[col][d.id])) ops.push(['del', FS.doc(db, col, d.id)]); });
       }

@@ -233,8 +233,8 @@ try {
         conRes: /Resumen del mes/.test(document.querySelector(ci)?.textContent || '')
       }), [secId, contId]);
     }
-    log('Gerente en todos los módulos: solo «Resumen del mes», sin «Consultar» y sin tarjetas de detalle',
-      Object.values(gerMods).every(m => m.secs === 'resumen' && m.sinCons && m.sinDet && m.conRes) &&
+    log('Gerente en todos los módulos: «Resumen del mes» y Proyectos en Inventario, sin «Consultar» y sin tarjetas de detalle',
+      Object.entries(gerMods).every(([tab, m]) => m.secs === (tab === 'inventario' ? 'resumen,proyectos' : 'resumen') && m.sinCons && m.sinDet && m.conRes) &&
       await visible(p.page, '#btnPedirMaterial') && await visible(p.page, '#btnPedirCompra'),
       JSON.stringify(gerMods));
     await p.page.screenshot({ path: path.join(CAPTURAS, '147-roles-j-gerente-resumen.png'), fullPage: true });

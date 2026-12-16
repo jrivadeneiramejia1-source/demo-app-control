@@ -663,7 +663,7 @@ await prueba('la Jefe de prueba carga TODOS los datos de ejemplo (versión actua
   const datos = globalThis.window.DatosDemo.generar(new Date()), cols = Object.keys(datos), jefe = prueba_('jefe'), ops = [];
   for (const col of cols) for (const [id, v] of Object.entries(datos[col])) ops.push([col, id, v]);
   if (!ops.length) throw new Error('los datos de ejemplo salieron vacíos');
-  if (globalThis.window.DatosDemo.VERSION !== 30) throw new Error('se esperaba DatosDemo.VERSION 30 y salió ' + globalThis.window.DatosDemo.VERSION);
+  if (globalThis.window.DatosDemo.VERSION !== 31) throw new Error('se esperaba DatosDemo.VERSION 31 y salió ' + globalThis.window.DatosDemo.VERSION);
   for (const m of Object.values(datos.movimientos)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('movimiento sin bodega válida: ' + (m.articulo || ''));
   for (const m of Object.values(datos.solicitudes)) if (!['Riohacha', 'Guamal', 'Bogotá'].includes(m.bodega)) throw new Error('pedido sin bodega válida: ' + (m.articulo || ''));
   for (const col of ['vehiculos', 'novedades', 'entregas', 'tanqueos', 'reservas', 'equipos', 'hojas', 'tareasEq'])
@@ -2409,6 +2409,54 @@ await prueba('Fase J (6): clave temporal en invitación y propio perfil (debeCam
   // La persona sin clave temporal no puede ponerse debeCambiarClave: true.
   await assertFails(updateDoc(doc(fjCol, 'usuarios', 'fjCol'), { debeCambiarClave: true }));
   await assertSucceeds(updateDoc(doc(fjCol, 'usuarios', 'fjCol'), { ultimoIngreso: '2026-12-14T19:05:00.000Z' }));
+});
+
+console.log('F1 · Proyectos');
+await limpiar();
+const fichaF1 = { codigo: 'ABC-01', nombre: 'Campo Norte', coordinadorCorreo: '', coordinadorNombre: '', estado: 'activo', sede: '',
+  inicio: '2026-01-01', fin: '2026-12-31', presupuesto: 0, por: 'Jefe', en: H1[0].fecha, historial: H1 };
+const refF1 = (db, codigo = fichaF1.codigo) => doc(db, 'proyectos', codigo);
+await prueba('F1 · Jefe crea, Administrador edita, Jefe de cuenta propia cierra', async () => {
+  await assertSucceeds(setDoc(refF1(prueba_('jefe')), fichaF1));
+  await assertSucceeds(updateDoc(refF1(prueba_('admin')), { estado: 'campo', presupuesto: 300000, historial: H2 }));
+  await assertSucceeds(updateDoc(refF1(await cuenta('jF1', 'jefe')), { estado: 'cerrado', historial: H3 }));
+  await assertSucceeds(setDoc(refF1(await cuenta('aF1', 'admin'), 'XYZ'), { ...fichaF1, codigo: 'XYZ' }));
+});
+await prueba('F1 · Inventario o Equipos leen, sin acceso no se lee', async () => {
+  for (const db of [prueba_('colaborador'), prueba_('gerente'), await cuenta('eF1', 'equipos', { permisos: { inventario: 'no' } })])
+    await assertSucceeds(getDocs(collection(db, 'proyectos')));
+  for (const db of [anonimo(), await cuenta('nF1', 'colaborador', { permisos: { inventario: 'no', equipos: 'no' } })])
+    await assertFails(getDoc(refF1(db)));
+});
+await prueba('F1 · ni Gerente, ni Compras, ni Bodega pueden crear o editar', async () => {
+  for (const db of [prueba_('gerente'), prueba_('compras'), await cuenta('bF1', 'asistente')]) {
+    await assertFails(setDoc(refF1(db, 'SUR'), { ...fichaF1, codigo: 'SUR' }));
+    await assertFails(updateDoc(refF1(db), { nombre: 'Otro', historial: hist(4) }));
+  }
+});
+await prueba('F1 · sin duplicados, cambio de código, borrado ni reemplazo de historial', async () => {
+  const db = prueba_('jefe'), ref = refF1(db);
+  await assertFails(setDoc(ref, fichaF1));
+  await assertFails(setDoc(refF1(db, 'OTRO'), fichaF1));
+  await assertFails(updateDoc(ref, { codigo: 'OTRO', historial: hist(4) }));
+  await assertFails(updateDoc(ref, { historial: hist(4).reverse() }));
+  await assertFails(updateDoc(ref, { nombre: 'Otro' }));
+  await assertFails(deleteDoc(ref));
+});
+await prueba('F1 · comprueba forma, fechas, presupuesto y tamaños', async () => {
+  const db = prueba_('admin');
+  for (const cambio of [{ codigo: 'ab' }, { codigo: 'MAL_' }, { nombre: 'X' }, { sede: 'Norte' }, { inicio: '2027-01-01' },
+    { fin: '2026-02-30' }, { presupuesto: -1 }, { presupuesto: 2.5 }, { coordinadorCorreo: 'error' }, { cliente: 'x'.repeat(81) },
+    { estado: 'otro' }, { historial: [{}] }]) {
+    const d = { ...fichaF1, codigo: 'ERR', ...cambio };
+    await assertFails(setDoc(refF1(db, d.codigo), d));
+  }
+});
+await prueba('F1 · proyectoId opcional de hasta 40 caracteres, incluso en la siembra', async () => {
+  for (const col of ['compras', 'movimientos', 'hojas', 'solicitudes']) {
+    const db = prueba_('jefe');
+    for (const proyectoId of [42, 'x'.repeat(41)]) await assertFails(setDoc(doc(db, col, 'invalido'), { proyectoId }));
+  }
 });
 
 await env.cleanup();

@@ -246,6 +246,49 @@ service cloud.firestore {
       allow write: if esJefePrueba();
     }
 
+    // Proyectos. El código identifica el documento, incluso si dos personas lo crean al mismo tiempo.
+    function proyectoIdOk() {
+      let id = nuevo().get('proyectoId', '');
+      return id is string && id.size() <= 40;
+    }
+    function diaProyecto(f) {
+      let partes = f.split('-');
+      return timestamp.date(int(partes[0]), int(partes[1]), int(partes[2]));
+    }
+    function fechaProyectoOk(f) {
+      return esFecha(f) && diaProyecto(f).day() == int(f.split('-')[2]);
+    }
+    function pasoProyectoOk(h) {
+      let paso = h[h.size() - 1];
+      return paso is map && paso.keys().hasOnly(['fecha', 'texto', 'por'])
+        && esFechaOHora(paso.fecha) && paso.fecha.size() <= 30
+        && paso.por is string && paso.por.size() > 0 && paso.por.size() <= 80
+        && paso.texto is string && paso.texto.size() > 0 && paso.texto.size() <= 160;
+    }
+    function proyectoOk(id) {
+      let d = nuevo();
+      let c = d.coordinadorCorreo;
+      return esDemo() && rol() in ['jefe', 'admin']
+        && d.keys().hasOnly(['codigo', 'nombre', 'coordinadorCorreo', 'coordinadorNombre', 'sede', 'estado', 'inicio', 'fin', 'presupuesto', 'cliente', 'por', 'en', 'historial'])
+        && d.codigo == id && id.matches('^[A-Z0-9-]{3,12}$')
+        && d.nombre is string && d.nombre.size() >= 3 && d.nombre.size() <= 80
+        && c is string && c.size() <= 120 && d.coordinadorNombre is string && d.coordinadorNombre.size() <= 80
+        && (c == '' ? d.coordinadorNombre == '' : (c.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$') && d.coordinadorNombre.size() > 0))
+        && d.sede in ['', 'Bogotá', 'Riohacha', 'Guamal'] && d.estado in ['activo', 'campo', 'cerrado']
+        && fechaProyectoOk(d.inicio) && fechaProyectoOk(d.fin) && diaProyecto(d.fin) >= diaProyecto(d.inicio)
+        && d.presupuesto is int && d.presupuesto >= 0 && d.presupuesto <= 9007199254740991
+        && d.get('cliente', '') is string && d.get('cliente', '').size() <= 80
+        && d.por is string && d.por.size() > 0 && d.por.size() <= 80 && esFechaOHora(d.en) && d.en.size() <= 30
+        && d.historial is list && d.historial.size() > 0 && pasoProyectoOk(d.historial);
+    }
+    match /proyectos/{id} {
+      allow read: if esDemo() && (nivel('inventario') != 'no' || nivel('equipos') != 'no');
+      allow create: if proyectoOk(id) && nuevo().historial.size() == 1;
+      allow update: if proyectoOk(id) && nuevo().codigo == antes().codigo
+        && nuevo().por == antes().por && nuevo().en == antes().en && historialSigue();
+      allow delete: if false;
+    }
+
     // Módulos que en esta fase solo se ven: los escribe la Jefe al cargar los datos de prueba.
     // ---------- EQUIPOS (Equipos y Entregas juntas, con el acta virtual) ----------
     // (p, r y n se calculan una sola vez por operación para no pasarse del límite de 1000 expresiones de Firebase.)
@@ -292,7 +335,7 @@ service cloud.firestore {
       let r = rolActivo(p);
       let n = r != '' ? nivelDe(p, r, 'equipos') : '';
       return n == 'encargado'
-        && soloCambia(['estado', 'asignadoA', 'asignadoCedula', 'proyecto', 'ultimoMtto', 'ultimoBackup', 'obs', 'pendientes', 'historial', 'fechaCompra', 'garantiaHasta', 'proveedor', 'costo'])
+        && soloCambia(['estado', 'asignadoA', 'asignadoCedula', 'proyecto', 'proyectoId', 'ultimoMtto', 'ultimoBackup', 'obs', 'pendientes', 'historial', 'fechaCompra', 'garantiaHasta', 'proveedor', 'costo'])
         && antes().estado != 'baja' && nuevo().estado in ['asignado', 'bodega', 'recibido']
         && (nuevo().estado != 'asignado' || antes().get('bajaPedida', null) == null)
         && (tieneExtraDe(p, r, 'todasSedes') || antes().get('sede', 'Bogotá') == miSedeDe(p))
@@ -338,8 +381,8 @@ service cloud.firestore {
     match /equipos/{id} {
       allow read: if leeEquipos();
       allow delete: if esJefePrueba();
-      allow create: if creaEquipo(id);
-      allow update: if actualizaEqMovimiento();
+      allow create: if proyectoIdOk() && creaEquipo(id);
+      allow update: if proyectoIdOk() && actualizaEqMovimiento();
       allow update: if actualizaEqPideBaja();
       allow update: if actualizaEqJefe();
       allow update: if actualizaEqVerifica();
@@ -383,7 +426,7 @@ service cloud.firestore {
             && soloCambia(['revision', 'revisadaPor', 'revisadaEn', 'notaRevision'])
             && antes().revision == 'pendiente' && antes().porRol != r && nuevo().revision in ['ok', 'problema'])
         || (n == 'encargado'
-            && soloCambia(['persona', 'cedula', 'proyecto', 'codigoProyecto', 'firmaPersona', 'revision', 'revisadaPor', 'revisadaEn', 'notaRevision'])
+            && soloCambia(['persona', 'cedula', 'proyecto', 'proyectoId', 'codigoProyecto', 'firmaPersona', 'revision', 'revisadaPor', 'revisadaEn', 'notaRevision'])
             && antes().revision == 'problema' && nuevo().revision == 'pendiente'
             && nuevo().get('notaRevision', '') == ''
             && nuevo().persona is string && nuevo().persona.size() >= 5 && nuevo().persona.size() <= 80
@@ -398,8 +441,8 @@ service cloud.firestore {
     match /hojas/{id} {
       allow read: if leeEquipos();
       allow delete: if esJefePrueba();
-      allow create: if creaHoja(id);
-      allow update: if actualizaHoja();
+      allow create: if proyectoIdOk() && creaHoja(id);
+      allow update: if proyectoIdOk() && actualizaHoja();
     }
     // Agenda: Soporte le programa tareas al Encargado (indicando la sede); él marca hechas las de su sede (salvo «todasSedes»).
     function creaTareaEq() {
@@ -856,27 +899,28 @@ service cloud.firestore {
       allow read: if veMovimientos();
       // Un movimiento nace solo junto con el cambio de su artículo (el artículo apunta a él con ultimoMov). Entradas y salidas llevan una
       // cantidad mayor que 0 (un ajuste puede ser negativo o 0), y el costo y el valor, si vienen, son números de 0 en adelante.
-      allow create: if esJefePrueba()
+      allow create: if proyectoIdOk() && (esJefePrueba()
         || (esBodega() && nuevo().por is string && nuevo().porRol == rol() && nuevo().tipo in ['entrada', 'salida', 'ajuste'] && nuevo().cantidad is number
             && (nuevo().tipo == 'ajuste' || nuevo().cantidad > 0)
             && movBodegaOk()
             && nuevo().get('costoUnit', 0) is number && nuevo().get('costoUnit', 0) >= 0 && nuevo().get('valor', 0) is number && nuevo().get('valor', 0) >= 0
-            && nuevo().articuloId is string && getAfter(rutaArt(nuevo().articuloId)).data.get('ultimoMov', '') == id);
-      allow update, delete: if esJefePrueba();
+            && nuevo().articuloId is string && getAfter(rutaArt(nuevo().articuloId)).data.get('ultimoMov', '') == id));
+      allow update: if esJefePrueba() && proyectoIdOk();
+      allow delete: if esJefePrueba();
     }
 
     // Pedidos de material: cada quien pide a su nombre; la bodega los entrega o los cierra (solo toca el estado, quién entregó, el motivo y, si sale de otra bodega, cuál y por qué).
     // Todo pedido nace con la bodega para la que se pide (Riohacha, Guamal o Bogotá) y esa no se cambia después.
     match /solicitudes/{id} {
       allow read: if veLoSuyo();
-      allow create: if esJefePrueba()
+      allow create: if proyectoIdOk() && (esJefePrueba()
         || (puedePedir() && nuevo().pideRol == rol() && nuevo().estado == 'pendiente'
             && nuevo().get('pideUid', request.auth.uid) == request.auth.uid
             && nuevo().get('pideCorreo', request.auth.token.email) == request.auth.token.email
-            && enBodegas(nuevo().get('bodega', '')));
-      allow update: if esJefePrueba()
+            && enBodegas(nuevo().get('bodega', ''))));
+      allow update: if proyectoIdOk() && (esJefePrueba()
         || (antes().estado == 'pendiente' && nuevo().estado in ['entregada', 'rechazada']
-            && soloCambia(['estado', 'entregadaPor', 'fechaEntrega', 'motivo', 'bodegaSurte', 'articuloSurteId', 'motivoBodega']) && surteOk() && esBodega());
+            && soloCambia(['estado', 'entregadaPor', 'fechaEntrega', 'motivo', 'bodegaSurte', 'articuloSurteId', 'motivoBodega']) && surteOk() && esBodega()));
       allow delete: if esJefePrueba();
     }
 
@@ -952,8 +996,8 @@ service cloud.firestore {
       allow read: if veLoSuyo();
       // Pedir: a su propio nombre y en estado "pedido" (también el Gerente: otro Gerente la decide). Compras también registra
       // compras hechas sin autorización (nacen sin revisar). La Jefe de prueba crea cualquier compra porque carga y reinicia los datos de ejemplo.
-      allow create: if creaCompra();
-      allow update: if actualizaCompra();
+      allow create: if proyectoIdOk() && creaCompra();
+      allow update: if proyectoIdOk() && actualizaCompra();
       // Las compras no se borran (son el rastro de lo que se gastó); solo la Jefe de prueba, al reiniciar los datos de ejemplo.
       allow delete: if esJefePrueba();
     }
