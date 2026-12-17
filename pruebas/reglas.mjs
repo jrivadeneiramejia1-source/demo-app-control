@@ -12,7 +12,16 @@ const CORREOS = {
   logistica: 'logistica.elkin.bruno@example.com', profesional: 'profesional.margaret.pulido@example.com', administrativo: 'administrativo.paola.martinez@example.com',
   colaborador: 'colaborador.yuliana.murcia@example.com', financiero: 'financiero.adriana.patino@example.com', consulta: 'consulta.revisor.fiscal@example.com'
 };
-const reglasDemo = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+// Estas pruebas usan la forma «demo» de las reglas: personas de prueba que se pueden apagar desde ajustesApp/seguridad y aviso de privacidad apagado
+// (el de la prueba del aviso lo prende más abajo). La app real tiene las personas de prueba apagadas SIEMPRE y el aviso prendido, así que aquí se
+// vuelven a poner como en la demo solo en memoria: el archivo firestore.rules no se toca.
+const reglasArchivo = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+const reglasDemo = reglasArchivo
+  .replace(/function pruebasActivas\(\) \{\s*return false;\s*\}/, `function pruebasActivas() {
+      return !exists(/databases/$(database)/documents/ajustesApp/seguridad)
+        || get(/databases/$(database)/documents/ajustesApp/seguridad).data.get('personasPrueba', true) == true;
+    }`)
+  .replace(/function avisoPrivacidadActivo\(\) \{ return true; \}[^\n]*/, 'function avisoPrivacidadActivo() { return false; }');
 const env = await initializeTestEnvironment({ projectId: 'demo-reglas', firestore: { rules: reglasDemo } });
 let ok = 0; const fallas = [];
 async function prueba(nombre, fn) {
