@@ -40,11 +40,13 @@ async function escogerCons(page, cont, k, valor) {
   await page.click(`${cont} [data-cons-sugs="${k}"] [data-cons-sug][data-id="${valor}"]`);
   await page.waitForFunction(([c, kk, v]) => document.querySelector(`${c} [data-cons-combo="${kk}"]`)?.dataset.valor === v, [cont, k, valor]);
 }
-async function telefono({ conConfig = true, ancho = 412, oscuro = false, zona } = {}) {
+async function telefono({ conConfig = true, conGoogle, ancho = 412, oscuro = false, zona } = {}) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: oscuro ? 'dark' : 'light', locale: 'es-CO', ...(zona ? { timezoneId: zona } : {}) });
   const errores = [];
   // Siempre se reemplaza config.js: con datos de prueba, o con el texto de ejemplo para probar la pantalla "Falta conectar Firebase".
-  await ctx.route(/\/config\.js/, r => r.fulfill({ body: conConfig ? CONFIG : SIN_CONFIG, contentType: 'text/javascript' }));
+  const config = conConfig ? CONFIG : SIN_CONFIG;
+  const ajusteGoogle = conGoogle === undefined ? '' : `\nwindow.ENTRAR_CON_GOOGLE = ${conGoogle};`;
+  await ctx.route(/\/config\.js/, r => r.fulfill({ body: config + ajusteGoogle, contentType: 'text/javascript' }));
   await ctx.route(/gstatic\.com\/firebasejs\//, r => {
     const n = r.request().url().split('/').pop();
     return r.fulfill({ body: fs.readFileSync(path.join(RAIZ, 'pruebas', n)), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
@@ -1227,7 +1229,7 @@ try {
   await tocar(t.page, '#invSecciones [data-sec="proveedores"]');
   log('el Financiero ve los proveedores pero no puede agregar ni cambiar ninguno', await hasta(t.page, () => document.querySelectorAll('#invContenido .card.tarea').length >= 6 && !document.querySelector('#invContenido [data-accion="nuevoprov"]')) && await (async () => { await t.page.click('#invContenido .card.tarea'); await t.page.waitForSelector('#shAccion:not([hidden])'); const r = await t.page.evaluate(() => !document.querySelector('#acCampos [data-accion="editprov"]') && !document.querySelector('#acCampos [data-accion="borrarprov"]') && /Último precio por artículo/.test(document.getElementById('acCampos').textContent)); await t.page.keyboard.press('Escape'); await hasta(t.page, () => document.getElementById('shAccion').hidden); return r; })());
   await tocar(t.page, '#invSecciones [data-sec="compras"]'); await t.page.click('#invContenido [data-accion="vercompra"]');
-  log('el Financiero abre cualquier compra y ve el detalle y la foto de factura, sin botones de decidir', await hasta(t.page, () => !document.getElementById('shAccion').hidden && /Total aprox\./.test(document.getElementById('acCampos').textContent) && !document.querySelector('#acCampos [data-accion="autorizar"], #acCampos [data-accion="comprar"], #acCampos [data-accion="recibir"]')));
+  log('el Financiero abre cualquier compra y ve el detalle y la foto de factura, sin botones de decidir', await hasta(t.page, () => !document.getElementById('shAccion').hidden && /Total declarado/.test(document.getElementById('acCampos').textContent) && !document.querySelector('#acCampos [data-accion="autorizar"], #acCampos [data-accion="comprar"], #acCampos [data-accion="recibir"]')));
   await t.page.keyboard.press('Escape');
   await cambiarA('consulta.revisor.fiscal@example.com'); await esp(300);
   log('el Revisor Fiscal (Consulta): ve Inventario y Vehículos, y no Equipos ni Reuniones', (await tabs()) === 'inicio,inventario,vehiculos', await tabs());
@@ -5671,6 +5673,24 @@ try {
       d6.articulos.push({ id: 'a3', nombre: 'Sin costo', bodega: 'Guamal', unidad: 'unidades', cantidad: 4, costo: 0 });
       d6.movimientos.push({ id: 'mv1', articuloId: 'a3', articulo: 'Sin costo', tipo: 'entrada', motivo: 'inicial', cantidad: 4, fecha: '2026-11-01T08:00:00Z', bodega: 'Guamal' });
       const r6 = C.revisarInventario(d6);
+      // 7. Cantidades raras (#9) en pedidos y compras + cantLinea(l)
+      const d7 = base();
+      d7.solicitudes = [
+        { id: 'so-ok', articulo: 'Guantes', bodega: 'Bogotá', fecha: '2026-11-10', lineas: [{ articuloId: 'a1', articulo: 'Guantes', cantidad: 3 }], entregas: [{ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }] },
+        { id: 'so-mal1', articulo: 'Guantes raros', bodega: 'Bogotá', fecha: '2026-11-10', lineas: [{ articuloId: 'a1', articulo: 'Guantes', cantidad: -5 }], entregas: [{ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }] },
+        { id: 'so-mal2', articulo: 'Botas decimales', bodega: 'Riohacha', fecha: '2026-11-10', lineas: [{ articuloId: 'a2', articulo: 'Botas', cantidad: 1.5 }], entregas: [{ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }] },
+        { id: 'so-mal3', articulo: 'Exceso', bodega: 'Bogotá', fecha: '2026-11-10', cantidad: 1000000000 }
+      ];
+      d7.compras.push(
+        { id: 'co-mal', que: 'Compra cero', estado: 'pedido', fechaPedido: '2026-11-11', lineas: [{ que: 'Guantes', cantidad: 0, valor: 1000, articuloId: 'a1' }] }
+      );
+      const r7 = C.revisarInventario(d7);
+      const invCant = window.Inventario && window.Inventario.cantLinea;
+      const clOk = typeof invCant === 'function'
+        && invCant({ cantidad: 1 }) === 1 && invCant({ cantidad: 99999 }) === 99999
+        && invCant({ cantidad: 0 }) === 0 && invCant({ cantidad: -5 }) === 0
+        && invCant({ cantidad: 1.5 }) === 0 && invCant({ cantidad: 1000000000 }) === 0
+        && invCant({ cantidad: 'abc' }) === 0 && invCant({ cantidad: null }) === 0 && invCant({ cantidad: true }) === 0;
       return {
         limpio: limpio.problemas.length,
         saldo: r1.problemas.find(p => p.tipo === 'inv-saldo-descuadrado')?.detalle || '',
@@ -5680,11 +5700,16 @@ try {
         sinArt: r5.problemas.some(p => p.tipo === 'inv-mov-sin-articulo'),
         cant0: r5.problemas.some(p => p.tipo === 'inv-mov-cantidad'),
         sinFec: r5.problemas.some(p => p.tipo === 'inv-mov-sin-fecha'),
-        sinVal: r6.problemas.some(p => p.tipo === 'inv-mov-sin-valor')
+        sinVal: r6.problemas.some(p => p.tipo === 'inv-mov-sin-valor'),
+        cantPed: r7.problemas.filter(p => p.tipo === 'inv-pedido-cantidad').length === 4
+          && r7.problemas.some(p => p.id === 'so-mal1' && p.abrir?.tipo === 'solicitud')
+          && r7.problemas.some(p => p.id === 'co-mal' && p.abrir?.tipo === 'compra')
+          && !r7.problemas.some(p => p.id === 'so-ok'),
+        clOk
       };
     });
-    log('18. Motor Cuadre Inventario: caso limpio da 0 problemas y se detectan las 6 revisiones',
-      unitInv.limpio === 0 && /La app dice 12, la historia da 10 \(diferencia −2\)/.test(unitInv.saldo) && unitInv.neg && unitInv.tras && unitInv.comp && unitInv.sinArt && unitInv.cant0 && unitInv.sinFec && unitInv.sinVal,
+    log('18. Motor Cuadre Inventario: caso limpio da 0 problemas y se detectan las 7 revisiones y cantLinea',
+      unitInv.limpio === 0 && /La app dice 12, la historia da 10 \(diferencia −2\)/.test(unitInv.saldo) && unitInv.neg && unitInv.tras && unitInv.comp && unitInv.sinArt && unitInv.cant0 && unitInv.sinFec && unitInv.sinVal && unitInv.cantPed && unitInv.clOk,
       JSON.stringify(unitInv));
 
     const unitVeh = await f2.page.evaluate(() => {
@@ -6641,6 +6666,57 @@ try {
       desbCerrada && desbPanel && desbCrear && eOsc.errores.length === 0,
       JSON.stringify({ desbCerrada, desbPanel, desbCrear, errores: eOsc.errores }));
     await eOsc.ctx.close();
+  }
+
+  console.log('23. Entrada con Google apagado');
+  {
+    const { ctx, page, errores } = await telefono({ conGoogle: false });
+    await page.goto(URL);
+    await page.waitForSelector('#ctForm');
+    const google = page.locator('#ctGoogle'), separador = page.locator('.ct-sep');
+    log('23. En «Entrar» se ocultan Google y el separador y no se conecta el botón',
+      await google.isHidden() && await separador.isHidden() && await google.evaluate(btn => btn.onclick === null));
+
+    await page.click('#ctTabCrear');
+    log('23. En «Crear cuenta» se ocultan Google y el separador',
+      await visible(page, '#ctCodigo') && await google.isHidden() && await separador.isHidden());
+    const errorGoogle = await page.evaluate(() => window.nube.entrarGoogle().then(() => '', e => e.message));
+    log('23. La llamada directa a entrarGoogle se rechaza',
+      errorGoogle === 'El ingreso con Google está apagado en esta app.', errorGoogle);
+
+    const cuenta = { correo: 'admin.sin.google@ejemplo.test', uid: 'admin-sin-google', clave: 'clave-prueba-12345', verificado: true };
+    await page.evaluate(({ correo, uid, clave, verificado }) => {
+      localStorage.setItem('__fb_usuarios', JSON.stringify({ [correo]: { uid, clave, verificado } }));
+      localStorage.setItem('__fb_datos', JSON.stringify({
+        usuarios: { [uid]: { correo, nombre: 'Admin de prueba', rol: 'admin', activo: true } }
+      }));
+    }, cuenta);
+    await page.click('#ctTabEntrar');
+    await page.fill('#ctCorreo', cuenta.correo);
+    await page.fill('#ctClave', cuenta.clave);
+    await page.click('#ctBoton');
+    log('23. Se puede entrar con correo y clave',
+      await hasta(page, correo => !document.getElementById('vInicio').hidden && window.nube.correo() === correo, cuenta.correo));
+
+    await page.click('#btnPersona');
+    await page.click('#btnGente');
+    const ayuda = page.locator('#genteCuerpo .meta').filter({ hasText: 'Cada persona entra con ese correo' });
+    await ayuda.waitFor();
+    const textoAyuda = await ayuda.innerText();
+    log('23. La ayuda para invitar por Excel habla de crear una clave',
+      textoAyuda.includes('creando su clave') && !textoAyuda.includes('Google'), textoAyuda);
+
+    const [descarga] = await Promise.all([page.waitForEvent('download'), page.click('#genteCuerpo [data-g="plantilla"]')]);
+    const ayudaCorreo = await page.evaluate(async base64 => {
+      const X = await window.Inventario.cargarXlsx();
+      const libro = X.read(base64, { type: 'base64' });
+      const filas = X.utils.sheet_to_json(libro.Sheets.Ayuda, { header: 1 });
+      return filas.find(fila => fila[0] === 'Correo')?.[1] || '';
+    }, fs.readFileSync(await descarga.path()).toString('base64'));
+    log('23. La hoja «Ayuda» de la plantilla también indica que se entra con clave',
+      ayudaCorreo.includes('con su clave') && !ayudaCorreo.includes('Google'), ayudaCorreo);
+    log('23. Sin errores de página ni salidas a internet', errores.length === 0, errores.join(' | '));
+    await ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

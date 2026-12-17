@@ -1,5 +1,10 @@
 # Lo que sigue en `demo-app-control`
 
+## Preparación del lanzamiento (17-dic-2026) — rama `desarrollo`, NO subida
+- Hecho (sin depender de quién probará la app): interruptor `ENTRAR_CON_GOOGLE`; arreglos de seguridad de la revisión de Astra (tabla en `SEGURIDAD.md`); aviso de privacidad y autorización (Ley 1581) con texto BORRADOR y documentos para jurídica en `docs/`; flujos de n8n propios «Control REAL» (`automatizaciones/LEEME-REAL.md`); App Check listo y apagado; borradores del navegador con vencimiento.
+- Falta (de Jeiler): publicar con su «sí»; consola de Firebase (dueño de la cuenta, política de claves de 12, apagar Google, códigos de Dirección); jurídica (texto del aviso, responsable y correo); TI (cuenta dueña, Teams); montar n8n; decidir n8n en PC o NAS, Gemini de pago y Storage (plan Blaze).
+- Sin probar con servicios reales: reglas en Firebase real, aviso de privacidad con una cuenta real, App Check, flujos de n8n, SDK de Firebase nuevo, teléfonos.
+
 ## Ya está en `main` (publicado en GitHub Pages)
 - **Fases A y S (Permisos, invitaciones y seguridad):** personas y permisos solo de la Jefe, niveles por módulo y por persona, invitaciones por Excel, correo confirmado, acceso con Google y reglas de Firebase probadas en el emulador (`npm run reglas`).
 - **Fase B (Inventario a fondo):** las 3 bodegas (Riohacha, Guamal y Bogotá), Panorama de la Jefe, compras con varias líneas y cotizaciones, monto del Gerente general con autorización en dos pasos, kárdex y base de datos en Excel.
@@ -103,6 +108,12 @@
   **Ya activado (16-dic-2026):** `agente-demo` y `avisos-demo` subidos con wrangler; «Leer con IA» probado en la demo publicada. En la real, `IA_PEDIDOS = false`.
 
 - **App real (16-dic-2026):** F1 a F5 y los flujos de n8n pasaron a `control-real` (commit b866692) y está publicada con reglas y app.
+
+## En `desarrollo` (sin pasar a `main` ni a `control-real`)
+- **Revisión de seguridad del 17-dic-2026 (hallazgos #3, #4, #9 y #10):**
+  - **#4 y #10 (commit `67b793f`, reglas de #4 publicadas en la demo):** compras de 2 o más líneas exigen `recepcion` completa para pasar a `recibido`; en n8n (`logica.js`), un correo con datos raros se marca con error y no frena el resto de la cola.
+  - **#3 (líneas del pedido fijas):** `solicitudes` nuevas guardan `lineas` fijas y entregas aparte en `entregas`; `firestore.rules` exige `entregas` al crear, impide cambiar `lineas` al entregar y verifica `entregas[i].entregado` en `entregaAsentada()` (pedidos viejos siguen funcionando). `logica.js`, los 5 JSON de n8n y `Codigo.gs` leen `entregas` en «Pedidos por línea». **Al publicar en la demo, pegar `firestore.rules` y volver a cargar los flujos en n8n.**
+  - **#9 (cantidades raras):** `cantLinea()` en `inventario.js` protege faltantes, entregas, totales y compras por faltantes (enteros 1..99.999 o 0), y el **Cuadre** (`cuadre.js`) avisa «Pedido con cantidad inválida» en pedidos y compras con enlace al registro. Sin cambios en `datos-demo.js`.
 
 ## Pendiente por hacer
 1. **Automatizaciones de la app real:** crear el robot en el Firebase real (la clave la pone Jeiler) y su UID en `ajustes/automatizaciones`, credencial Custom Auth aparte, Google Sheets propio, flujos con nombre «Control REAL · …» y decidir si los correos van a la gente de verdad o primero a Jeiler (y si siguen prendidos los de la demo).

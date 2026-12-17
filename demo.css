@@ -231,6 +231,21 @@ button.card .card-title { text-align: left; }
 @media (hover: hover) { .ct-tab:not([aria-selected="true"]):hover { color: var(--fg); } }
 .cuenta-form { display: flex; flex-direction: column; gap: 12px; }
 .cuenta-form .btn.big { width: 100%; min-height: 48px; border-radius: 12px; }
+.privacidad-card { width: 100%; max-width: 640px; margin: 6px auto 0; padding: 16px; gap: 12px; }
+.privacidad-card .titulo-vista { margin: 0; }
+.privacidad-borrador {
+  margin: 0; padding: 8px 12px; border-inline-start: 4px solid var(--sol);
+  background: var(--surface-2); color: var(--fg); font-weight: 800;
+}
+.privacidad-texto {
+  max-height: 42vh; max-height: 42dvh; overflow: auto; padding: 12px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--surface-2);
+}
+.privacidad-texto h3 { margin: 16px 0 4px; font-size: 1rem; }
+.privacidad-texto p { margin: 0 0 8px; }
+.privacidad-texto p:last-child { margin-bottom: 0; }
+.privacidad-casilla { display: flex; align-items: flex-start; gap: 10px; min-height: 44px; cursor: pointer; }
+.privacidad-casilla input { width: 20px; height: 20px; flex-shrink: 0; margin: 2px 0 0; accent-color: var(--accent); }
 .campo-ico { position: relative; display: flex; align-items: center; }
 .campo-ico .ci-ico { position: absolute; left: 13px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; display: inline-flex; }
 .campo-ico .ci-ico .ph { width: 19px; height: 19px; }

@@ -46,7 +46,9 @@ function sedeCorreo(correo) {
   const p = String(correo || '').split('.')[1];
   return p === 'riohacha' ? 'Riohacha' : p === 'guamal' ? 'Guamal' : 'Bogotá';
 }
-const MAX_DESTINOS = 25, MAX_TELEFONOS = 5, DIAS_VIGENTE = 60, MAX_CUERPO = 16 * 1024, MAX_TITULO = 80, MAX_TEXTO = 300, MAX_URL = 300, MAX_ETIQUETA = 80;
+const MAX_DESTINOS = 25, MAX_TELEFONOS = 5, MAX_CUERPO = 16 * 1024, MAX_TITULO = 80, MAX_TEXTO = 300, MAX_URL = 300, MAX_ETIQUETA = 80;
+// Cada suscripción o renovación actualiza los permisos y da 14 días de vigencia.
+const SEGUNDOS_VIGENCIA = 14 * 86400;
 const MAX_POR_MINUTO = 20, MAX_POR_DIA = 300;
 
 const enc = new TextEncoder();
@@ -233,13 +235,13 @@ async function suscribir(env, quien, p) {
   const meta = { correo: quien.correo, uid: quien.uid, rol: quien.rol, extras: quien.extras, sede: sedeValida(quien.sede) || 'Bogotá' };
   if (quien.permisos) meta.permisos = quien.permisos;
   await env.AVISOS.put(clave, JSON.stringify({ sub: { endpoint, keys: { p256dh: keys.p256dh, auth: keys.auth } }, navegador: corto(p.navegador, 60), en: new Date().toISOString() }),
-    { expirationTtl: DIAS_VIGENTE * 86400, metadata: meta });
+    { expirationTtl: SEGUNDOS_VIGENCIA, metadata: meta });
   return { estado: 200, cuerpo: { ok: true } };
 }
-async function quitar(env, quien, p) {
+async function quitar(env, uid, p) {
   const endpoint = p && typeof p.endpoint === 'string' ? p.endpoint : '';
   if (!endpoint) return { estado: 400, cuerpo: { error: 'falta el teléfono' } };
-  await env.AVISOS.delete(`u:${quien.uid}:${await idTelefono(endpoint)}`);
+  await env.AVISOS.delete(`u:${uid}:${await idTelefono(endpoint)}`);
   return { estado: 200, cuerpo: { ok: true } };
 }
 const ROL_EXTRA = { compra: ['asistente'], actas: ['soporte'], encargada: ['administrativo'], general: ['gerente'], todasSedes: ['carros', 'equipos'] };
@@ -288,6 +290,8 @@ async function avisar(env, quien, p, pub, sujeto) {
   const resultados = await Promise.all(destino.map(async k => {
     try {
       const guardado = JSON.parse(await env.AVISOS.get(k.name));
+      // Las altas anteriores conservan su TTL en KV, pero dejan de recibir avisos al cumplir 14 días.
+      if (!guardado || !(Date.parse(guardado.en) + SEGUNDOS_VIGENCIA * 1000 > Date.now())) return null;
       if (!subValida(guardado.sub)) throw new Error('suscripción inválida');
       const endpoint = guardado.sub.endpoint;
       const r = await fetch(endpoint, {
@@ -298,9 +302,10 @@ async function avisar(env, quien, p, pub, sujeto) {
       return { clave: k.name, estado: r.status };
     } catch (e) { return { clave: k.name, estado: 0 }; }
   }));
+  const vigentes = resultados.filter(Boolean);
   const bien = r => r.estado >= 200 && r.estado < 300, vencido = r => r.estado === 404 || r.estado === 410;
-  for (const r of resultados.filter(vencido)) await env.AVISOS.delete(r.clave);
-  return { estado: 200, cuerpo: { enviados: resultados.filter(bien).length, vencidos: resultados.filter(vencido).length, fallidos: resultados.filter(r => !bien(r) && !vencido(r)).length, destinatarios: destino.length } };
+  for (const r of vigentes.filter(vencido)) await env.AVISOS.delete(r.clave);
+  return { estado: 200, cuerpo: { enviados: vigentes.filter(bien).length, vencidos: vigentes.filter(vencido).length, fallidos: vigentes.filter(r => !bien(r) && !vencido(r)).length, destinatarios: vigentes.length } };
 }
 
 export default {
@@ -326,8 +331,10 @@ export default {
     if (!datos) return json({ error: 'Entra a la app otra vez' }, 401, h);
     // El límite de /avisar va antes de leer la base: quien ya se pasó no cuesta lecturas de Firestore.
     if (ruta === '/avisar' && !(await pasaLimite(datos.sub, env))) return json({ error: 'Muchos avisos seguidos: espera un minuto' }, 429, h);
-    const quien = await identidad(m[1], datos, proyecto);
-    if (!quien) return json({ error: 'Tu cuenta no tiene permiso para los avisos' }, 403, h);
+    // Se puede dar de baja incluso con la cuenta pausada. Solo se toca la clave del UID firmado.
+    const baja = req.method === 'DELETE';
+    const quien = baja ? null : await identidad(m[1], datos, proyecto);
+    if (!baja && !quien) return json({ error: 'Tu cuenta no tiene permiso para los avisos' }, 403, h);
     const largo = Number(req.headers.get('Content-Length'));
     if (largo > MAX_CUERPO) return json({ error: 'cuerpo demasiado grande' }, 413, h);
     const bruto = await req.text();
@@ -336,7 +343,7 @@ export default {
     try { p = JSON.parse(bruto); } catch (e) { return json({ error: 'JSON inválido' }, 400, h); }
     if (!p || typeof p !== 'object') return json({ error: 'JSON inválido' }, 400, h);
     const sujeto = env.VAPID_SUB || SUJETO_POR_DEFECTO;
-    const res = ruta === '/avisar' ? await avisar(env, quien, p, pub, sujeto) : req.method === 'DELETE' ? await quitar(env, quien, p) : await suscribir(env, quien, p);
+    const res = baja ? await quitar(env, datos.sub, p) : ruta === '/avisar' ? await avisar(env, quien, p, pub, sujeto) : await suscribir(env, quien, p);
     return json(res.cuerpo, res.estado, h);
   }
 };

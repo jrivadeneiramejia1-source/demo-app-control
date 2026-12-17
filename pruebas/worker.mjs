@@ -122,7 +122,7 @@ const telJefe = crear('https://fcm.googleapis.com/fcm/send/abc123');
 let { r, j } = await guardar(telJefe, quien.jefe());
 t('la persona de prueba (Jefe) guarda su teléfono: 200 y queda en KV con su rol sacado del correo', r.status === 200 && clavesDe('u:uid-jefe:').length === 1 && kv.m.get(clavesDe('u:uid-jefe:')[0]).metadata.rol === 'jefe', JSON.stringify(j));
 const valor = JSON.parse(kv.m.get(clavesDe('u:uid-jefe:')[0]).v);
-t('guarda solo endpoint y llaves, el navegador y la fecha, y vence a los 60 días', valor.sub.endpoint === telJefe.sub.endpoint && Object.keys(valor.sub).join() === 'endpoint,keys' && valor.navegador === 'Chrome en Android' && !isNaN(Date.parse(valor.en)) && kv.m.get(clavesDe('u:uid-jefe:')[0]).ttl === 60 * 86400);
+t('guarda solo endpoint y llaves, el navegador y la fecha, y vence a los 14 días', valor.sub.endpoint === telJefe.sub.endpoint && Object.keys(valor.sub).join() === 'endpoint,keys' && valor.navegador === 'Chrome en Android' && !isNaN(Date.parse(valor.en)) && kv.m.get(clavesDe('u:uid-jefe:')[0]).ttl === 14 * 86400);
 t('CORS: responde solo al origen que preguntó y permite Authorization', r.headers.get('Access-Control-Allow-Origin') === GH && r.headers.get('Access-Control-Allow-Headers').includes('Authorization'));
 ({ r } = await pedir('/suscribir', { sub: telJefe.sub, rol: 'gerente', extras: ['compra'] }, { tok: quien.compras() }));
 t('el rol que diga la app no vale: Compras se queda con el suyo (compras), no con «gerente»', r.status === 200 && kv.m.get(clavesDe('u:uid-compras:')[0]).metadata.rol === 'compras');
@@ -280,6 +280,38 @@ t('cada quien borra el suyo', r.status === 200 && clavesDe('u:uid-bodega:').leng
 t('DELETE sin teléfono: 400', r.status === 400);
 ({ r } = await pedir('/suscribir', { endpoint: 'x' }, { metodo: 'DELETE' }));
 t('DELETE sin token: 401', r.status === 401);
+
+{
+  const kvRenovacion = new KV();
+  const envRenovacion = { ...env, AVISOS: kvRenovacion };
+  const uid = 'uid-renovacion';
+  const tok = token({ sub: uid, email: 'renovacion@empresa.test', email_verified: true });
+  const tel = crear('https://fcm.googleapis.com/fcm/send/renovacion-t5b');
+  const suscribir = () => pedir('/suscribir', { sub: tel.sub }, { tok, env: envRenovacion });
+  const avisarA = para => pedir('/avisar', { para, titulo: 'Prueba de renovación' }, { tok: fresco(), env: envRenovacion });
+  PERFILES[uid] = { rol: 'asistente', activo: true, sede: 'Bogotá', extras: ['compra'] };
+  await suscribir();
+  const [clave] = kvRenovacion.m.keys();
+  const antiguo = kvRenovacion.m.get(clave);
+  const en = new Date(Date.now() - 14 * 86400 * 1000 - 1000).toISOString();
+  await kvRenovacion.put(clave, JSON.stringify({ ...JSON.parse(antiguo.v), en }), { metadata: antiguo.metadata, expirationTtl: 60 * 86400 });
+  const vencido = await avisarA('asistente');
+  t('suscripción antigua con TTL de 60 días deja de recibir al cumplir 14 días', vencido.j.destinatarios === 0 && vencido.j.enviados === 0);
+  PERFILES[uid] = { rol: 'logistica', activo: true, sede: 'Guamal', extras: [], permisos: { inventario: 'coordina' } };
+  const renovado = await suscribir();
+  const actual = kvRenovacion.m.get(clave);
+  const anterior = await avisarA('asistente');
+  const nuevo = await avisarA('coordcompras');
+  t('renueva el mismo teléfono con 14 días y actualiza rol, sede, permisos y extras',
+    renovado.r.status === 200 && kvRenovacion.m.size === 1 && actual.ttl === 14 * 86400 && JSON.parse(actual.v).en > en
+    && actual.metadata.rol === 'logistica' && actual.metadata.sede === 'Guamal'
+    && actual.metadata.extras.length === 0 && actual.metadata.permisos.inventario === 'coordina'
+    && anterior.j.destinatarios === 0 && nuevo.j.enviados === 1);
+  PERFILES[uid].activo = false;
+  const baja = await pedir('/suscribir', { endpoint: tel.sub.endpoint }, { metodo: 'DELETE', tok, env: envRenovacion });
+  t('cuenta pausada puede dar de baja su teléfono sin reactivarlo', baja.r.status === 200 && kvRenovacion.m.size === 0
+    && (await suscribir()).r.status === 403);
+}
 
 console.log('6. Origen, método, rutas y configuración');
 llamadas = [];

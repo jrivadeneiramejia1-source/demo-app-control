@@ -9,7 +9,7 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**373 pruebas**, todas bien en la corrida del 14 de diciembre de 2026) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**424 pruebas**, 5 nuevas, todas bien en la corrida del 17 de diciembre de 2026) | Incluye pruebas de autorización y mediciones del límite de 1000 expresiones con cuentas propias. |
 | La app con navegador | Playwright (`pruebas/prueba.mjs`; 867 bien y 0 mal en la última pasada) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló
@@ -88,8 +88,8 @@ Sale de la investigación de 7 términos (roles dinámicos, requerimientos, cump
 **6. PostgreSQL (decisión, sin código)**
 - No conviene migrar: se perderían el tiempo real, el trabajo sin conexión y las pruebas, y las cifras de la empresa caben en Firestore si se sacan las fotos de los documentos y se lee solo lo que cambió. Si Contabilidad pide reportes que el Excel no da, la opción es una **copia de solo lectura** en PostgreSQL.
 
-**7. Cumplimiento (Ley 1581): pendiente, a propósito**
-- Se deja para el final. Hoy la app no tiene aviso de privacidad ni autorización de datos y las actas guardan cédula y firma. Lo debe revisar el área jurídica.
+**7. Cumplimiento (Ley 1581): revisión jurídica pendiente**
+- La app ya tiene pantalla de aviso y autorización. El texto sigue marcado como borrador hasta que Jurídica lo revise y complete.
 
 ## Quinta revisión: carro asignado, «cada quien ve lo suyo», compras solo de quien las pide, Hay / No hay y funciones
 Cambios de `firestore.rules` (todos con pruebas en `pruebas/reglas.mjs`, 321 en total; las de ataque nuevas **se vieron fallar con las reglas anteriores** y pasan con las nuevas):
@@ -173,16 +173,91 @@ Planes en `.planes/plan-sedes-perfiles-camara.md` y `.planes/plan-informes-reuni
 - **Cola `correos` cerrada:** nadie con sesión normal puede leer, editar ni borrar `correos`; cada rol solo puede crear los tipos de correo de las transiciones que le corresponden (`rolCreaCorreo()`), siempre en estado `'pendiente'`, enlace interno `#/inventario/(compras|pedidos)/...` y máximo 100 filas. El robot valida destinatarios contra perfiles activos (o personas de prueba si siguen activas) antes de enviar.
 - **Sin aprobar por correo ni datos sensibles en Sheets:** los correos solo llevan el botón «Revisar en la app» (sin enlaces de aprobación); `copiarASheets()` excluye cédulas, firmas, fotos base64 y tokens. `estado/automatizaciones` solo permite `get` (no `list`) a Jefe, Administrador y el robot.
 
+## Décima revisión (17-dic-2026): hallazgos 3, 4, 9 y 10 de la auditoría
+- **#3 Líneas de pedido fijas (`solicitudes`):** los pedidos nuevos con `lineas` nacen con la lista paralela `entregas` (del mismo tamaño, tope 100); al entregar, las reglas exigen `lineas == antes().lineas` y solo dejan tocar `entregas`, mientras `entregaAsentada()` verifica `entregas[i].entregado + cantidad`. Pedidos viejos sin `entregas` siguen con la rama anterior.
+- **#4 Recepción completa en compras:** una compra de 2 o más líneas solo pasa a `recibido` si trae su lista `recepcion` completa (una entrada por línea).
+- **#9 Cantidades inválidas (sin bucles en reglas):** `cantLinea()` en `inventario.js` acota las cantidades a enteros `1..99.999` (si no, `0`) para evitar negativos o `NaN` en faltantes/totales, y el **Cuadre** (`cuadre.js`) alerta «Pedido con cantidad inválida» en pedidos y compras con enlace al registro.
+- **#10 Cola de correos tolerante a fallos:** en `automatizaciones/n8n/logica.js`, filas que no sean objetos se descartan y un correo mal armado queda en `error` sin detener el envío de los demás.
+
+## Aviso de privacidad (17-dic-2026)
+
+- Con el aviso activo, `esCuenta()` exige la versión mínima para acceder a datos de trabajo. La persona conserva el acceso a su propio perfil para aceptar. Las personas de prueba siguen con sus permisos habituales.
+- Solo la cuenta dueña, activa y con correo confirmado, puede guardar `privacidad`. El mapa guarda únicamente una versión entera vigente que no retrocede y la hora del servidor. El interruptor queda apagado en la demo, tanto en `config.js` como en `firestore.rules`.
+- Las pruebas de ataque vuelven a fallar al retirar en copias temporales las protecciones correspondientes. Se comprobó la lectura y escritura sin aceptar, fecha inventada, las cinco versiones inválidas, bajar de 2 a 1, agregar un campo al mapa, cambiar el rol al aceptar y escribir la aceptación desde otra cuenta, incluso la de Administrador.
+
+**Margen de las 1000 expresiones.** Se midió con cuentas propias y bloques de diez comparaciones. K es el mayor número de bloques que permite la operación. El valor anterior sirve para ambas columnas de partida porque el interruptor aún no existía. Se verificó que las tres operaciones pasan con K = 0 y que K + 1 se niega por el límite de expresiones.
+
+| Operación | K antes (`false` / `true`) | K después (`false`) | K después (`true`) |
+|---|---:|---:|---:|
+| Gerencia autoriza su compra de 5 líneas y 3 cotizaciones | 4 / 4 | 4 | 4 |
+| Bodega pide una compra de 5 líneas y 3 cotizaciones | 4 / 4 | 4 | 3 |
+| Bodega guarda un artículo con su existencia | 10 / 10 | 10 | 10 |
+
+Se mantiene la verificación general en `esCuenta()`. La única caída fue de un bloque, en el pedido de compra de Bodega.
+
+## Revisión T5a (17-dic-2026)
+
+- **#1 Compras largas.** La hoja de autorización muestra el total declarado junto a la suma de las líneas. Una diferencia desactiva **Autorizar** y aparece en **Cuadre** si hay más de cinco líneas. Cuadre compara en pesos enteros. Firestore exige que, en una lista larga, el total cubra por separado cada una de las primeras cinco líneas. La suma completa y el valor máximo de todas las líneas requieren un servidor de confianza. Pendiente según la decisión de n8n/NAS o plan de pago.
+- **#2 Pagos.** Al registrar la compra, si el valor aproximado estaba dentro del monto vigente de la Coordinadora, el pago también debe estar dentro de ese monto. Se conserva el tope de 1,5 veces y la confirmación del proyecto cuando aplica. El formulario bloquea el guardado y muestra cómo pedir una nueva autorización.
+- **#5 Correos.** `getAfter` lee la operación como queda al final del lote, con hasta una lectura adicional. La colección, el estado, el monto y el proyecto guardado deben corresponder al aviso. Los pedidos usan la colección `solicitudes` y total cero. Las compras usan `valorAprox`, que coincide con `totalConfirmado` al confirmar una cotización. Los demás campos del mensaje quedan pendientes de verificar en el robot.
+- **#6 Clave temporal.** `esCuenta()` bloquea el acceso a datos de trabajo mientras esté marcada la clave temporal. La cuenta conserva acceso a su propio perfil. La pantalla de cambio de clave se abre antes de suscribirse a los datos de trabajo. Firestore comprueba la marca del perfil. Verificar que la clave cambió en Firebase Auth requiere un servidor de confianza.
+
+Las pruebas locales verifican el rechazo de un total inferior al de una de las primeras cinco líneas, de un pago fuera de su tope, de los correos con operación ausente o datos incompatibles y de la lectura de datos con clave temporal pendiente. Pasaron los lotes de los siete tipos de correo y la entrega con tres salidas de Bodega o dos de Jefatura más el correo. Se probó con las reglas nuevas activas.
+
+En Chrome pasaron las 23 comprobaciones de F4 y las 38 de roles y clave temporal. En F3 pasaron 36 comprobaciones. La de velocidad de 100 líneas superó los 300 ms con el código anterior (579 ms) y con el actual (366 ms en la corrida sin el emulador).
+
+**Margen de las 1000 expresiones.** K es la cantidad máxima de bloques de diez comparaciones que admitió cada operación con cuenta propia. Todos los casos pasaron con K = 0 y se rechazaron en K + 1 por el límite. Se midió con el aviso de privacidad apagado y encendido.
+
+| Operación | Apagado (antes → después) | Encendido (antes → después) |
+|---|---:|---:|
+| Gerencia crea una compra autorizada de 5 líneas y 3 cotizaciones | 4 → 4 | 4 → 3 |
+| Bodega pide una compra de 5 líneas y 3 cotizaciones, con correo | 4 → 3 | 3 → 3 |
+| Bodega pide una compra de 6 líneas y 3 cotizaciones, con correo | 8 → 7 | 8 → 6 |
+| Bodega guarda un artículo con su existencia | 10 → 10 | 10 → 9 |
+| Bodega registra la recepción de una compra de 6 líneas | 10 → 10 | 10 → 10 |
+| Compras registra un pago de 7 millones sobre 6 autorizados | 9 → 8 | 9 → 8 |
+| Creación del correo por autorizar en el lote de compra | 9 → 7 | 9 → 6 |
+| Creación del correo sin entrega en el lote de pedido | 9 → 6 | 9 → 6 |
+
+La comprobación de la clave sigue en `esCuenta()`. Agregar solo esa condición a la versión anterior mantuvo K = 9 para los dos correos con el aviso apagado. Con el aviso encendido, bajó de 9 a 8 para los correos y de 8 a 7 para la compra de Bodega de seis líneas. Los lotes siguen admitiendo la verificación completa del correo.
+
+## Revisión del 17-dic-2026: estado de los 12 hallazgos de Astra (informe en `memoria-ia\puente\tareas\2026-12-17-informe-astra.md`)
+
+| # | Hallazgo | Estado | Cómo quedó |
+|---|---|---|---|
+| 1 | Compras de más de 5 líneas sin comprobar el total | **Parcial** | La hoja muestra el total declarado y la suma de las líneas; si no coinciden, «Autorizar» se bloquea; Cuadre lo marca; las reglas exigen que el total cubra cada una de las 5 primeras líneas. La suma completa de 100 líneas **no se puede hacer en las reglas** (no hay bucles): necesita un servidor de confianza (n8n/NAS o Cloud Functions, que pide plan de pago). |
+| 2 | El pago final pasa el monto del Gerente | **Arreglado** | Si la Coordinadora autorizó (valor aproximado dentro del monto del Gerente), el pago real tampoco puede pasar ese monto; si no, hay que pedir nueva autorización. Reglas y pantalla. |
+| 3 | Bodega cambia lo pedido al entregar | **Arreglado** | (17-dic, commit 4f9f624) las líneas del pedido quedan fijas y las entregas van aparte (`entregas`). |
+| 4 | Compra recibida sin recepción completa | **Arreglado** | (commit 67b793f) recepción por línea obligatoria. |
+| 5 | Correos con contenido inventado | **Arreglado** | Las reglas exigen que el correo corresponda a una operación que existe (mismo lote), con estado, monto y proyecto coincidentes; y el robot de n8n vuelve a leer la operación antes de enviar y arma el correo con lo que ella dice (si no coincide: «No coincide con la operación», no se envía). |
+| 6 | La clave temporal no se comprueba | **Parcial** | Mientras la marca `debeCambiarClave` esté puesta, las reglas no dejan leer ni escribir datos de trabajo. Comprobar que la clave **de verdad** cambió necesita un servidor de confianza: hoy la persona podría apagar la marca sin cambiarla (solo se perjudica a sí misma; el riesgo es que alguien que conoce la clave temporal siga entrando con ella). |
+| 7 | Un exCoordinador sigue recibiendo plata | **Arreglado** | El robot revisa el perfil actual (activo, nivel de Inventario) antes de enviar el resumen semanal o la alerta de presupuesto; si no cumple: «destinatario sin permiso». |
+| 8 | Avisos al teléfono con permisos viejos | **Parcial** | La app renueva la suscripción al abrir sesión y al cambiar el perfil, la da de baja al salir o si la cuenta se pausa, y la vigencia bajó de 60 a 14 días. Sin servidor, un cambio de permisos puede tardar hasta que la persona vuelva a abrir la app. (Worker no publicado en la real todavía.) |
+| 9 | Cantidades inválidas en pedidos | **Arreglado** | (commit 4f9f624) `cantLinea` y Cuadre. |
+| 10 | Un correo malo frena la cola | **Arreglado** | (commit 67b793f) cada correo se procesa aparte. |
+| 11 | El robot lee documentos completos | **Pendiente** | Las reglas no pueden dejar leer «solo algunos campos». Se arregla separando fotos y firmas de los documentos (Firebase Storage, que **ahora pide plan Blaze de pago**: NO se activa sin el «sí» de Jeiler) o con documentos de informe aparte. Mientras tanto: la cuenta del robot es de la empresa, con clave larga guardada solo en n8n. |
+| 12 | Borradores en el navegador | **Arreglado** | Los borradores de pedidos vencen a los 7 días y todos los borradores de trabajo se borran al cerrar sesión o cambiar de persona. |
+
+**Otros cambios de esta revisión:**
+- **Interruptor `ENTRAR_CON_GOOGLE`** (`config.js`): demo prendido, real apagado (sin botón, sin separador, sin ayudas que digan «o con Google»; `nube.entrarGoogle` se niega).
+- **App Check:** el código está listo y APAGADO (`APPCHECK_SITE_KEY` vacío en `config.js`). Los pasos de consola y las advertencias (el robot de n8n usa la API REST: probar antes de «Enforce») están en `docs/app-check-pasos.md`. El SDK de Firebase sigue en 10.12.2: las pruebas usan un Firebase falso y no pueden validar una versión nueva; se sube con una prueba contra Firebase real.
+- **Ley 1581:** pantalla de aviso y autorización (texto BORRADOR en `privacidad.js`) con interruptor `AVISO_PRIVACIDAD` (demo apagado, real prendido) y compuerta en las reglas. Documentos para jurídica: `docs/ley-1581-datos-que-guarda-la-app.md` y `docs/propuesta-borrar-anonimizar-cuenta.md`.
+- **n8n:** `armar.mjs` pone la marca «Control REAL» cuando `PERSONAS_PRUEBA` es `false` (flujos `control-real-*.json`, credenciales «Control REAL · …»).
+- Notas técnicas detalladas: `docs/notas-seguridad-T5b.md` y `docs/notas-borradores.md`.
+
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).
 
 ## Qué NO está hecho o no se probó (dicho claro)
-- **App Check** (que solo la app pueda hablar con Firebase): no está en el código. Se activa en la consola (reCAPTCHA v3, gratis) y luego hay que sumar su librería a `nube.js`. Sin eso, quien tenga la configuración pública puede intentar hablar con Firebase directo; lo detienen las reglas, no App Check.
+
+El botón «Continuar con Google» se prende o apaga con `window.ENTRAR_CON_GOOGLE` en `config.js` (demo: prendido; app real: apagado). Los pasos para probar el ingreso con Google solo aplican si está prendido.
+
+- **App Check** (que solo la app pueda hablar con Firebase): el código ya está listo y APAGADO (ver arriba); falta la consola (reCAPTCHA v3) y la prueba contra Firebase real. Se activa en la consola (reCAPTCHA v3, gratis) y luego hay que sumar su librería a `nube.js`. Sin eso, quien tenga la configuración pública puede intentar hablar con Firebase directo; lo detienen las reglas, no App Check.
 - **OWASP ZAP** (ataque a la app en marcha) y **Gitleaks** no se corrieron (no se pudieron bajar desde el entorno).
 - **La cámara con sello** no se probó en teléfonos reales (Android y iPhone), ni el GPS en la calle, ni dentro de WhatsApp o sin señal.
 - **Las reglas con el Firebase real:** se probaron en el emulador, no en el proyecto publicado. Hay que pegarlas y entrar una vez con cada nivel.
 - **Entrar con Google y los correos de confirmar clave** se probaron con un Firebase falso. Con el real hay que activar Google, autorizar el dominio de la app y probar una vez con un correo de verdad.
-- **Total de una compra (arreglado):** las reglas ahora suman el valor de cada línea (hasta 5) y exigen que el total (`valorAprox`) no sea menor, que sea un número y que no sea negativo. Una compra «sin autorizar» nace sin revisar.
+- **Total de una compra:** las reglas comprueban la suma de las listas de hasta cinco líneas. Para las listas largas, véase la revisión T5a. Una compra «sin autorizar» nace sin revisar.
 - **Avisos de la campana (`avisos`)**: todos los que entran a la app siguen pudiendo **leer** los avisos de todos (cada pantalla muestra solo los suyos); ya no se pueden crear a nombre de otra persona. No llevan montos sensibles más allá de lo que dice la compra. Pendiente cerrarlo por destinatario.
 - **El Worker de avisos nuevo no se probó con Cloudflare real:** se probó con un KV, un Firestore y un servicio de notificaciones falsos. Hay que enlazar el KV `AVISOS` en Cloudflare, volver a pegar el Worker (ver README) y volver a activar los avisos en cada teléfono. El límite por cuenta del Worker es aproximado (vive en la memoria de cada copia).
 - **Los extras de las personas de prueba** (Ángel con «actas», Solanyi «encargada») siguen fijos en las reglas por su correo.

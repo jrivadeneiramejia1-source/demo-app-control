@@ -62,8 +62,16 @@ service cloud.firestore {
     }
     function rutaPerfil() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
     function perfil() { return get(rutaPerfil()).data; }
+    // Interruptor propio de cada app: demo false, real true. Debe coincidir con AVISO_PRIVACIDAD de config.js.
+    function avisoPrivacidadActivo() { return false; }
+    function avisoVersionMin() { return 1; }
     // Cuenta propia con el correo confirmado, perfil y acceso activo (nunca un correo de prueba @example.com).
-    function esCuenta() { return request.auth != null && !correoDePrueba() && request.auth.token.email_verified == true && exists(rutaPerfil()) && perfil().activo == true; }
+    function esCuenta() {
+      return request.auth != null && !correoDePrueba() && request.auth.token.email_verified == true
+        && exists(rutaPerfil()) && perfil().activo == true
+        && perfil().get('debeCambiarClave', false) != true
+        && (!avisoPrivacidadActivo() || perfil().get('privacidad', {}).get('version', 0) >= avisoVersionMin());
+    }
     function esDemo() { return esPrueba() || esCuenta(); }
     function rol() { return correoDePrueba() ? request.auth.token.email.split('[.]')[0] : perfil().rol; }
     // Cuenta propia (no persona de prueba) con uno de estos roles.
@@ -203,15 +211,17 @@ service cloud.firestore {
         || antes().get('pideCorreo', '') == request.auth.token.email || antes().get('pideUid', '') == request.auth.uid
         || (n == 'proyecto' && responsable(antes()) == request.auth.token.email));
     }
-    // Las listas largas se validan por tipo y tamaño. La app calcula la suma.
-    // Para compras antiguas y cortas se conserva la comprobación de sus valores.
+    // En las listas largas se comprueba un mínimo sobre las primeras cinco líneas.
+    // Solo para compras cortas se puede comprobar la suma completa en las reglas.
     function lista100(ls) { return ls is list && ls.size() <= 100; }
     function valorLinea(ls, i) { return ls.size() > i ? ls[i].valor : 0; }
     function lineaOk(ls, i) { return ls.size() <= i || (ls[i].valor is number && ls[i].valor >= 0); }
     function sumaCorta(ls) { return valorLinea(ls, 0) + valorLinea(ls, 1) + valorLinea(ls, 2) + valorLinea(ls, 3) + valorLinea(ls, 4); }
     function cortaCuadra(ls, total, exacta) {
-      return ls.size() > 5 || (lineaOk(ls, 0) && lineaOk(ls, 1) && lineaOk(ls, 2) && lineaOk(ls, 3) && lineaOk(ls, 4)
-        && (exacta ? total == sumaCorta(ls) : total >= sumaCorta(ls)));
+      return ls.size() > 5
+        ? (total >= ls[0].valor && total >= ls[1].valor && total >= ls[2].valor && total >= ls[3].valor && total >= ls[4].valor)
+        : (lineaOk(ls, 0) && lineaOk(ls, 1) && lineaOk(ls, 2) && lineaOk(ls, 3) && lineaOk(ls, 4)
+          && (exacta ? total == sumaCorta(ls) : total >= sumaCorta(ls)));
     }
     function idPropio(id, prefijo) {
       return esDemo() && id.split('_')[0] == request.auth.uid && id.split('_').size() == 2
@@ -930,7 +940,9 @@ service cloud.firestore {
       let i = d.lineaSolicitud;
       return actualizado.avance == previo.get('avance', 0) + 1
         && actualizado.lineas[i].articuloId == previo.lineas[i].articuloId
-        && actualizado.lineas[i].entregado == previo.lineas[i].entregado + d.cantidad;
+        && ('entregas' in previo
+          ? actualizado.entregas[i].entregado == previo.entregas[i].entregado + d.cantidad
+          : actualizado.lineas[i].entregado == previo.lineas[i].entregado + d.cantidad);
     }
     function jefeMueveEntrega() {
       return esDemo() && nivel('inventario') == 'jefe' && soloCambia(['cantidad', 'ultimoMov'])
@@ -1001,16 +1013,23 @@ service cloud.firestore {
     function pedidoMaterialOk(id) {
       let ls = nuevo().get('lineas', []);
       return lista100(ls) && (!('lineas' in nuevo()) || (ls.size() > 0 && idPropio(id, 'so') && nuevo().clienteId == id
+        && 'entregas' in nuevo() && lista100(nuevo().entregas) && nuevo().entregas.size() == ls.size()
         && nuevo().pide is string && nuevo().pide.size() > 0 && nuevo().paraQue is string
         && nuevo().paraQue.size() > 0 && nuevo().paraQue.size() <= 120 && esFechaOHora(nuevo().fecha)
         && nuevo().pideCorreo == request.auth.token.email && nuevo().pideUid == request.auth.uid
         && nuevo().get('avance', 0) == 0));
     }
+    // Al entregar un pedido con líneas: los nuevos llevan la lista paralela «entregas» y dejan «lineas» fijas;
+    // los pedidos viejos sin «entregas» siguen con el formato anterior mientras se terminan de atender.
     function entregaLineasOk() {
       return atiendePedido() && antes().estado in ['pendiente', 'parcial'] && nuevo().estado in ['pendiente', 'parcial', 'entregada']
-        && soloCambia(['estado', 'lineas', 'avance', 'entregadaPor', 'fechaEntrega']) && avanceSigue()
-        && nuevo().lineas.size() == antes().lineas.size()
-        && nuevo().entregadaPor is string && esFechaOHora(nuevo().fechaEntrega);
+        && avanceSigue() && nuevo().entregadaPor is string && esFechaOHora(nuevo().fechaEntrega)
+        && ('entregas' in antes()
+          ? (soloCambia(['estado', 'entregas', 'avance', 'entregadaPor', 'fechaEntrega'])
+              && nuevo().lineas == antes().lineas && 'entregas' in nuevo()
+              && lista100(nuevo().entregas) && nuevo().entregas.size() == antes().entregas.size())
+          : (soloCambia(['estado', 'lineas', 'avance', 'entregadaPor', 'fechaEntrega'])
+              && nuevo().lineas.size() == antes().lineas.size()));
     }
     match /solicitudes/{id} {
       allow read: if esRobotAuto() || veLoSuyo();
@@ -1076,6 +1095,10 @@ service cloud.firestore {
 //   Cada paso revisa primero el estado (lo barato) para no pasarse del límite de expresiones de las reglas.
     function rutaMonto() { return /databases/$(database)/documents/ajustesApp/compras; }
     function montoGerente() { return exists(rutaMonto()) ? get(rutaMonto()).data.get('montoGerente', 5000000) : 5000000; }
+    function pagoDentroDelTope(real, aprox) {
+      let monto = montoGerente();
+      return real <= (aprox > 0 ? aprox * 1.5 : monto) && (real <= monto || aprox > monto);
+    }
     // Quien decide deja su correo (el del token): el nombre que escribe no se puede usar para hacerse pasar por otra persona.
     function decideCampos() { return soloCambia(['estado', 'autoriza', 'autorizaCorreo', 'autorizaJefe', 'motivoRechazo', 'historial']) && nuevo().autorizaCorreo == request.auth.token.email && historialSigue(); }
     // Piden compras: la Jefe, los Gerentes, Bodega, Compras y la Coordinadora (por su nivel), más o menos lo que la Jefe marque en la función «pideCompra» de una cuenta propia.
@@ -1144,6 +1167,13 @@ service cloud.firestore {
           : e == 'autorizado' ? (responsable(nuevo()) == '' && sinFirma(nuevo()) && nuevo().pideRol == 'gerente' && r == 'gerente' && tieneExtraDe(p, r, 'general') && pedidoOk() && nuevo().autorizaCorreo == request.auth.token.email)
           : false));
     }
+    // Una compra de 2 o más líneas solo pasa a «recibido» con su lista de recepción completa: una anotación por línea (la app escribe {i, cantidad, bodega}
+    // por cada una, también la que llegó en 0). Así no se cierra una compra con la recepción vacía. Las de una sola línea no llevan lista.
+    function recepcionCompleta() {
+      let n = antes().get('lineas', []).size();
+      let r = nuevo().get('recepcion', []);
+      return n < 2 || (r is list && r.size() == n);
+    }
     function actualizaCompra() {
       let e0 = antes().estado; let e1 = nuevo().estado;
       let p = request.auth != null && correoDePrueba();
@@ -1159,10 +1189,11 @@ service cloud.firestore {
                 || (r == 'gerente' && tieneExtraDe(p, r, 'general') && e1 in ['autorizado', 'rechazado'])))
           : e0 == 'por-gerente' ? (listoProyecto(antes()) && antes().get('pideCorreo', '') != request.auth.token.email && e1 in ['autorizado', 'rechazado'] && decideCampos() && nuevo().get('autorizaJefe', '') == antes().get('autorizaJefe', '') && r == 'gerente' && tieneExtraDe(p, r, 'general'))
           : e0 == 'autorizado' ? (e1 == 'comprado' && (responsable(antes()) == '' || (listoProyecto(antes()) && nuevo().valorReal * 10 <= antes().totalConfirmado * 11)) && soloCambia(['estado', 'proveedor', 'proveedorId', 'valorReal', 'fechaCompra', 'factura', 'fotoInfo', 'servidorEn', 'compradaPorCorreo', 'historial']) && fotoDatosOk() && nuevo().get('compradaPorCorreo', '') == request.auth.token.email && historialSigue() && proveedorIdOk()
-              && nuevo().valorReal is number && nuevo().valorReal >= 0 && nuevo().valorReal <= (antes().valorAprox > 0 ? antes().valorAprox * 1.5 : montoGerente()) && (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra'))))
+              && nuevo().valorReal is number && nuevo().valorReal >= 0 && pagoDentroDelTope(nuevo().valorReal, antes().valorAprox)
+              && (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra'))))
           : e0 == 'comprado' ? (n == 'bodega' && antes().get('compradaPorCorreo', '') != request.auth.token.email && (e1 == 'comprado'
               ? soloCambia(['avance', 'recepcion']) && avanceSigue() && lista100(nuevo().recepcion)
-              : e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial', 'recepcion']) && lista100(nuevo().get('recepcion', [])) && historialSigue()))
+              : e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial', 'recepcion']) && lista100(nuevo().get('recepcion', [])) && recepcionCompleta() && historialSigue()))
           : e0 == 'sin-autorizar' ? (antes().revisada == false && nuevo().revisada == true && soloCambia(['revisada', 'revisadaPorCorreo', 'historial']) && nuevo().revisadaPorCorreo == request.auth.token.email && historialSigue() && (n == 'coordina' || (r == 'gerente' && tieneExtraDe(p, r, 'general'))))
           : false));
     }
@@ -1323,14 +1354,22 @@ service cloud.firestore {
         && invCoincide(get(rutaInv(request.auth.token.email)).data)
         && !existsAfter(rutaInv(request.auth.token.email));
     }
-    // Cada persona (cuenta propia activa con correo confirmado) solo puede actualizar su último ingreso o apagar debeCambiarClave tras cambiar su clave temporal.
+    function privacidadOk() {
+      let aviso = nuevo().get('privacidad', null);
+      return aviso is map && aviso.keys().hasOnly(['version', 'aceptoEn'])
+        && aviso.version is int && aviso.version >= avisoVersionMin() && aviso.version <= 1000
+        && aviso.version >= antes().get('privacidad', {}).get('version', 0)
+        && aviso.aceptoEn == request.time;
+    }
+    // La cuenta propia activa y confirmada puede marcar su ingreso, apagar la clave temporal o aceptar el aviso vigente.
     function actualizaPropioPerfil(uid) {
       let k = nuevo().diff(antes()).affectedKeys();
       return request.auth != null && request.auth.uid == uid && !correoDePrueba()
         && request.auth.token.email_verified == true && antes().activo == true
-        && k.hasOnly(['ultimoIngreso', 'debeCambiarClave'])
+        && k.hasOnly(['ultimoIngreso', 'debeCambiarClave', 'privacidad'])
         && (!k.hasAny(['ultimoIngreso']) || (esFechaOHora(nuevo().get('ultimoIngreso', '')) && nuevo().ultimoIngreso.size() <= 40))
-        && (!k.hasAny(['debeCambiarClave']) || (antes().get('debeCambiarClave', false) == true && nuevo().get('debeCambiarClave', null) == false));
+        && (!k.hasAny(['debeCambiarClave']) || (antes().get('debeCambiarClave', false) == true && nuevo().get('debeCambiarClave', null) == false))
+        && (!k.hasAny(['privacidad']) || (avisoPrivacidadActivo() && privacidadOk()));
     }
     match /usuarios/{uid} {
       // Cada quien lee el suyo; solo el Administrador con cuenta propia ve a todos (panel «Personas y permisos»).
@@ -1455,6 +1494,27 @@ service cloud.firestore {
         : tipo in ['pedido-entregado', 'pedido-no-entregado'] ? (n in ['bodega', 'jefe'])
         : false;
     }
+    function estadoCorreoOk(tipo, op) {
+      let e = op.estado;
+      return tipo == 'compra-por-confirmar' ? e == 'por-proyecto'
+        : tipo == 'compra-por-autorizar' ? e == 'pedido'
+        : tipo == 'compra-por-gerente' ? e == 'por-gerente'
+        : tipo == 'compra-devuelta' ? (e == 'pedido' && op.get('motivoDevolucion', '') != '')
+        : tipo == 'compra-rechazada' ? e == 'rechazado'
+        : tipo == 'pedido-entregado' ? e in ['parcial', 'entregada']
+        : (e == 'rechazada' || (e in ['pendiente', 'parcial'] && op.get('avance', 0) > 0));
+    }
+    function correoOperacionOk(d) {
+      let esPedido = d.tipo in ['pedido-entregado', 'pedido-no-entregado'];
+      let enlace = d.enlace.split('/');
+      let col = esPedido ? 'solicitudes' : 'compras';
+      let id = enlace[3];
+      let op = getAfter(/databases/$(database)/documents/$(col)/$(id)).data;
+      return enlace[2] == (esPedido ? 'pedidos' : 'compras') && op != null
+        && estadoCorreoOk(d.tipo, op)
+        && d.proyecto == op.get('proyecto', '')
+        && d.total == (esPedido ? 0 : op.valorAprox);
+    }
     function creaCorreo() {
       let p = request.auth != null && correoDePrueba();
       let r = rolActivo(p);
@@ -1476,7 +1536,8 @@ service cloud.firestore {
         && d.enlace.matches('^#/inventario/(compras|pedidos)/[A-Za-z0-9_-]{2,80}$')
         && esFechaOHora(d.en) && d.en.size() <= 40
         && d.por is string && d.por.size() >= 1 && d.por.size() <= 80
-        && rolCreaCorreo(p, r, n, d.tipo);
+        && rolCreaCorreo(p, r, n, d.tipo)
+        && correoOperacionOk(d);
     }
     match /correos/{id} {
       allow read: if esRobotAuto();

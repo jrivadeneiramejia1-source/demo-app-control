@@ -3,7 +3,7 @@
    Los datos son inventados. Las pruebas «de ataque» intentan lo prohibido y deben fallar. */
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 // Una persona de prueba por rol (del organigrama de la empresa). El rol va al principio del correo.
 const CORREOS = {
@@ -12,7 +12,17 @@ const CORREOS = {
   logistica: 'logistica.elkin.bruno@example.com', profesional: 'profesional.margaret.pulido@example.com', administrativo: 'administrativo.paola.martinez@example.com',
   colaborador: 'colaborador.yuliana.murcia@example.com', financiero: 'financiero.adriana.patino@example.com', consulta: 'consulta.revisor.fiscal@example.com'
 };
-const env = await initializeTestEnvironment({ projectId: 'demo-reglas', firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') } });
+// Estas pruebas usan la forma «demo» de las reglas: personas de prueba que se pueden apagar desde ajustesApp/seguridad y aviso de privacidad apagado
+// (el de la prueba del aviso lo prende más abajo). La app real tiene las personas de prueba apagadas SIEMPRE y el aviso prendido, así que aquí se
+// vuelven a poner como en la demo solo en memoria: el archivo firestore.rules no se toca.
+const reglasArchivo = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+const reglasDemo = reglasArchivo
+  .replace(/function pruebasActivas\(\) \{\s*return false;\s*\}/, `function pruebasActivas() {
+      return !exists(/databases/$(database)/documents/ajustesApp/seguridad)
+        || get(/databases/$(database)/documents/ajustesApp/seguridad).data.get('personasPrueba', true) == true;
+    }`)
+  .replace(/function avisoPrivacidadActivo\(\) \{ return true; \}[^\n]*/, 'function avisoPrivacidadActivo() { return false; }');
+const env = await initializeTestEnvironment({ projectId: 'demo-reglas', firestore: { rules: reglasDemo } });
 let ok = 0; const fallas = [];
 async function prueba(nombre, fn) {
   try { await fn(); ok++; console.log('  ok  ', nombre); }
@@ -88,6 +98,28 @@ await prueba('Compras: cada línea del pedido lleva un valor que es número de 0
   await assertFails(setDoc(doc(db, 'compras', 'ln-1'), nueva(correoCuenta('lnNeg'), { pideRol: 'asistente', pideUid: 'lnNeg', valorAprox: 1000, lineas: [l(10000000), l(-9999000)] })));
   await assertFails(setDoc(doc(db, 'compras', 'ln-2'), nueva(correoCuenta('lnNeg'), { pideRol: 'asistente', pideUid: 'lnNeg', valorAprox: 1000, lineas: [l('mil')] })));
   await assertSucceeds(setDoc(doc(db, 'compras', 'ln-3'), nueva(correoCuenta('lnNeg'), { pideRol: 'asistente', pideUid: 'lnNeg', valorAprox: 1000, lineas: [l(400), l(600)] }))); });
+await prueba('Compras largas: el total cubre cada una de las primeras cinco líneas', async () => {
+  const uid = 'largaBod', db = await cuenta(uid, 'asistente');
+  const lineas = [100, 100, 100, 100, 500, 100].map(valor => ({ que: 'Material', cantidad: 1, valor }));
+  const datos = nueva(correoCuenta(uid), { pideRol: 'asistente', pideUid: uid, lineas });
+  await assertFails(setDoc(doc(db, 'compras', 'larga-1'), { ...datos, valorAprox: 499 }));
+  await assertSucceeds(setDoc(doc(db, 'compras', 'larga-2'), { ...datos, valorAprox: 1000 }));
+});
+await prueba('Pagos: se respetan el monto del Gerente y el tope de 1,5 veces', async () => {
+  const uid = 'pagoCom', db = await cuenta(uid, 'compras');
+  await sembrar(async d => {
+    await setDoc(doc(d, 'ajustesApp', 'compras'), { montoGerente: 5000000 });
+    await setDoc(doc(d, 'compras', 'pago-coord'), compra({ estado: 'autorizado', valorAprox: 4800000, autorizaCorreo: CORREOS.coordcompras }));
+    await setDoc(doc(d, 'compras', 'pago-ger'), compra({ estado: 'autorizado', valorAprox: 6000000, autorizaCorreo: CORREOS.gerente }));
+  });
+  const pagar = (id, valorReal) => updateDoc(doc(db, 'compras', id), {
+    estado: 'comprado', proveedor: 'Ferretería', valorReal, fechaCompra: '2026-12-17', factura: '', compradaPorCorreo: correoCuenta(uid), historial: H1
+  });
+  await assertFails(pagar('pago-coord', 5200000));
+  await assertSucceeds(pagar('pago-coord', 4900000));
+  await assertFails(pagar('pago-ger', 9100000));
+  await assertSucceeds(pagar('pago-ger', 7000000));
+});
 await prueba('Compras compra lo autorizado', () => assertSucceeds(updateDoc(doc(prueba_('compras'), 'compras', 'co-1'), { estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-20', factura: '', compradaPorCorreo: CORREOS.compras, historial: H2 })));
 await prueba('Compras no cambia lo autorizado (la cantidad)', async () => { await sembrar(db => setDoc(doc(db, 'compras', 'co-3'), compra({ estado: 'autorizado' })));
   await assertFails(updateDoc(doc(prueba_('compras'), 'compras', 'co-3'), { estado: 'comprado', cantidad: 99, proveedor: 'X', valorReal: 1, fechaCompra: '2026-11-20', factura: '', historial: H1 })); });
@@ -107,6 +139,22 @@ await prueba('el Gerente no cambia el valor al autorizar', async () => { await s
 
 console.log('Personas y códigos');
 await limpiar();
+await prueba('Clave temporal: perfil propio disponible y datos de trabajo bloqueados hasta terminar', async () => {
+  const uid = 'clavePendiente', db = await cuenta(uid, 'jefe', { debeCambiarClave: true });
+  const otra = await cuenta('claveSinCampo', 'jefe');
+  const trabajo = ['articulos', 'compras', 'equipos'];
+  await sembrar(async d => {
+    for (const col of trabajo) await setDoc(doc(d, col, 'clave'), { nombre: 'Prueba' });
+  });
+  for (const col of trabajo) await assertFails(getDoc(doc(db, col, 'clave')));
+  await assertSucceeds(getDoc(doc(db, 'usuarios', uid)));
+  await assertFails(updateDoc(doc(otra, 'usuarios', uid), { debeCambiarClave: false }));
+  await assertSucceeds(updateDoc(doc(db, 'usuarios', uid), { debeCambiarClave: false }));
+  for (const col of trabajo) {
+    await assertSucceeds(getDoc(doc(db, col, 'clave')));
+    await assertSucceeds(getDoc(doc(otra, col, 'clave')));
+  }
+});
 await prueba('nadie escoge un rol alto sin un código que exista', async () => {
   const db = env.authenticatedContext('nuevo1', { email: 'nuevo1@correo-inventado.test', email_verified: true, firebase: { sign_in_provider: 'password' } }).firestore();
   await assertFails(setDoc(doc(db, 'usuarios', 'nuevo1'), { nombre: 'Nuevo Uno', correo: 'nuevo1@correo-inventado.test', rol: 'gerente', codigo: 'GER-AAAA-BBBB', activo: true, en: '2026-11-20' })); });
@@ -2644,19 +2692,19 @@ await prueba('F2 · ni la Jefe de prueba puede guardar o retirar solo una mitad 
 
 await prueba('F3 acepta 100 líneas y rechaza 101 en compras, material y kits', async () => {
   const db = prueba_('asistente'), jefe = prueba_('jefe');
-  const ls = Array.from({ length: 100 }, (_, i) => ({ articuloId: 'a' + i, articulo: 'Material ' + i, unidad: 'unidades',
-    cantidad: 1, entregado: 0, estado: 'pendiente' }));
+  const ls = Array.from({ length: 100 }, (_, i) => ({ articuloId: 'a' + i, articulo: 'Material ' + i, unidad: 'unidades', cantidad: 1 }));
+  const ents = ls.map(() => ({ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }));
   const compra = nueva('asistente', { pideRol: 'asistente', valorAprox: 100, lineas: Array.from({ length: 100 }, () => linea(1)) });
   await assertSucceeds(setDoc(doc(db, 'compras', 'f3-compra'), compra));
   await assertFails(setDoc(doc(db, 'compras', 'f3-compra-101'), { ...compra, lineas: [...compra.lineas, linea(1)] }));
   const uid = 'f3Pide', d = await cuenta(uid, 'profesional');
   const sol = { ...pedidoNuevo(uid, 'profesional', { bodega: 'Riohacha' }), proyectoId: '', pide: 'Persona',
-    paraQue: 'Prueba de material', fecha: '2026-12-16T10:00:00.000Z', pideCorreo: correoCuenta(uid), clienteId: uid + '_so-f3', lineas: ls };
+    paraQue: 'Prueba de material', fecha: '2026-12-16T10:00:00.000Z', pideCorreo: correoCuenta(uid), clienteId: uid + '_so-f3', lineas: ls, entregas: ents };
   await assertSucceeds(getDoc(doc(d, 'solicitudes', sol.clienteId)));
   await assertSucceeds(setDoc(doc(d, 'solicitudes', sol.clienteId), sol));
-  await assertFails(setDoc(doc(d, 'solicitudes', uid + '_so-extra'), { ...sol, clienteId: uid + '_so-extra', lineas: [...ls, ls[0]] }));
+  await assertFails(setDoc(doc(d, 'solicitudes', uid + '_so-extra'), { ...sol, clienteId: uid + '_so-extra', lineas: [...ls, ls[0]], entregas: [...ents, ents[0]] }));
   const avance = { estado: 'parcial', avance: 1, entregadaPor: 'Bodega', fechaEntrega: '2026-12-16T10:02:00.000Z',
-    lineas: [{ ...ls[0], estado: 'entregada', entregado: 1 }, ...ls.slice(1)] };
+    entregas: [{ entregado: 1, estado: 'entregada', motivo: '', bodegaSurte: 'Riohacha' }, ...ents.slice(1)] };
   await assertFails(updateDoc(doc(d, 'solicitudes', sol.clienteId), avance));
   await assertSucceeds(updateDoc(doc(db, 'solicitudes', sol.clienteId), avance));
   await assertFails(updateDoc(doc(db, 'solicitudes', sol.clienteId), avance));
@@ -2672,14 +2720,14 @@ await prueba('F3 acepta 100 líneas y rechaza 101 en compras, material y kits', 
 });
 
 
-await prueba('F3 guarda tres salidas de Bodega o dos de la Jefe junto al avance del pedido', async () => {
+await prueba('F3 guarda tres salidas de Bodega o dos de la Jefe junto al avance y correo del pedido', async () => {
   const jefe = await cuenta('f3Jefe', 'jefe'), bodega = await cuenta('f3Bodega', 'asistente');
   for (const [db, rol, n] of [[bodega, 'asistente', 3], [jefe, 'jefe', 2]]) {
     const id = 'so-f3-lote-' + rol, articulo = { nombre: 'Botas', bodega: 'Riohacha', unidad: 'pares', categoria: 'EPP', cantidad: 2, costo: 1000 };
-    const lineas = Array.from({ length: n }, (_, i) => ({ articuloId: id + '-a' + i, articulo: articulo.nombre, unidad: articulo.unidad,
-      cantidad: 1, entregado: 0, estado: 'pendiente' }));
+    const lineas = Array.from({ length: n }, (_, i) => ({ articuloId: id + '-a' + i, articulo: articulo.nombre, unidad: articulo.unidad, cantidad: 1 }));
+    const entregas = lineas.map(() => ({ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }));
     await sembrar(async admin => {
-      await setDoc(doc(admin, 'solicitudes', id), { estado: 'pendiente', bodega: 'Riohacha', lineas });
+      await setDoc(doc(admin, 'solicitudes', id), { estado: 'pendiente', bodega: 'Riohacha', lineas, entregas });
       for (const l of lineas) await crearArticulo(admin, l.articuloId, articulo);
     });
     const movimientos = b => lineas.forEach((l, i) => {
@@ -2694,11 +2742,132 @@ await prueba('F3 guarda tres salidas de Bodega o dos de la Jefe junto al avance 
     const guardar = () => lote(db, b => {
       movimientos(b);
       b.update(doc(db, 'solicitudes', id), { avance: 1, estado: 'entregada', entregadaPor: 'Bodega',
-        fechaEntrega: '2026-12-16T10:00:00.000Z', lineas: lineas.map(l => ({ ...l, estado: 'entregada', entregado: 1 })) });
+        fechaEntrega: '2026-12-16T10:00:00.000Z',
+        entregas: lineas.map(() => ({ entregado: 1, estado: 'entregada', motivo: '', bodegaSurte: 'Riohacha' })) });
+      b.set(doc(db, 'correos', 'cr-' + id), {
+        tipo: 'pedido-entregado', paraCorreo: CORREOS.colaborador, asunto: 'Pedido entregado', resumen: 'Material entregado.',
+        filas: [], total: 0, proyecto: '', enlace: '#/inventario/pedidos/' + id, estado: 'pendiente', en: H1[0].fecha, por: 'Bodega'
+      });
     });
     try { await assertSucceeds(guardar()); } catch (e) { throw new Error(rol + ': ' + e.message, { cause: e }); }
     await assertFails(guardar());
   }
+});
+
+// Hallazgo 3 de la revisión del 17-dic-2026: las líneas del pedido quedan fijas y las entregas van en la lista paralela «entregas».
+await prueba('F3 · líneas fijas del pedido (#3): Bodega no cambia lineas, sí entrega, y pedidos viejos siguen funcionando', async () => {
+  const uidPide = 'h3Pide', pide = await cuenta(uidPide, 'profesional');
+  const bod = await cuenta('h3Bod', 'asistente'), jefe = await cuenta('h3Jefe', 'jefe');
+  const art0 = { nombre: 'Botas', bodega: 'Riohacha', unidad: 'pares', categoria: 'EPP', cantidad: 5, costo: 1000 };
+  const art1 = { nombre: 'Cascos', bodega: 'Riohacha', unidad: 'unidades', categoria: 'EPP', cantidad: 5, costo: 2000 };
+  await sembrar(async admin => {
+    await crearArticulo(admin, 'h3-a0', art0);
+    await crearArticulo(admin, 'h3-a1', art1);
+  });
+  const ls = [
+    { articuloId: 'h3-a0', articulo: 'Botas', unidad: 'pares', cantidad: 2 },
+    { articuloId: 'h3-a1', articulo: 'Cascos', unidad: 'unidades', cantidad: 3 }
+  ];
+  const ents0 = [
+    { entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' },
+    { entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }
+  ];
+  const baseSol = (id, extra = {}) => ({
+    ...pedidoNuevo(uidPide, 'profesional', { bodega: 'Riohacha' }),
+    proyectoId: '', pide: 'Persona', paraQue: 'Prueba hallazgo 3',
+    fecha: '2026-12-17T10:00:00.000Z', pideCorreo: correoCuenta(uidPide), clienteId: id, lineas: ls, ...extra
+  });
+  // Crear sin entregas o con tamaño distinto debe fallar.
+  await assertFails(setDoc(doc(pide, 'solicitudes', uidPide + '_so-sinent'), baseSol(uidPide + '_so-sinent')));
+  await assertFails(setDoc(doc(pide, 'solicitudes', uidPide + '_so-malent'), baseSol(uidPide + '_so-malent', { entregas: [ents0[0]] })));
+  // Crear con lineas + entregas del mismo tamaño pasa.
+  const idNuevo = uidPide + '_so-h3ok';
+  await assertSucceeds(setDoc(doc(pide, 'solicitudes', idNuevo), baseSol(idNuevo, { entregas: ents0 })));
+
+  // Ataques de Bodega sobre pedido nuevo: no puede alterar lineas ni quitar/redimensionar entregas.
+  const meta = { estado: 'parcial', avance: 1, entregadaPor: 'Bodega', fechaEntrega: '2026-12-17T10:05:00.000Z' };
+  const ents1 = [{ entregado: 1, estado: 'parcial', motivo: '', bodegaSurte: 'Riohacha' }, ents0[1]];
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1, lineas: [{ ...ls[0], cantidad: 99 }, ls[1]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1, lineas: [{ ...ls[0], articuloId: 'h3-a1' }, ls[1]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1, lineas: [ls[1], ls[0]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1, lineas: [ls[0], ls[0]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: deleteField() }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: [ents1[0]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: [...ents1, ents0[1]] }));
+
+  // Entrega válida de Bodega con movimiento de salida en línea 0.
+  await assertSucceeds(lote(bod, b => {
+    const a = { ...art0, cantidad: 4 };
+    b.update(doc(bod, 'articulos', 'h3-a0'), { cantidad: 4, ultimoMov: 'mo-h3-0' });
+    b.set(doc(bod, 'movimientos', 'mo-h3-0'), movDe({ articuloId: 'h3-a0', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 4, solicitudId: idNuevo, lineaSolicitud: 0, porRol: 'asistente' }));
+    const { cantidad, ...v } = existenciaDe(a);
+    b.set(doc(bod, 'disponibilidad', 'h3-a0'), { ...v, hay: cantidad > 0 });
+    ponerExistencia(b, bod, 'h3-a0', a);
+    b.update(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1 });
+  }));
+
+  // La Jefe intenta sacar 1 de h3-a1 sin sumar entregas[1].entregado -> debe fallar (entregaAsentada).
+  await assertFails(lote(jefe, b => {
+    const a = { ...art1, cantidad: 4 };
+    b.update(doc(jefe, 'articulos', 'h3-a1'), { cantidad: 4, ultimoMov: 'mo-h3-mal' });
+    b.set(doc(jefe, 'movimientos', 'mo-h3-mal'), movDe({ articuloId: 'h3-a1', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 4, solicitudId: idNuevo, lineaSolicitud: 1, porRol: 'jefe' }));
+    const { cantidad, ...v } = existenciaDe(a);
+    b.set(doc(jefe, 'disponibilidad', 'h3-a1'), { ...v, hay: cantidad > 0 });
+    ponerExistencia(b, jefe, 'h3-a1', a);
+    b.update(doc(jefe, 'solicitudes', idNuevo), { ...meta, avance: 2, entregas: ents1 });
+  }));
+
+  // La Jefe entrega 1 de h3-a1 sumando entregas[1].entregado -> pasa.
+  const ents2 = [ents1[0], { entregado: 1, estado: 'parcial', motivo: '', bodegaSurte: 'Riohacha' }];
+  await assertSucceeds(lote(jefe, b => {
+    const a = { ...art1, cantidad: 4 };
+    b.update(doc(jefe, 'articulos', 'h3-a1'), { cantidad: 4, ultimoMov: 'mo-h3-1' });
+    b.set(doc(jefe, 'movimientos', 'mo-h3-1'), movDe({ articuloId: 'h3-a1', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 4, solicitudId: idNuevo, lineaSolicitud: 1, porRol: 'jefe' }));
+    const { cantidad, ...v } = existenciaDe(a);
+    b.set(doc(jefe, 'disponibilidad', 'h3-a1'), { ...v, hay: cantidad > 0 });
+    ponerExistencia(b, jefe, 'h3-a1', a);
+    b.update(doc(jefe, 'solicitudes', idNuevo), { ...meta, avance: 2, entregas: ents2 });
+  }));
+
+  // Compatibilidad: pedido viejo (con lineas y SIN entregas) sigue funcionando con Bodega y Jefe.
+  const idViejo = 'so-h3-viejo';
+  const lsViejas = [
+    { articuloId: 'h3-a0', articulo: 'Botas', unidad: 'pares', cantidad: 2, entregado: 0, estado: 'pendiente' },
+    { articuloId: 'h3-a1', articulo: 'Cascos', unidad: 'unidades', cantidad: 3, entregado: 0, estado: 'pendiente' }
+  ];
+  await sembrar(async admin => {
+    await setDoc(doc(admin, 'solicitudes', idViejo), { estado: 'pendiente', bodega: 'Riohacha', lineas: lsViejas });
+  });
+  const lsViejas1 = [{ ...lsViejas[0], entregado: 1, estado: 'parcial' }, lsViejas[1]];
+  await assertSucceeds(updateDoc(doc(bod, 'solicitudes', idViejo), { ...meta, lineas: lsViejas1 }));
+  const lsViejas2 = [lsViejas1[0], { ...lsViejas[1], entregado: 1, estado: 'parcial' }];
+  await assertSucceeds(lote(jefe, b => {
+    const a = { ...art1, cantidad: 3 };
+    b.update(doc(jefe, 'articulos', 'h3-a1'), { cantidad: 3, ultimoMov: 'mo-h3-v1' });
+    b.set(doc(jefe, 'movimientos', 'mo-h3-v1'), movDe({ articuloId: 'h3-a1', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 3, solicitudId: idViejo, lineaSolicitud: 1, porRol: 'jefe' }));
+    const { cantidad, ...v } = existenciaDe(a);
+    b.set(doc(jefe, 'disponibilidad', 'h3-a1'), { ...v, hay: cantidad > 0 });
+    ponerExistencia(b, jefe, 'h3-a1', a);
+    b.update(doc(jefe, 'solicitudes', idViejo), { ...meta, avance: 2, lineas: lsViejas2 });
+  }));
+});
+
+// Hallazgo 4 de la revisión del 17-dic-2026: una compra de varias líneas no se cierra como «recibida» con la recepción vacía o incompleta.
+await prueba('F3 · una compra de 2 o más líneas solo pasa a «recibido» con su lista de recepción completa', async () => {
+  const bod = await cuenta('recBod', 'asistente');
+  const ls = n => Array.from({ length: n }, (_, i) => ({ que: 'Algo ' + i, cantidad: 1, valor: 100 }));
+  const rec = n => Array.from({ length: n }, (_, i) => ({ i, cantidad: 1, bodega: 'Riohacha' }));
+  await sembrar(async d => { for (const [id, n] of [['rec-3', 3], ['rec-1', 1], ['rec-100', 100]])
+    await setDoc(doc(d, 'compras', id), compra({ estado: 'comprado', compradaPorCorreo: 'otra@correo-inventado.test', proveedor: 'X', valorReal: 100, historial: H2, lineas: ls(n) })); });
+  const cierra = (id, extra = {}) => updateDoc(doc(bod, 'compras', id), { estado: 'recibido', entregadoA: '', historial: H3, ...extra });
+  await assertFails(cierra('rec-3'));                              // sin lista
+  await assertFails(cierra('rec-3', { recepcion: [] }));           // lista vacía
+  await assertFails(cierra('rec-3', { recepcion: rec(2) }));       // faltan líneas
+  await assertFails(cierra('rec-3', { recepcion: rec(4) }));       // sobran líneas
+  await assertSucceeds(cierra('rec-3', { recepcion: rec(3) }));    // una por línea
+  await assertSucceeds(cierra('rec-1'));                           // una sola línea: no lleva lista
+  await assertFails(cierra('rec-100', { recepcion: rec(99) }));
+  await assertSucceeds(cierra('rec-100', { recepcion: rec(100) }));
 });
 
 console.log('F4 · Automatizaciones (robot, cola correos, alertas y estado)');
@@ -2706,6 +2875,7 @@ await limpiar();
 const UID_ROBOT_AUTO = 'uid-robot-auto-f4';
 const robotAuto = (uid = UID_ROBOT_AUTO, email = 'robot.automatizaciones@example.com', prov = 'password') =>
   env.authenticatedContext(uid, { email, email_verified: true, firebase: { sign_in_provider: prov } }).firestore();
+const coCorreo = tipo => tipo === 'compra-por-autorizar' ? 'co-f4-1' : 'co-f4-' + tipo;
 const correoDoc = (o = {}) => Object.assign({
   tipo: 'compra-por-autorizar',
   paraCorreo: 'rol:coordcompras',
@@ -2714,7 +2884,7 @@ const correoDoc = (o = {}) => Object.assign({
   filas: [{ articulo: 'Botas', cantidad: '2 pares', valor: 120000 }],
   total: 120000,
   proyecto: 'PCN-01 · Campo Norte',
-  enlace: '#/inventario/compras/co-f4-1',
+  enlace: '#/inventario/compras/' + coCorreo(o.tipo || 'compra-por-autorizar'),
   estado: 'pendiente',
   en: '2026-12-16T15:00:00.000Z',
   por: 'Andrés Beltrán'
@@ -2774,6 +2944,15 @@ await prueba('F4 · cada rol solo crea los tipos de correo que le tocan y respet
   const cProy = prueba_('coordproyecto'), cCom = prueba_('coordcompras'), gerGen = prueba_('gerente');
   const otroGer = comoPrueba('f4OtroGer', 'gerente.santiago.valencia@example.com');
   const jef = await cuenta('f4Jef2', 'jefe'), col = prueba_('colaborador'), adm = await cuenta('f4Adm2', 'admin');
+  await sembrar(async d => {
+    const base = { proyecto: correoDoc().proyecto, valorAprox: correoDoc().total };
+    for (const [tipo, estado] of [
+      ['compra-por-confirmar', 'por-proyecto'], ['compra-por-autorizar', 'pedido'],
+      ['compra-por-gerente', 'por-gerente'], ['compra-devuelta', 'pedido'], ['compra-rechazada', 'rechazado']
+    ]) await setDoc(doc(d, 'compras', coCorreo(tipo)), { ...base, estado, motivoDevolucion: tipo === 'compra-devuelta' ? 'Revisar precio' : '' });
+    await setDoc(doc(d, 'solicitudes', 'so-f4-1'), { proyecto: base.proyecto, estado: 'entregada' });
+    await setDoc(doc(d, 'solicitudes', 'so-f4-2'), { proyecto: base.proyecto, estado: 'rechazada' });
+  });
 
   // compra-por-confirmar: Compras y Bodega con extra compra SÍ; otros NO.
   await assertSucceeds(setDoc(doc(com, 'correos', 'cr-t1'), correoDoc({ tipo: 'compra-por-confirmar', paraCorreo: CORREOS.coordproyecto })));
@@ -2819,6 +2998,53 @@ await prueba('F4 · cada rol solo crea los tipos de correo que le tocan y respet
   await assertFails(setDoc(doc(bod, 'correos', 'cr-v5'), correoDoc({ extra: 'no' })));
 });
 
+await prueba('Correo: se deniegan id ausente, estado distinto, ruta de otro tipo, total y proyecto incorrectos', async () => {
+  const bod = prueba_('asistente'), coord = prueba_('coordcompras');
+  const ref = db => doc(db, 'correos', 'cr-validacion');
+  await assertFails(setDoc(ref(bod), correoDoc({ enlace: '#/inventario/compras/co-ausente' })));
+  await assertFails(setDoc(ref(coord), correoDoc({ tipo: 'compra-por-gerente', enlace: correoDoc().enlace })));
+  await assertFails(setDoc(ref(coord), correoDoc({ tipo: 'compra-autorizada' })));
+  await assertFails(setDoc(ref(bod), correoDoc({ enlace: '#/inventario/pedidos/co-f4-1' })));
+  await assertFails(setDoc(ref(bod), correoDoc({ total: 120001 })));
+  await assertFails(setDoc(ref(bod), correoDoc({ proyecto: 'Otro proyecto' })));
+});
+
+await prueba('Correo: se permite el lote legítimo de cada uno de los siete tipos', async () => {
+  const base = { proyecto: correoDoc().proyecto, valorAprox: 120000 };
+  const cotizada = compra({ ...base, ...cotF2(120000, 1), proyectoId: 'PRU-01' });
+  await sembrar(async d => {
+    await setDoc(doc(d, 'proyectos', 'PRU-01'), { ...fichaF1, codigo: 'PRU-01', coordinadorCorreo: CORREOS.coordproyecto });
+    await setDoc(doc(d, 'compras', 'co-cotiza'), compra({ ...base, proyectoId: 'PRU-01' }));
+    await setDoc(doc(d, 'compras', 'co-devuelve'), cotizada);
+    await setDoc(doc(d, 'compras', 'co-confirma'), cotizada);
+    await setDoc(doc(d, 'compras', 'co-pasa'), compra({ ...base, valorAprox: 6000000 }));
+    await setDoc(doc(d, 'compras', 'co-rechaza'), compra(base));
+    for (const id of ['so-entrega', 'so-rechaza', 'so-sin-stock']) {
+      await setDoc(doc(d, 'solicitudes', id), { proyecto: base.proyecto, estado: 'pendiente',
+        ...(id === 'so-sin-stock' ? { lineas: [{ cantidad: 1 }], entregas: [{ entregado: 0 }] } : {}) });
+    }
+  });
+  const transicion = (rol, col, id, cambios, tipo, total = 120000, crear = false) => {
+    const db = prueba_(rol);
+    return assertSucceeds(lote(db, b => {
+      const op = doc(db, col, id), ruta = col === 'compras' ? 'compras' : 'pedidos';
+      if (crear) b.set(op, cambios);
+      else b.update(op, cambios);
+      b.set(doc(db, 'correos', 'cr-lote-' + id), correoDoc({ tipo, total, enlace: '#/inventario/' + ruta + '/' + id }));
+    }));
+  };
+  await transicion('compras', 'compras', 'co-cotiza', cotF2(120000, 1), 'compra-por-confirmar');
+  await transicion('asistente', 'compras', 'co-nueva', nueva('asistente', { ...base, pideRol: 'asistente' }), 'compra-por-autorizar', 120000, true);
+  await transicion('coordproyecto', 'compras', 'co-confirma', { ...firmaF2, totalConfirmado: 120000 }, 'compra-por-autorizar');
+  await transicion('coordcompras', 'compras', 'co-pasa', { ...decisionF2, estado: 'por-gerente', autorizaJefe: 'Coordina' }, 'compra-por-gerente', 6000000);
+  await transicion('coordproyecto', 'compras', 'co-devuelve', { estado: 'pedido', motivoDevolucion: 'Revisar precio', historial: H2 }, 'compra-devuelta');
+  await transicion('coordcompras', 'compras', 'co-rechaza', { ...decisionF2, estado: 'rechazado', motivoRechazo: 'Ya hay' }, 'compra-rechazada');
+  const entrega = { entregadaPor: 'Bodega', fechaEntrega: H1[0].fecha };
+  await transicion('asistente', 'solicitudes', 'so-entrega', { ...entrega, estado: 'entregada' }, 'pedido-entregado', 0);
+  await transicion('asistente', 'solicitudes', 'so-rechaza', { ...entrega, estado: 'rechazada', motivo: 'Sin existencias' }, 'pedido-no-entregado', 0);
+  await transicion('asistente', 'solicitudes', 'so-sin-stock', { ...entrega, avance: 1, entregas: [{ entregado: 0, estado: 'sin-stock' }] }, 'pedido-no-entregado', 0);
+});
+
 await prueba('F4 · el robot NO crea compras ni toca usuarios ni ajustes; alertas y estado/automatizaciones', async () => {
   const rOk = robotAuto(), rOtro = robotAuto('otro-uid-f4');
   const jef = await cuenta('f4Jef3', 'jefe'), adm = await cuenta('f4Adm3', 'admin'), com = prueba_('compras'), ger = prueba_('gerente');
@@ -2859,6 +3085,69 @@ await prueba('F4 · el robot NO crea compras ni toca usuarios ni ajustes; alerta
   }
 });
 
+console.log('Aviso de privacidad apagado');
+await limpiar();
+await sembrar(db => setDoc(doc(db, 'articulos', 'aviso'), { nombre: 'Guantes', cantidad: 3 }));
+await prueba('aviso apagado: la cuenta propia sin aceptación sigue leyendo artículos', async () => {
+  const db = await cuenta('avisoDemo', 'asistente');
+  await assertSucceeds(getDoc(doc(db, 'articulos', 'aviso')));
+});
 await env.cleanup();
+
+console.log('Aviso de privacidad activo');
+const reglasAviso = reglasDemo.replace('function avisoPrivacidadActivo() { return false; }', 'function avisoPrivacidadActivo() { return true; }');
+if (reglasAviso === reglasDemo) throw new Error('No se pudo activar el aviso de privacidad para las pruebas');
+const envAviso = await initializeTestEnvironment({ projectId: 'demo-reglas', firestore: { rules: reglasAviso } });
+const dbAviso = (uid, email = correoCuenta(uid)) => envAviso.authenticatedContext(uid, {
+  email, email_verified: true, firebase: { sign_in_provider: 'password' }
+}).firestore();
+const aceptacion = (version = 1, aceptoEn = serverTimestamp()) => ({ version, aceptoEn });
+const perfilAviso = (db, uid = 'avisoDueno') => doc(db, 'usuarios', uid);
+const guardarAviso = (db, privacidad = aceptacion()) => updateDoc(perfilAviso(db), { privacidad });
+const datosAviso = db => [
+  getDoc(doc(db, 'articulos', 'aviso')),
+  getDoc(doc(db, 'equipos', 'aviso')),
+  getDocs(collection(db, 'compras'))
+];
+try {
+  await envAviso.clearFirestore();
+  await envAviso.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    const perfil = (uid, rol, extra) => ({ nombre: 'Persona de prueba local', correo: correoCuenta(uid), rol, activo: true, ...extra });
+    await Promise.all([
+      setDoc(doc(db, 'articulos', 'aviso'), { nombre: 'Guantes', cantidad: 3 }),
+      setDoc(doc(db, 'equipos', 'aviso'), { serial: 'ABC' }),
+      setDoc(perfilAviso(db), perfil('avisoDueno', 'asistente', { permisos: { equipos: 'ver' } })),
+      setDoc(perfilAviso(db, 'avisoAdmin'), perfil('avisoAdmin', 'admin', { privacidad: aceptacion() })),
+      setDoc(perfilAviso(db, 'avisoAjeno'), perfil('avisoAjeno', 'asistente', { privacidad: aceptacion() }))
+    ]);
+  });
+  const dueno = dbAviso('avisoDueno');
+  await prueba('aviso activo: sin aceptación no lee artículos, equipos ni compras', () => Promise.all(datosAviso(dueno).map(assertFails)));
+  await prueba('aviso activo: sin aceptación no escribe datos de trabajo', () => assertFails(crearArticulo(dueno, 'sin-aviso', { nombre: 'Guantes', cantidad: 0, bodega: 'Riohacha' })));
+  await prueba('aviso activo: sin aceptación aún lee su propio perfil', () => assertSucceeds(getDoc(perfilAviso(dueno))));
+  await prueba('aviso activo: deniega una fecha de aceptación inventada', () => assertFails(guardarAviso(dueno, aceptacion(1, Timestamp.fromMillis(1)))));
+  for (const version of [0, -1, 1.5, 99999, '1']) {
+    await prueba(`aviso activo: deniega la versión ${JSON.stringify(version)}`, () => assertFails(guardarAviso(dueno, aceptacion(version))));
+  }
+  await prueba('aviso activo: deniega una clave extra en la aceptación', () => assertFails(guardarAviso(dueno, { ...aceptacion(), extra: true })));
+  await prueba('aviso activo: no permite cambiar el rol a la vez que se acepta', () => assertFails(updateDoc(perfilAviso(dueno), { privacidad: aceptacion(), rol: 'gerente' })));
+  await prueba('aviso activo: ni el Administrador puede aceptar por otra cuenta', () => assertFails(guardarAviso(dbAviso('avisoAdmin'))));
+  await prueba('aviso activo: otra persona no puede aceptar por el dueño', () => assertFails(guardarAviso(dbAviso('avisoAjeno'))));
+  await prueba('aviso activo: tras aceptar con la hora del servidor puede leer los datos', async () => {
+    await assertSucceeds(guardarAviso(dueno));
+    await Promise.all(datosAviso(dueno).map(assertSucceeds));
+  });
+  await prueba('aviso activo: puede subir de versión y se deniega volver de 2 a 1', async () => {
+    await assertSucceeds(guardarAviso(dueno, aceptacion(2)));
+    await assertFails(guardarAviso(dueno, aceptacion(1)));
+  });
+  await prueba('aviso activo: las personas de prueba leen como siempre y no necesitan aceptar', async () => {
+    await assertSucceeds(getDoc(doc(dbAviso('uid-asistente', CORREOS.asistente), 'articulos', 'aviso')));
+    await assertSucceeds(getDoc(doc(dbAviso('uid-equipos', CORREOS.equipos), 'equipos', 'aviso')));
+  });
+} finally {
+  await envAviso.cleanup();
+}
 console.log(`\n${ok} pruebas bien, ${fallas.length} con falla.`);
 if (fallas.length) { console.log('Fallaron:\n - ' + fallas.join('\n - ')); process.exit(1); }

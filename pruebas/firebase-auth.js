@@ -139,6 +139,18 @@ export function createUserWithEmailAndPassword(_auth, email, pass) {
   });
 }
 
+export function updatePassword(user, pass) {
+  return conRetraso(() => {
+    consumirFalloSimulado();
+    if (String(pass || '').length < 6) throw crearError('auth/weak-password');
+    const usuarios = leerUsuarios();
+    const cuenta = usuarios[normalizarCorreo(user.email)];
+    if (!cuenta || cuenta.uid !== uidActual()) throw crearError('auth/invalid-credential');
+    cuenta.clave = pass;
+    guardarUsuarios(usuarios);
+  });
+}
+
 export function sendEmailVerification(user) {
   return conRetraso(() => { consumirFalloSimulado(); anotarCorreo('confirmar', user.email); });
 }

@@ -362,6 +362,26 @@ function esDestinatarioValido(correo, perfiles) {
   return Boolean(perfiles.pruebasActivas && REGEX_PRUEBA.test(c));
 }
 
+function esCoordinadorActual(correo, perfiles) {
+  const u = perfiles.todos[correo];
+  if (!u || u.activo !== true) return false;
+  if ([u.correoConfirmado, u.emailVerified, u.email_verified].some(v => v !== undefined && v !== true)) return false;
+  // Niveles de Inventario según personas.js. Un permiso explícito prevalece sobre el rol.
+  const deRol = { coordproyecto: 'proyecto', coordcompras: 'coordina', financiero: 'finanzas', gerente: 'gerente', jefe: 'jefe' };
+  return ['proyecto', 'coordina', 'finanzas', 'gerente', 'jefe'].includes(u.permisos?.inventario ?? deRol[u.rol]);
+}
+
+function coordinadorConPermiso(correo, proyectoId, perfiles, omitidos) {
+  if (!correo) return false;
+  if (esCoordinadorActual(correo, perfiles)) return true;
+  omitidos.push({ correo, proyectoId, motivo: 'destinatario sin permiso' });
+  return false;
+}
+
+function detalleDestinatariosOmitidos(omitidos) {
+  return omitidos.length ? ' · destinatario sin permiso en ' + omitidos.length + ' proyecto(s): ' + omitidos.map(o => o.proyectoId).join(', ') : '';
+}
+
 function correosDeRol(rol, perfiles, extra) {
   const encontrados = [];
   Object.keys(perfiles.activos).forEach(c => {
@@ -407,7 +427,8 @@ function unicos(lista) {
 
 function armarCorreoHtml(cfgRaw, o) {
   const cfg = normalizarConfig(cfgRaw);
-  const filas = Array.isArray(o.filas) ? o.filas.slice(0, 100) : [];
+  // Solo filas que son objetos: una fila vacía, un número o un texto no debe tumbar el correo (hallazgo 10 de la revisión del 17-dic-2026).
+  const filas = Array.isArray(o.filas) ? o.filas.filter(f => f && typeof f === 'object' && !Array.isArray(f)).slice(0, 100) : [];
   const total = num(o.total);
   const url = normalizarUrl(cfg.urlApp, o.enlace || '#/inicio');
   const titulo = escHtml(o.titulo || o.asunto || 'Aviso de Control');
@@ -554,62 +575,161 @@ function extraerMensajeError(items) {
 
 /* ---------- 1. Cola de correos ---------- */
 
-function prepararLoteCorreos(cfgRaw, perfiles, todos, fechaRef) {
+function seleccionarLoteCorreos(todos) {
+  const pendientes = (Array.isArray(todos) ? todos : [])
+    .filter(c => c && c.estado === 'pendiente')
+    .sort((a, b) => String(a.en || '').localeCompare(String(b.en || '')));
+  return { lote: pendientes.slice(0, MAX_CORREOS_VUELTA), totalPendientesAntes: pendientes.length };
+}
+
+const AVISOS_OPERACION = {
+  'compra-por-confirmar': ['compras', 'por-proyecto', 'Cotización por confirmar'],
+  'compra-por-autorizar': ['compras', 'pedido', 'Compra por autorizar'],
+  'compra-por-gerente': ['compras', 'por-gerente', 'Falta el Gerente'],
+  'compra-devuelta': ['compras', 'pedido', 'Cotización devuelta'],
+  'compra-rechazada': ['compras', 'rechazado', 'Compra rechazada'],
+  'pedido-entregado': ['pedidos', 'entregada', 'Pedido entregado'],
+  'pedido-no-entregado': ['pedidos', 'rechazada', 'Pedido no entregado']
+};
+const ERROR_OPERACION = 'No coincide con la operación';
+
+function enlaceOperacion(c) {
+  if (typeof c.enlace !== 'string' || typeof c.tipo !== 'string') return null;
+  const m = /^#\/inventario\/(compras|pedidos)\/([A-Za-z0-9_-]{2,80})$/.exec(c.enlace);
+  return m && AVISOS_OPERACION[c.tipo]?.[0] === m[1] ? { coleccion: m[1] === 'compras' ? 'compras' : 'solicitudes', id: m[2] } : null;
+}
+
+async function leerOperacionesCorreos(fsClient, todos) {
+  const { lote } = seleccionarLoteCorreos(todos);
+  return new Map(await Promise.all(lote.map(async c => {
+    const enlace = enlaceOperacion(c);
+    if (!enlace) return [c.id, {}];
+    try {
+      const doc = await fsClient.leerDoc(enlace.coleccion + '/' + encodeURIComponent(enlace.id));
+      const proyecto = doc && c.tipo === 'compra-por-confirmar' && doc.proyectoId
+        ? await fsClient.leerDoc('proyectos/' + encodeURIComponent(doc.proyectoId)) : null;
+      return [c.id, { doc, proyecto }];
+    } catch (e) {
+      return [c.id, { errorLectura: 'No se pudo consultar la operación: ' + extraerMensajeError(e) }];
+    }
+  })));
+}
+
+function contenidoOperacion(c, lectura, destino, perfiles) {
+  const enlace = enlaceOperacion(c);
+  const d = lectura?.doc;
+  if (!enlace || !d || enlace.id !== d.id) return null;
+  const [familia, estado, titulo] = AVISOS_OPERACION[c.tipo];
+  const compra = familia === 'compras';
+  const total = compra ? d.valorAprox : 0; // Los pedidos de material no llevan valor en el correo.
+  if (!Number.isSafeInteger(total) || total < 0 || c.total !== total) return null;
+
+  const ls = compra ? lineasCompra(d) : lineasPedido(d);
+  const parcial = !compra && d.estado === 'parcial';
+  const sinStock = !compra && c.tipo === 'pedido-no-entregado' && ['pendiente', 'parcial'].includes(d.estado)
+    && d.fechaEntrega && ls.some(l => l.estado === 'no' || (l.estado === 'parcial' && l.motivo));
+  if (d.estado !== estado && !(c.tipo === 'pedido-entregado' && parcial) && !sinStock) return null;
+
+  const correoRegistrado = String(d.pideCorreo || '').trim().toLowerCase();
+  if (c.tipo === 'compra-por-confirmar') {
+    if (destino !== String(lectura.proyecto?.coordinadorCorreo || '').trim().toLowerCase()) return null;
+    // Las personas de prueba pueden confirmar compras de sus proyectos en la demo.
+    if (!esCoordinadorActual(destino, perfiles)
+      && !(perfiles.pruebasActivas && !perfiles.todos[destino] && /^coordproyecto\./.test(destino) && REGEX_PRUEBA.test(destino))) return null;
+  } else if (c.tipo === 'compra-por-gerente') {
+    if (c.paraCorreo !== 'rol:gerente-general') return null;
+  } else if (c.tipo === 'compra-por-autorizar') {
+    if (!['rol:coordcompras', 'rol:gerente-general'].includes(c.paraCorreo) || d.motivoDevolucion) return null;
+  } else if (destino !== correoRegistrado) return null;
+
+  const motivo = c.tipo === 'compra-devuelta' ? d.motivoDevolucion
+    : c.tipo === 'compra-rechazada' ? d.motivoRechazo
+      : !compra ? d.motivo : '';
+  if (c.tipo === 'compra-devuelta' && !motivo) return null;
+  const nombre = compra ? d.que : d.articulo;
+  const asunto = (c.tipo === 'pedido-entregado' && parcial ? 'Entrega parcial de tu pedido' : sinStock ? 'Pedido sin stock' : titulo) + ' · ' + (nombre || d.id);
+  const resumen = asunto + (compra ? ' por ' + cop(total) : '') + '.' + (motivo ? ' ' + motivo : '');
+  const cantidadTxt = (cantidad, unidad) => (num(cantidad) + ' ' + (unidad || '')).trim();
+  const parcialAnterior = !compra && !d.lineas?.length && /^Se entregaron (\d+) de (\d+)/.exec(d.motivo || '');
+  const filas = ls.filter(l => l && typeof l === 'object' && !Array.isArray(l)).slice(0, 100).map(l => {
+    const pedido = cantidadTxt(l.cantidad, l.unidad);
+    const entregado = cantidadTxt(parcialAnterior ? parcialAnterior[1] : l.entregado, l.unidad);
+    return {
+      articulo: recorta(compra ? l.que : l.articulo, 120),
+      cantidad: compra ? pedido : (entregado + ' de ' + pedido),
+      valor: compra ? num(l.valor) : 0
+    };
+  });
+  return { asunto, resumen, proyecto: d.proyecto || d.proyectoId, filas, total, enlace: c.enlace };
+}
+
+function prepararLoteCorreos(cfgRaw, perfiles, todos, fechaRef, operaciones = new Map()) {
   const cfg = normalizarConfig(cfgRaw);
   const ahora = ahoraDe(fechaRef);
   const ahoraIso = ahora.toISOString();
   const hoy = fechaCol(ahora);
-  const lista = Array.isArray(todos) ? todos : [];
-  const pendientes = lista
-    .filter(c => c && c.estado === 'pendiente')
-    .sort((a, b) => String(a.en || '').localeCompare(String(b.en || '')));
-  const lote = pendientes.slice(0, MAX_CORREOS_VUELTA);
+  const { lote, totalPendientesAntes } = seleccionarLoteCorreos(todos);
   const paraEnviar = [];
   const invalidos = [];
 
   lote.forEach(c => {
     const intentos = num(c.intentos) + 1;
     const destino = resolverParaCorreo(c.paraCorreo, perfiles);
-    if (!destino) {
-      const msg = 'Destinatario no es un perfil activo: ' + String(c.paraCorreo || '');
+    const marcarInvalido = (msg, patch) => {
+      const error = recorta(msg, 300);
       invalidos.push({
         correoId: c.id,
         intentos,
-        error: recorta(msg, 300),
-        patch: {
-          datos: { estado: 'error', intentos, error: recorta(msg, 300), ultimoIntento: ahoraIso },
+        error,
+        patch: patch || {
+          datos: { estado: 'error', intentos, error, ultimoIntento: ahoraIso },
           campos: ['estado', 'intentos', 'error', 'ultimoIntento']
         }
       });
+    };
+    if (!destino) {
+      marcarInvalido('Destinatario no es un perfil activo: ' + String(c.paraCorreo || ''));
       return;
     }
-    const html = armarCorreoHtml(cfg, {
-      titulo: c.asunto,
-      asunto: c.asunto,
-      resumen: c.resumen,
-      proyecto: c.proyecto,
-      filas: c.filas,
-      total: c.total,
-      enlace: c.enlace
-    });
-    const textoPlano = [
-      c.asunto,
-      c.proyecto ? 'Proyecto: ' + c.proyecto : '',
-      c.resumen || '',
-      num(c.total) > 0 ? 'Total: ' + cop(c.total) : '',
-      'Revisar en la app: ' + normalizarUrl(cfg.urlApp, c.enlace),
-      'Aprueba dentro de la app; este correo no aprueba nada.'
-    ].filter(Boolean).join('\n\n');
-    const envio = prepararEnvioCorreo(cfg, destino, c.asunto || 'Aviso de Control', textoPlano, html);
-    paraEnviar.push(Object.assign({
-      correoId: c.id,
-      intentos,
-      ahoraIso,
-      hoy
-    }, envio));
+    // Un correo con datos raros se marca con error y NO detiene a los demás de la misma vuelta.
+    try {
+      const operacion = /^(compra|pedido)-/.test(c.tipo);
+      const lectura = operaciones.get(c.id);
+      if (operacion && lectura?.errorLectura) {
+        marcarInvalido(lectura.errorLectura, patchCorreoFallo(intentos, lectura.errorLectura, ahoraIso));
+        return;
+      }
+      const contenido = operacion ? contenidoOperacion(c, lectura, destino, perfiles) : c;
+      if (!contenido) { marcarInvalido(ERROR_OPERACION); return; }
+      const html = armarCorreoHtml(cfg, {
+        titulo: contenido.asunto,
+        resumen: contenido.resumen,
+        proyecto: contenido.proyecto,
+        filas: contenido.filas,
+        total: contenido.total,
+        enlace: contenido.enlace
+      });
+      const textoPlano = [
+        contenido.asunto,
+        contenido.proyecto ? 'Proyecto: ' + contenido.proyecto : '',
+        contenido.resumen || '',
+        num(contenido.total) > 0 ? 'Total: ' + cop(contenido.total) : '',
+        'Revisar en la app: ' + normalizarUrl(cfg.urlApp, contenido.enlace),
+        'Aprueba dentro de la app; este correo no aprueba nada.'
+      ].filter(Boolean).join('\n\n');
+      const envio = prepararEnvioCorreo(cfg, destino, contenido.asunto || 'Aviso de Control', textoPlano, html);
+      paraEnviar.push(Object.assign({
+        correoId: c.id,
+        intentos,
+        ahoraIso,
+        hoy
+      }, envio));
+    } catch (e) {
+      marcarInvalido('No se pudo armar el correo: ' + extraerMensajeError(e));
+    }
   });
 
-  return { paraEnviar, invalidos, totalPendientesAntes: pendientes.length, ahoraIso, hoy };
+  return { paraEnviar, invalidos, totalPendientesAntes, ahoraIso, hoy };
 }
 
 function patchCorreoEnviado(intentos, ahoraIso) {
@@ -872,7 +992,15 @@ function construirCorreosResumenSemanal(cfgRaw, perfiles, datos, fechaRef) {
 
   const correos = [];
   const ahoraIso = ahora.toISOString();
-  const direccion = unicos(correosDeRol('jefe', perfiles).concat(correosDeRol('gerente', perfiles)));
+  const omitidos = [];
+  const porCoord = new Map();
+  resumenProyectos.forEach(x => {
+    if (!coordinadorConPermiso(x.coordinadorCorreo, x.codigo, perfiles, omitidos)) return;
+    if (!porCoord.has(x.coordinadorCorreo)) porCoord.set(x.coordinadorCorreo, []);
+    porCoord.get(x.coordinadorCorreo).push(x);
+  });
+  const rechazados = new Set(omitidos.map(o => o.correo));
+  const direccion = unicos(correosDeRol('jefe', perfiles).concat(correosDeRol('gerente', perfiles))).filter(c => !rechazados.has(c));
   direccion.forEach(c => {
     correos.push(Object.assign({
       tipoDestinatario: 'direccion',
@@ -882,14 +1010,7 @@ function construirCorreosResumenSemanal(cfgRaw, perfiles, datos, fechaRef) {
     }, prepararEnvioCorreo(cfg, c, asuntoGen, textoDir, htmlDir)));
   });
 
-  const porCoord = {};
-  resumenProyectos.forEach(x => {
-    if (!x.coordinadorCorreo || !esDestinatarioValido(x.coordinadorCorreo, perfiles)) return;
-    if (!porCoord[x.coordinadorCorreo]) porCoord[x.coordinadorCorreo] = [];
-    porCoord[x.coordinadorCorreo].push(x);
-  });
-  Object.keys(porCoord).forEach(coord => {
-    const suyos = porCoord[coord];
+  porCoord.forEach((suyos, coord) => {
     const asuntoC = 'Resumen semanal de tus proyectos · ' + sem.etiqueta;
     const htmlC = armarCorreoHtml(cfg, {
       titulo: 'Resumen semanal de tus proyectos',
@@ -907,7 +1028,7 @@ function construirCorreosResumenSemanal(cfgRaw, perfiles, datos, fechaRef) {
     }, prepararEnvioCorreo(cfg, coord, asuntoC, textoC, htmlC)));
   });
 
-  return { desde: sem.desde, hasta: sem.hasta, etiqueta: sem.etiqueta, correos };
+  return { desde: sem.desde, hasta: sem.hasta, etiqueta: sem.etiqueta, correos, omitidos };
 }
 
 /* ---------- 4. Alerta de presupuesto (80 % y 100 %) ---------- */
@@ -927,6 +1048,7 @@ function construirAlertasPresupuesto(cfgRaw, perfiles, datos, fechaRef) {
   const jefeYGerente = unicos(correosDeRol('jefe', perfiles).concat(correosDeRol('gerente', perfiles, 'general')));
   const alertasNuevas = [];
   const correos = [];
+  const omitidos = [];
 
   proyectos.forEach(p => {
     const pres = num(p.presupuesto);
@@ -942,7 +1064,8 @@ function construirAlertasPresupuesto(cfgRaw, perfiles, datos, fechaRef) {
     if (!umbral) return;
 
     const coord = String(p.coordinadorCorreo || '').trim().toLowerCase();
-    const destinos = unicos(jefeYGerente.concat(esDestinatarioValido(coord, perfiles) ? [coord] : []));
+    const coordValido = coordinadorConPermiso(coord, cod, perfiles, omitidos);
+    const destinos = unicos(coordValido ? jefeYGerente.concat(coord) : jefeYGerente.filter(c => c !== coord));
     const asunto = 'Alerta de presupuesto (' + umbral + ' %) · ' + cod + ' ' + (p.nombre || '');
     const resumen = 'El proyecto ' + cod + ' (' + (p.nombre || '') + ') llegó al ' + String(pct).replace('.', ',')
       + ' % de su presupuesto: gasto acumulado ' + cop(b.gasto) + ' de ' + cop(pres) + '.';
@@ -992,10 +1115,34 @@ function construirAlertasPresupuesto(cfgRaw, perfiles, datos, fechaRef) {
     });
   });
 
-  return { disparadas: alertasNuevas.length, alertasNuevas, correos };
+  return { disparadas: alertasNuevas.length, alertasNuevas, correos, omitidos };
 }
 
 /* ---------- 5. Copia a Google Sheets y rotación de historial en Drive ---------- */
+
+function lineasCompra(c) {
+  return Array.isArray(c.lineas) && c.lineas.length ? c.lineas
+    : [{ que: c.que || '', cantidad: num(c.cantidad), unidad: c.unidad || '', valor: num(c.valorAprox) }];
+}
+
+function lineasPedido(s) {
+  if (!Array.isArray(s.lineas) || !s.lineas.length) {
+    const entregado = s.estado === 'entregada' ? num(s.cantidad) : 0;
+    return [{ articulo: s.articulo || '', cantidad: num(s.cantidad), unidad: s.unidad || '', entregado, estado: s.estado || '', bodegaSurte: s.bodegaSurte || '', motivo: s.motivo || '' }];
+  }
+  const ents = Array.isArray(s.entregas) ? s.entregas : null;
+  return s.lineas.map((l, i) => {
+    const base = l && typeof l === 'object' ? l : {};
+    if (!ents) return base;
+    const e = ents[i] && typeof ents[i] === 'object' ? ents[i] : {};
+    return Object.assign({}, base, {
+      entregado: num(e.entregado),
+      estado: e.estado || 'pendiente',
+      bodegaSurte: e.bodegaSurte || '',
+      motivo: e.motivo || ''
+    });
+  });
+}
 
 function limpiarCelda(v) {
   if (v == null) return '';
@@ -1046,10 +1193,7 @@ function construirTablasSheets(col, fechaRef) {
 
   const filasPedidos = [];
   solicitudes.forEach(s => {
-    const ls = Array.isArray(s.lineas) && s.lineas.length
-      ? s.lineas
-      : [{ articulo: s.articulo || '', cantidad: num(s.cantidad), unidad: s.unidad || '', entregado: s.estado === 'entregada' ? num(s.cantidad) : 0, estado: s.estado || '', bodegaSurte: s.bodegaSurte || '', motivo: s.motivo || '' }];
-    ls.forEach((l, i) => {
+    lineasPedido(s).forEach((l, i) => {
       filasPedidos.push([s.id, fechaHoraCol(s.fecha), s.bodega || '', s.estado || '', s.pide || '', s.proyecto || '', s.paraQue || '',
         i + 1, l.articulo || '', num(l.cantidad), l.unidad || '', num(l.entregado), l.estado || '', l.bodegaSurte || '', l.motivo || '']);
     });
@@ -1060,10 +1204,7 @@ function construirTablasSheets(col, fechaRef) {
 
   const filasCompras = [];
   compras.forEach(c => {
-    const ls = Array.isArray(c.lineas) && c.lineas.length
-      ? c.lineas
-      : [{ que: c.que || '', cantidad: num(c.cantidad), unidad: c.unidad || '', valor: num(c.valorAprox) }];
-    ls.forEach((l, i) => {
+    lineasCompra(c).forEach((l, i) => {
       filasCompras.push([c.id, fechaHoraCol(c.fechaPedido), fechaHoraCol(c.fechaCompra), c.estado || '', c.proyectoId || '', c.proyecto || '',
         c.pide || '', c.autoriza || '', c.proveedor || c.proveedorSug || '', i + 1, l.que || '', num(l.cantidad), l.unidad || '',
         num(l.valor), num(c.valorAprox), num(c.valorReal)]);
@@ -1260,6 +1401,7 @@ export {
   yaCorrioHoy,
   debeCorrerProgramado,
   extraerMensajeError,
+  leerOperacionesCorreos,
   prepararLoteCorreos,
   patchCorreoEnviado,
   patchCorreoFallo,
@@ -1269,6 +1411,7 @@ export {
   balanceDeProyecto,
   construirCorreosResumenSemanal,
   construirAlertasPresupuesto,
+  detalleDestinatariosOmitidos,
   limpiarCelda,
   armarPestana,
   construirTablasSheets,

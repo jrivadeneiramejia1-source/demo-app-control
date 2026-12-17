@@ -84,6 +84,8 @@ Además hay una pestaña **Inicio** con un resumen de lo que le toca a cada pers
 
 ## 3. Cómo se entra a la app
 
+El botón «Continuar con Google» se prende o apaga con `window.ENTRAR_CON_GOOGLE` en `config.js` (demo: prendido; app real: apagado). Donde esta guía dice «o con Google», solo aplica si está prendido.
+
 Al abrir la app sale la **pantalla de entrada**. Tiene estas partes:
 
 1. **Las personas de prueba** (lista agrupada por unidad, con un buscador). Se toca un nombre y se entra. Sirve para ver cómo se ve cada rol. Si `PERSONAS_PRUEBA` está en `false` en `config.js`, esta lista no aparece.
@@ -414,7 +416,7 @@ Pedido → Se autoriza → Compras registra → Bodega recibe
 
 **La Jefe no autoriza compras.** El **Gerente general puede decidir cualquier compra** sin esperar al Coordinador de compras; en las de un proyecto con coordinador, solo **después** de que el coordinador confirma la cotización (ese paso nadie se lo salta).
 
-Quien autoriza ve la **tabla completa**: cada artículo con su precio, el total, a quién se compra, para qué, las cotizaciones (fotos), lo que hay en bodega y **el último precio pagado** (y avisa si ahora piden más).
+Quien autoriza ve cada artículo con su precio, el **total declarado** y la **suma de las líneas**, además del proveedor, el motivo, las cotizaciones, las existencias y el último precio pagado. Si las cifras difieren, aparece en rojo «El total no coincide con la suma de las líneas» y el botón **Autorizar** se desactiva. En compras de más de cinco líneas, **Cuadre** también marca la diferencia y permite abrir la compra.
 Puede **autorizar** o **rechazar** (con un motivo que ve quien pidió).
 **Nadie autoriza ni rechaza su propio pedido.** La confirmación del coordinador valida la cotización antes de autorizar.
 Quien decide deja su **correo** en la compra (para que nadie se haga pasar por otro).
@@ -422,6 +424,7 @@ Quien decide deja su **correo** en la compra (para que nadie se haga pasar por o
 **Paso 4. Comprar.**
 - Quién: **Compras** (y Bodega si tiene el permiso extra «También hace y recibe compras»; y la Jefe).
 - Cómo: sobre la compra autorizada, **«Registrar compra»**: proveedor, **valor pagado** y **foto de la factura** (con la cámara de la app, o «Escoger de la galería», que queda marcada «No se tomó en la app»).
+- Si el valor autorizado estaba dentro del monto de la Coordinadora y el pago lo supera, **Guardar compra** se desactiva. La pantalla dice «El pago pasa de lo que puede autorizar la Coordinadora. Pide una nueva autorización al Gerente general.»
 - Si el precio supera en más del **10 %** el total confirmado por el proyecto, abre el detalle y toca **Recotizar** antes de registrar la compra. Cuando se registra un pago superior en más del **10 %** al valor autorizado, se anota en el historial y se avisa al Coordinador de compras y al Gerente general si participó.
 
 **Compra sin autorización:** si Compras compró algo sin pedir permiso, se registra como «**Sin autorizar**» y la Coordinadora o el Gerente general la **marcan como revisada** (con una nota).
@@ -441,7 +444,7 @@ Quien decide deja su **correo** en la compra (para que nadie se haga pasar por o
 
 **Pedir compra de todo lo bajo.** En **Qué hay que hacer**, cuando hay **dos o más** artículos agotados o bajos del mínimo sin compra en curso, sale el botón **«Pedir compra de todo lo bajo (N)»**: abre **una sola compra** con esos artículos ya puestos (el agotado primero, con la cantidad que falta para llegar al máximo y su valor). Una compra lleva hasta 100 artículos. Si hay más de 100, empieza por los más urgentes y luego pide los demás. Se revisa y se envía como cualquier compra.
 
-Si el total guardado difiere de la suma de las líneas, la app lo muestra en rojo e impide confirmar o autorizar. Firestore comprueba la cabecera y el límite de 100, pero sus reglas no pueden sumar 100 líneas. Una compra de más de cinco líneas vuelve al proyecto si se recotiza con cambios en los artículos o sus valores.
+- Una compra de más de cinco líneas vuelve al proyecto si se recotiza con cambios en los artículos o sus valores. Una compra de 2 o más artículos solo pasa a **Recibido** cuando trae una anotación de recepción por línea. Las cantidades que no sean enteros de 1 a 99.999 se ignoran al calcular totales y **Cuadre** las marca («Pedido con cantidad inválida»).
 
 ### 8.3 Pedidos de material (cosas de la bodega)
 
@@ -449,7 +452,7 @@ Si el total guardado difiere de la suma de las líneas, la app lo muestra en roj
 2. Con **Pegar una lista**, pega dos columnas de Excel en cualquier orden o líneas de un correo, por ejemplo «5 camisas talla M» o «Libretas (3)». Toca **Revisar lista** para usar el lector normal dentro de la app (no envía el texto a internet). En la **demo** también aparece **Leer con IA (prueba)** (`IA_PEDIDOS = true` en `config.js`): envía el texto y el catálogo de esa bodega al Worker `agente-demo` (`POST /pedido`, con Gemini gratis) para emparejar líneas escritas en texto libre, muestra «Leyendo con Gemini…» y luego la misma tabla de revisión marcando en ámbar las de **baja confianza** para que las revises antes de agregarlas. Si Gemini falla o no tiene clave, avisa «No se pudo leer con IA. Usé el lector normal.» y usa el lector sin IA. En la app real `IA_PEDIDOS` va en `false` (el botón queda oculto porque el plan gratis de Gemini puede usar los datos enviados). Corrige las coincidencias dudosas, escoge el artículo si falta en el catálogo de esa bodega y agrega las líneas marcadas. En una compra también puedes comprar por nombre si el artículo aún no está en el catálogo.
 3. El **borrador** queda en este teléfono por persona, proyecto y tipo de trámite. Al volver, escoge **Seguir con el borrador** o **Empezar de cero**. Si el envío sale bien, la app retira su borrador.
 4. Bodega abre **Entregar material** y revisa cada cantidad propuesta. Puedes escoger otra bodega por línea y escribir el motivo. Si no hay lo que falta, marca **No hay lo que falta** y explica por qué.
-5. La app registra una salida en el kárdex por línea entregada. Si se corta el guardado, vuelve a abrir el pedido y revisa lo que quedó pendiente. Puedes retomar en **Pedidos de material → Entregados en parte**. **Ver detalle** muestra lo pedido, lo entregado, los motivos y las compras vinculadas.
+5. La app registra una salida en el kárdex por línea entregada. En los pedidos nuevos, los artículos y cantidades pedidas (`lineas`) quedan fijos y las entregas se guardan aparte (`entregas`), para que las reglas de Firebase impidan cambiar lo que pidió la persona; los pedidos viejos sin `entregas` siguen funcionando igual. Si se corta el guardado, vuelve a abrir el pedido y revisa lo que quedó pendiente. Puedes retomar en **Pedidos de material → Entregados en parte**. **Ver detalle** muestra lo pedido, lo entregado, los motivos y las compras vinculadas. Las cantidades inválidas (fuera de 1 a 99.999) se muestran como 0 en faltantes y salen avisadas en el **Cuadre**.
 6. Con **Pedir compra de lo que falta** abres una sola compra con las líneas faltantes, el proyecto y el vínculo al pedido. Revisa los valores y envíala para que siga el flujo de cotización, confirmación y autorización.
 
 #### Kits
@@ -936,6 +939,12 @@ Estas mejoras no cambian cómo se entra ni la seguridad (siguen las personas de 
 - Tocar una notificación con la app ya abierta **abre ese módulo**; cada aviso lleva su propia etiqueta (no se pisan); si cambia la llave VAPID, el teléfono se vuelve a suscribir solo.
 - Buzón (`Codigo.gs`): ya no daña fechas con hora, no corta los correos reenviados, reintenta si el token vence y no bloquea un hilo por un fallo.
 
+## Aviso de privacidad y autorización (Ley 1581)
+
+Con el aviso activo, las cuentas propias leen el texto al entrar y marcan la casilla para autorizar el uso de sus datos. La app guarda la versión aceptada y la hora del servidor. Si la persona elige «No acepto, salir», se cierra su sesión. Las personas de prueba siguen entrando como siempre.
+
+El texto se cambia en `privacidad.js`. Cada vez que se publique un texto nuevo, se suben juntos `version` en ese archivo y `avisoVersionMin()` en `firestore.rules` para que las cuentas propias vuelvan a aceptar. El aviso está apagado en la demo. Antes de activarlo en la app real, Jurídica debe revisar el borrador y completar el responsable y el correo. [Ley 1581 de 2012](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=49981)
+
 ## Lista antes de pasar a uso real con datos de la empresa
 Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el ingreso). Hay que hacerlo **justo antes** de usar datos reales:
 1. **Apagar las cuentas de prueba** en las reglas de Firebase y en los Workers (`avisos/worker.js`, `agente/worker.js`): hoy la clave de las personas de prueba es pública a propósito.
@@ -943,7 +952,7 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 3. **Limitar los permisos de Push** (qué rol puede avisar a cuál) y cerrar la lectura de `avisos` por destinatario.
 4. **Separar las fotos** de los documentos (Firebase Storage) en vez de guardarlas dentro de cada documento, y crear una **copia privada** de la app con **otro proyecto de Firebase**.
 5. **Pegar las reglas nuevas** (`firestore.rules`): hay dos ajustes de esta etapa para pegar a mano en Firebase: (a) la baja directa de un equipo cuya solicitud fue rechazada, y (b) corregir un acta deja vacía la nota de revisión.
-6. Subir el SDK de Firebase (hoy 10.12.2), activar **App Check** y probar todo con el Firebase real (ver SEGURIDAD.md).
+6. **App Check:** el código está listo y apagado (`APPCHECK_SITE_KEY` en `config.js`); falta la consola (pasos en `docs/app-check-pasos.md`, y probar antes que n8n sigue funcionando). **Subir el SDK de Firebase** (hoy 10.12.2): no se subió porque las pruebas usan un Firebase falso; se hace con una prueba contra Firebase real.
 7. **Política de contraseñas en Firebase** (la regla de «10 caracteres» hoy solo se revisa en la pantalla): Authentication > Configuración (Settings) > Política de contraseñas (Password policy): mínimo 12 caracteres y modo **Require** (obligatorio). Para las cuentas que ya existen con clave corta, el modo **Notify** (solo avisa). Para probarlo, intentar crear una cuenta con 9 caracteres: debe fallar. **Por confirmar con una prueba real:** el mensaje que devuelve Firebase (la app ya lo traduce si llega como `auth/password-does-not-meet-requirements`).
 8. **Variables de los Workers (avisos y agente)**: poner `ORIGENES` con la dirección de la app real (sin ruta, por ejemplo `https://control.ejemplo.com`; varias separadas por coma). Con eso se cierra a GitHub Pages y a «localhost». Sin `ORIGENES` los Workers siguen como en la demo. Solo para probar en un computador se pone además `MODO_PRUEBAS = 1`. **Volver a pegar los dos Workers** en Cloudflare después de esta etapa.
 9. **Límite de uso más estable (opcional):** en cada Worker, Settings > Bindings > Add > **Rate Limiting**, con el nombre `LIMITE`, para el límite por minuto. Si no se crea, se usa el conteo en memoria de siempre (aproximado).
@@ -951,8 +960,12 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 11. **Pegar también la regla de la hora en las reservas** (`firestore.rules`): las reservas de carro ahora guardan el día con la hora; las viejas, solo el día, siguen valiendo.
 12. **Dominio propio** para la app real: no usar el `*.github.io` de la demo (todas las páginas de la cuenta comparten ese origen y el almacenamiento del navegador).
 13. **Gemini:** el plan gratis no sirve para correos ni listas de pedidos con datos de personas o de la empresa (sus términos permiten usar lo enviado). En la app real `IA_PEDIDOS` va en `false` en `config.js` (queda solo el lector sin IA); para usar Gemini con datos reales hay que pasar a plan de pago o no usar el agente. Necesita el «sí» de Jeiler. Para activar la lectura de pedidos en la demo, vuelve a pegar `agente/worker.js` en **Cloudflare → Workers → `agente-demo`** y verifica que el secreto **`GEMINI_API_KEY`** esté guardado en **Settings → Variables and Secrets (Configuración → Variables y secretos)** (nunca en el código).
-14. **Ley 1581 de 2012 (datos personales):** pendiente. La app todavía no tiene aviso de privacidad ni pide autorización. Se deja para el final y lo debe revisar el área jurídica.
+14. **Ley 1581 de 2012 (datos personales):** la pantalla de aviso y autorización ya existe. Falta que Jurídica revise y complete el borrador para activarlo con el texto aprobado.
 15. **Pegar las reglas nuevas** (`firestore.rules`): esta etapa agrega `plantillasRol` y `auditoriaPermisos` y el campo `plantillaId` en `usuarios`. Sin pegarlas, el panel de plantillas muestra el error de permisos.
+16. **Ingreso con Google:** interruptor `ENTRAR_CON_GOOGLE` en `config.js` (demo prendido; real apagado). En la real, además, apagar Google en Firebase > Authentication > Método de acceso, solo después de confirmar que nadie entró únicamente con Google.
+17. **n8n de la app real:** los 5 flujos «Control REAL · …» ya están generados (`automatizaciones/n8n/control-real-*.json`); falta montarlos con el paso a paso de `automatizaciones/LEEME-REAL.md` (robot, Google Cloud aparte, credenciales «Control REAL · …», hoja propia, probar con `destinoPrueba`).
+18. **Fotos a Storage:** Firebase Storage ahora pide el plan **Blaze** (de pago, con tarjeta). No activarlo sin el «sí» de Jeiler. Mientras tanto, las fotos viven dentro de los documentos.
+19. **Revisión de seguridad de Astra:** ver la tabla de 12 hallazgos en `SEGURIDAD.md`. Quedan parciales o pendientes los que necesitan un servidor de confianza (#1 completo, #6, #8) y el #11 (fotos aparte).
 
 ## 18. Quién hace qué (la matriz de roles)
 
@@ -1247,7 +1260,7 @@ Para que los avisos importantes lleguen al correo y la base quede respaldada en 
 - **Copia a Google Sheets:** se ejecuta cada hora y crea la copia diaria **«Historial AAAA-MM-DD»** una sola vez al día.
 
 ### 23.2 Copia a Google Sheets y tarjeta en Inicio
-- **Cada hora** el flujo **«Control · Copia a Google Sheets»** actualiza 11 pestañas en Google Sheets (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, más una pestaña **Registro** y una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días).
+- **Cada hora** el flujo **«Control · Copia a Google Sheets»** actualiza 11 pestañas en Google Sheets (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, más una pestaña **Registro** y una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días). En **Pedidos por línea** lee las entregas desde la lista `entregas` en pedidos nuevos y mantiene el formato viejo para pedidos anteriores; en la cola de correos, un correo con filas dañadas se marca con error y no frena el envío de los demás.
 - En **Inicio**, la **Jefe** y el **Administrador** ven la tarjeta **«Automatizaciones»** (solo lectura): cuántos correos hay pendientes, enviados hoy y con error, y la última corrida de cada función (si algún flujo falla, deja el motivo ahí). Si aún no se conecta el robot, avisa *«Todavía no se ha conectado el robot de correos (ver la guía)»*.
 - El paso a paso completo para activar las APIs de Google Cloud (en modo **producción**, para que no se venza cada 7 días), crear las 4 credenciales en n8n y probar los flujos (más el flujo opcional de Telegram `automatizaciones/n8n/resumen-telegram.json` y el Plan B en Apps Script) está en **`automatizaciones/LEEME.md`**.
 

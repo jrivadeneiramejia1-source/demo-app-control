@@ -75,6 +75,8 @@
     try { return localStorage.getItem('demo.claveTemporal') === '1'; } catch (e) { return false; }
   };
   const debeCambiarClave = p => !!(p && ((p.real && p.debeCambiarClave === true) || pideClaveDemo(p)));
+  const debeAceptarPrivacidad = p => window.AVISO_PRIVACIDAD === true && p && p.real && !p.prueba
+    && !(p.privacidad && p.privacidad.version >= window.AVISO_PRIVACIDAD_TEXTO.version);
   /** Marca DEMO: solo cuando PERSONAS_PRUEBA !== false (la app real la apaga con false y no cambia). */
   function aplicarMarcaDemo() {
     const conDemo = hayPrueba();
@@ -114,7 +116,7 @@
     return null;
   }
   function mostrar(cual) {
-    ['vCarga', 'vConfig', 'vEntrada', 'vCuenta', 'vClave'].forEach(id => { if ($(id)) $(id).hidden = id !== cual; });
+    ['vCarga', 'vConfig', 'vEntrada', 'vCuenta', 'vClave', 'vPrivacidad'].forEach(id => { if ($(id)) $(id).hidden = id !== cual; });
     const dentro = cual === 'app';
     const enMod = dentro && S.vista !== 'inicio';
     Object.values(VISTAS).forEach(id => { $(id).hidden = !dentro || id !== VISTAS[S.vista]; });
@@ -375,6 +377,49 @@
       S.entrando = false; if (btn) btn.disabled = false;
     }
   }
+  function mostrarPrivacidad() {
+    const aviso = window.AVISO_PRIVACIDAD_TEXTO, texto = $('privacidadTexto');
+    const agregar = (etiqueta, contenido) => {
+      const nodo = document.createElement(etiqueta);
+      nodo.textContent = contenido;
+      texto.append(nodo);
+    };
+    $('tPrivacidad').textContent = aviso.titulo;
+    $('privacidadBorrador').hidden = !aviso.borrador;
+    texto.replaceChildren();
+    agregar('p', aviso.intro);
+    aviso.secciones.forEach(({ titulo, parrafos }) => {
+      agregar('h3', titulo);
+      parrafos.forEach(p => agregar('p', p));
+    });
+    $('privacidadAutorizacion').textContent = aviso.casilla;
+    $('privacidadErr').hidden = true;
+    $('privacidadCasilla').checked = false;
+    $('privacidadCasilla').disabled = false;
+    $('privacidadAceptar').disabled = true;
+    mostrar('vPrivacidad');
+    texto.scrollTop = 0;
+    $('tPrivacidad').focus();
+  }
+  function errorPrivacidad(msg) {
+    $('privacidadErr').textContent = msg;
+    $('privacidadErr').hidden = false;
+  }
+  async function guardarPrivacidad(e) {
+    e.preventDefault();
+    const casilla = $('privacidadCasilla'), boton = $('privacidadAceptar'), sesion = S.sesion;
+    if ($('vPrivacidad').hidden || !casilla.checked || boton.disabled) return;
+    $('privacidadErr').hidden = true;
+    casilla.disabled = boton.disabled = true;
+    try {
+      await nube.aceptarPrivacidad(window.AVISO_PRIVACIDAD_TEXTO.version);
+      // El oyente del perfil continúa el ingreso cuando Firebase confirma la escritura.
+    } catch (e) {
+      if (sesion !== S.sesion) return;
+      errorPrivacidad('No se pudo guardar tu autorización. ' + nube.explicar(e));
+      casilla.disabled = boton.disabled = false;
+    }
+  }
   async function guardarCodigo() {
     const nombre = $('cuNombre').value.trim(), codigo = nube.limpiarCodigo($('cuCodigo').value), err = $('cuErr');
     err.hidden = true;
@@ -416,8 +461,10 @@
     cerrarHoja('shPersona');
     // Otra persona, cierre de sesión, acceso pausado o cambio de permisos: se cierran las hojas y se borran los datos restringidos en memoria.
     const quien = p ? String(p.correo || '').toLowerCase() : '';
+    if (S.quien && quien !== S.quien) UI.limpiarBorradores();
     const faltaClave = debeCambiarClave(p);
-    const bloqueada = !p || !!(p.sinPerfil || p.sinAcceso || p.sinConfirmar || faltaClave);
+    const faltaPrivacidad = debeAceptarPrivacidad(p);
+    const bloqueada = !p || !!(p.sinPerfil || p.sinAcceso || p.sinConfirmar || faltaClave || faltaPrivacidad);
     const claveAcceso = bloqueada ? '' : JSON.stringify([quien, p.rol, window.DEMO.sedeDe(p), p.permisos || null, p.extras || null, p.funciones || null]);
     if (quien !== S.quien || claveAcceso !== S.claveAcceso) {
       cerrarTodasLasHojas();
@@ -439,7 +486,7 @@
     if (!p) { S.persona = null; S.personaClave = null; S.ingresoMarcadoUid = ''; S.registrando = null; S.pendienteCodigo = null; error(S.motivoSalida || ''); S.motivoSalida = ''; pintarEntrada(); mostrar('vEntrada'); return; }
     if (p.sinPerfil || p.sinAcceso || p.sinConfirmar) {
       S.persona = null; S.personaClave = null;
-      if (p.sinAcceso && window.Push && Push.estado() === 'activo') Push.desactivar().catch(() => {});
+      if (p.sinAcceso && window.Push) Push.desactivar().catch(() => {});
       if (p.sinPerfil && S.registrando) return;   // se está guardando el código recién escrito: espera el perfil
       // Correo ya confirmado y había un código guardado al crear la cuenta: se aplica ahora.
       const pend = S.pendienteCodigo;
@@ -452,12 +499,18 @@
       return;
     }
     S.personaClave = null;
+    if (faltaPrivacidad) {
+      S.persona = null;
+      mostrarPrivacidad();
+      return;
+    }
     S.registrando = null;
     const cambio = S.persona && S.persona.rol !== p.rol;
     // Al cambiar de persona, la ruta #/modulo/seccion es la de la persona anterior: no se usa (cada rol empieza en su
     // primera parte, como antes). Los enlaces de los avisos (#modulo) sí se usan siempre.
     const otraPersona = !!(S.persona && S.persona.correo !== p.correo);
     S.persona = p;
+    if (window.Push) Push.actualizarRol().then(() => { if (mia === S.sesion) pintarAvisoActivar(); }).catch(() => {});
     if (p.real && typeof nube.marcarIngreso === 'function') {
       const claveIng = p.uid || p.correo || 'real';
       if (S.ingresoMarcadoUid !== claveIng) {
@@ -500,7 +553,6 @@
       }
       S.enlaceDirecto = null;
     }
-    if (window.Push && Push.estado() === 'activo') Push.actualizarRol(p.rol);
     pintarAvisoActivar();
   }
   // Los arreglos dañados (null, texto, mapa o con elementos null) se vuelven arreglos de objetos para que nada se rompa.
@@ -1220,13 +1272,14 @@
 
   async function salirConLimpieza() {
     cerrarHoja('shPersona');
-    if (window.Push && Push.estado() === 'activo') { try { await Push.desactivar(); } catch (e) {} }
+    UI.limpiarBorradores();
+    if (window.Push) { try { await Push.desactivar(); } catch (e) {} }
     await nube.salir();
   }
   function abrirGente() {
     if (!gestionaCuentas(S.persona)) return;
     cerrarHoja('shPersona');
-    UI.cargarScript('gente.js?v=21').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
+    UI.cargarScript('gente.js?v=22').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
   }
 
   /* ---------- eventos ---------- */
@@ -1296,13 +1349,22 @@
     $('cuSalir').onclick = salirConLimpieza;
     if ($('claveForm')) $('claveForm').addEventListener('submit', e => { e.preventDefault(); guardarClaveInicial(); });
     if ($('clSalir')) $('clSalir').onclick = salirConLimpieza;
-    $('ctGoogle').onclick = async () => {
-      if (S.entrando) return;
-      S.entrando = true; $('ctErr').hidden = true; $('ctGoogle').disabled = true;
-      try { await nube.entrarGoogle(); }
-      catch (e) { $('ctErr').textContent = nube.explicar(e); $('ctErr').hidden = false; }
-      finally { S.entrando = false; $('ctGoogle').disabled = false; }
-    };
+    $('privacidadCasilla').onchange = e => { $('privacidadAceptar').disabled = !e.target.checked; };
+    $('privacidadForm').onsubmit = guardarPrivacidad;
+    $('privacidadSalir').onclick = () => salirConLimpieza().catch(e => errorPrivacidad(nube.explicar(e)));
+    const google = $('ctGoogle'), separador = document.querySelector('#ctPanel .ct-sep');
+    const conGoogle = UI.googleActivo();
+    if (separador) separador.hidden = !conGoogle;
+    if (google) {
+      google.hidden = !conGoogle;
+      if (conGoogle) google.onclick = async () => {
+        if (S.entrando) return;
+        S.entrando = true; $('ctErr').hidden = true; google.disabled = true;
+        try { await nube.entrarGoogle(); }
+        catch (e) { $('ctErr').textContent = nube.explicar(e); $('ctErr').hidden = false; }
+        finally { S.entrando = false; google.disabled = false; }
+      };
+    }
     $('ctOlvide').onclick = async () => {
       const correo = $('ctCorreo').value.trim(), err = $('ctErr');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { err.textContent = 'Escribe tu correo arriba y toca otra vez «Olvidé mi clave».'; err.hidden = false; $('ctCorreo').focus(); return; }

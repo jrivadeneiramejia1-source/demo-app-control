@@ -57,6 +57,19 @@
     const [App, Au, F] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
     AppMod = App; A = Au; FS = F;
     const app = App.initializeApp(window.FIREBASE_CONFIG);
+    const llave = window.APPCHECK_SITE_KEY;
+    if (typeof llave === 'string' && llave.trim()) {
+      try {
+        const { initializeAppCheck, ReCaptchaV3Provider } = await import(SDK + 'firebase-app-check.js');
+        const token = window.APPCHECK_DEBUG_TOKEN;
+        if (['localhost', '127.0.0.1'].includes(location.hostname) && typeof token === 'string' && token.trim()) {
+          self.FIREBASE_APPCHECK_DEBUG_TOKEN = token;
+        }
+        initializeAppCheck(app, { provider: new ReCaptchaV3Provider(llave.trim()), isTokenAutoRefreshEnabled: true });
+      } catch {
+        console.warn('No se pudo iniciar App Check. La app sigue abierta.');
+      }
+    }
     auth = A.getAuth(app);
     // Caché en disco: lo que se guardó sin señal sobrevive si se cierra la app, y entre pestañas no se pelean. En modo incógnito
     // (o si el navegador no la deja) se usa el Firestore normal.
@@ -96,9 +109,9 @@
       }
       const p = !d ? { sinPerfil: true, correo: u.email, sinInvitacion: true }
         : d.activo !== true ? { sinAcceso: true, correo: u.email, nombre: d.nombre }
-        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, sede: d.sede, extras: d.extras, permisos: d.permisos, funciones: d.funciones, debeCambiarClave: d.debeCambiarClave === true }) || { sinPerfil: true, correo: u.email });
+        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, sede: d.sede, extras: d.extras, permisos: d.permisos, funciones: d.funciones, debeCambiarClave: d.debeCambiarClave === true, privacidad: d.privacidad }) || { sinPerfil: true, correo: u.email });
       if (p.real && ingresoMarcado !== u.uid) { ingresoMarcado = u.uid; marcarIngreso(); }
-      const firma = JSON.stringify([p.rol, p.nombre, p.sede || '', !!p.sinPerfil, !!p.sinAcceso, !!p.debeCambiarClave, p.extras || [], p.ajustes || {}, p.funciones || {}]);
+      const firma = JSON.stringify([p.rol, p.nombre, p.sede || '', !!p.sinPerfil, !!p.sinAcceso, !!p.debeCambiarClave, p.extras || [], p.ajustes || {}, p.funciones || {}, window.AVISO_PRIVACIDAD === true ? p.privacidad?.version : null]);
       if (firma !== ultimo) { ultimo = firma; alCambiarSesion(p); }
     }, e => alCambiarSesion({ sinPerfil: true, correo: u.email, error: e && e.code === 'permission-denied' ? '' : explicar(e) }));
   }
@@ -145,6 +158,7 @@
   }
   /** Entrar con Google (el correo ya viene confirmado). Si el navegador no deja la ventana, se usa la redirección. */
   async function entrarGoogle() {
+    if (window.ENTRAR_CON_GOOGLE === false) throw new Error('El ingreso con Google está apagado en esta app.');
     if (!auth) { const e = new Error('Firebase no cargó'); e.code = 'sin-sdk'; throw e; }
     const prov = new A.GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' });
     try { await A.signInWithPopup(auth, prov); }
@@ -369,6 +383,11 @@
   const incremento = n => FS.increment(n);
   /** La hora del servidor de Firebase (no se puede inventar desde el teléfono). */
   const ahoraServidor = () => FS.serverTimestamp();
+  async function aceptarPrivacidad(version) {
+    const u = auth && auth.currentUser;
+    if (!u) throw { code: 'sin-sdk' };
+    await FS.updateDoc(FS.doc(db, 'usuarios', u.uid), { privacidad: { version, aceptoEn: ahoraServidor() } });
+  }
   /** Varias escrituras que se guardan todas juntas o ninguna. ops: [['set'|'mezclar'|'update'|'borrar', col, id, datos]]. */
   async function lote(ops) {
     const b = FS.writeBatch(db);
@@ -413,5 +432,5 @@
   }
 
   window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, escucharDoc, leer, leerDoc, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
-    uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, crearCuentaTemporal, claveTemporalNueva, marcarIngreso, cambiarClaveInicial, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
+    uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, crearCuentaTemporal, claveTemporalNueva, marcarIngreso, cambiarClaveInicial, aceptarPrivacidad, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
 })();
