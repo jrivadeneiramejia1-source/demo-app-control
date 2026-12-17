@@ -14,6 +14,9 @@ window.FIREBASE_CONFIG = {
    y además la Jefe las apaga en Firebase (Personas y permisos > Seguridad), que es lo que las reglas hacen cumplir. */
 window.PERSONAS_PRUEBA = true;
 
+// Apagado en la demo para no interrumpir la presentación ni las pruebas. En la app real va prendido.
+window.AVISO_PRIVACIDAD = false;
+
 // Muestra el ingreso con Google. En la app real, pon false.
 window.ENTRAR_CON_GOOGLE = true;
 

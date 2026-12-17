@@ -12,7 +12,8 @@ const CORREOS = {
   logistica: 'logistica.elkin.bruno@example.com', profesional: 'profesional.margaret.pulido@example.com', administrativo: 'administrativo.paola.martinez@example.com',
   colaborador: 'colaborador.yuliana.murcia@example.com', financiero: 'financiero.adriana.patino@example.com', consulta: 'consulta.revisor.fiscal@example.com'
 };
-const env = await initializeTestEnvironment({ projectId: 'demo-reglas', firestore: { rules: readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8') } });
+const reglasDemo = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+const env = await initializeTestEnvironment({ projectId: 'demo-reglas', firestore: { rules: reglasDemo } });
 let ok = 0; const fallas = [];
 async function prueba(nombre, fn) {
   try { await fn(); ok++; console.log('  ok  ', nombre); }
@@ -2976,6 +2977,69 @@ await prueba('F4 · el robot NO crea compras ni toca usuarios ni ajustes; alerta
   }
 });
 
+console.log('Aviso de privacidad apagado');
+await limpiar();
+await sembrar(db => setDoc(doc(db, 'articulos', 'aviso'), { nombre: 'Guantes', cantidad: 3 }));
+await prueba('aviso apagado: la cuenta propia sin aceptación sigue leyendo artículos', async () => {
+  const db = await cuenta('avisoDemo', 'asistente');
+  await assertSucceeds(getDoc(doc(db, 'articulos', 'aviso')));
+});
 await env.cleanup();
+
+console.log('Aviso de privacidad activo');
+const reglasAviso = reglasDemo.replace('function avisoPrivacidadActivo() { return false; }', 'function avisoPrivacidadActivo() { return true; }');
+if (reglasAviso === reglasDemo) throw new Error('No se pudo activar el aviso de privacidad para las pruebas');
+const envAviso = await initializeTestEnvironment({ projectId: 'demo-reglas', firestore: { rules: reglasAviso } });
+const dbAviso = (uid, email = correoCuenta(uid)) => envAviso.authenticatedContext(uid, {
+  email, email_verified: true, firebase: { sign_in_provider: 'password' }
+}).firestore();
+const aceptacion = (version = 1, aceptoEn = serverTimestamp()) => ({ version, aceptoEn });
+const perfilAviso = (db, uid = 'avisoDueno') => doc(db, 'usuarios', uid);
+const guardarAviso = (db, privacidad = aceptacion()) => updateDoc(perfilAviso(db), { privacidad });
+const datosAviso = db => [
+  getDoc(doc(db, 'articulos', 'aviso')),
+  getDoc(doc(db, 'equipos', 'aviso')),
+  getDocs(collection(db, 'compras'))
+];
+try {
+  await envAviso.clearFirestore();
+  await envAviso.withSecurityRulesDisabled(async c => {
+    const db = c.firestore();
+    const perfil = (uid, rol, extra) => ({ nombre: 'Persona de prueba local', correo: correoCuenta(uid), rol, activo: true, ...extra });
+    await Promise.all([
+      setDoc(doc(db, 'articulos', 'aviso'), { nombre: 'Guantes', cantidad: 3 }),
+      setDoc(doc(db, 'equipos', 'aviso'), { serial: 'ABC' }),
+      setDoc(perfilAviso(db), perfil('avisoDueno', 'asistente', { permisos: { equipos: 'ver' } })),
+      setDoc(perfilAviso(db, 'avisoAdmin'), perfil('avisoAdmin', 'admin', { privacidad: aceptacion() })),
+      setDoc(perfilAviso(db, 'avisoAjeno'), perfil('avisoAjeno', 'asistente', { privacidad: aceptacion() }))
+    ]);
+  });
+  const dueno = dbAviso('avisoDueno');
+  await prueba('aviso activo: sin aceptación no lee artículos, equipos ni compras', () => Promise.all(datosAviso(dueno).map(assertFails)));
+  await prueba('aviso activo: sin aceptación no escribe datos de trabajo', () => assertFails(crearArticulo(dueno, 'sin-aviso', { nombre: 'Guantes', cantidad: 0, bodega: 'Riohacha' })));
+  await prueba('aviso activo: sin aceptación aún lee su propio perfil', () => assertSucceeds(getDoc(perfilAviso(dueno))));
+  await prueba('aviso activo: deniega una fecha de aceptación inventada', () => assertFails(guardarAviso(dueno, aceptacion(1, Timestamp.fromMillis(1)))));
+  for (const version of [0, -1, 1.5, 99999, '1']) {
+    await prueba(`aviso activo: deniega la versión ${JSON.stringify(version)}`, () => assertFails(guardarAviso(dueno, aceptacion(version))));
+  }
+  await prueba('aviso activo: deniega una clave extra en la aceptación', () => assertFails(guardarAviso(dueno, { ...aceptacion(), extra: true })));
+  await prueba('aviso activo: no permite cambiar el rol a la vez que se acepta', () => assertFails(updateDoc(perfilAviso(dueno), { privacidad: aceptacion(), rol: 'gerente' })));
+  await prueba('aviso activo: ni el Administrador puede aceptar por otra cuenta', () => assertFails(guardarAviso(dbAviso('avisoAdmin'))));
+  await prueba('aviso activo: otra persona no puede aceptar por el dueño', () => assertFails(guardarAviso(dbAviso('avisoAjeno'))));
+  await prueba('aviso activo: tras aceptar con la hora del servidor puede leer los datos', async () => {
+    await assertSucceeds(guardarAviso(dueno));
+    await Promise.all(datosAviso(dueno).map(assertSucceeds));
+  });
+  await prueba('aviso activo: puede subir de versión y se deniega volver de 2 a 1', async () => {
+    await assertSucceeds(guardarAviso(dueno, aceptacion(2)));
+    await assertFails(guardarAviso(dueno, aceptacion(1)));
+  });
+  await prueba('aviso activo: las personas de prueba leen como siempre y no necesitan aceptar', async () => {
+    await assertSucceeds(getDoc(doc(dbAviso('uid-asistente', CORREOS.asistente), 'articulos', 'aviso')));
+    await assertSucceeds(getDoc(doc(dbAviso('uid-equipos', CORREOS.equipos), 'equipos', 'aviso')));
+  });
+} finally {
+  await envAviso.cleanup();
+}
 console.log(`\n${ok} pruebas bien, ${fallas.length} con falla.`);
 if (fallas.length) { console.log('Fallaron:\n - ' + fallas.join('\n - ')); process.exit(1); }

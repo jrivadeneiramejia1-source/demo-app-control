@@ -938,6 +938,12 @@ Estas mejoras no cambian cómo se entra ni la seguridad (siguen las personas de 
 - Tocar una notificación con la app ya abierta **abre ese módulo**; cada aviso lleva su propia etiqueta (no se pisan); si cambia la llave VAPID, el teléfono se vuelve a suscribir solo.
 - Buzón (`Codigo.gs`): ya no daña fechas con hora, no corta los correos reenviados, reintenta si el token vence y no bloquea un hilo por un fallo.
 
+## Aviso de privacidad y autorización (Ley 1581)
+
+Con el aviso activo, las cuentas propias leen el texto al entrar y marcan la casilla para autorizar el uso de sus datos. La app guarda la versión aceptada y la hora del servidor. Si la persona elige «No acepto, salir», se cierra su sesión. Las personas de prueba siguen entrando como siempre.
+
+El texto se cambia en `privacidad.js`. Cada vez que se publique un texto nuevo, se suben juntos `version` en ese archivo y `avisoVersionMin()` en `firestore.rules` para que las cuentas propias vuelvan a aceptar. El aviso está apagado en la demo. Antes de activarlo en la app real, Jurídica debe revisar el borrador y completar el responsable y el correo. [Ley 1581 de 2012](https://www.funcionpublica.gov.co/eva/gestornormativo/norma.php?i=49981)
+
 ## Lista antes de pasar a uso real con datos de la empresa
 Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el ingreso). Hay que hacerlo **justo antes** de usar datos reales:
 1. **Apagar las cuentas de prueba** en las reglas de Firebase y en los Workers (`avisos/worker.js`, `agente/worker.js`): hoy la clave de las personas de prueba es pública a propósito.
@@ -953,7 +959,7 @@ Esto **no se hizo a propósito** en la etapa de pruebas (para no complicar el in
 11. **Pegar también la regla de la hora en las reservas** (`firestore.rules`): las reservas de carro ahora guardan el día con la hora; las viejas, solo el día, siguen valiendo.
 12. **Dominio propio** para la app real: no usar el `*.github.io` de la demo (todas las páginas de la cuenta comparten ese origen y el almacenamiento del navegador).
 13. **Gemini:** el plan gratis no sirve para correos ni listas de pedidos con datos de personas o de la empresa (sus términos permiten usar lo enviado). En la app real `IA_PEDIDOS` va en `false` en `config.js` (queda solo el lector sin IA); para usar Gemini con datos reales hay que pasar a plan de pago o no usar el agente. Necesita el «sí» de Jeiler. Para activar la lectura de pedidos en la demo, vuelve a pegar `agente/worker.js` en **Cloudflare → Workers → `agente-demo`** y verifica que el secreto **`GEMINI_API_KEY`** esté guardado en **Settings → Variables and Secrets (Configuración → Variables y secretos)** (nunca en el código).
-14. **Ley 1581 de 2012 (datos personales):** pendiente. La app todavía no tiene aviso de privacidad ni pide autorización. Se deja para el final y lo debe revisar el área jurídica.
+14. **Ley 1581 de 2012 (datos personales):** la pantalla de aviso y autorización ya existe. Falta que Jurídica revise y complete el borrador para activarlo con el texto aprobado.
 15. **Pegar las reglas nuevas** (`firestore.rules`): esta etapa agrega `plantillasRol` y `auditoriaPermisos` y el campo `plantillaId` en `usuarios`. Sin pegarlas, el panel de plantillas muestra el error de permisos.
 
 ## 18. Quién hace qué (la matriz de roles)

@@ -9,7 +9,7 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**373 pruebas**, todas bien en la corrida del 14 de diciembre de 2026) | Todas pasan. Incluye pruebas de ataque y los pasos más pesados con **cuentas propias** (no solo personas de prueba), para comprobar el límite de 1000 expresiones. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**419 pruebas**, todas bien en la corrida del 17 de diciembre de 2026) | Incluye pruebas de ataque y mediciones del límite de 1000 expresiones con cuentas propias. |
 | La app con navegador | Playwright (`pruebas/prueba.mjs`; 867 bien y 0 mal en la última pasada) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló
@@ -88,8 +88,8 @@ Sale de la investigación de 7 términos (roles dinámicos, requerimientos, cump
 **6. PostgreSQL (decisión, sin código)**
 - No conviene migrar: se perderían el tiempo real, el trabajo sin conexión y las pruebas, y las cifras de la empresa caben en Firestore si se sacan las fotos de los documentos y se lee solo lo que cambió. Si Contabilidad pide reportes que el Excel no da, la opción es una **copia de solo lectura** en PostgreSQL.
 
-**7. Cumplimiento (Ley 1581): pendiente, a propósito**
-- Se deja para el final. Hoy la app no tiene aviso de privacidad ni autorización de datos y las actas guardan cédula y firma. Lo debe revisar el área jurídica.
+**7. Cumplimiento (Ley 1581): revisión jurídica pendiente**
+- La app ya tiene pantalla de aviso y autorización. El texto sigue marcado como borrador hasta que Jurídica lo revise y complete.
 
 ## Quinta revisión: carro asignado, «cada quien ve lo suyo», compras solo de quien las pide, Hay / No hay y funciones
 Cambios de `firestore.rules` (todos con pruebas en `pruebas/reglas.mjs`, 321 en total; las de ataque nuevas **se vieron fallar con las reglas anteriores** y pasan con las nuevas):
@@ -178,6 +178,22 @@ Planes en `.planes/plan-sedes-perfiles-camara.md` y `.planes/plan-informes-reuni
 - **#4 Recepción completa en compras:** una compra de 2 o más líneas solo pasa a `recibido` si trae su lista `recepcion` completa (una entrada por línea).
 - **#9 Cantidades inválidas (sin bucles en reglas):** `cantLinea()` en `inventario.js` acota las cantidades a enteros `1..99.999` (si no, `0`) para evitar negativos o `NaN` en faltantes/totales, y el **Cuadre** (`cuadre.js`) alerta «Pedido con cantidad inválida» en pedidos y compras con enlace al registro.
 - **#10 Cola de correos tolerante a fallos:** en `automatizaciones/n8n/logica.js`, filas que no sean objetos se descartan y un correo mal armado queda en `error` sin detener el envío de los demás.
+
+## Aviso de privacidad (17-dic-2026)
+
+- Con el aviso activo, `esCuenta()` exige la versión mínima para acceder a datos de trabajo. La persona conserva el acceso a su propio perfil para aceptar. Las personas de prueba siguen con sus permisos habituales.
+- Solo la cuenta dueña, activa y con correo confirmado, puede guardar `privacidad`. El mapa guarda únicamente una versión entera vigente que no retrocede y la hora del servidor. El interruptor queda apagado en la demo, tanto en `config.js` como en `firestore.rules`.
+- Las pruebas de ataque vuelven a fallar al retirar en copias temporales las protecciones correspondientes. Se comprobó la lectura y escritura sin aceptar, fecha inventada, las cinco versiones inválidas, bajar de 2 a 1, agregar un campo al mapa, cambiar el rol al aceptar y escribir la aceptación desde otra cuenta, incluso la de Administrador.
+
+**Margen de las 1000 expresiones.** Se midió con cuentas propias y bloques de diez comparaciones. K es el mayor número de bloques que permite la operación. El valor anterior sirve para ambas columnas de partida porque el interruptor aún no existía. Se verificó que las tres operaciones pasan con K = 0 y que K + 1 se niega por el límite de expresiones.
+
+| Operación | K antes (`false` / `true`) | K después (`false`) | K después (`true`) |
+|---|---:|---:|---:|
+| Gerencia autoriza su compra de 5 líneas y 3 cotizaciones | 4 / 4 | 4 | 4 |
+| Bodega pide una compra de 5 líneas y 3 cotizaciones | 4 / 4 | 4 | 3 |
+| Bodega guarda un artículo con su existencia | 10 / 10 | 10 | 10 |
+
+Se mantiene la verificación general en `esCuenta()`. La única caída fue de un bloque, en el pedido de compra de Bodega.
 
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).

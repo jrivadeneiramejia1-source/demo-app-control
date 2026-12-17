@@ -62,8 +62,15 @@ service cloud.firestore {
     }
     function rutaPerfil() { return /databases/$(database)/documents/usuarios/$(request.auth.uid); }
     function perfil() { return get(rutaPerfil()).data; }
+    // Interruptor propio de cada app: demo false, real true. Debe coincidir con AVISO_PRIVACIDAD de config.js.
+    function avisoPrivacidadActivo() { return false; }
+    function avisoVersionMin() { return 1; }
     // Cuenta propia con el correo confirmado, perfil y acceso activo (nunca un correo de prueba @example.com).
-    function esCuenta() { return request.auth != null && !correoDePrueba() && request.auth.token.email_verified == true && exists(rutaPerfil()) && perfil().activo == true; }
+    function esCuenta() {
+      return request.auth != null && !correoDePrueba() && request.auth.token.email_verified == true
+        && exists(rutaPerfil()) && perfil().activo == true
+        && (!avisoPrivacidadActivo() || perfil().get('privacidad', {}).get('version', 0) >= avisoVersionMin());
+    }
     function esDemo() { return esPrueba() || esCuenta(); }
     function rol() { return correoDePrueba() ? request.auth.token.email.split('[.]')[0] : perfil().rol; }
     // Cuenta propia (no persona de prueba) con uno de estos roles.
@@ -1339,14 +1346,22 @@ service cloud.firestore {
         && invCoincide(get(rutaInv(request.auth.token.email)).data)
         && !existsAfter(rutaInv(request.auth.token.email));
     }
-    // Cada persona (cuenta propia activa con correo confirmado) solo puede actualizar su último ingreso o apagar debeCambiarClave tras cambiar su clave temporal.
+    function privacidadOk() {
+      let aviso = nuevo().get('privacidad', null);
+      return aviso is map && aviso.keys().hasOnly(['version', 'aceptoEn'])
+        && aviso.version is int && aviso.version >= avisoVersionMin() && aviso.version <= 1000
+        && aviso.version >= antes().get('privacidad', {}).get('version', 0)
+        && aviso.aceptoEn == request.time;
+    }
+    // La cuenta propia activa y confirmada puede marcar su ingreso, apagar la clave temporal o aceptar el aviso vigente.
     function actualizaPropioPerfil(uid) {
       let k = nuevo().diff(antes()).affectedKeys();
       return request.auth != null && request.auth.uid == uid && !correoDePrueba()
         && request.auth.token.email_verified == true && antes().activo == true
-        && k.hasOnly(['ultimoIngreso', 'debeCambiarClave'])
+        && k.hasOnly(['ultimoIngreso', 'debeCambiarClave', 'privacidad'])
         && (!k.hasAny(['ultimoIngreso']) || (esFechaOHora(nuevo().get('ultimoIngreso', '')) && nuevo().ultimoIngreso.size() <= 40))
-        && (!k.hasAny(['debeCambiarClave']) || (antes().get('debeCambiarClave', false) == true && nuevo().get('debeCambiarClave', null) == false));
+        && (!k.hasAny(['debeCambiarClave']) || (antes().get('debeCambiarClave', false) == true && nuevo().get('debeCambiarClave', null) == false))
+        && (!k.hasAny(['privacidad']) || (avisoPrivacidadActivo() && privacidadOk()));
     }
     match /usuarios/{uid} {
       // Cada quien lee el suyo; solo el Administrador con cuenta propia ve a todos (panel «Personas y permisos»).

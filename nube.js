@@ -96,9 +96,9 @@
       }
       const p = !d ? { sinPerfil: true, correo: u.email, sinInvitacion: true }
         : d.activo !== true ? { sinAcceso: true, correo: u.email, nombre: d.nombre }
-        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, sede: d.sede, extras: d.extras, permisos: d.permisos, funciones: d.funciones, debeCambiarClave: d.debeCambiarClave === true }) || { sinPerfil: true, correo: u.email });
+        : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, sede: d.sede, extras: d.extras, permisos: d.permisos, funciones: d.funciones, debeCambiarClave: d.debeCambiarClave === true, privacidad: d.privacidad }) || { sinPerfil: true, correo: u.email });
       if (p.real && ingresoMarcado !== u.uid) { ingresoMarcado = u.uid; marcarIngreso(); }
-      const firma = JSON.stringify([p.rol, p.nombre, p.sede || '', !!p.sinPerfil, !!p.sinAcceso, !!p.debeCambiarClave, p.extras || [], p.ajustes || {}, p.funciones || {}]);
+      const firma = JSON.stringify([p.rol, p.nombre, p.sede || '', !!p.sinPerfil, !!p.sinAcceso, !!p.debeCambiarClave, p.extras || [], p.ajustes || {}, p.funciones || {}, window.AVISO_PRIVACIDAD === true ? p.privacidad?.version : null]);
       if (firma !== ultimo) { ultimo = firma; alCambiarSesion(p); }
     }, e => alCambiarSesion({ sinPerfil: true, correo: u.email, error: e && e.code === 'permission-denied' ? '' : explicar(e) }));
   }
@@ -370,6 +370,11 @@
   const incremento = n => FS.increment(n);
   /** La hora del servidor de Firebase (no se puede inventar desde el teléfono). */
   const ahoraServidor = () => FS.serverTimestamp();
+  async function aceptarPrivacidad(version) {
+    const u = auth && auth.currentUser;
+    if (!u) throw { code: 'sin-sdk' };
+    await FS.updateDoc(FS.doc(db, 'usuarios', u.uid), { privacidad: { version, aceptoEn: ahoraServidor() } });
+  }
   /** Varias escrituras que se guardan todas juntas o ninguna. ops: [['set'|'mezclar'|'update'|'borrar', col, id, datos]]. */
   async function lote(ops) {
     const b = FS.writeBatch(db);
@@ -414,5 +419,5 @@
   }
 
   window.nube = Object.freeze({ configLista, explicar, iniciar, entrar, salir, escuchar, escucharDoc, leer, leerDoc, guardar, mezclar, borrar, sembrar, idNuevo, incremento, lote, loteSeguro, COLECCIONES,
-    uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, crearCuentaTemporal, claveTemporalNueva, marcarIngreso, cambiarClaveInicial, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
+    uid, correo, ahoraServidor, token, entrarCuenta, crearCuenta, crearCuentaTemporal, claveTemporalNueva, marcarIngreso, cambiarClaveInicial, aceptarPrivacidad, usarCodigo, codigoNuevo, limpiarCodigo, entrarGoogle, reenviarConfirmacion, yaConfirme, invitar, recuperarClave });
 })();
