@@ -9,7 +9,7 @@ Revisión hecha el 20 de noviembre de 2026 sobre la rama `desarrollo`. Todo con 
 | Claves olvidadas en archivos | detect-secrets | 13 avisos, todos falsos: la clave web de Firebase (`config.js`, pública por diseño), textos de error y claves de prueba inventadas. |
 | Claves en todo el historial de git | Búsqueda de patrones (llaves privadas, `ghp_`, `sk-`, `AKIA`, etc.) | 0 hallazgos. Gitleaks no se pudo bajar (GitHub lo bloqueó desde el entorno). |
 | Librerías con fallas conocidas | `npm audit` | Antes: 2 moderadas (`eslint`). Ahora: 20 (15 moderadas, 5 altas), **todas en herramientas de prueba** (`firebase`, `firebase-tools` y `@firebase/rules-unit-testing`, para Node). No se publican con la app. Los «arreglos» que propone npm son versiones más viejas, así que se aceptan. |
-| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**419 pruebas**, todas bien en la corrida del 17 de diciembre de 2026) | Incluye pruebas de ataque y mediciones del límite de 1000 expresiones con cuentas propias. |
+| Reglas de Firebase | Emulador de Firestore + `pruebas/reglas.mjs` (**424 pruebas**, 5 nuevas, todas bien en la corrida del 17 de diciembre de 2026) | Incluye pruebas de autorización y mediciones del límite de 1000 expresiones con cuentas propias. |
 | La app con navegador | Playwright (`pruebas/prueba.mjs`; 867 bien y 0 mal en la última pasada) | Todas pasan. Incluye texto con HTML malicioso en compras, artículos y líneas. |
 
 ## Qué se encontró y se arregló
@@ -195,6 +195,32 @@ Planes en `.planes/plan-sedes-perfiles-camara.md` y `.planes/plan-informes-reuni
 
 Se mantiene la verificación general en `esCuenta()`. La única caída fue de un bloque, en el pedido de compra de Bodega.
 
+## Revisión T5a (17-dic-2026)
+
+- **#1 Compras largas.** La hoja de autorización muestra el total declarado junto a la suma de las líneas. Una diferencia desactiva **Autorizar** y aparece en **Cuadre** si hay más de cinco líneas. Cuadre compara en pesos enteros. Firestore exige que, en una lista larga, el total cubra por separado cada una de las primeras cinco líneas. La suma completa y el valor máximo de todas las líneas requieren un servidor de confianza. Pendiente según la decisión de n8n/NAS o plan de pago.
+- **#2 Pagos.** Al registrar la compra, si el valor aproximado estaba dentro del monto vigente de la Coordinadora, el pago también debe estar dentro de ese monto. Se conserva el tope de 1,5 veces y la confirmación del proyecto cuando aplica. El formulario bloquea el guardado y muestra cómo pedir una nueva autorización.
+- **#5 Correos.** `getAfter` lee la operación como queda al final del lote, con hasta una lectura adicional. La colección, el estado, el monto y el proyecto guardado deben corresponder al aviso. Los pedidos usan la colección `solicitudes` y total cero. Las compras usan `valorAprox`, que coincide con `totalConfirmado` al confirmar una cotización. Los demás campos del mensaje quedan pendientes de verificar en el robot.
+- **#6 Clave temporal.** `esCuenta()` bloquea el acceso a datos de trabajo mientras esté marcada la clave temporal. La cuenta conserva acceso a su propio perfil. La pantalla de cambio de clave se abre antes de suscribirse a los datos de trabajo. Firestore comprueba la marca del perfil. Verificar que la clave cambió en Firebase Auth requiere un servidor de confianza.
+
+Las pruebas locales verifican el rechazo de un total inferior al de una de las primeras cinco líneas, de un pago fuera de su tope, de los correos con operación ausente o datos incompatibles y de la lectura de datos con clave temporal pendiente. Pasaron los lotes de los siete tipos de correo y la entrega con tres salidas de Bodega o dos de Jefatura más el correo. Se probó con las reglas nuevas activas.
+
+En Chrome pasaron las 23 comprobaciones de F4 y las 38 de roles y clave temporal. En F3 pasaron 36 comprobaciones. La de velocidad de 100 líneas superó los 300 ms con el código anterior (579 ms) y con el actual (366 ms en la corrida sin el emulador).
+
+**Margen de las 1000 expresiones.** K es la cantidad máxima de bloques de diez comparaciones que admitió cada operación con cuenta propia. Todos los casos pasaron con K = 0 y se rechazaron en K + 1 por el límite. Se midió con el aviso de privacidad apagado y encendido.
+
+| Operación | Apagado (antes → después) | Encendido (antes → después) |
+|---|---:|---:|
+| Gerencia crea una compra autorizada de 5 líneas y 3 cotizaciones | 4 → 4 | 4 → 3 |
+| Bodega pide una compra de 5 líneas y 3 cotizaciones, con correo | 4 → 3 | 3 → 3 |
+| Bodega pide una compra de 6 líneas y 3 cotizaciones, con correo | 8 → 7 | 8 → 6 |
+| Bodega guarda un artículo con su existencia | 10 → 10 | 10 → 9 |
+| Bodega registra la recepción de una compra de 6 líneas | 10 → 10 | 10 → 10 |
+| Compras registra un pago de 7 millones sobre 6 autorizados | 9 → 8 | 9 → 8 |
+| Creación del correo por autorizar en el lote de compra | 9 → 7 | 9 → 6 |
+| Creación del correo sin entrega en el lote de pedido | 9 → 6 | 9 → 6 |
+
+La comprobación de la clave sigue en `esCuenta()`. Agregar solo esa condición a la versión anterior mantuvo K = 9 para los dos correos con el aviso apagado. Con el aviso encendido, bajó de 9 a 8 para los correos y de 8 a 7 para la compra de Bodega de seis líneas. Los lotes siguen admitiendo la verificación completa del correo.
+
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).
 
@@ -207,7 +233,7 @@ El botón «Continuar con Google» se prende o apaga con `window.ENTRAR_CON_GOOG
 - **La cámara con sello** no se probó en teléfonos reales (Android y iPhone), ni el GPS en la calle, ni dentro de WhatsApp o sin señal.
 - **Las reglas con el Firebase real:** se probaron en el emulador, no en el proyecto publicado. Hay que pegarlas y entrar una vez con cada nivel.
 - **Entrar con Google y los correos de confirmar clave** se probaron con un Firebase falso. Con el real hay que activar Google, autorizar el dominio de la app y probar una vez con un correo de verdad.
-- **Total de una compra (arreglado):** las reglas ahora suman el valor de cada línea (hasta 5) y exigen que el total (`valorAprox`) no sea menor, que sea un número y que no sea negativo. Una compra «sin autorizar» nace sin revisar.
+- **Total de una compra:** las reglas comprueban la suma de las listas de hasta cinco líneas. Para las listas largas, véase la revisión T5a. Una compra «sin autorizar» nace sin revisar.
 - **Avisos de la campana (`avisos`)**: todos los que entran a la app siguen pudiendo **leer** los avisos de todos (cada pantalla muestra solo los suyos); ya no se pueden crear a nombre de otra persona. No llevan montos sensibles más allá de lo que dice la compra. Pendiente cerrarlo por destinatario.
 - **El Worker de avisos nuevo no se probó con Cloudflare real:** se probó con un KV, un Firestore y un servicio de notificaciones falsos. Hay que enlazar el KV `AVISOS` en Cloudflare, volver a pegar el Worker (ver README) y volver a activar los avisos en cada teléfono. El límite por cuenta del Worker es aproximado (vive en la memoria de cada copia).
 - **Los extras de las personas de prueba** (Ángel con «actas», Solanyi «encargada») siguen fijos en las reglas por su correo.

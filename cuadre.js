@@ -485,6 +485,28 @@
       const enAlcanceC = !bodsC.length ? enBod('') : bodsC.some(enBod);
       if (enAlcanceC) {
         comprasRevisadas++;
+        // Compras largas: los valores de compra se guardan en pesos enteros.
+        if (Array.isArray(c.lineas) && c.lineas.length > 5) {
+          const total = c.lineas.reduce((suma, linea) => suma + numEstricto(linea?.valor), 0);
+          const declarado = numEstricto(c.valorAprox);
+          if (!Number.isFinite(total) || !Number.isFinite(declarado) || Math.round(total) !== Math.round(declarado)) {
+            const sede = bodsC[0] || '';
+            problemas.push({
+              modulo: 'inventario',
+              tipo: 'inv-compra-total',
+              tipoTitulo: 'El total no coincide con la suma de las líneas',
+              gravedad: 'alta',
+              titulo: `${c.que || c.id}${sede ? ' · ' + sede : ''}`,
+              detalle: Number.isFinite(total) && Number.isFinite(declarado)
+                ? `Total declarado: $${fmtNum(declarado)}. Suma de las líneas: $${fmtNum(total)}.`
+                : 'Hay valores inválidos. Revisa el total declarado y las líneas de la compra.',
+              id: c.id || '',
+              sede,
+              fecha: diaCol(c.fechaPedido || c.fechaCompra),
+              abrir: c.id ? { tipo: 'compra', id: c.id } : null
+            });
+          }
+        }
         // Regla 7a: compra con cantidad inválida (entero fuera de 1..99.999)
         const malasC = [];
         if (Array.isArray(c.lineas) && c.lineas.length) {

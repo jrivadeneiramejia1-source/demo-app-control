@@ -234,8 +234,12 @@ try {
   const autorizar = () => p.locator('.card').filter({ hasText: nombres[2] + ' y 59 más' }).locator('[data-accion="autorizar"]').first().click();
   await p.evaluate(async id => window.nube.lote([['mezclar', 'compras', id, { valorAprox: 60001 }]]), compraId);
   await autorizar();
-  log('Marca en rojo el total incorrecto y bloquea la autorización', await p.locator('#acCampos [role="alert"]').isVisible());
-  await p.click('#acPrimario');
+  const avisoTotal = p.locator('#acCampos [role="alert"]');
+  const totales = await p.locator('#acCampos tfoot').innerText();
+  log('Muestra el total declarado y la suma de las líneas', /Total declarado/.test(totales) && /Suma de las líneas/.test(totales));
+  log('Marca en rojo el total incorrecto y bloquea la autorización',
+    await avisoTotal.isVisible() && /El total no coincide con la suma de las líneas/.test(await avisoTotal.innerText()) &&
+    await p.locator('#acPrimario').isDisabled());
   log('La compra sigue pedida con total incorrecto', (await datos()).compras[compraId].estado === 'pedido');
   await p.click('#acCerrar');
   await p.evaluate(async id => window.nube.lote([['mezclar', 'compras', id, { valorAprox: 60000 }]]), compraId);

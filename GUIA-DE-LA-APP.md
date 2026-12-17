@@ -416,7 +416,7 @@ Pedido → Se autoriza → Compras registra → Bodega recibe
 
 **La Jefe no autoriza compras.** El **Gerente general puede decidir cualquier compra** sin esperar al Coordinador de compras; en las de un proyecto con coordinador, solo **después** de que el coordinador confirma la cotización (ese paso nadie se lo salta).
 
-Quien autoriza ve la **tabla completa**: cada artículo con su precio, el total, a quién se compra, para qué, las cotizaciones (fotos), lo que hay en bodega y **el último precio pagado** (y avisa si ahora piden más).
+Quien autoriza ve cada artículo con su precio, el **total declarado** y la **suma de las líneas**, además del proveedor, el motivo, las cotizaciones, las existencias y el último precio pagado. Si las cifras difieren, aparece en rojo «El total no coincide con la suma de las líneas» y el botón **Autorizar** se desactiva. En compras de más de cinco líneas, **Cuadre** también marca la diferencia y permite abrir la compra.
 Puede **autorizar** o **rechazar** (con un motivo que ve quien pidió).
 **Nadie autoriza ni rechaza su propio pedido.** La confirmación del coordinador valida la cotización antes de autorizar.
 Quien decide deja su **correo** en la compra (para que nadie se haga pasar por otro).
@@ -424,6 +424,7 @@ Quien decide deja su **correo** en la compra (para que nadie se haga pasar por o
 **Paso 4. Comprar.**
 - Quién: **Compras** (y Bodega si tiene el permiso extra «También hace y recibe compras»; y la Jefe).
 - Cómo: sobre la compra autorizada, **«Registrar compra»**: proveedor, **valor pagado** y **foto de la factura** (con la cámara de la app, o «Escoger de la galería», que queda marcada «No se tomó en la app»).
+- Si el valor autorizado estaba dentro del monto de la Coordinadora y el pago lo supera, **Guardar compra** se desactiva. La pantalla dice «El pago pasa de lo que puede autorizar la Coordinadora. Pide una nueva autorización al Gerente general.»
 - Si el precio supera en más del **10 %** el total confirmado por el proyecto, abre el detalle y toca **Recotizar** antes de registrar la compra. Cuando se registra un pago superior en más del **10 %** al valor autorizado, se anota en el historial y se avisa al Coordinador de compras y al Gerente general si participó.
 
 **Compra sin autorización:** si Compras compró algo sin pedir permiso, se registra como «**Sin autorizar**» y la Coordinadora o el Gerente general la **marcan como revisada** (con una nota).
@@ -443,7 +444,7 @@ Quien decide deja su **correo** en la compra (para que nadie se haga pasar por o
 
 **Pedir compra de todo lo bajo.** En **Qué hay que hacer**, cuando hay **dos o más** artículos agotados o bajos del mínimo sin compra en curso, sale el botón **«Pedir compra de todo lo bajo (N)»**: abre **una sola compra** con esos artículos ya puestos (el agotado primero, con la cantidad que falta para llegar al máximo y su valor). Una compra lleva hasta 100 artículos. Si hay más de 100, empieza por los más urgentes y luego pide los demás. Se revisa y se envía como cualquier compra.
 
-- Si el total guardado difiere de la suma de las líneas, la app lo muestra en rojo e impide confirmar o autorizar. Firestore comprueba la cabecera y el límite de 100, pero sus reglas no pueden sumar 100 líneas. Una compra de más de cinco líneas vuelve al proyecto si se recotiza con cambios en los artículos o sus valores. Además, una compra de 2 o más artículos solo pasa a **Recibido** cuando trae la lista de recepción completa (una anotación por línea), y las cantidades fuera de rango (deben ser enteros entre 1 y 99.999) se ignoran al calcular totales y salen marcadas en el **Cuadre** («Pedido con cantidad inválida»).
+- Una compra de más de cinco líneas vuelve al proyecto si se recotiza con cambios en los artículos o sus valores. Una compra de 2 o más artículos solo pasa a **Recibido** cuando trae una anotación de recepción por línea. Las cantidades que no sean enteros de 1 a 99.999 se ignoran al calcular totales y **Cuadre** las marca («Pedido con cantidad inválida»).
 
 ### 8.3 Pedidos de material (cosas de la bodega)
 
