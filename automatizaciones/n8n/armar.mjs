@@ -7,14 +7,19 @@ import { fileURLToPath } from 'node:url';
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.resolve(DIR, '..', '..');
 
-const URL_APP_DEFECTO = 'https://jrivadeneiramejia1-source.github.io/demo-app-control/';
-const PROYECTO_DEFECTO = 'fir-app-control-d8494';
+// El proyecto, la clave pública y la dirección salen de config.js de ESTA copia (demo o real), con o sin comillas en las llaves.
+const CONFIG_TXT = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
+const deConfig = campo => { const m = new RegExp(`["']?${campo}["']?\\s*:\\s*["']([^"']+)["']`).exec(CONFIG_TXT); return m ? m[1] : ''; };
+const PROYECTO_DEFECTO = deConfig('projectId') || 'fir-app-control-d8494';
+// La demo vive en GitHub Pages; cualquier otro proyecto, en su Firebase Hosting.
+const URL_APP_DEFECTO = PROYECTO_DEFECTO === 'fir-app-control-d8494'
+  ? 'https://jrivadeneiramejia1-source.github.io/demo-app-control/'
+  : `https://${PROYECTO_DEFECTO}.web.app/`;
 
 function leerApiKeyPublica() {
-  const txt = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
-  const m = /apiKey\s*:\s*["']([^"']+)["']/.exec(txt);
-  if (!m) throw new Error('No se encontró apiKey pública en config.js');
-  return m[1];
+  const k = deConfig('apiKey');
+  if (!k) throw new Error('No se encontró apiKey pública en config.js');
+  return k;
 }
 
 function leerLogicaEmbebible() {

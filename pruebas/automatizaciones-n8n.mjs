@@ -17,7 +17,7 @@ const log = (t, bien, extra) => {
 
 const API_KEY_PUBLICA = (() => {
   const txt = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
-  const m = /apiKey\s*:\s*["']([^"']+)["']/.exec(txt);
+  const m = /["']?apiKey["']?\s*:\s*["']([^"']+)["']/.exec(txt);   // con o sin comillas en la llave (la real usa "apiKey")
   return m ? m[1] : '';
 })();
 
