@@ -340,7 +340,18 @@
     e.stopPropagation(); d.open = false;
     const s = d.querySelector('summary'); if (s) s.focus();
   }, true);
+  const PREFIJOS_BORRADORES = ['["inv.borrador",', '["inv.borrador.ultimo",', 'conteo.', 'equipos.verificacion'];
+  function limpiarBorradores() {
+    try {
+      for (let i = localStorage.length - 1; i >= 0; i--) {
+        const clave = localStorage.key(i);
+        if (clave && PREFIJOS_BORRADORES.some(prefijo => clave.startsWith(prefijo))) localStorage.removeItem(clave);
+      }
+    } catch { /* almacenamiento no disponible */ }
+  }
+
   window.UI = Object.freeze({
+    limpiarBorradores,
     googleActivo,
     filtroDesp, selectDesp, contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto, tema: leerTema, cambiarTema,
     /** Una cifra del tablero. Con filtro, es un botón que filtra la lista al tocarlo. */

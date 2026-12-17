@@ -461,6 +461,7 @@
     cerrarHoja('shPersona');
     // Otra persona, cierre de sesión, acceso pausado o cambio de permisos: se cierran las hojas y se borran los datos restringidos en memoria.
     const quien = p ? String(p.correo || '').toLowerCase() : '';
+    if (S.quien && quien !== S.quien) UI.limpiarBorradores();
     const faltaClave = debeCambiarClave(p);
     const faltaPrivacidad = debeAceptarPrivacidad(p);
     const bloqueada = !p || !!(p.sinPerfil || p.sinAcceso || p.sinConfirmar || faltaClave || faltaPrivacidad);
@@ -1271,6 +1272,7 @@
 
   async function salirConLimpieza() {
     cerrarHoja('shPersona');
+    UI.limpiarBorradores();
     if (window.Push) { try { await Push.desactivar(); } catch (e) {} }
     await nube.salir();
   }

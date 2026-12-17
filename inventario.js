@@ -2145,18 +2145,31 @@
   }
 
   const avisoBorrador = '<div id="f3Borrador" class="aviso warn f3-barra" hidden><button type="button" class="btn small" id="f3Seguir"></button><button type="button" class="btn small ghost" id="f3Cero">Empezar de cero</button></div>';
+  const VIGENCIA_BORRADOR_PEDIDO = 7 * 864e5;
   function conectarBorrador(tipo, leer, restaurar, limpiar, destino) {
     const caja = $('f3Borrador'), usuario = window.nube.correo();
     const clave = () => JSON.stringify(['inv.borrador', usuario, destino(), tipo]);
     const ultimo = JSON.stringify(['inv.borrador.ultimo', usuario, tipo]);
-    const obtener = k => { try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } };
     const borrar = k => { try { localStorage.removeItem(k); } catch { /* almacenamiento privado */ } };
+    const obtener = k => {
+      try {
+        const raw = localStorage.getItem(k);
+        if (raw === null) return null;
+        const borrador = JSON.parse(raw);
+        const fecha = Date.parse(borrador?.fecha);
+        if (Number.isFinite(fecha) && Date.now() - fecha < VIGENCIA_BORRADOR_PEDIDO) return borrador;
+      } catch { /* almacenamiento privado o borrador dañado */ }
+      borrar(k);
+      return null;
+    };
     const proyecto = $('acProy');
     if (proyecto && !destino()) {
       try {
         const anterior = localStorage.getItem(ultimo);
-        if (anterior && [...proyecto.options].some(o => o.value === anterior && !o.disabled)
-          && obtener(JSON.stringify(['inv.borrador', usuario, anterior, tipo]))) proyecto.value = anterior;
+        if (anterior) {
+          if (!obtener(JSON.stringify(['inv.borrador', usuario, anterior, tipo]))) borrar(ultimo);
+          else if ([...proyecto.options].some(o => o.value === anterior && !o.disabled)) proyecto.value = anterior;
+        }
       } catch { /* almacenamiento privado */ }
     }
     let k = clave(), pendiente, edito = false, id = window.nube.uid() + '_' + window.nube.idNuevo(tipo);
