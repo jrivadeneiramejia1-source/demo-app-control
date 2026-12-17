@@ -1226,7 +1226,7 @@
   function abrirGente() {
     if (!gestionaCuentas(S.persona)) return;
     cerrarHoja('shPersona');
-    UI.cargarScript('gente.js?v=21').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
+    UI.cargarScript('gente.js?v=22').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
   }
 
   /* ---------- eventos ---------- */
@@ -1296,13 +1296,19 @@
     $('cuSalir').onclick = salirConLimpieza;
     if ($('claveForm')) $('claveForm').addEventListener('submit', e => { e.preventDefault(); guardarClaveInicial(); });
     if ($('clSalir')) $('clSalir').onclick = salirConLimpieza;
-    $('ctGoogle').onclick = async () => {
-      if (S.entrando) return;
-      S.entrando = true; $('ctErr').hidden = true; $('ctGoogle').disabled = true;
-      try { await nube.entrarGoogle(); }
-      catch (e) { $('ctErr').textContent = nube.explicar(e); $('ctErr').hidden = false; }
-      finally { S.entrando = false; $('ctGoogle').disabled = false; }
-    };
+    const google = $('ctGoogle'), separador = document.querySelector('#ctPanel .ct-sep');
+    const conGoogle = UI.googleActivo();
+    if (separador) separador.hidden = !conGoogle;
+    if (google) {
+      google.hidden = !conGoogle;
+      if (conGoogle) google.onclick = async () => {
+        if (S.entrando) return;
+        S.entrando = true; $('ctErr').hidden = true; google.disabled = true;
+        try { await nube.entrarGoogle(); }
+        catch (e) { $('ctErr').textContent = nube.explicar(e); $('ctErr').hidden = false; }
+        finally { S.entrando = false; google.disabled = false; }
+      };
+    }
     $('ctOlvide').onclick = async () => {
       const correo = $('ctCorreo').value.trim(), err = $('ctErr');
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(correo)) { err.textContent = 'Escribe tu correo arriba y toca otra vez «Olvidé mi clave».'; err.hidden = false; $('ctCorreo').focus(); return; }

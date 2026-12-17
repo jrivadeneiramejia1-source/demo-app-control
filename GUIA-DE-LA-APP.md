@@ -84,6 +84,8 @@ Además hay una pestaña **Inicio** con un resumen de lo que le toca a cada pers
 
 ## 3. Cómo se entra a la app
 
+El botón «Continuar con Google» se prende o apaga con `window.ENTRAR_CON_GOOGLE` en `config.js` (demo: prendido; app real: apagado). Donde esta guía dice «o con Google», solo aplica si está prendido.
+
 Al abrir la app sale la **pantalla de entrada**. Tiene estas partes:
 
 1. **Las personas de prueba** (lista agrupada por unidad, con un buscador). Se toca un nombre y se entra. Sirve para ver cómo se ve cada rol. Si `PERSONAS_PRUEBA` está en `false` en `config.js`, esta lista no aparece.

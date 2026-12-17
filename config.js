@@ -14,6 +14,9 @@ window.FIREBASE_CONFIG = {
    y además la Jefe las apaga en Firebase (Personas y permisos > Seguridad), que es lo que las reglas hacen cumplir. */
 window.PERSONAS_PRUEBA = true;
 
+// Muestra el ingreso con Google. En la app real, pon false.
+window.ENTRAR_CON_GOOGLE = true;
+
 /* Avisos al teléfono (Web Push, gratis) con el Worker "avisos-demo" de Cloudflare.
      url:   la dirección del Worker avisos-demo.
      vapid: la llave PÚBLICA de generar-llaves.html (no es secreta; la privada está solo en Cloudflare como VAPID_D). */

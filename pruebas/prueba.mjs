@@ -40,11 +40,13 @@ async function escogerCons(page, cont, k, valor) {
   await page.click(`${cont} [data-cons-sugs="${k}"] [data-cons-sug][data-id="${valor}"]`);
   await page.waitForFunction(([c, kk, v]) => document.querySelector(`${c} [data-cons-combo="${kk}"]`)?.dataset.valor === v, [cont, k, valor]);
 }
-async function telefono({ conConfig = true, ancho = 412, oscuro = false, zona } = {}) {
+async function telefono({ conConfig = true, conGoogle, ancho = 412, oscuro = false, zona } = {}) {
   const ctx = await b.newContext({ viewport: { width: ancho, height: 860 }, colorScheme: oscuro ? 'dark' : 'light', locale: 'es-CO', ...(zona ? { timezoneId: zona } : {}) });
   const errores = [];
   // Siempre se reemplaza config.js: con datos de prueba, o con el texto de ejemplo para probar la pantalla "Falta conectar Firebase".
-  await ctx.route(/\/config\.js/, r => r.fulfill({ body: conConfig ? CONFIG : SIN_CONFIG, contentType: 'text/javascript' }));
+  const config = conConfig ? CONFIG : SIN_CONFIG;
+  const ajusteGoogle = conGoogle === undefined ? '' : `\nwindow.ENTRAR_CON_GOOGLE = ${conGoogle};`;
+  await ctx.route(/\/config\.js/, r => r.fulfill({ body: config + ajusteGoogle, contentType: 'text/javascript' }));
   await ctx.route(/gstatic\.com\/firebasejs\//, r => {
     const n = r.request().url().split('/').pop();
     return r.fulfill({ body: fs.readFileSync(path.join(RAIZ, 'pruebas', n)), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } });
@@ -6664,6 +6666,57 @@ try {
       desbCerrada && desbPanel && desbCrear && eOsc.errores.length === 0,
       JSON.stringify({ desbCerrada, desbPanel, desbCrear, errores: eOsc.errores }));
     await eOsc.ctx.close();
+  }
+
+  console.log('23. Entrada con Google apagado');
+  {
+    const { ctx, page, errores } = await telefono({ conGoogle: false });
+    await page.goto(URL);
+    await page.waitForSelector('#ctForm');
+    const google = page.locator('#ctGoogle'), separador = page.locator('.ct-sep');
+    log('23. En «Entrar» se ocultan Google y el separador y no se conecta el botón',
+      await google.isHidden() && await separador.isHidden() && await google.evaluate(btn => btn.onclick === null));
+
+    await page.click('#ctTabCrear');
+    log('23. En «Crear cuenta» se ocultan Google y el separador',
+      await visible(page, '#ctCodigo') && await google.isHidden() && await separador.isHidden());
+    const errorGoogle = await page.evaluate(() => window.nube.entrarGoogle().then(() => '', e => e.message));
+    log('23. La llamada directa a entrarGoogle se rechaza',
+      errorGoogle === 'El ingreso con Google está apagado en esta app.', errorGoogle);
+
+    const cuenta = { correo: 'admin.sin.google@ejemplo.test', uid: 'admin-sin-google', clave: 'clave-prueba-12345', verificado: true };
+    await page.evaluate(({ correo, uid, clave, verificado }) => {
+      localStorage.setItem('__fb_usuarios', JSON.stringify({ [correo]: { uid, clave, verificado } }));
+      localStorage.setItem('__fb_datos', JSON.stringify({
+        usuarios: { [uid]: { correo, nombre: 'Admin de prueba', rol: 'admin', activo: true } }
+      }));
+    }, cuenta);
+    await page.click('#ctTabEntrar');
+    await page.fill('#ctCorreo', cuenta.correo);
+    await page.fill('#ctClave', cuenta.clave);
+    await page.click('#ctBoton');
+    log('23. Se puede entrar con correo y clave',
+      await hasta(page, correo => !document.getElementById('vInicio').hidden && window.nube.correo() === correo, cuenta.correo));
+
+    await page.click('#btnPersona');
+    await page.click('#btnGente');
+    const ayuda = page.locator('#genteCuerpo .meta').filter({ hasText: 'Cada persona entra con ese correo' });
+    await ayuda.waitFor();
+    const textoAyuda = await ayuda.innerText();
+    log('23. La ayuda para invitar por Excel habla de crear una clave',
+      textoAyuda.includes('creando su clave') && !textoAyuda.includes('Google'), textoAyuda);
+
+    const [descarga] = await Promise.all([page.waitForEvent('download'), page.click('#genteCuerpo [data-g="plantilla"]')]);
+    const ayudaCorreo = await page.evaluate(async base64 => {
+      const X = await window.Inventario.cargarXlsx();
+      const libro = X.read(base64, { type: 'base64' });
+      const filas = X.utils.sheet_to_json(libro.Sheets.Ayuda, { header: 1 });
+      return filas.find(fila => fila[0] === 'Correo')?.[1] || '';
+    }, fs.readFileSync(await descarga.path()).toString('base64'));
+    log('23. La hoja «Ayuda» de la plantilla también indica que se entra con clave',
+      ayudaCorreo.includes('con su clave') && !ayudaCorreo.includes('Google'), ayudaCorreo);
+    log('23. Sin errores de página ni salidas a internet', errores.length === 0, errores.join(' | '));
+    await ctx.close();
   }
 } catch (e) {
   log('la prueba terminó sin excepciones', false, e.stack);

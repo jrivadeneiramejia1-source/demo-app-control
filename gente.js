@@ -200,7 +200,7 @@
         filas: [['Rol', roles.map(r => r.rolTxt).join(', ')], ['Equipos', nivelesDe('equipos').join(', ')], ['Inventario', nivelesDe('inventario').join(', ')], ['Vehículos', nivelesDe('vehiculos').join(', ')],
           ['Reuniones', nivelesDe('reuniones').join(', ')], ['Permisos extra', D.EXTRAS.filter(e => !e.roles.includes('gerente')).map(e => `${e.id}: ${e.txt} (solo para ${e.roles.join(', ')})`).join(' · ')],
           ['Sede (opcional)', 'Si agregas una columna «Sede», escribe Bogotá, Riohacha o Guamal. Si falta, queda en Bogotá.'],
-          ['Estado', 'Lo llena la app (Ya registrada, Invitada, Ejemplo). En las filas nuevas déjalo vacío.'], ['Correo', 'El mismo con el que la persona va a entrar (con Google o con su clave).'],
+          ['Estado', 'Lo llena la app (Ya registrada, Invitada, Ejemplo). En las filas nuevas déjalo vacío.'], ['Correo', `El mismo con el que la persona va a entrar (${UI.googleActivo() ? 'con Google o ' : ''}con su clave).`],
           ['Cargos del organigrama', 'En la columna Rol también puedes escribir el cargo (por ejemplo «Contador» o «Recepcionista»): la app lo traduce al rol.']] };
       const hojaRoles = { nombre: 'Roles', titulo: 'Roles de la app', subtitulo: 'Para qué sirve cada uno.', columnas: [{ t: 'Rol', ancho: 24 }, { t: 'Quién es', ancho: 44 }, { t: 'Inventario', ancho: 40 }],
         filas: roles.map(r => [r.rolTxt, r.cargo, D.PERMISO_TXT[r.permisos.inventario] || '']) };
@@ -240,7 +240,7 @@
       <p class="meta">Crea la cuenta de una persona con clave temporal. Le llega un correo de invitación y, al entrar, la app la obliga a poner su propia clave.</p>
       <div class="row acciones-inv"><button class="btn primary" type="button" data-g="crearcuenta">${window.ico('mas')}Crear cuenta</button></div>
       ${muestra() ? '<div class="card" id="genteSoloReal"><span class="meta"><b>Solo en la app real:</b> invitar con Excel, plantillas de rol, códigos por rol, historial de cambios y apagar las personas de prueba.</span></div>' : `<div class="section-label">Agregar personas con un Excel</div>
-      <p class="meta">Descarga la plantilla, llénala con nombre, correo y rol, y súbela. Cada persona entra con ese correo (con Google o creando su clave) y la app le pone el rol y los permisos que dijiste.</p>
+      <p class="meta">Descarga la plantilla, llénala con nombre, correo y rol, y súbela. Cada persona entra con ese correo (${UI.googleActivo() ? 'con Google o ' : ''}creando su clave) y la app le pone el rol y los permisos que dijiste.</p>
       <div class="row acciones-inv"><button class="btn" type="button" data-g="plantilla">${window.ico('excel')}Descargar plantilla</button>
       <label class="btn foto-btn"><span data-ico="importar"></span>Subir Excel<input id="genteArchivo" class="archivo-oculto" type="file" accept=".xlsx,.xls,.csv"></label></div>
       <div class="err" id="genteErr" role="alert" hidden></div>`}`;

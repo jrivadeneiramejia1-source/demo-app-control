@@ -145,6 +145,7 @@
   }
   /** Entrar con Google (el correo ya viene confirmado). Si el navegador no deja la ventana, se usa la redirección. */
   async function entrarGoogle() {
+    if (window.ENTRAR_CON_GOOGLE === false) throw new Error('El ingreso con Google está apagado en esta app.');
     if (!auth) { const e = new Error('Firebase no cargó'); e.code = 'sin-sdk'; throw e; }
     const prov = new A.GoogleAuthProvider(); prov.setCustomParameters({ prompt: 'select_account' });
     try { await A.signInWithPopup(auth, prov); }

@@ -10,6 +10,7 @@
   const ico = n => (window.ico ? window.ico(n) : '');
   const abiertos = [];   // pila de diálogos abiertos: { el, volver }
   const visible = el => !el.hidden && el.isConnected;
+  const googleActivo = () => window.ENTRAR_CON_GOOGLE !== false;
   const PAGINAS = new Map();   // listas largas por partes: clave → { filas (HTML), mostradas }
   // «Ver más»: agrega las siguientes filas al final de la lista que está justo antes del botón.
   document.addEventListener('click', e => {
@@ -340,6 +341,7 @@
     const s = d.querySelector('summary'); if (s) s.focus();
   }, true);
   window.UI = Object.freeze({
+    googleActivo,
     filtroDesp, selectDesp, contar, marcarInvalido, indice, agrupar, infoFoto, infoArchivo, datosFoto, notaFoto, tema: leerTema, cambiarTema,
     /** Una cifra del tablero. Con filtro, es un botón que filtra la lista al tocarlo. */
     cifra: ({ k, n, lbl, icono, tono, filtro, activo }) => {

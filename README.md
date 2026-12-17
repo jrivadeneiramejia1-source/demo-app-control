@@ -20,6 +20,9 @@ App de muestra, **gratis y con datos inventados**, para presentar a los jefes lo
 | 13. Informes y consultas | **Informes para la reunión del miércoles** en los 4 módulos y un **Informe general** en Inicio (Jefe y Gerentes), con «Ver detalle» en cada barra y descarga en Excel; **informe semanal** de cada coordinador (con «Llenar con datos de la app», opcional y editable); pestaña **Consultar** en Inventario, Vehículos y Equipos (filtros, fechas, totales); herramienta **Cuadre** que revisa que las cuentas de la app cuadren. Todo calculado sobre lo que cada persona ya puede ver. Cifras explicadas en `docs/indicadores.md`. Datos de ejemplo **versión 27** | Hecha |
 
 ## Cómo se entra
+
+El botón «Continuar con Google» se prende o apaga con `window.ENTRAR_CON_GOOGLE` en `config.js` (demo: prendido; app real: apagado). Los pasos para entrar con Google solo aplican si está prendido.
+
 Desde la pantalla de entrada hay dos formas:
 
 1. **Personas de prueba** (para presentar): una por rol, todas con la clave `demo-control-2026` (inventada y pública). Se cambia de persona en vivo desde el botón de arriba. **Para uso real con datos de la empresa se apagan** (ver «Pasar a uso real»).
