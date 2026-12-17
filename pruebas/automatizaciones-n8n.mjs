@@ -210,7 +210,15 @@ async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, in
       proyecto: '', enlace: '#/inventario/compras/co-104', estado: 'pendiente', en: '2026-12-15T15:07:00.000Z'
     }
   ];
-  const lote = L.prepararLoteCorreos(CFG_BASE, perfiles, todos, '2026-12-15T15:10:00.000Z');
+  const operaciones = new Map([
+    ['cr1', {
+      doc: { id: 'co-101', estado: 'por-proyecto', que: 'Botas', valorAprox: 400000, proyecto: 'PCN-01 · Campo Norte',
+        lineas: [{ que: 'Botas talla 40', cantidad: 4, unidad: 'pares', valor: 400000 }] },
+      proyecto: { coordinadorCorreo: 'sara.proy@empresa.test' }
+    }],
+    ['cr2', { doc: { id: 'co-102', estado: 'pedido', que: 'Cascos', cantidad: 2, unidad: 'unidades', valorAprox: 120000 } }]
+  ]);
+  const lote = L.prepararLoteCorreos(CFG_BASE, perfiles, todos, '2026-12-15T15:10:00.000Z', operaciones);
   log('prepararLoteCorreos separa pendientes válidos e inválidos y resuelve rol:coordcompras',
     lote.paraEnviar.length === 2 && lote.invalidos.length === 2
     && lote.paraEnviar[0].para === 'sara.proy@empresa.test'
@@ -231,11 +239,12 @@ async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, in
     { ...CFG_BASE, destinoPrueba: 'pruebas.jeiler@example.com' },
     L.armarPerfiles(Object.values(USUARIOS_BASE), { personasPrueba: true }),
     [{
-      id: 'crP', paraCorreo: 'rol:gerente-general', asunto: 'Falta el Gerente · Planta',
+      id: 'crP', tipo: 'compra-por-gerente', paraCorreo: 'rol:gerente-general', asunto: 'Falta el Gerente · Planta',
       resumen: 'Supera el monto.', filas: [], total: 8000000, enlace: '#/inventario/compras/co-201',
       estado: 'pendiente', en: '2026-12-15T16:00:00.000Z'
     }],
-    '2026-12-15T16:05:00.000Z'
+    '2026-12-15T16:05:00.000Z',
+    new Map([['crP', { doc: { id: 'co-201', estado: 'por-gerente', que: 'Planta', valorAprox: 8000000 } }]])
   );
   log('destinoPrueba desvía el envío y agrega «(Para: <original>)» al asunto',
     loteDesvio.paraEnviar.length === 1
@@ -261,6 +270,66 @@ async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, in
     && lote10.invalidos.length === 1 && lote10.invalidos[0].correoId === 'crFalla'
     && lote10.invalidos[0].patch.datos.estado === 'error' && /No se pudo armar/.test(lote10.invalidos[0].error),
     JSON.stringify({ env: lote10.paraEnviar.map(x => x.correoId), inv: lote10.invalidos.map(x => x.correoId + ':' + x.error) }));
+}
+
+{
+  const correo = USUARIOS_BASE.uProy1.correo;
+  const perfiles = L.armarPerfiles(Object.values(USUARIOS_BASE), { personasPrueba: false });
+  const base = { estado: 'pendiente', paraCorreo: correo, total: 0 };
+  const correos = [
+    { ...base, id: 'devuelta', tipo: 'compra-devuelta', total: 50, enlace: '#/inventario/compras/co-dev' },
+    { ...base, id: 'sinStock', tipo: 'pedido-no-entregado', enlace: '#/inventario/pedidos/so-falta' },
+    { ...base, id: 'lectura', tipo: 'pedido-entregado', enlace: '#/inventario/pedidos/so-temporal' }
+  ];
+  const docs = {
+    'compras/co-dev': { id: 'co-dev', estado: 'pedido', pideCorreo: correo, valorAprox: 50, motivoDevolucion: 'Verificar la talla', que: 'Botas' },
+    'solicitudes/so-falta': {
+      id: 'so-falta', estado: 'parcial', pideCorreo: correo, articulo: 'Botas', fechaEntrega: '2026-12-15',
+      lineas: [{ articulo: 'Botas', cantidad: 4, unidad: 'pares' }],
+      entregas: [{ estado: 'parcial', entregado: 2, motivo: 'No hay más existencias' }]
+    }
+  };
+  const operaciones = await L.leerOperacionesCorreos({
+    async leerDoc(ruta) {
+      if (ruta === 'solicitudes/so-temporal') throw new Error('Lectura temporalmente indisponible');
+      return docs[ruta] || null;
+    }
+  }, correos);
+  const lote = L.prepararLoteCorreos(CFG_BASE, perfiles, correos, '2026-12-15T15:00:00Z', operaciones);
+  log('valida una cotización devuelta y un pedido que quedó sin stock tras una entrega parcial anterior',
+    lote.paraEnviar[0]?.texto.includes('Verificar la talla')
+    && lote.paraEnviar[1]?.asunto.includes('Pedido sin stock') && lote.paraEnviar[1]?.html.includes('2 pares de 4 pares'));
+  log('una lectura fallida se reintenta y no frena otras operaciones del mismo lote',
+    lote.invalidos[0]?.patch.datos.estado === 'pendiente' && lote.invalidos[0]?.error.includes('Lectura temporalmente indisponible')
+    && lote.paraEnviar.length === 2);
+}
+
+// Un proyecto solo envía información económica a su coordinador vigente.
+{
+  const correo = 'coordproyecto.actual@example.com';
+  const perfil = { correo, rol: 'coordproyecto', activo: true };
+  const proyectos = [{ id: 'P-01', coordinadorCorreo: correo, presupuesto: 100 }];
+  const compras = [{ estado: 'comprado', proyectoId: 'P-01', valorReal: 90 }];
+  const fecha = '2026-12-15T22:00:00Z';
+  for (const [nombre, u, recibe] of [
+    ['vigente', perfil, true],
+    ['rol cambiado', { ...perfil, rol: 'colaborador' }, false],
+    ['cuenta pausada', { ...perfil, activo: false }, false],
+    ['sin perfil aun en modo demo', null, false],
+    ['correo sin confirmar', { ...perfil, correoConfirmado: false }, false],
+    ['permiso específico', { ...perfil, rol: 'colaborador', permisos: { inventario: 'proyecto' } }, true],
+    ['permiso retirado', { ...perfil, permisos: { inventario: 'no' } }, false]
+  ]) {
+    const perfiles = L.armarPerfiles(u ? [u] : [], { personasPrueba: true });
+    const resultados = [
+      L.construirCorreosResumenSemanal(CFG_BASE, perfiles, { proyectos, compras }, fecha),
+      L.construirAlertasPresupuesto(CFG_BASE, perfiles, { proyectos, compras }, fecha)
+    ];
+    log('permisos actuales en resumen y presupuesto: ' + nombre, resultados.every(r =>
+      r.correos.some(c => c.paraOriginal === correo) === recibe
+      && (recibe ? r.omitidos.length === 0
+        : r.omitidos.some(o => o.correo === correo && o.proyectoId === 'P-01' && o.motivo === 'destinatario sin permiso'))));
+  }
 }
 
 // A3. Reintento hasta 3 veces en patchCorreoFallo.
@@ -585,12 +654,24 @@ for (const esp of ESPERADOS) {
   const fsFalso = crearFirestoreFalso({
     ajustesApp: { seguridad: { personasPrueba: false } },
     usuarios: USUARIOS_BASE,
+    proyectos: { 'PCN-01': { coordinadorCorreo: 'sara.proy@empresa.test' } },
+    compras: {
+      'co-101': { estado: 'por-proyecto', que: 'Botas originales', cantidad: 4, unidad: 'pares', valorAprox: 400000, proyectoId: 'PCN-01' },
+      'co-102': { estado: 'pedido', que: 'Cascos', cantidad: 2, unidad: 'unidades', valorAprox: 120000 }
+    },
+    solicitudes: {
+      'so-1': {
+        estado: 'parcial', articulo: 'Guantes', pideCorreo: 'sara.proy@empresa.test',
+        lineas: [{ articulo: 'Guantes', cantidad: 4, unidad: 'pares' }],
+        entregas: [{ estado: 'parcial', entregado: 2 }]
+      }
+    },
     correos: {
       cr1: {
         tipo: 'compra-por-confirmar', paraCorreo: 'sara.proy@empresa.test',
-        asunto: 'Cotización por confirmar · Botas', resumen: 'Fredy cotizó botas.',
-        filas: [{ articulo: 'Botas', cantidad: '4 pares', valor: 400000 }], total: 400000,
-        proyecto: 'PCN-01', enlace: '#/inventario/compras/co-101',
+        asunto: 'Asunto inventado', resumen: 'Resumen inventado.',
+        filas: [{ articulo: 'Fila inventada', cantidad: '4 pares', valor: 400000 }], total: 400000,
+        proyecto: 'Proyecto inventado', enlace: '#/inventario/compras/co-101',
         estado: 'pendiente', en: '2026-12-15T15:00:00.000Z', por: 'Fredy'
       },
       cr2: {
@@ -607,6 +688,14 @@ for (const esp of ESPERADOS) {
       }
     }
   });
+  const original = fsFalso.base.correos.cr1;
+  Object.assign(fsFalso.base.correos, {
+    crTotal: { ...original, total: 1 },
+    crEstado: { ...original, enlace: '#/inventario/compras/co-102', total: 120000 },
+    crNoExiste: { ...original, enlace: '#/inventario/compras/co-faltante' },
+    crEnlace: { ...original, enlace: '#/inventario/compras/../so-1' },
+    crAjeno: { ...original, paraCorreo: 'nico.proy@empresa.test' }
+  });
   const aj = { ...CFG_BASE, _fechaPrueba: '2026-12-15T15:10:00.000Z' };
   const tok = { idToken: 'tok-robot-n8n' };
 
@@ -614,6 +703,12 @@ for (const esp of ESPERADOS) {
     httpRequest: fsFalso.httpRequest,
     nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] }
   });
+  const erroneos = ['crTotal', 'crEstado', 'crNoExiste', 'crEnlace', 'crAjeno'];
+  log('VM descarta operaciones inválidas y reconstruye el contenido sin usar texto ni filas de la cola',
+    erroneos.every(id => fsFalso.base.correos[id].estado === 'error' && fsFalso.base.correos[id].error === 'No coincide con la operación')
+    && paraGmail[0]?.json.asunto.includes('Botas originales')
+    && paraGmail[0]?.json.html.includes('4 pares')
+    && ![paraGmail[0]?.json.asunto, paraGmail[0]?.json.texto, paraGmail[0]?.json.html].some(s => /inventad/i.test(s)));
   const marcados = await ejecutarNodoCode(flujo, 'Marcar enviado en Firebase', {
     httpRequest: fsFalso.httpRequest,
     nodos: {
@@ -635,7 +730,7 @@ for (const esp of ESPERADOS) {
     && fsFalso.base.correos.cr2.estado === 'enviado'
     && marcados[0].json.enviados === 2
     && fsFalso.base.estado.automatizaciones.correosEnviadosHoy === 2
-    && fsFalso.base.estado.automatizaciones.correosError === 1,
+    && fsFalso.base.estado.automatizaciones.correosError === 1 + erroneos.length,
     JSON.stringify({ n: paraGmail.length, cr1: fsFalso.base.correos.cr1, est: fsFalso.base.estado.automatizaciones }));
 
   // Reintento 3 veces si Gmail falla.
@@ -652,6 +747,8 @@ for (const esp of ESPERADOS) {
       httpRequest: fsFalso.httpRequest,
       nodos: { 'Ajustes (pon tus datos aquí)': [ajR], 'Entrar como robot': [tok] }
     });
+    if (i === 1) log('VM reconstruye entrega parcial con la cantidad del pedido y el avance confirmado',
+      prepR[0]?.json.asunto.includes('Entrega parcial') && prepR[0]?.json.html.includes('2 pares de 4 pares'));
     await ejecutarNodoCode(flujo, 'Marcar fallo de correo en Firebase', {
       httpRequest: fsFalso.httpRequest,
       nodos: {
@@ -735,7 +832,8 @@ for (const esp of ESPERADOS) {
     usuarios: USUARIOS_BASE,
     proyectos: {
       'PCN-01': { codigo: 'PCN-01', nombre: 'Campo Norte', coordinadorCorreo: 'sara.proy@empresa.test', estado: 'activo', presupuesto: 1000000 },
-      'PRA-02': { codigo: 'PRA-02', nombre: 'Proyecto Sur', coordinadorCorreo: 'nico.proy@empresa.test', estado: 'campo', presupuesto: 2000000 }
+      'PRA-02': { codigo: 'PRA-02', nombre: 'Proyecto Sur', coordinadorCorreo: 'nico.proy@empresa.test', estado: 'campo', presupuesto: 2000000 },
+      'PSN-03': { codigo: 'PSN-03', nombre: 'Proyecto sin perfil', coordinadorCorreo: 'sin.perfil@empresa.test', estado: 'activo' }
     },
     compras: { c1: { estado: 'comprado', proyectoId: 'PCN-01', valorReal: 300000, fechaPedido: '2026-12-10', fechaCompra: '2026-12-11' } },
     solicitudes: {},
@@ -760,6 +858,7 @@ for (const esp of ESPERADOS) {
   log('VM control-resumen-semanal: arma 5 correos en martes, actualiza estado y no repite',
     salida.length === 5
     && fsFalso.base.estado.automatizaciones.corridas.resumenSemanal.estado === 'ok'
+    && /destinatario sin permiso.*PSN-03/.test(fsFalso.base.estado.automatizaciones.corridas.resumenSemanal.detalle)
     && repetido.length === 0,
     JSON.stringify({ n: salida.length, repetido: repetido.length }));
 }
@@ -822,6 +921,19 @@ for (const esp of ESPERADOS) {
     sal100.length === 3
     && !!fsSalto.base.alertas['presupuesto_PRA-02_100']
     && !!fsSalto.base.alertas['presupuesto_PRA-02_80']);
+
+  const fsSinPermiso = crearFirestoreFalso({
+    ajustesApp: { seguridad: { personasPrueba: false } },
+    usuarios: { uProy1: { ...USUARIOS_BASE.uProy1, activo: false } },
+    proyectos: { 'PCN-01': { coordinadorCorreo: 'sara.proy@empresa.test', presupuesto: 100 } },
+    compras: { c1: { estado: 'comprado', proyectoId: 'PCN-01', valorReal: 85 } }
+  });
+  const sinPermiso = await ejecutarNodoCode(flujo, 'Evaluar alertas de presupuesto', {
+    httpRequest: fsSinPermiso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] }
+  });
+  log('VM control-alerta-presupuesto: registra la omisión aun cuando no sale ningún correo',
+    sinPermiso.length === 0 && /destinatario sin permiso.*PCN-01/.test(fsSinPermiso.base.estado.automatizaciones.corridas.alertaPresupuesto.detalle));
 }
 
 // C5. Flujo 5: control-copiar-sheets.json (todos los nodos Code en cadena).

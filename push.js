@@ -2,7 +2,7 @@
    Necesita: window.AVISOS_DEMO = { url, vapid } (config.js), window.nube (nube.js) y sw.js junto a la página.
    Los teléfonos con avisos los guarda el Worker de Cloudflare (avisos/worker.js), no Firestore: la app solo le dice «suscribe este
    teléfono» o «avisa a este rol», siempre con el token de la sesión, y el Worker saca el rol de la base. Nadie lee los teléfonos de otros.
-   Un teléfono = la persona que tiene la sesión ahora: al cambiar de persona se llama actualizarRol(rol).
+   Un teléfono = la persona que tiene la sesión ahora: al iniciar sesión o cambiar el perfil se llama actualizarRol().
    Nada de aquí lanza errores hacia la app: todo devuelve { ok, motivo }. */
 (function () {
   'use strict';
@@ -14,6 +14,14 @@
   const esperar = ms => new Promise(r => setTimeout(r, ms));
   const lsGet = () => { try { return localStorage.getItem(MARCA) === '1'; } catch (e) { return false; } };
   const lsSet = v => { try { if (v) localStorage.setItem(MARCA, '1'); else localStorage.removeItem(MARCA); } catch (e) {} };
+
+  // La baja debe ejecutarse después de cualquier alta en curso para que un POST tardío no la deshaga.
+  let ultimoCambio = Promise.resolve();
+  function enOrden(accion) {
+    const cambio = ultimoCambio.then(accion);
+    ultimoCambio = cambio.catch(() => {});
+    return cambio;
+  }
 
   function soportado() { return 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window; }
   function esIphone() {
@@ -89,14 +97,16 @@
       if (Notification.permission === 'denied') return { ok: false, motivo: 'Los avisos están bloqueados. Actívalos en los ajustes del navegador, en Notificaciones de este sitio.' };
       const permiso = await Notification.requestPermission();
       if (permiso !== 'granted') return { ok: false, motivo: permiso === 'denied' ? 'Negaste el permiso. Puedes activarlo en los ajustes del navegador, en Notificaciones de este sitio.' : 'No diste el permiso. Vuelve a intentar y toca Permitir.' };
-      const reg = await registro();
-      const llave = b64uABytes(cfg().vapid);
-      let sub = await reg.pushManager.getSubscription();
-      if (sub && !mismaLlave(sub, llave)) { await sub.unsubscribe(); sub = null; }   // quedó de otra llave: se renueva
-      if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llave });
-      await guardar(sub);
-      lsSet(true);
-      return { ok: true, motivo: '' };
+      return await enOrden(async () => {
+        const reg = await registro();
+        const llave = b64uABytes(cfg().vapid);
+        let sub = await reg.pushManager.getSubscription();
+        if (sub && !mismaLlave(sub, llave)) { await sub.unsubscribe(); sub = null; }   // quedó de otra llave: se renueva
+        if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: llave });
+        await guardar(sub);
+        lsSet(true);
+        return { ok: true, motivo: '' };
+      });
     } catch (e) {
       const n = (e && e.name) || '';
       if (e && e.motivo) return { ok: false, motivo: e.motivo };
@@ -106,8 +116,9 @@
     }
   }
 
-  /** Si este teléfono ya está suscrito, el Worker le deja el rol de quien tiene la sesión ahora. */
-  async function actualizarRol() {
+  /** Si este teléfono ya está suscrito, el Worker renueva el registro con el perfil actual. */
+  function actualizarRol() { return enOrden(renovar); }
+  async function renovar() {
     try {
       if (!soportado() || !configurado() || Notification.permission !== 'granted') return { ok: false, motivo: 'inactivo' };
       if (!window.nube || !window.nube.token) return { ok: false, motivo: NUBE_NO };
@@ -126,7 +137,8 @@
   }
 
   /** Da de baja este teléfono y lo borra del Worker. */
-  async function desactivar() {
+  function desactivar() { return enOrden(quitar); }
+  async function quitar() {
     let endpoint = '';
     try {
       const reg = navigator.serviceWorker && await navigator.serviceWorker.getRegistration();
@@ -134,7 +146,7 @@
       if (sub) { endpoint = sub.endpoint; await sub.unsubscribe(); }
     } catch (e) {}
     lsSet(false);
-    try { if (endpoint) await llamar('/suscribir', 'DELETE', { endpoint }); } catch (e) { return { ok: false, motivo: 'Se desactivó aquí, pero no se pudo borrar el registro del servidor de avisos.' }; }
+    try { if (endpoint && cfg().url) await llamar('/suscribir', 'DELETE', { endpoint }); } catch (e) { return { ok: false, motivo: 'Se desactivó aquí, pero no se pudo borrar el registro del servidor de avisos.' }; }
     return { ok: true, motivo: '' };
   }
 

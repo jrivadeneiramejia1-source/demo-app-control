@@ -175,6 +175,25 @@ try {
     t("y deja el estado en 'activo'", await page.evaluate(() => window.Push.estado()) === 'activo');
     await ctx.close();
   }
+  {
+    const { ctx, page, pedidos } = await pagina({ permiso: 'granted', yaSuscrito: true });
+    const r = await page.evaluate(async () => {
+      const renovacion = window.Push.actualizarRol();
+      const pausa = window.Push.desactivar();
+      return Promise.all([renovacion, pausa]);
+    });
+    t('una baja de sesión en paralelo espera la renovación y termina con la suscripción apagada',
+      r.every(x => x.ok) && pedidos.map(p => p.metodo).join(',') === 'POST,DELETE'
+      && (await page.evaluate(() => window.Push.estado())) === 'inactivo');
+    await ctx.close();
+  }
+  {
+    const { ctx, page, pedidos } = await pagina({ permiso: 'granted', yaSuscrito: true });
+    const r = await page.evaluate(() => window.Push.desactivar());
+    t('da de baja la suscripción existente aunque el navegador no tenga la marca de avisos',
+      r.ok && pedidos.length === 1 && pedidos[0].metodo === 'DELETE' && pedidos[0].cuerpo.endpoint === ENDPOINT);
+    await ctx.close();
+  }
 
   console.log('3. Enviar');
   const AVISO = { titulo: 'Pedido nuevo', texto: 'Carlos pidió guantes', url: './#inventario', etiqueta: 'pedido-9' };

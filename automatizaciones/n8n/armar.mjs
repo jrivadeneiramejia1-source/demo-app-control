@@ -337,13 +337,14 @@ const fsClient = crearClienteFirestore(this.helpers.httpRequest.bind(this), cfg.
 
 const perfiles = await cargarPerfilesFs(fsClient);
 const todos = await fsClient.listarColeccion('correos');
-const lote = prepararLoteCorreos(cfg, perfiles, todos, ahora);
+const operaciones = await leerOperacionesCorreos(fsClient, todos);
+const lote = prepararLoteCorreos(cfg, perfiles, todos, ahora, operaciones);
 
 let ultimoErrorInvalidos = '';
 for (const inv of lote.invalidos) {
   await fsClient.guardarDoc('correos/' + encodeURIComponent(inv.correoId), inv.patch.datos, inv.patch.campos);
   const docLocal = todos.find(c => c.id === inv.correoId);
-  if (docLocal) docLocal.estado = 'error';
+  if (docLocal) docLocal.estado = inv.patch.datos.estado;
   ultimoErrorInvalidos = inv.error;
 }
 
@@ -368,7 +369,7 @@ return lote.paraEnviar.map(item => ({
   })
 }));
 `,
-    'Why Code: lee usuarios, seguridad y cola correos en Firestore REST, valida cada destinatario contra perfiles activos, marca los inválidos y arma el HTML sin botón de aprobar.'
+    'Why Code: lee usuarios, seguridad y cola por REST. Consulta la operación de cada correo del lote para revisar sus datos antes de armar el HTML.'
   );
 
   const gmail = nodoGmail('enviar-gmail', 'Enviar correo por Gmail', [1120, 420]);
@@ -670,11 +671,12 @@ const [proyectos, compras, solicitudes, movimientos, articulos] = await Promise.
 
 const res = construirCorreosResumenSemanal(cfg, perfiles, { proyectos, compras, solicitudes, movimientos, articulos }, ahora);
 if (!res.correos.length) {
-  await registrarEstadoFs(fsClient, 'resumenSemanal', 'ok', '0 resúmenes enviados (' + res.desde + ' a ' + res.hasta + ')', {}, ahora);
+  const detalle = '0 resúmenes enviados (' + res.desde + ' a ' + res.hasta + ')' + detalleDestinatariosOmitidos(res.omitidos);
+  await registrarEstadoFs(fsClient, 'resumenSemanal', 'ok', detalle, {}, ahora);
   return [];
 }
 
-return res.correos.map(c => ({ json: c }));
+return res.correos.map(c => ({ json: { ...c, omitidos: res.omitidos } }));
 `,
     'Why Code: calcula la semana miércoles–martes en hora de Colombia, cruza 5 colecciones de Firestore para calcular el balance de cada proyecto y arma correos separados para Dirección y cada coordinador.'
   );
@@ -697,9 +699,10 @@ const sem = semanaReunion(fechaCol(ahora));
 const desde = primero.desde || sem.desde;
 const hasta = primero.hasta || sem.hasta;
 const enviados = $input.all().length;
-const detalle = (enviados === 1 ? '1 resumen enviado' : enviados + ' resúmenes enviados') + ' (' + desde + ' a ' + hasta + ')';
+const omitidos = primero.omitidos || [];
+const detalle = (enviados === 1 ? '1 resumen enviado' : enviados + ' resúmenes enviados') + ' (' + desde + ' a ' + hasta + ')' + detalleDestinatariosOmitidos(omitidos);
 await registrarEstadoFs(fsClient, 'resumenSemanal', 'ok', detalle, {}, ahora);
-return [{ json: { ok: true, enviados, desde, hasta, detalle } }];
+return [{ json: { ok: true, enviados, desde, hasta, detalle, omitidos } }];
 `,
     'Why Code: registra en estado/automatizaciones la semana enviada y marca el día para no repetir si el PC se reinicia el mismo martes.'
   );
@@ -782,11 +785,11 @@ const [proyectos, compras, movimientos, alertas] = await Promise.all([
 
 const res = construirAlertasPresupuesto(cfg, perfiles, { proyectos, compras, movimientos, alertas }, ahora);
 if (!res.correos.length) {
-  await registrarEstadoFs(fsClient, 'alertaPresupuesto', 'ok', '0 alertas de presupuesto enviadas', {}, ahora);
+  await registrarEstadoFs(fsClient, 'alertaPresupuesto', 'ok', '0 alertas de presupuesto enviadas' + detalleDestinatariosOmitidos(res.omitidos), {}, ahora);
   return [];
 }
 
-return res.correos.map(c => ({ json: c }));
+return res.correos.map(c => ({ json: { ...c, omitidos: res.omitidos } }));
 `,
     'Why Code: cruza proyectos, compras, movimientos y la colección alertas en Firestore para calcular el porcentaje gastado sin repetir alertas ya enviadas.'
   );
@@ -832,9 +835,10 @@ for (let i = 0; i < entrantes.length; i++) {
   disparadas++;
 }
 
-const detalle = disparadas === 1 ? '1 alerta de presupuesto enviada' : disparadas + ' alertas de presupuesto enviadas';
+const omitidos = preparados[0]?.json.omitidos || [];
+const detalle = (disparadas === 1 ? '1 alerta de presupuesto enviada' : disparadas + ' alertas de presupuesto enviadas') + detalleDestinatariosOmitidos(omitidos);
 await registrarEstadoFs(fsClient, 'alertaPresupuesto', 'ok', detalle, {}, ahora);
-return [{ json: { ok: true, disparadas, detalle } }];
+return [{ json: { ok: true, disparadas, detalle, omitidos } }];
 `,
     'Why Code: guarda los documentos alertas/presupuesto_<cod>_<umbral> (y el de 80 % si saltó directo a 100 %) solo después de enviar por Gmail y actualiza estado/automatizaciones.'
   );
