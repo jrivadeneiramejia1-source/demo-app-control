@@ -407,7 +407,8 @@ function unicos(lista) {
 
 function armarCorreoHtml(cfgRaw, o) {
   const cfg = normalizarConfig(cfgRaw);
-  const filas = Array.isArray(o.filas) ? o.filas.slice(0, 100) : [];
+  // Solo filas que son objetos: una fila vacía, un número o un texto no debe tumbar el correo (hallazgo 10 de la revisión del 17-dic-2026).
+  const filas = Array.isArray(o.filas) ? o.filas.filter(f => f && typeof f === 'object' && !Array.isArray(f)).slice(0, 100) : [];
   const total = num(o.total);
   const url = normalizarUrl(cfg.urlApp, o.enlace || '#/inicio');
   const titulo = escHtml(o.titulo || o.asunto || 'Aviso de Control');
@@ -583,30 +584,44 @@ function prepararLoteCorreos(cfgRaw, perfiles, todos, fechaRef) {
       });
       return;
     }
-    const html = armarCorreoHtml(cfg, {
-      titulo: c.asunto,
-      asunto: c.asunto,
-      resumen: c.resumen,
-      proyecto: c.proyecto,
-      filas: c.filas,
-      total: c.total,
-      enlace: c.enlace
-    });
-    const textoPlano = [
-      c.asunto,
-      c.proyecto ? 'Proyecto: ' + c.proyecto : '',
-      c.resumen || '',
-      num(c.total) > 0 ? 'Total: ' + cop(c.total) : '',
-      'Revisar en la app: ' + normalizarUrl(cfg.urlApp, c.enlace),
-      'Aprueba dentro de la app; este correo no aprueba nada.'
-    ].filter(Boolean).join('\n\n');
-    const envio = prepararEnvioCorreo(cfg, destino, c.asunto || 'Aviso de Control', textoPlano, html);
-    paraEnviar.push(Object.assign({
-      correoId: c.id,
-      intentos,
-      ahoraIso,
-      hoy
-    }, envio));
+    // Un correo con datos raros se marca con error y NO detiene a los demás de la misma vuelta.
+    try {
+      const html = armarCorreoHtml(cfg, {
+        titulo: c.asunto,
+        asunto: c.asunto,
+        resumen: c.resumen,
+        proyecto: c.proyecto,
+        filas: c.filas,
+        total: c.total,
+        enlace: c.enlace
+      });
+      const textoPlano = [
+        c.asunto,
+        c.proyecto ? 'Proyecto: ' + c.proyecto : '',
+        c.resumen || '',
+        num(c.total) > 0 ? 'Total: ' + cop(c.total) : '',
+        'Revisar en la app: ' + normalizarUrl(cfg.urlApp, c.enlace),
+        'Aprueba dentro de la app; este correo no aprueba nada.'
+      ].filter(Boolean).join('\n\n');
+      const envio = prepararEnvioCorreo(cfg, destino, c.asunto || 'Aviso de Control', textoPlano, html);
+      paraEnviar.push(Object.assign({
+        correoId: c.id,
+        intentos,
+        ahoraIso,
+        hoy
+      }, envio));
+    } catch (e) {
+      const msg = 'No se pudo armar el correo: ' + extraerMensajeError(e);
+      invalidos.push({
+        correoId: c.id,
+        intentos,
+        error: recorta(msg, 300),
+        patch: {
+          datos: { estado: 'error', intentos, error: recorta(msg, 300), ultimoIntento: ahoraIso },
+          campos: ['estado', 'intentos', 'error', 'ultimoIntento']
+        }
+      });
+    }
   });
 
   return { paraEnviar, invalidos, totalPendientesAntes: pendientes.length, ahoraIso, hoy };

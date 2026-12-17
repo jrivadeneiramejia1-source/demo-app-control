@@ -2701,6 +2701,24 @@ await prueba('F3 guarda tres salidas de Bodega o dos de la Jefe junto al avance 
   }
 });
 
+// Hallazgo 4 de la revisión del 17-dic-2026: una compra de varias líneas no se cierra como «recibida» con la recepción vacía o incompleta.
+await prueba('F3 · una compra de 2 o más líneas solo pasa a «recibido» con su lista de recepción completa', async () => {
+  const bod = await cuenta('recBod', 'asistente');
+  const ls = n => Array.from({ length: n }, (_, i) => ({ que: 'Algo ' + i, cantidad: 1, valor: 100 }));
+  const rec = n => Array.from({ length: n }, (_, i) => ({ i, cantidad: 1, bodega: 'Riohacha' }));
+  await sembrar(async d => { for (const [id, n] of [['rec-3', 3], ['rec-1', 1], ['rec-100', 100]])
+    await setDoc(doc(d, 'compras', id), compra({ estado: 'comprado', compradaPorCorreo: 'otra@correo-inventado.test', proveedor: 'X', valorReal: 100, historial: H2, lineas: ls(n) })); });
+  const cierra = (id, extra = {}) => updateDoc(doc(bod, 'compras', id), { estado: 'recibido', entregadoA: '', historial: H3, ...extra });
+  await assertFails(cierra('rec-3'));                              // sin lista
+  await assertFails(cierra('rec-3', { recepcion: [] }));           // lista vacía
+  await assertFails(cierra('rec-3', { recepcion: rec(2) }));       // faltan líneas
+  await assertFails(cierra('rec-3', { recepcion: rec(4) }));       // sobran líneas
+  await assertSucceeds(cierra('rec-3', { recepcion: rec(3) }));    // una por línea
+  await assertSucceeds(cierra('rec-1'));                           // una sola línea: no lleva lista
+  await assertFails(cierra('rec-100', { recepcion: rec(99) }));
+  await assertSucceeds(cierra('rec-100', { recepcion: rec(100) }));
+});
+
 console.log('F4 · Automatizaciones (robot, cola correos, alertas y estado)');
 await limpiar();
 const UID_ROBOT_AUTO = 'uid-robot-auto-f4';

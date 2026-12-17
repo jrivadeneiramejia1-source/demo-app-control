@@ -237,6 +237,25 @@ async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, in
     && loteDesvio.paraEnviar[0].para === 'pruebas.jeiler@example.com'
     && loteDesvio.paraEnviar[0].asunto.includes('(Para: gerente.general@empresa.test)'),
     JSON.stringify(loteDesvio.paraEnviar[0]));
+
+  // Hallazgo 10 (revisión del 17-dic-2026): un correo con datos raros no puede detener a los demás de la vuelta.
+  const buenos = n => ({
+    id: 'crB' + n, paraCorreo: 'sara.proy@empresa.test', asunto: 'Bueno ' + n, resumen: 'Correo normal.',
+    filas: [{ articulo: 'Botas', cantidad: '2 pares', valor: 100000 }], total: 100000,
+    enlace: '#/inventario/compras/co-30' + n, estado: 'pendiente', en: '2026-12-15T17:0' + n + ':00.000Z'
+  });
+  const rarasFilas = { ...buenos(2), id: 'crRaro', asunto: 'Filas raras', filas: [null, 5, 'texto', {}, [1, 2], { articulo: 'Casco', cantidad: 1, valor: 1 }] };
+  const queFalla = { ...buenos(3), id: 'crFalla', asunto: { toString() { throw new Error('asunto roto'); } } };
+  const lote10 = L.prepararLoteCorreos(CFG_BASE, L.armarPerfiles(Object.values(USUARIOS_BASE), { personasPrueba: false }),
+    [buenos(1), rarasFilas, queFalla, buenos(4)], '2026-12-15T17:10:00.000Z');
+  const htmlRaro = (lote10.paraEnviar.find(x => x.correoId === 'crRaro') || {}).html || '';
+  log('un correo con filas raras sale igual (se ignoran las filas que no son datos)',
+    lote10.paraEnviar.some(x => x.correoId === 'crRaro') && htmlRaro.includes('Casco') && !htmlRaro.includes('texto'));
+  log('un correo que no se puede armar queda en error y los demás de la vuelta siguen saliendo',
+    lote10.paraEnviar.map(x => x.correoId).join() === 'crB1,crRaro,crB4'
+    && lote10.invalidos.length === 1 && lote10.invalidos[0].correoId === 'crFalla'
+    && lote10.invalidos[0].patch.datos.estado === 'error' && /No se pudo armar/.test(lote10.invalidos[0].error),
+    JSON.stringify({ env: lote10.paraEnviar.map(x => x.correoId), inv: lote10.invalidos.map(x => x.correoId + ':' + x.error) }));
 }
 
 // A3. Reintento hasta 3 veces en patchCorreoFallo.

@@ -1144,6 +1144,13 @@ service cloud.firestore {
           : e == 'autorizado' ? (responsable(nuevo()) == '' && sinFirma(nuevo()) && nuevo().pideRol == 'gerente' && r == 'gerente' && tieneExtraDe(p, r, 'general') && pedidoOk() && nuevo().autorizaCorreo == request.auth.token.email)
           : false));
     }
+    // Una compra de 2 o más líneas solo pasa a «recibido» con su lista de recepción completa: una anotación por línea (la app escribe {i, cantidad, bodega}
+    // por cada una, también la que llegó en 0). Así no se cierra una compra con la recepción vacía. Las de una sola línea no llevan lista.
+    function recepcionCompleta() {
+      let n = antes().get('lineas', []).size();
+      let r = nuevo().get('recepcion', []);
+      return n < 2 || (r is list && r.size() == n);
+    }
     function actualizaCompra() {
       let e0 = antes().estado; let e1 = nuevo().estado;
       let p = request.auth != null && correoDePrueba();
@@ -1162,7 +1169,7 @@ service cloud.firestore {
               && nuevo().valorReal is number && nuevo().valorReal >= 0 && nuevo().valorReal <= (antes().valorAprox > 0 ? antes().valorAprox * 1.5 : montoGerente()) && (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra'))))
           : e0 == 'comprado' ? (n == 'bodega' && antes().get('compradaPorCorreo', '') != request.auth.token.email && (e1 == 'comprado'
               ? soloCambia(['avance', 'recepcion']) && avanceSigue() && lista100(nuevo().recepcion)
-              : e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial', 'recepcion']) && lista100(nuevo().get('recepcion', [])) && historialSigue()))
+              : e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial', 'recepcion']) && lista100(nuevo().get('recepcion', [])) && recepcionCompleta() && historialSigue()))
           : e0 == 'sin-autorizar' ? (antes().revisada == false && nuevo().revisada == true && soloCambia(['revisada', 'revisadaPorCorreo', 'historial']) && nuevo().revisadaPorCorreo == request.auth.token.email && historialSigue() && (n == 'coordina' || (r == 'gerente' && tieneExtraDe(p, r, 'general'))))
           : false));
     }
