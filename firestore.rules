@@ -930,7 +930,9 @@ service cloud.firestore {
       let i = d.lineaSolicitud;
       return actualizado.avance == previo.get('avance', 0) + 1
         && actualizado.lineas[i].articuloId == previo.lineas[i].articuloId
-        && actualizado.lineas[i].entregado == previo.lineas[i].entregado + d.cantidad;
+        && ('entregas' in previo
+          ? actualizado.entregas[i].entregado == previo.entregas[i].entregado + d.cantidad
+          : actualizado.lineas[i].entregado == previo.lineas[i].entregado + d.cantidad);
     }
     function jefeMueveEntrega() {
       return esDemo() && nivel('inventario') == 'jefe' && soloCambia(['cantidad', 'ultimoMov'])
@@ -1001,16 +1003,23 @@ service cloud.firestore {
     function pedidoMaterialOk(id) {
       let ls = nuevo().get('lineas', []);
       return lista100(ls) && (!('lineas' in nuevo()) || (ls.size() > 0 && idPropio(id, 'so') && nuevo().clienteId == id
+        && 'entregas' in nuevo() && lista100(nuevo().entregas) && nuevo().entregas.size() == ls.size()
         && nuevo().pide is string && nuevo().pide.size() > 0 && nuevo().paraQue is string
         && nuevo().paraQue.size() > 0 && nuevo().paraQue.size() <= 120 && esFechaOHora(nuevo().fecha)
         && nuevo().pideCorreo == request.auth.token.email && nuevo().pideUid == request.auth.uid
         && nuevo().get('avance', 0) == 0));
     }
+    // Al entregar un pedido con líneas: los nuevos llevan la lista paralela «entregas» y dejan «lineas» fijas;
+    // los pedidos viejos sin «entregas» siguen con el formato anterior mientras se terminan de atender.
     function entregaLineasOk() {
       return atiendePedido() && antes().estado in ['pendiente', 'parcial'] && nuevo().estado in ['pendiente', 'parcial', 'entregada']
-        && soloCambia(['estado', 'lineas', 'avance', 'entregadaPor', 'fechaEntrega']) && avanceSigue()
-        && nuevo().lineas.size() == antes().lineas.size()
-        && nuevo().entregadaPor is string && esFechaOHora(nuevo().fechaEntrega);
+        && avanceSigue() && nuevo().entregadaPor is string && esFechaOHora(nuevo().fechaEntrega)
+        && ('entregas' in antes()
+          ? (soloCambia(['estado', 'entregas', 'avance', 'entregadaPor', 'fechaEntrega'])
+              && nuevo().lineas == antes().lineas && 'entregas' in nuevo()
+              && lista100(nuevo().entregas) && nuevo().entregas.size() == antes().entregas.size())
+          : (soloCambia(['estado', 'lineas', 'avance', 'entregadaPor', 'fechaEntrega'])
+              && nuevo().lineas.size() == antes().lineas.size()));
     }
     match /solicitudes/{id} {
       allow read: if esRobotAuto() || veLoSuyo();

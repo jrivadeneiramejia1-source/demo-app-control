@@ -390,6 +390,28 @@ const COLECCIONES_SHEETS = {
   log('planificarHistorialDrive crea copia diaria sin duplicar y marca exceso sobre 30 para papelera',
     plan1.crearCopia === true && plan1.nombreHoy === 'Historial 2026-12-15' && plan1.paraBorrar.length === 3
     && plan2.crearCopia === false);
+
+  // Pedidos con lista paralela «entregas» (hallazgo 3) y pedidos viejos sin «entregas».
+  const tablasEnt = L.construirTablasSheets({
+    solicitudes: [
+      {
+        id: 'so-nuevo', fecha: '2026-12-17T15:00:00Z', bodega: 'Riohacha', estado: 'parcial', pide: 'Sara', proyecto: 'PCN-01', paraQue: 'Campo',
+        lineas: [{ articulo: 'Botas', cantidad: 4, unidad: 'pares' }, { articulo: 'Cascos', cantidad: 2, unidad: 'unidades' }],
+        entregas: [{ entregado: 2, estado: 'parcial', bodegaSurte: 'Bogotá', motivo: 'Faltan 2' }, { entregado: 2, estado: 'entregada', bodegaSurte: 'Riohacha', motivo: '' }]
+      },
+      {
+        id: 'so-viejo', fecha: '2026-12-10T15:00:00Z', bodega: 'Guamal', estado: 'entregada', pide: 'Oscar', proyecto: 'PCN-01', paraQue: 'Viaje',
+        lineas: [{ articulo: 'Guantes', cantidad: 3, unidad: 'pares', entregado: 3, estado: 'entregada', bodegaSurte: 'Guamal', motivo: '' }]
+      }
+    ]
+  }, '2026-12-17T20:00:00Z');
+  const pedRows = tablasEnt.pestanas.find(p => p.nombre === 'Pedidos por línea').filas;
+  log('Pedidos por línea lee entregas paralelas y mantiene formato viejo',
+    pedRows.length === 3
+    && pedRows[0][8] === 'Botas' && pedRows[0][9] === 4 && pedRows[0][11] === 2 && pedRows[0][12] === 'parcial' && pedRows[0][13] === 'Bogotá' && pedRows[0][14] === 'Faltan 2'
+    && pedRows[1][8] === 'Cascos' && pedRows[1][11] === 2 && pedRows[1][12] === 'entregada'
+    && pedRows[2][8] === 'Guantes' && pedRows[2][11] === 3 && pedRows[2][12] === 'entregada',
+    JSON.stringify(pedRows));
 }
 
 // A8. Recuperación si el PC estuvo apagado (debeCorrerProgramado).

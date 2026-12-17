@@ -115,6 +115,20 @@
     const arts = comoLista(d.articulos);
     const movs = comoLista(d.movimientos);
     const compras = comoLista(d.compras);
+    const solicitudes = comoLista(d.solicitudes);
+    const esCantLineaValida = v => {
+      const n = numEstricto(v);
+      return Number.isInteger(n) && n >= 1 && n <= 99999;
+    };
+    const detalleCantInvalida = (malas, etiqueta) => {
+      const fmtVal = v => (v === undefined || v === null || v === '' ? 'vacía' : v);
+      if (malas.length === 1) {
+        const x = malas[0];
+        return `${x.linea ? `Línea ${x.linea}` : etiqueta}${x.nombre ? ` (${x.nombre})` : ''} tiene cantidad inválida (${fmtVal(x.valor)}). Debe ser un entero entre 1 y 99.999.`;
+      }
+      const x0 = malas[0];
+      return `${pl(malas.length, 'línea', 'líneas')} con cantidad inválida (ej. línea ${x0.linea}: ${fmtVal(x0.valor)}). Debe ser un entero entre 1 y 99.999.`;
+    };
 
     const bodFiltro = BODEGAS.includes(o.bodega) ? o.bodega : '';
     const bodsLista = Array.isArray(o.bodegas) && o.bodegas.length ? o.bodegas.filter(b => BODEGAS.includes(b)) : null;
@@ -469,7 +483,36 @@
       }
       if (!vaABodega && c.articuloId) vaABodega = true;
       const enAlcanceC = !bodsC.length ? enBod('') : bodsC.some(enBod);
-      if (enAlcanceC) comprasRevisadas++;
+      if (enAlcanceC) {
+        comprasRevisadas++;
+        // Regla 7a: compra con cantidad inválida (entero fuera de 1..99.999)
+        const malasC = [];
+        if (Array.isArray(c.lineas) && c.lineas.length) {
+          for (let j = 0; j < c.lineas.length; j++) {
+            const l = c.lineas[j];
+            if (!l || typeof l !== 'object' || !esCantLineaValida(l.cantidad)) {
+              malasC.push({ linea: j + 1, nombre: (l && l.que) || '', valor: l && typeof l === 'object' ? l.cantidad : l });
+            }
+          }
+        } else if ('cantidad' in c && !esCantLineaValida(c.cantidad)) {
+          malasC.push({ linea: 0, nombre: c.que || '', valor: c.cantidad });
+        }
+        if (malasC.length) {
+          const bodTxtC = bodsC[0] || '';
+          problemas.push({
+            modulo: 'inventario',
+            tipo: 'inv-pedido-cantidad',
+            tipoTitulo: 'Pedido con cantidad inválida',
+            gravedad: 'alta',
+            titulo: `${c.que || c.id}${bodTxtC ? ' · ' + bodTxtC : ''}`,
+            detalle: detalleCantInvalida(malasC, 'La compra'),
+            id: c.id || '',
+            sede: bodTxtC,
+            fecha: diaCol(c.fechaPedido || c.fechaCompra),
+            abrir: c.id ? { tipo: 'compra', id: c.id } : null
+          });
+        }
+      }
       if (!enAlcanceC || c.estado !== 'recibido' || !vaABodega) continue;
 
       if (!comprasConEntrada.has(c.id)) {
@@ -489,10 +532,66 @@
       }
     }
 
+    // Regla 7b: pedido de material con cantidad inválida (entero fuera de 1..99.999)
+    let solsRevisadas = 0;
+    for (let i = 0; i < solicitudes.length; i++) {
+      const s = solicitudes[i];
+      const bodsS = [];
+      if (BODEGAS.includes(s.bodega)) bodsS.push(s.bodega);
+      if (BODEGAS.includes(s.bodegaSurte)) bodsS.push(s.bodegaSurte);
+      if (Array.isArray(s.lineas)) {
+        for (let j = 0; j < s.lineas.length; j++) {
+          const l = s.lineas[j];
+          if (l && typeof l === 'object') {
+            if (BODEGAS.includes(l.bodega)) bodsS.push(l.bodega);
+            if (BODEGAS.includes(l.bodegaSurte)) bodsS.push(l.bodegaSurte);
+            else if (l.articuloId && artMap.has(l.articuloId)) bodsS.push(bodegaDeArt(artMap.get(l.articuloId)));
+          }
+        }
+      }
+      if (Array.isArray(s.entregas)) {
+        for (let j = 0; j < s.entregas.length; j++) {
+          const e = s.entregas[j];
+          if (e && typeof e === 'object' && BODEGAS.includes(e.bodegaSurte)) bodsS.push(e.bodegaSurte);
+        }
+      }
+      if (!bodsS.length && s.articuloId && artMap.has(s.articuloId)) bodsS.push(bodegaDeArt(artMap.get(s.articuloId)));
+      const enAlcanceS = !bodsS.length ? enBod('') : bodsS.some(enBod);
+      if (!enAlcanceS) continue;
+      solsRevisadas++;
+
+      const malasS = [];
+      if (Array.isArray(s.lineas) && s.lineas.length) {
+        for (let j = 0; j < s.lineas.length; j++) {
+          const l = s.lineas[j];
+          if (!l || typeof l !== 'object' || !esCantLineaValida(l.cantidad)) {
+            malasS.push({ linea: j + 1, nombre: (l && l.articulo) || '', valor: l && typeof l === 'object' ? l.cantidad : l });
+          }
+        }
+      } else if ('cantidad' in s && !esCantLineaValida(s.cantidad)) {
+        malasS.push({ linea: 0, nombre: s.articulo || '', valor: s.cantidad });
+      }
+      if (malasS.length) {
+        const bodTxtS = bodsS[0] || '';
+        problemas.push({
+          modulo: 'inventario',
+          tipo: 'inv-pedido-cantidad',
+          tipoTitulo: 'Pedido con cantidad inválida',
+          gravedad: 'alta',
+          titulo: `${s.articulo || s.id}${bodTxtS ? ' · ' + bodTxtS : ''}`,
+          detalle: detalleCantInvalida(malasS, 'El pedido'),
+          id: s.id || '',
+          sede: bodTxtS,
+          fecha: diaCol(s.fecha),
+          abrir: s.id ? { tipo: 'solicitud', id: s.id } : null
+        });
+      }
+    }
+
     ordenarProblemas(problemas);
     return {
       modulo: 'inventario',
-      revisados: { articulos: artsRevisados, movimientos: movsRevisados, compras: comprasRevisadas },
+      revisados: { articulos: artsRevisados, movimientos: movsRevisados, compras: comprasRevisadas, solicitudes: solsRevisadas },
       problemas,
       duracionMs: Math.max(0, ahoraMsReloj() - t0),
       revisadoEn: new Date().toISOString()
@@ -1088,7 +1187,9 @@
   function resumenRevisadosLargo(res) {
     const r = (res && res.revisados) || {};
     if (res && res.modulo === 'inventario') {
-      return `Revisé ${pl(r.articulos || 0, 'artículo', 'artículos')}, ${pl(r.movimientos || 0, 'movimiento', 'movimientos')} y ${pl(r.compras || 0, 'compra', 'compras')}`;
+      return r.solicitudes
+        ? `Revisé ${pl(r.articulos || 0, 'artículo', 'artículos')}, ${pl(r.movimientos || 0, 'movimiento', 'movimientos')}, ${pl(r.compras || 0, 'compra', 'compras')} y ${pl(r.solicitudes, 'pedido', 'pedidos')}`
+        : `Revisé ${pl(r.articulos || 0, 'artículo', 'artículos')}, ${pl(r.movimientos || 0, 'movimiento', 'movimientos')} y ${pl(r.compras || 0, 'compra', 'compras')}`;
     }
     if (res && res.modulo === 'vehiculos') {
       return `Revisé ${pl(r.vehiculos || 0, 'carro', 'carros')}, ${pl(r.entregas || 0, 'salida/llegada', 'salidas y llegadas')}, ${pl(r.tanqueos || 0, 'tanqueo', 'tanqueos')} y ${pl(r.novedades || 0, 'novedad', 'novedades')}`;

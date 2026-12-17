@@ -155,7 +155,9 @@ try {
   log('Restaura motivo, líneas y cantidades al recargar', await p.inputValue('#acPara') === 'Brigada F3' && await p.locator('#f3Lineas .f3-fila').count() === 70);
   await enviar();
   const [id, enviado] = await pedido();
-  log('Envía 70 líneas una vez y limpia el borrador', enviado.lineas.length === 70 && enviado.clienteId === id
+  log('Envía 70 líneas una vez con entregas aparte y limpia el borrador', enviado.lineas.length === 70
+    && Array.isArray(enviado.entregas) && enviado.entregas.length === 70 && !('entregado' in enviado.lineas[0])
+    && enviado.clienteId === id
     && await p.evaluate(() => Object.keys(localStorage).filter(k => k.includes('inv.borrador') && k.includes('PCN-01')).length === 0));
   await ir('asistente', 'solicitudes');
   await p.locator('.card', { hasText: 'Brigada F3' }).locator('[data-accion="entregar"]').click();
@@ -207,7 +209,8 @@ try {
   await p.locator('.f3-entrega', { hasText: nombres[0] }).locator('input[type=text]:visible').fill('Agotado');
   await enviar();
   const parcial = (await pedido())[1], movs = Object.entries((await datos()).movimientos).filter(([, m]) => m.solicitudId === id);
-  log('Reanuda sin duplicar, deja 69 movimientos y el pedido parcial', parcial.estado === 'parcial' && parcial.lineas.filter(l => l.estado === 'entregada').length === 68
+  log('Reanuda sin duplicar, deja 69 movimientos y el pedido parcial', parcial.estado === 'parcial'
+    && Array.isArray(parcial.entregas) && parcial.entregas.filter(e => e.estado === 'entregada').length === 68
     && movs.length === 69 && new Set(movs.map(([, m]) => m.lineaSolicitud)).size === 69 && movs.every(([k]) => k.startsWith('mo-sol-' + id)));
   await p.locator('.card', { hasText: 'Brigada F3' }).locator('[data-accion="comprarfalta"]').click();
   await enviar();

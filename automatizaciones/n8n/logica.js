@@ -1061,8 +1061,19 @@ function construirTablasSheets(col, fechaRef) {
 
   const filasPedidos = [];
   solicitudes.forEach(s => {
+    const ents = Array.isArray(s.entregas) ? s.entregas : null;
     const ls = Array.isArray(s.lineas) && s.lineas.length
-      ? s.lineas
+      ? s.lineas.map((l, i) => {
+          const base = l && typeof l === 'object' ? l : {};
+          if (!ents) return base;
+          const e = ents[i] && typeof ents[i] === 'object' ? ents[i] : {};
+          return Object.assign({}, base, {
+            entregado: num(e.entregado),
+            estado: e.estado || 'pendiente',
+            bodegaSurte: e.bodegaSurte || '',
+            motivo: e.motivo || ''
+          });
+        })
       : [{ articulo: s.articulo || '', cantidad: num(s.cantidad), unidad: s.unidad || '', entregado: s.estado === 'entregada' ? num(s.cantidad) : 0, estado: s.estado || '', bodegaSurte: s.bodegaSurte || '', motivo: s.motivo || '' }];
     ls.forEach((l, i) => {
       filasPedidos.push([s.id, fechaHoraCol(s.fecha), s.bodega || '', s.estado || '', s.pide || '', s.proyecto || '', s.paraQue || '',

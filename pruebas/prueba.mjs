@@ -5671,6 +5671,24 @@ try {
       d6.articulos.push({ id: 'a3', nombre: 'Sin costo', bodega: 'Guamal', unidad: 'unidades', cantidad: 4, costo: 0 });
       d6.movimientos.push({ id: 'mv1', articuloId: 'a3', articulo: 'Sin costo', tipo: 'entrada', motivo: 'inicial', cantidad: 4, fecha: '2026-11-01T08:00:00Z', bodega: 'Guamal' });
       const r6 = C.revisarInventario(d6);
+      // 7. Cantidades raras (#9) en pedidos y compras + cantLinea(l)
+      const d7 = base();
+      d7.solicitudes = [
+        { id: 'so-ok', articulo: 'Guantes', bodega: 'Bogotá', fecha: '2026-11-10', lineas: [{ articuloId: 'a1', articulo: 'Guantes', cantidad: 3 }], entregas: [{ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }] },
+        { id: 'so-mal1', articulo: 'Guantes raros', bodega: 'Bogotá', fecha: '2026-11-10', lineas: [{ articuloId: 'a1', articulo: 'Guantes', cantidad: -5 }], entregas: [{ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }] },
+        { id: 'so-mal2', articulo: 'Botas decimales', bodega: 'Riohacha', fecha: '2026-11-10', lineas: [{ articuloId: 'a2', articulo: 'Botas', cantidad: 1.5 }], entregas: [{ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }] },
+        { id: 'so-mal3', articulo: 'Exceso', bodega: 'Bogotá', fecha: '2026-11-10', cantidad: 1000000000 }
+      ];
+      d7.compras.push(
+        { id: 'co-mal', que: 'Compra cero', estado: 'pedido', fechaPedido: '2026-11-11', lineas: [{ que: 'Guantes', cantidad: 0, valor: 1000, articuloId: 'a1' }] }
+      );
+      const r7 = C.revisarInventario(d7);
+      const invCant = window.Inventario && window.Inventario.cantLinea;
+      const clOk = typeof invCant === 'function'
+        && invCant({ cantidad: 1 }) === 1 && invCant({ cantidad: 99999 }) === 99999
+        && invCant({ cantidad: 0 }) === 0 && invCant({ cantidad: -5 }) === 0
+        && invCant({ cantidad: 1.5 }) === 0 && invCant({ cantidad: 1000000000 }) === 0
+        && invCant({ cantidad: 'abc' }) === 0 && invCant({ cantidad: null }) === 0 && invCant({ cantidad: true }) === 0;
       return {
         limpio: limpio.problemas.length,
         saldo: r1.problemas.find(p => p.tipo === 'inv-saldo-descuadrado')?.detalle || '',
@@ -5680,11 +5698,16 @@ try {
         sinArt: r5.problemas.some(p => p.tipo === 'inv-mov-sin-articulo'),
         cant0: r5.problemas.some(p => p.tipo === 'inv-mov-cantidad'),
         sinFec: r5.problemas.some(p => p.tipo === 'inv-mov-sin-fecha'),
-        sinVal: r6.problemas.some(p => p.tipo === 'inv-mov-sin-valor')
+        sinVal: r6.problemas.some(p => p.tipo === 'inv-mov-sin-valor'),
+        cantPed: r7.problemas.filter(p => p.tipo === 'inv-pedido-cantidad').length === 4
+          && r7.problemas.some(p => p.id === 'so-mal1' && p.abrir?.tipo === 'solicitud')
+          && r7.problemas.some(p => p.id === 'co-mal' && p.abrir?.tipo === 'compra')
+          && !r7.problemas.some(p => p.id === 'so-ok'),
+        clOk
       };
     });
-    log('18. Motor Cuadre Inventario: caso limpio da 0 problemas y se detectan las 6 revisiones',
-      unitInv.limpio === 0 && /La app dice 12, la historia da 10 \(diferencia −2\)/.test(unitInv.saldo) && unitInv.neg && unitInv.tras && unitInv.comp && unitInv.sinArt && unitInv.cant0 && unitInv.sinFec && unitInv.sinVal,
+    log('18. Motor Cuadre Inventario: caso limpio da 0 problemas y se detectan las 7 revisiones y cantLinea',
+      unitInv.limpio === 0 && /La app dice 12, la historia da 10 \(diferencia −2\)/.test(unitInv.saldo) && unitInv.neg && unitInv.tras && unitInv.comp && unitInv.sinArt && unitInv.cant0 && unitInv.sinFec && unitInv.sinVal && unitInv.cantPed && unitInv.clOk,
       JSON.stringify(unitInv));
 
     const unitVeh = await f2.page.evaluate(() => {

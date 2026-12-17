@@ -3,7 +3,7 @@
    Los datos son inventados. Las pruebas «de ataque» intentan lo prohibido y deben fallar. */
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
 import { readFileSync } from 'node:fs';
-import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, getDoc, getDocs, collection, setDoc, updateDoc, deleteDoc, deleteField, writeBatch, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 // Una persona de prueba por rol (del organigrama de la empresa). El rol va al principio del correo.
 const CORREOS = {
@@ -2644,19 +2644,19 @@ await prueba('F2 · ni la Jefe de prueba puede guardar o retirar solo una mitad 
 
 await prueba('F3 acepta 100 líneas y rechaza 101 en compras, material y kits', async () => {
   const db = prueba_('asistente'), jefe = prueba_('jefe');
-  const ls = Array.from({ length: 100 }, (_, i) => ({ articuloId: 'a' + i, articulo: 'Material ' + i, unidad: 'unidades',
-    cantidad: 1, entregado: 0, estado: 'pendiente' }));
+  const ls = Array.from({ length: 100 }, (_, i) => ({ articuloId: 'a' + i, articulo: 'Material ' + i, unidad: 'unidades', cantidad: 1 }));
+  const ents = ls.map(() => ({ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }));
   const compra = nueva('asistente', { pideRol: 'asistente', valorAprox: 100, lineas: Array.from({ length: 100 }, () => linea(1)) });
   await assertSucceeds(setDoc(doc(db, 'compras', 'f3-compra'), compra));
   await assertFails(setDoc(doc(db, 'compras', 'f3-compra-101'), { ...compra, lineas: [...compra.lineas, linea(1)] }));
   const uid = 'f3Pide', d = await cuenta(uid, 'profesional');
   const sol = { ...pedidoNuevo(uid, 'profesional', { bodega: 'Riohacha' }), proyectoId: '', pide: 'Persona',
-    paraQue: 'Prueba de material', fecha: '2026-12-16T10:00:00.000Z', pideCorreo: correoCuenta(uid), clienteId: uid + '_so-f3', lineas: ls };
+    paraQue: 'Prueba de material', fecha: '2026-12-16T10:00:00.000Z', pideCorreo: correoCuenta(uid), clienteId: uid + '_so-f3', lineas: ls, entregas: ents };
   await assertSucceeds(getDoc(doc(d, 'solicitudes', sol.clienteId)));
   await assertSucceeds(setDoc(doc(d, 'solicitudes', sol.clienteId), sol));
-  await assertFails(setDoc(doc(d, 'solicitudes', uid + '_so-extra'), { ...sol, clienteId: uid + '_so-extra', lineas: [...ls, ls[0]] }));
+  await assertFails(setDoc(doc(d, 'solicitudes', uid + '_so-extra'), { ...sol, clienteId: uid + '_so-extra', lineas: [...ls, ls[0]], entregas: [...ents, ents[0]] }));
   const avance = { estado: 'parcial', avance: 1, entregadaPor: 'Bodega', fechaEntrega: '2026-12-16T10:02:00.000Z',
-    lineas: [{ ...ls[0], estado: 'entregada', entregado: 1 }, ...ls.slice(1)] };
+    entregas: [{ entregado: 1, estado: 'entregada', motivo: '', bodegaSurte: 'Riohacha' }, ...ents.slice(1)] };
   await assertFails(updateDoc(doc(d, 'solicitudes', sol.clienteId), avance));
   await assertSucceeds(updateDoc(doc(db, 'solicitudes', sol.clienteId), avance));
   await assertFails(updateDoc(doc(db, 'solicitudes', sol.clienteId), avance));
@@ -2676,10 +2676,10 @@ await prueba('F3 guarda tres salidas de Bodega o dos de la Jefe junto al avance 
   const jefe = await cuenta('f3Jefe', 'jefe'), bodega = await cuenta('f3Bodega', 'asistente');
   for (const [db, rol, n] of [[bodega, 'asistente', 3], [jefe, 'jefe', 2]]) {
     const id = 'so-f3-lote-' + rol, articulo = { nombre: 'Botas', bodega: 'Riohacha', unidad: 'pares', categoria: 'EPP', cantidad: 2, costo: 1000 };
-    const lineas = Array.from({ length: n }, (_, i) => ({ articuloId: id + '-a' + i, articulo: articulo.nombre, unidad: articulo.unidad,
-      cantidad: 1, entregado: 0, estado: 'pendiente' }));
+    const lineas = Array.from({ length: n }, (_, i) => ({ articuloId: id + '-a' + i, articulo: articulo.nombre, unidad: articulo.unidad, cantidad: 1 }));
+    const entregas = lineas.map(() => ({ entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }));
     await sembrar(async admin => {
-      await setDoc(doc(admin, 'solicitudes', id), { estado: 'pendiente', bodega: 'Riohacha', lineas });
+      await setDoc(doc(admin, 'solicitudes', id), { estado: 'pendiente', bodega: 'Riohacha', lineas, entregas });
       for (const l of lineas) await crearArticulo(admin, l.articuloId, articulo);
     });
     const movimientos = b => lineas.forEach((l, i) => {
@@ -2694,11 +2694,110 @@ await prueba('F3 guarda tres salidas de Bodega o dos de la Jefe junto al avance 
     const guardar = () => lote(db, b => {
       movimientos(b);
       b.update(doc(db, 'solicitudes', id), { avance: 1, estado: 'entregada', entregadaPor: 'Bodega',
-        fechaEntrega: '2026-12-16T10:00:00.000Z', lineas: lineas.map(l => ({ ...l, estado: 'entregada', entregado: 1 })) });
+        fechaEntrega: '2026-12-16T10:00:00.000Z',
+        entregas: lineas.map(() => ({ entregado: 1, estado: 'entregada', motivo: '', bodegaSurte: 'Riohacha' })) });
     });
     try { await assertSucceeds(guardar()); } catch (e) { throw new Error(rol + ': ' + e.message, { cause: e }); }
     await assertFails(guardar());
   }
+});
+
+// Hallazgo 3 de la revisión del 17-dic-2026: las líneas del pedido quedan fijas y las entregas van en la lista paralela «entregas».
+await prueba('F3 · líneas fijas del pedido (#3): Bodega no cambia lineas, sí entrega, y pedidos viejos siguen funcionando', async () => {
+  const uidPide = 'h3Pide', pide = await cuenta(uidPide, 'profesional');
+  const bod = await cuenta('h3Bod', 'asistente'), jefe = await cuenta('h3Jefe', 'jefe');
+  const art0 = { nombre: 'Botas', bodega: 'Riohacha', unidad: 'pares', categoria: 'EPP', cantidad: 5, costo: 1000 };
+  const art1 = { nombre: 'Cascos', bodega: 'Riohacha', unidad: 'unidades', categoria: 'EPP', cantidad: 5, costo: 2000 };
+  await sembrar(async admin => {
+    await crearArticulo(admin, 'h3-a0', art0);
+    await crearArticulo(admin, 'h3-a1', art1);
+  });
+  const ls = [
+    { articuloId: 'h3-a0', articulo: 'Botas', unidad: 'pares', cantidad: 2 },
+    { articuloId: 'h3-a1', articulo: 'Cascos', unidad: 'unidades', cantidad: 3 }
+  ];
+  const ents0 = [
+    { entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' },
+    { entregado: 0, estado: 'pendiente', motivo: '', bodegaSurte: '' }
+  ];
+  const baseSol = (id, extra = {}) => ({
+    ...pedidoNuevo(uidPide, 'profesional', { bodega: 'Riohacha' }),
+    proyectoId: '', pide: 'Persona', paraQue: 'Prueba hallazgo 3',
+    fecha: '2026-12-17T10:00:00.000Z', pideCorreo: correoCuenta(uidPide), clienteId: id, lineas: ls, ...extra
+  });
+  // Crear sin entregas o con tamaño distinto debe fallar.
+  await assertFails(setDoc(doc(pide, 'solicitudes', uidPide + '_so-sinent'), baseSol(uidPide + '_so-sinent')));
+  await assertFails(setDoc(doc(pide, 'solicitudes', uidPide + '_so-malent'), baseSol(uidPide + '_so-malent', { entregas: [ents0[0]] })));
+  // Crear con lineas + entregas del mismo tamaño pasa.
+  const idNuevo = uidPide + '_so-h3ok';
+  await assertSucceeds(setDoc(doc(pide, 'solicitudes', idNuevo), baseSol(idNuevo, { entregas: ents0 })));
+
+  // Ataques de Bodega sobre pedido nuevo: no puede alterar lineas ni quitar/redimensionar entregas.
+  const meta = { estado: 'parcial', avance: 1, entregadaPor: 'Bodega', fechaEntrega: '2026-12-17T10:05:00.000Z' };
+  const ents1 = [{ entregado: 1, estado: 'parcial', motivo: '', bodegaSurte: 'Riohacha' }, ents0[1]];
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1, lineas: [{ ...ls[0], cantidad: 99 }, ls[1]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1, lineas: [{ ...ls[0], articuloId: 'h3-a1' }, ls[1]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1, lineas: [ls[1], ls[0]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1, lineas: [ls[0], ls[0]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: deleteField() }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: [ents1[0]] }));
+  await assertFails(updateDoc(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: [...ents1, ents0[1]] }));
+
+  // Entrega válida de Bodega con movimiento de salida en línea 0.
+  await assertSucceeds(lote(bod, b => {
+    const a = { ...art0, cantidad: 4 };
+    b.update(doc(bod, 'articulos', 'h3-a0'), { cantidad: 4, ultimoMov: 'mo-h3-0' });
+    b.set(doc(bod, 'movimientos', 'mo-h3-0'), movDe({ articuloId: 'h3-a0', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 4, solicitudId: idNuevo, lineaSolicitud: 0, porRol: 'asistente' }));
+    const { cantidad, ...v } = existenciaDe(a);
+    b.set(doc(bod, 'disponibilidad', 'h3-a0'), { ...v, hay: cantidad > 0 });
+    ponerExistencia(b, bod, 'h3-a0', a);
+    b.update(doc(bod, 'solicitudes', idNuevo), { ...meta, entregas: ents1 });
+  }));
+
+  // La Jefe intenta sacar 1 de h3-a1 sin sumar entregas[1].entregado -> debe fallar (entregaAsentada).
+  await assertFails(lote(jefe, b => {
+    const a = { ...art1, cantidad: 4 };
+    b.update(doc(jefe, 'articulos', 'h3-a1'), { cantidad: 4, ultimoMov: 'mo-h3-mal' });
+    b.set(doc(jefe, 'movimientos', 'mo-h3-mal'), movDe({ articuloId: 'h3-a1', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 4, solicitudId: idNuevo, lineaSolicitud: 1, porRol: 'jefe' }));
+    const { cantidad, ...v } = existenciaDe(a);
+    b.set(doc(jefe, 'disponibilidad', 'h3-a1'), { ...v, hay: cantidad > 0 });
+    ponerExistencia(b, jefe, 'h3-a1', a);
+    b.update(doc(jefe, 'solicitudes', idNuevo), { ...meta, avance: 2, entregas: ents1 });
+  }));
+
+  // La Jefe entrega 1 de h3-a1 sumando entregas[1].entregado -> pasa.
+  const ents2 = [ents1[0], { entregado: 1, estado: 'parcial', motivo: '', bodegaSurte: 'Riohacha' }];
+  await assertSucceeds(lote(jefe, b => {
+    const a = { ...art1, cantidad: 4 };
+    b.update(doc(jefe, 'articulos', 'h3-a1'), { cantidad: 4, ultimoMov: 'mo-h3-1' });
+    b.set(doc(jefe, 'movimientos', 'mo-h3-1'), movDe({ articuloId: 'h3-a1', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 4, solicitudId: idNuevo, lineaSolicitud: 1, porRol: 'jefe' }));
+    const { cantidad, ...v } = existenciaDe(a);
+    b.set(doc(jefe, 'disponibilidad', 'h3-a1'), { ...v, hay: cantidad > 0 });
+    ponerExistencia(b, jefe, 'h3-a1', a);
+    b.update(doc(jefe, 'solicitudes', idNuevo), { ...meta, avance: 2, entregas: ents2 });
+  }));
+
+  // Compatibilidad: pedido viejo (con lineas y SIN entregas) sigue funcionando con Bodega y Jefe.
+  const idViejo = 'so-h3-viejo';
+  const lsViejas = [
+    { articuloId: 'h3-a0', articulo: 'Botas', unidad: 'pares', cantidad: 2, entregado: 0, estado: 'pendiente' },
+    { articuloId: 'h3-a1', articulo: 'Cascos', unidad: 'unidades', cantidad: 3, entregado: 0, estado: 'pendiente' }
+  ];
+  await sembrar(async admin => {
+    await setDoc(doc(admin, 'solicitudes', idViejo), { estado: 'pendiente', bodega: 'Riohacha', lineas: lsViejas });
+  });
+  const lsViejas1 = [{ ...lsViejas[0], entregado: 1, estado: 'parcial' }, lsViejas[1]];
+  await assertSucceeds(updateDoc(doc(bod, 'solicitudes', idViejo), { ...meta, lineas: lsViejas1 }));
+  const lsViejas2 = [lsViejas1[0], { ...lsViejas[1], entregado: 1, estado: 'parcial' }];
+  await assertSucceeds(lote(jefe, b => {
+    const a = { ...art1, cantidad: 3 };
+    b.update(doc(jefe, 'articulos', 'h3-a1'), { cantidad: 3, ultimoMov: 'mo-h3-v1' });
+    b.set(doc(jefe, 'movimientos', 'mo-h3-v1'), movDe({ articuloId: 'h3-a1', tipo: 'salida', motivo: 'entrega', cantidad: 1, saldo: 3, solicitudId: idViejo, lineaSolicitud: 1, porRol: 'jefe' }));
+    const { cantidad, ...v } = existenciaDe(a);
+    b.set(doc(jefe, 'disponibilidad', 'h3-a1'), { ...v, hay: cantidad > 0 });
+    ponerExistencia(b, jefe, 'h3-a1', a);
+    b.update(doc(jefe, 'solicitudes', idViejo), { ...meta, avance: 2, lineas: lsViejas2 });
+  }));
 });
 
 // Hallazgo 4 de la revisión del 17-dic-2026: una compra de varias líneas no se cierra como «recibida» con la recepción vacía o incompleta.
