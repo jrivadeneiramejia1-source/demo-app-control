@@ -20,6 +20,11 @@ window.AVISO_PRIVACIDAD = false;
 // Muestra el ingreso con Google. En la app real, pon false.
 window.ENTRAR_CON_GOOGLE = true;
 
+// App Check ayuda a Firebase a reconocer las solicitudes de la app. Vacío = apagado.
+// Crea la llave del sitio en la consola de reCAPTCHA v3 y pégala aquí.
+// Antes de prender «Enforce» (hacer cumplir) en Firebase, prueba la app. Ver SEGURIDAD.md.
+window.APPCHECK_SITE_KEY = '';
+
 /* Avisos al teléfono (Web Push, gratis) con el Worker "avisos-demo" de Cloudflare.
      url:   la dirección del Worker avisos-demo.
      vapid: la llave PÚBLICA de generar-llaves.html (no es secreta; la privada está solo en Cloudflare como VAPID_D). */

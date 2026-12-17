@@ -8,7 +8,7 @@ import { fileURLToPath } from 'node:url';
 
 const carpeta = path.dirname(fileURLToPath(import.meta.url));
 
-// Servidor local: pagina en blanco + los tres modulos.
+// Servidor local: pagina en blanco y modulos falsos de Firebase.
 const servidor = http.createServer((req, res) => {
   const nombre = req.url.split('?')[0];
   if (nombre === '/blanco.html') {
@@ -16,7 +16,7 @@ const servidor = http.createServer((req, res) => {
     return res.end('<!doctype html><title>blanco</title>');
   }
   const archivo = path.join(carpeta, path.basename(nombre));
-  if (/^\/firebase-(app|auth|firestore)\.js$/.test(nombre) && fs.existsSync(archivo)) {
+  if (/^\/firebase-(app|app-check|auth|firestore)\.js$/.test(nombre) && fs.existsSync(archivo)) {
     res.writeHead(200, { 'content-type': 'text/javascript' });
     return res.end(fs.readFileSync(archivo));
   }

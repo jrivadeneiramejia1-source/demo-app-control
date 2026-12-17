@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "lint": "eslint .",
-    "pruebas": "npm run reglas && node pruebas/falso-prueba.mjs && node pruebas/worker.mjs && node pruebas/agente.mjs && node pruebas/buzon.mjs && node pruebas/automatizaciones.mjs && node pruebas/automatizaciones-n8n.mjs && node pruebas/push.mjs && node pruebas/prueba.mjs && node pruebas/mejoras.mjs && node pruebas/camara.mjs && node pruebas/navegacion.mjs && node pruebas/fase-i.mjs && node pruebas/roles-j.mjs && node pruebas/privacidad.mjs && node pruebas/combo.mjs && node pruebas/vacio.mjs && node pruebas/equipos-n.mjs && node pruebas/proyectos-f1.mjs && node pruebas/coordinador-f2.mjs && node pruebas/lista-pedido.mjs && node pruebas/pedidos-f3.mjs && node pruebas/automatizaciones-f4.mjs && node pruebas/gemini-f5.mjs",
+    "pruebas": "npm run reglas && node pruebas/falso-prueba.mjs && node pruebas/appcheck.mjs && node pruebas/worker.mjs && node pruebas/agente.mjs && node pruebas/buzon.mjs && node pruebas/automatizaciones.mjs && node pruebas/automatizaciones-n8n.mjs && node pruebas/push.mjs && node pruebas/prueba.mjs && node pruebas/mejoras.mjs && node pruebas/camara.mjs && node pruebas/navegacion.mjs && node pruebas/fase-i.mjs && node pruebas/roles-j.mjs && node pruebas/privacidad.mjs && node pruebas/combo.mjs && node pruebas/vacio.mjs && node pruebas/equipos-n.mjs && node pruebas/proyectos-f1.mjs && node pruebas/coordinador-f2.mjs && node pruebas/lista-pedido.mjs && node pruebas/pedidos-f3.mjs && node pruebas/automatizaciones-f4.mjs && node pruebas/gemini-f5.mjs",
     "reglas": "firebase emulators:exec --only firestore --project demo-reglas \"node pruebas/reglas.mjs\""
   },
   "devDependencies": {

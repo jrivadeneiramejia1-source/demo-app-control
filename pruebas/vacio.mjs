@@ -39,7 +39,7 @@ async function preparar(ctx, origen, errores) {
   await ctx.route(u => u.origin !== origen || u.pathname === '/config.js', async r => {
     const url = new URL(r.request().url());
     if (url.origin === origen) return r.fulfill({ body: CONFIG, contentType: 'text/javascript' });
-    if (url.hostname === 'www.gstatic.com' && /^\/firebasejs\/[^/]+\/firebase-(app|auth|firestore)\.js$/.test(url.pathname)) {
+    if (url.hostname === 'www.gstatic.com' && /^\/firebasejs\/[^/]+\/firebase-(app|app-check|auth|firestore)\.js$/.test(url.pathname)) {
       return r.fulfill({
         path: path.join(RAIZ, 'pruebas', path.basename(url.pathname)),
         contentType: 'text/javascript',

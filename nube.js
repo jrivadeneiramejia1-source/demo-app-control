@@ -57,6 +57,19 @@
     const [App, Au, F] = await Promise.all([import(SDK + 'firebase-app.js'), import(SDK + 'firebase-auth.js'), import(SDK + 'firebase-firestore.js')]);
     AppMod = App; A = Au; FS = F;
     const app = App.initializeApp(window.FIREBASE_CONFIG);
+    const llave = window.APPCHECK_SITE_KEY;
+    if (typeof llave === 'string' && llave.trim()) {
+      try {
+        const { initializeAppCheck, ReCaptchaV3Provider } = await import(SDK + 'firebase-app-check.js');
+        const token = window.APPCHECK_DEBUG_TOKEN;
+        if (['localhost', '127.0.0.1'].includes(location.hostname) && typeof token === 'string' && token.trim()) {
+          self.FIREBASE_APPCHECK_DEBUG_TOKEN = token;
+        }
+        initializeAppCheck(app, { provider: new ReCaptchaV3Provider(llave.trim()), isTokenAutoRefreshEnabled: true });
+      } catch {
+        console.warn('No se pudo iniciar App Check. La app sigue abierta.');
+      }
+    }
     auth = A.getAuth(app);
     // Caché en disco: lo que se guardó sin señal sobrevive si se cierra la app, y entre pestañas no se pelean. En modo incógnito
     // (o si el navegador no la deja) se usa el Firestore normal.
