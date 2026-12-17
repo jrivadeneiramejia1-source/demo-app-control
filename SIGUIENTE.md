@@ -97,25 +97,20 @@
 - **F3 · Pedidos y compras largos.** Hasta 100 artículos, borradores en el teléfono, kits, lector local de listas, entregas por línea y compras por faltantes. Los Excel incluyen hojas con cada línea. Guía 8.2 y 8.3. Capturas desde la 210. Publicar las reglas de Firestore con la app y entrar como Jefe de prueba para cargar la versión 33.
 
 - **F4 · Automatizaciones (n8n local: correos, recordatorios, resumen semanal, alertas y Google Sheets).** Cola `correos` en Firestore (se llena en cada transición de compras y pedidos), enlace directo `#/inventario/compras/<id>` y `#/inventario/pedidos/<id>`, tarjeta «Automatizaciones» en Inicio para Jefe y Administrador (`estado/automatizaciones`), motor principal en **n8n local** (`automatizaciones/n8n/logica.js`, generador `armar.mjs`, los 5 flujos `control-*.json` con recuperación si el PC estuvo apagado y manejo de errores, y `pruebas/automatizaciones-n8n.mjs`), guía paso a paso (`automatizaciones/LEEME.md`), flujo extra de Telegram (`resumen-telegram.json`) y robot de Apps Script (`automatizaciones/Codigo.gs`) conservado como **plan B** apagado. Guía 23 y capturas desde la 220.
-  Qué hay que pegar/crear al activar:
-  1. Pegar el archivo completo `firestore.rules` en **Firebase → Firestore Database → Reglas (Rules)** y publicar.
-  2. Crear la cuenta robot `robot.automatizaciones@example.com` en **Firebase → Authentication → Users** con clave segura y copiar su **UID**.
-  3. Crear en **Firestore** el documento `ajustes/automatizaciones` con el campo `uid` = el UID del paso 2.
-  4. En **Google Cloud Console**, activar **Gmail API**, **Google Sheets API** y **Google Drive API**, **publicar en producción** la pantalla de consentimiento OAuth (si queda en Testing vence cada 7 días) y crear el ID de cliente OAuth («Aplicación web») con retorno `http://localhost:5678/rest/oauth2-credential/callback`.
-  5. En **n8n** (`http://localhost:5678`), crear las 4 credenciales con los nombres exactos (`Control · Robot de Firebase` como Custom Auth, `Control · Gmail`, `Control · Google Sheets`, `Control · Google Drive`), crear el Google Sheets vacío y pegar su `sheetId` (y `destinoPrueba` en la demo) en el nodo **«Ajustes (pon tus datos aquí)»** de los flujos importados, probar con el disparador manual y activar los 5 flujos. *(Ver `automatizaciones/LEEME.md`.)*
+  **Ya activado (16-dic-2026):** reglas publicadas, cuenta robot y `ajustes/automatizaciones` creados, Gmail/Sheets/Drive habilitadas, credenciales en n8n, Google Sheets «Control - Base de datos (demo)», 5 flujos activos y probados de punta a punta (correos llegan al Gmail de Jeiler). n8n arranca solo al prender el PC; los correos solo salen mientras n8n esté prendido.
 
 - **F5 · Pedido desde texto con Gemini (solo demo).** Ruta nueva `POST /pedido` en `agente/worker.js` (verificación de token de Firebase, orígenes permitidos, límite por minuto y por día por cuenta, habilitada para cualquier cuenta activa con nivel de Inventario que pide, valida cantidades 1..100000, descarta ids inventados por la IA y tope de 120 líneas). En **Pegar una lista** (Pedidos y Compras) aparece el botón **«Leer con IA (prueba)»** solo cuando `config.js` tiene `IA_PEDIDOS = true` (en la app real va en `false` porque Gemini gratis puede usar los datos), muestra «Leyendo con Gemini…», marca en ámbar las líneas de baja confianza en la misma tabla de revisión de F3 y, si falla, avisa «No se pudo leer con IA. Usé el lector normal.» y usa el lector sin IA. Guía 8.3 y 17, capturas desde la 230. No cambian reglas de Firestore ni datos de ejemplo.
-  Qué hay que pegar al activar en la demo:
-  1. Volver a pegar el archivo completo `agente/worker.js` en **Cloudflare → Workers → `agente-demo`** y publicarlo (**Deploy**).
-  2. En el mismo Worker, verificar o pegar la clave **`GEMINI_API_KEY`** en **Settings → Variables and Secrets (Configuración → Variables y secretos)** como tipo **Secret (Secreto)** (la pega Jeiler; nunca va en el código).
-  3. En la app real (`control-real`), mantener `window.IA_PEDIDOS = false` en `config.js` (no mandar datos reales a Gemini gratis).
+  **Ya activado (16-dic-2026):** `agente-demo` y `avisos-demo` subidos con wrangler; «Leer con IA» probado en la demo publicada. En la real, `IA_PEDIDOS = false`.
+
+- **App real (16-dic-2026):** F1 a F5 y los flujos de n8n pasaron a `control-real` (commit b866692) y está publicada con reglas y app.
 
 ## Pendiente por hacer
-1. **Conectar Gemini en Cloudflare** (Fase 6): pegar `GEMINI_API_KEY` en el Worker `agente-demo` y probar con correos reales de ejemplo.
-2. **Inventario (resto de Fase B):** préstamos de herramientas.
-3. **Pulido para presentación (Fase 7):** modo presentación y guion.
-4. **Después de las plantillas:** Ley 1581 (aviso de privacidad y autorización; lo revisa jurídica), App Check, doble verificación para Jefe y Gerente general, fotos fuera de los documentos y lectura solo de lo que cambió, y plan de pago de Gemini si el agente va a leer correos reales.
-5. **App real (`control-real`, ya creada y publicada):** falta activar Firebase App Check y la plantilla de correo en español. Cambios nuevos: solo con el visto bueno de Jeiler tras verlos en la demo.
+1. **Automatizaciones de la app real:** crear el robot en el Firebase real (la clave la pone Jeiler) y su UID en `ajustes/automatizaciones`, credencial Custom Auth aparte, Google Sheets propio, flujos con nombre «Control REAL · …» y decidir si los correos van a la gente de verdad o primero a Jeiler (y si siguen prendidos los de la demo).
+2. **Datos de la real:** la Jefe o el Administrador crean los proyectos reales y dan el rol Coordinador de proyecto.
+3. **Telegram (opcional):** falta el chat id para el resumen.
+4. **Inventario (resto de Fase B):** préstamos de herramientas.
+5. **Pulido para presentación (Fase 7):** modo presentación y guion.
+6. **Después:** Ley 1581 (aviso de privacidad y autorización; lo revisa jurídica), App Check (demo y real), plantilla de correo en español en la real, doble verificación para Jefe y Gerente general, fotos fuera de los documentos y plan de pago de Gemini si el agente va a leer correos reales.
 
 ## Cómo se trabaja
 Ver `CLAUDE.md`: rama `desarrollo`, a `main` solo con el «sí» de Jeiler, `npm run lint` y `npm run pruebas` antes de entregar, solo datos inventados.
