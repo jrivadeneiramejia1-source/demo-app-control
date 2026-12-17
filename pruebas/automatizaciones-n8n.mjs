@@ -1,12 +1,18 @@
-// Pruebas sin n8n ni Google de automatizaciones/n8n/logica.js y los 5 flujos control-*.json.
+// Pruebas sin n8n ni Google de automatizaciones/n8n/logica.js y los 5 flujos de esta copia.
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import * as L from '../automatizaciones/n8n/logica.js';
+import { obtenerMarca } from '../automatizaciones/n8n/marca.mjs';
 
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR_N8N = path.join(RAIZ, 'automatizaciones', 'n8n');
+const CONFIG_TXT = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
+const MARCA_CONFIG = obtenerMarca(CONFIG_TXT, '');
+const MARCA = obtenerMarca(CONFIG_TXT);
+const SALIDA = process.env.SALIDA_N8N ? path.resolve(process.env.SALIDA_N8N) : DIR_N8N;
 
 let ok = 0;
 let mal = 0;
@@ -16,8 +22,7 @@ const log = (t, bien, extra) => {
 };
 
 const API_KEY_PUBLICA = (() => {
-  const txt = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
-  const m = /["']?apiKey["']?\s*:\s*["']([^"']+)["']/.exec(txt);   // con o sin comillas en la llave (la real usa "apiKey")
+  const m = /["']?apiKey["']?\s*:\s*["']([^"']+)["']/.exec(CONFIG_TXT);   // con o sin comillas en la llave (la real usa "apiKey")
   return m ? m[1] : '';
 })();
 
@@ -439,27 +444,62 @@ const COLECCIONES_SHEETS = {
    ============================================================ */
 
 const ESPERADOS = [
-  { archivo: 'control-correos.json', nombre: 'Control · Correos de la app', cron: '*/2 * * * *', arranque: false },
-  { archivo: 'control-recordatorios.json', nombre: 'Control · Recordatorios diarios', cron: '0 7 * * 1-6', arranque: true },
-  { archivo: 'control-resumen-semanal.json', nombre: 'Control · Resumen semanal', cron: '0 15 * * 2', arranque: true },
-  { archivo: 'control-alerta-presupuesto.json', nombre: 'Control · Alerta de presupuesto', cron: '0 8 * * *', arranque: true },
-  { archivo: 'control-copiar-sheets.json', nombre: 'Control · Copia a Google Sheets', cron: '0 * * * *', arranque: false }
+  { sufijo: 'correos', titulo: 'Correos de la app', cron: '*/2 * * * *', arranque: false },
+  { sufijo: 'recordatorios', titulo: 'Recordatorios diarios', cron: '0 7 * * 1-6', arranque: true },
+  { sufijo: 'resumen-semanal', titulo: 'Resumen semanal', cron: '0 15 * * 2', arranque: true },
+  { sufijo: 'alerta-presupuesto', titulo: 'Alerta de presupuesto', cron: '0 8 * * *', arranque: true },
+  { sufijo: 'copiar-sheets', titulo: 'Copia a Google Sheets', cron: '0 * * * *', arranque: false }
 ];
 
-const CREDS_VALIDAS = new Set([
-  'Control · Robot de Firebase',
-  'Control · Gmail',
-  'Control · Google Sheets',
-  'Control · Google Drive'
-]);
+const CREDS_VALIDAS = {
+  httpCustomAuth: 'Robot de Firebase',
+  gmailOAuth2: 'Gmail',
+  googleSheetsOAuth2Api: 'Google Sheets',
+  googleDriveOAuth2Api: 'Google Drive'
+};
+
+function leerFlujo(carpeta, esp, marca) {
+  const archivo = `${marca.prefijoArchivo}${esp.sufijo}.json`;
+  const texto = fs.readFileSync(path.join(carpeta, archivo), 'utf8');
+  return { archivo, texto, flujo: JSON.parse(texto) };
+}
+
+function validarMarca({ archivo, texto, flujo }, esp, marca, verificarOrigen) {
+  const nombreOk = flujo.name === `${marca.nombre} · ${esp.titulo}`;
+  const esSheets = esp.sufijo === 'copiar-sheets';
+  const credsEsperadas = esSheets
+    ? ['httpCustomAuth', 'googleSheetsOAuth2Api', 'googleDriveOAuth2Api']
+    : ['httpCustomAuth', 'gmailOAuth2'];
+  const credenciales = flujo.nodes.flatMap(n => Object.entries(n.credentials || {}));
+  const credsOk = credenciales.every(([tipo, valor]) => credsEsperadas.includes(tipo)
+    && valor.name === `${marca.nombre} · ${CREDS_VALIDAS[tipo]}` && !('id' in valor))
+    && credsEsperadas.every(tipo => credenciales.some(([presente]) => presente === tipo));
+
+  const prohibidos = marca.esReal
+    ? ['Control · ', 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS']
+    : ['Control REAL'];
+  if (marca.esReal && verificarOrigen) prohibidos.push('fir-app-control-d8494', 'github.io/demo-app-control');
+  const encontrados = prohibidos.filter(fragmento => texto.includes(fragmento));
+
+  const ajustes = flujo.nodes.find(n => n.id === 'ajustes')?.parameters?.assignments?.assignments || [];
+  const sheetId = !marca.esReal && esSheets ? 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS' : '';
+  const ajustesOk = ajustes.find(a => a.name === 'destinoPrueba')?.value === ''
+    && ajustes.find(a => a.name === 'sheetId')?.value === sheetId;
+  const notas = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.stickyNote');
+  const notasOk = notas.length > 0 && notas.every(n => n.parameters.content.includes(flujo.name)
+    && (!marca.esReal || n.parameters.content.includes('primero pon tu correo en `destinoPrueba`')));
+
+  log(`Marca y ajustes: ${archivo}`, nombreOk && credsOk && encontrados.length === 0 && ajustesOk && notasOk,
+    JSON.stringify({ nombreOk, credsOk, encontrados, ajustesOk, notasOk }));
+}
 
 const flujosCargados = {};
 
 for (const esp of ESPERADOS) {
-  const ruta = path.join(DIR_N8N, esp.archivo);
-  const texto = fs.readFileSync(ruta, 'utf8');
-  const flujo = JSON.parse(texto);
-  flujosCargados[esp.archivo] = flujo;
+  const datos = leerFlujo(SALIDA, esp, MARCA);
+  const { archivo, texto, flujo } = datos;
+  flujosCargados[esp.sufijo] = flujo;
+  validarMarca(datos, esp, MARCA, MARCA_CONFIG.esReal);
 
   const nombres = new Set(flujo.nodes.map(n => n.name));
   const ids = new Set(flujo.nodes.map(n => n.id));
@@ -495,15 +535,7 @@ for (const esp of ESPERADOS) {
   const entrar = flujo.nodes.find(n => n.name === 'Entrar como robot');
   const entrarOk = entrar?.parameters?.authentication === 'genericCredentialType'
     && entrar?.parameters?.genericAuthType === 'httpCustomAuth'
-    && entrar?.credentials?.httpCustomAuth?.name === 'Control · Robot de Firebase';
-
-  let credsSoloNombre = true;
-  for (const n of flujo.nodes) {
-    if (!n.credentials) continue;
-    for (const val of Object.values(n.credentials)) {
-      if ('id' in val || !CREDS_VALIDAS.has(val.name)) credsSoloNombre = false;
-    }
-  }
+    && entrar?.credentials?.httpCustomAuth?.name === `${MARCA.nombre} · Robot de Firebase`;
 
   const codes = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.code');
   const codesOk = codes.length > 0 && codes.every(n => typeof n.notes === 'string' && n.notes.startsWith('Why Code:'));
@@ -517,18 +549,30 @@ for (const esp of ESPERADOS) {
     && !/GOCSPX-|ya29\.|-----BEGIN|AIza[0-9A-Za-z_-]{20,}/.test(textoSinApiPub)
     && !/Bearer\s+[A-Za-z0-9._-]{20,}/.test(textoSinApiPub);
 
-  log(`JSON válido y seguro: ${esp.archivo}`,
-    flujo.name === esp.nombre
-    && flujo.settings?.timezone === 'America/Bogota'
+  log(`JSON válido y seguro: ${archivo}`,
+    flujo.settings?.timezone === 'America/Bogota'
     && flujo.settings?.executionOrder === 'v1'
     && flujo.active === false
     && nodosUnicos && conOk && errorWireOk
     && exprs.includes(esp.cron) && tieneManual && tieneArranque === esp.arranque
-    && ajOk && entrarOk && credsSoloNombre && codesOk && gmailsOk && sinSecretos,
+    && ajOk && entrarOk && codesOk && gmailsOk && sinSecretos,
     JSON.stringify({
       nodosUnicos, conOk, errorWireOk, exprs, tieneManual, tieneArranque,
-      ajOk, entrarOk, credsSoloNombre, codesOk, gmailsOk, sinSecretos
+      ajOk, entrarOk, codesOk, gmailsOk, sinSecretos
     }));
+}
+
+// Al forzar la marca en la demo, el proyecto y la URL siguen saliendo del config.js de la demo.
+const dirRevision = path.join(RAIZ, '_revisar');
+fs.mkdirSync(dirRevision, { recursive: true });
+const salidaReal = fs.mkdtempSync(path.join(dirRevision, 'prueba-marca-n8n-'));
+execFileSync(process.execPath, [path.join(DIR_N8N, 'armar.mjs')], {
+  env: { ...process.env, MARCA_N8N: 'real', SALIDA_N8N: salidaReal },
+  stdio: 'inherit'
+});
+const marcaReal = { nombre: 'Control REAL', prefijoArchivo: 'control-real-', esReal: true };
+for (const esp of ESPERADOS) {
+  validarMarca(leerFlujo(salidaReal, esp, marcaReal), esp, marcaReal, false);
 }
 
 /* ============================================================
@@ -537,7 +581,7 @@ for (const esp of ESPERADOS) {
 
 // C1. Flujo 1: control-correos.json (enviar, marcar enviado, reintento 3x y error).
 {
-  const flujo = flujosCargados['control-correos.json'];
+  const flujo = flujosCargados.correos;
   const fsFalso = crearFirestoreFalso({
     ajustesApp: { seguridad: { personasPrueba: false } },
     usuarios: USUARIOS_BASE,
@@ -645,7 +689,7 @@ for (const esp of ESPERADOS) {
 
 // C2. Flujo 2: control-recordatorios.json (PC apagado a las 7 a. m. -> corre a las 10:15 a. m. y no repite).
 {
-  const flujo = flujosCargados['control-recordatorios.json'];
+  const flujo = flujosCargados.recordatorios;
   const fsFalso = crearFirestoreFalso({
     ajustesApp: { seguridad: { personasPrueba: false } },
     usuarios: USUARIOS_BASE,
@@ -685,7 +729,7 @@ for (const esp of ESPERADOS) {
 
 // C3. Flujo 3: control-resumen-semanal.json.
 {
-  const flujo = flujosCargados['control-resumen-semanal.json'];
+  const flujo = flujosCargados['resumen-semanal'];
   const fsFalso = crearFirestoreFalso({
     ajustesApp: { seguridad: { personasPrueba: false } },
     usuarios: USUARIOS_BASE,
@@ -722,7 +766,7 @@ for (const esp of ESPERADOS) {
 
 // C4. Flujo 4: control-alerta-presupuesto.json.
 {
-  const flujo = flujosCargados['control-alerta-presupuesto.json'];
+  const flujo = flujosCargados['alerta-presupuesto'];
   const fsFalso = crearFirestoreFalso({
     ajustesApp: { seguridad: { personasPrueba: false } },
     usuarios: USUARIOS_BASE,
@@ -782,7 +826,7 @@ for (const esp of ESPERADOS) {
 
 // C5. Flujo 5: control-copiar-sheets.json (todos los nodos Code en cadena).
 {
-  const flujo = flujosCargados['control-copiar-sheets.json'];
+  const flujo = flujosCargados['copiar-sheets'];
   const dbSheets = {};
   for (const [col, arr] of Object.entries(COLECCIONES_SHEETS)) {
     dbSheets[col] = Object.fromEntries(arr.map(x => [x.id, x]));
@@ -856,10 +900,12 @@ for (const esp of ESPERADOS) {
     input: [{ json: { files: [] } }]
   });
   let errSinSheet = '';
+  const sheetId = flujo.nodes.find(n => n.id === 'ajustes').parameters.assignments.assignments
+    .find(a => a.name === 'sheetId').value;
   try {
     await ejecutarNodoCode(flujo, 'Leer Firebase y armar tablas', {
       httpRequest: fsFalso.httpRequest,
-      nodos: { 'Ajustes (pon tus datos aquí)': [{ ...aj, sheetId: 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS' }], 'Entrar como robot': [tok] }
+      nodos: { 'Ajustes (pon tus datos aquí)': [{ ...aj, sheetId }], 'Entrar como robot': [tok] }
     });
   } catch (e) {
     errSinSheet = e.message;

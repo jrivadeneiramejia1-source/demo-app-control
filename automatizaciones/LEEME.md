@@ -1,5 +1,7 @@
 # Automatizaciones de la app Control (n8n local y plan B en Apps Script)
 
+Para la app real hay otra copia de estos flujos con la marca «Control REAL». Ver `LEEME-REAL.md` en la carpeta de la app real.
+
 El motor principal de las automatizaciones es **n8n local** instalado en este computador (`http://localhost:5678`, hora `America/Bogota`). Como **plan B** (apagado por defecto) queda el script de Google Apps Script (`automatizaciones/Codigo.gs`) por si algún día prefieres correrlo en Google sin prender el PC.
 
 ## Qué hace cada flujo (5 flujos en n8n)

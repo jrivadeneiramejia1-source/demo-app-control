@@ -1,16 +1,26 @@
 // automatizaciones/n8n/armar.mjs — Genera los 5 flujos JSON de n8n incrustando logica.js en los nodos Code.
 // Uso: node automatizaciones/n8n/armar.mjs
+// MARCA_N8N=real|demo fuerza la marca; SALIDA_N8N indica la carpeta para los JSON.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { obtenerMarca } from './marca.mjs';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.resolve(DIR, '..', '..');
 
 // El proyecto, la clave pública y la dirección salen de config.js de ESTA copia (demo o real), con o sin comillas en las llaves.
 const CONFIG_TXT = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
+const { nombre: MARCA, prefijoArchivo, esReal } = obtenerMarca(CONFIG_TXT);
+const CRED_ROBOT = `${MARCA} · Robot de Firebase`;
+const CRED_GMAIL = `${MARCA} · Gmail`;
+const CRED_SHEETS = `${MARCA} · Google Sheets`;
+const CRED_DRIVE = `${MARCA} · Google Drive`;
+const PRUEBA_REAL = 'En **Ajustes (pon tus datos aquí)** primero pon tu correo en `destinoPrueba`.';
 const deConfig = campo => { const m = new RegExp(`["']?${campo}["']?\\s*:\\s*["']([^"']+)["']`).exec(CONFIG_TXT); return m ? m[1] : ''; };
-const PROYECTO_DEFECTO = deConfig('projectId') || 'fir-app-control-d8494';
+const PROYECTO_CONFIG = deConfig('projectId');
+if (esReal && !PROYECTO_CONFIG) throw new Error('No se encontró projectId en config.js.');
+const PROYECTO_DEFECTO = PROYECTO_CONFIG || 'fir-app-control-d8494';
 // La demo vive en GitHub Pages; cualquier otro proyecto, en su Firebase Hosting.
 const URL_APP_DEFECTO = PROYECTO_DEFECTO === 'fir-app-control-d8494'
   ? 'https://jrivadeneiramejia1-source.github.io/demo-app-control/'
@@ -95,7 +105,7 @@ function nodoAjustes(position, { conSheetPlaceholder = false, conCarpetaHistoria
     { id: 'aj-url', name: 'urlApp', value: URL_APP_DEFECTO, type: 'string' },
     { id: 'aj-proy', name: 'proyecto', value: PROYECTO_DEFECTO, type: 'string' },
     { id: 'aj-key', name: 'apiKeyPublica', value: API_KEY_PUBLICA, type: 'string' },
-    { id: 'aj-sheet', name: 'sheetId', value: conSheetPlaceholder ? 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS' : '', type: 'string' },
+    { id: 'aj-sheet', name: 'sheetId', value: conSheetPlaceholder && !esReal ? 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS' : '', type: 'string' },
     { id: 'aj-dest', name: 'destinoPrueba', value: '', type: 'string' },
     { id: 'aj-rem', name: 'remitente', value: 'Control', type: 'string' }
   ];
@@ -131,7 +141,7 @@ function nodoEntrarRobot(position) {
       options: { timeout: 15000 }
     },
     credentials: {
-      httpCustomAuth: { name: 'Control · Robot de Firebase' }
+      httpCustomAuth: { name: CRED_ROBOT }
     },
     retryOnFail: true,
     maxTries: 3,
@@ -176,7 +186,7 @@ function nodoGmail(id, name, position) {
       }
     },
     credentials: {
-      gmailOAuth2: { name: 'Control · Gmail' }
+      gmailOAuth2: { name: CRED_GMAIL }
     },
     onError: 'continueErrorOutput',
     retryOnFail: true,
@@ -290,7 +300,7 @@ function envolverFlujo(name, nodes, connections) {
 }
 
 /* ============================================================
-   1. Control · Correos de la app (cada 2 minutos)
+   1. Correos de la app (cada 2 minutos)
    ============================================================ */
 
 function construirFlujoCorreos() {
@@ -300,9 +310,11 @@ function construirFlujoCorreos() {
     [120, 40],
     600,
     210,
-    '## Control · Correos de la app (cada 2 minutos)\n'
-    + '1. En **Ajustes (pon tus datos aquí)** revisa `urlApp` y, en la demo, pon tu correo en `destinoPrueba` para desviar todo a tu buzón.\n'
-    + '2. Conecta las credenciales **«Control · Robot de Firebase»** (Custom Auth) y **«Control · Gmail»** (OAuth2).\n'
+    `## ${MARCA} · Correos de la app (cada 2 minutos)\n`
+    + (esReal
+      ? `1. ${PRUEBA_REAL} Revisa también \`urlApp\`.\n`
+      : '1. En **Ajustes (pon tus datos aquí)** revisa `urlApp` y, en la demo, pon tu correo en `destinoPrueba` para desviar todo a tu buzón.\n')
+    + `2. Conecta las credenciales **«${CRED_ROBOT}»** (Custom Auth) y **«${CRED_GMAIL}»** (OAuth2).\n`
     + '3. Toca **Test workflow** para probar ahora; luego activa el flujo.\n'
     + 'Si el PC estuvo apagado, al primer turno de 2 minutos salen los correos pendientes.'
   );
@@ -485,14 +497,14 @@ return [{ json: { ok: false, fallos, ultimoError: ultimoMotivo } }];
   conectar(connections, marcarOk.name, regError.name, 1, 0);
 
   return envolverFlujo(
-    'Control · Correos de la app',
+    `${MARCA} · Correos de la app`,
     [nota, trigCron, trigMan, ajustes, entrar, preparar, gmail, marcarOk, marcarFallo, regError],
     connections
   );
 }
 
 /* ============================================================
-   2. Control · Recordatorios diarios (7:00 a. m. lunes a sábado)
+   2. Recordatorios diarios (7:00 a. m. lunes a sábado)
    ============================================================ */
 
 function construirFlujoRecordatorios() {
@@ -502,9 +514,9 @@ function construirFlujoRecordatorios() {
     [120, 40],
     620,
     220,
-    '## Control · Recordatorios diarios (7:00 a. m. lunes a sábado)\n'
-    + '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n'
-    + '2. Conecta **«Control · Robot de Firebase»** y **«Control · Gmail»**.\n'
+    `## ${MARCA} · Recordatorios diarios (7:00 a. m. lunes a sábado)\n`
+    + (esReal ? `1. ${PRUEBA_REAL}\n` : '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n')
+    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_GMAIL}»**.\n`
     + '3. Si el PC estuvo apagado a las 7:00 a. m., al arrancar n8n (o en el repaso horario) revisa `estado/automatizaciones` y corre una sola vez sin repetirse. En domingo nunca envía.'
   );
 
@@ -594,14 +606,14 @@ return [{ json: { ok: true, enviados, detalle } }];
   conectar(connections, regOk.name, regError.name, 1, 0);
 
   return envolverFlujo(
-    'Control · Recordatorios diarios',
+    `${MARCA} · Recordatorios diarios`,
     [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, gmail, regOk, regError],
     connections
   );
 }
 
 /* ============================================================
-   3. Control · Resumen semanal (martes 3:00 p. m.)
+   3. Resumen semanal (martes 3:00 p. m.)
    ============================================================ */
 
 function construirFlujoResumenSemanal() {
@@ -611,9 +623,9 @@ function construirFlujoResumenSemanal() {
     [120, 40],
     620,
     220,
-    '## Control · Resumen semanal (martes 3:00 p. m., miércoles–martes)\n'
-    + '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n'
-    + '2. Conecta **«Control · Robot de Firebase»** y **«Control · Gmail»**.\n'
+    `## ${MARCA} · Resumen semanal (martes 3:00 p. m., miércoles–martes)\n`
+    + (esReal ? `1. ${PRUEBA_REAL}\n` : '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n')
+    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_GMAIL}»**.\n`
     + '3. Envía el general a Jefe y Gerentes, y a cada coordinador de proyecto **solo sus proyectos**. Si el PC estuvo apagado el martes a las 3:00 p. m., corre una sola vez al prenderse ese día.'
   );
 
@@ -707,14 +719,14 @@ return [{ json: { ok: true, enviados, desde, hasta, detalle } }];
   conectar(connections, regOk.name, regError.name, 1, 0);
 
   return envolverFlujo(
-    'Control · Resumen semanal',
+    `${MARCA} · Resumen semanal`,
     [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, gmail, regOk, regError],
     connections
   );
 }
 
 /* ============================================================
-   4. Control · Alerta de presupuesto (8:00 a. m. diario)
+   4. Alerta de presupuesto (8:00 a. m. diario)
    ============================================================ */
 
 function construirFlujoAlertaPresupuesto() {
@@ -724,9 +736,9 @@ function construirFlujoAlertaPresupuesto() {
     [120, 40],
     620,
     220,
-    '## Control · Alerta de presupuesto (8:00 a. m. diario)\n'
-    + '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n'
-    + '2. Conecta **«Control · Robot de Firebase»** y **«Control · Gmail»**.\n'
+    `## ${MARCA} · Alerta de presupuesto (8:00 a. m. diario)\n`
+    + (esReal ? `1. ${PRUEBA_REAL}\n` : '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n')
+    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_GMAIL}»**.\n`
     + '3. Avisa una sola vez al cruzar **80 %** o **100 %** (guarda la marca en la colección `alertas`) al coordinador, la Jefe y el Gerente general. Si el PC estuvo apagado a las 8:00 a. m., corre al prenderse.'
   );
 
@@ -842,14 +854,14 @@ return [{ json: { ok: true, disparadas, detalle } }];
   conectar(connections, guardar.name, regError.name, 1, 0);
 
   return envolverFlujo(
-    'Control · Alerta de presupuesto',
+    `${MARCA} · Alerta de presupuesto`,
     [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, gmail, guardar, regError],
     connections
   );
 }
 
 /* ============================================================
-   5. Control · Copia a Google Sheets (cada hora + historial diario)
+   5. Copia a Google Sheets (cada hora + historial diario)
    ============================================================ */
 
 function construirFlujoCopiarSheets() {
@@ -859,9 +871,10 @@ function construirFlujoCopiarSheets() {
     [120, 40],
     680,
     220,
-    '## Control · Copia a Google Sheets (cada hora + historial diario)\n'
+    `## ${MARCA} · Copia a Google Sheets (cada hora + historial diario)\n`
+    + (esReal ? `${PRUEBA_REAL}\n\n` : '')
     + '1. En **Ajustes (pon tus datos aquí)** pega el `sheetId` de tu Google Sheets (opcional: `carpetaHistorialId` de Drive; si lo dejas vacío crea sola «Control - Historial»).\n'
-    + '2. Conecta las credenciales **«Control · Robot de Firebase»**, **«Control · Google Sheets»** y **«Control · Google Drive»**.\n'
+    + `2. Conecta las credenciales **«${CRED_ROBOT}»**, **«${CRED_SHEETS}»** y **«${CRED_DRIVE}»**.\n`
     + '3. Copia 11 pestañas sin cédulas, firmas, fotos ni tokens, agrega fila a **Registro** y guarda una copia diaria **«Historial AAAA-MM-DD»** conservando las últimas 30.'
   );
 
@@ -915,7 +928,7 @@ return [{ json: tablas }];
     method: 'GET',
     url: "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Ajustes (pon tus datos aquí)').first().json.sheetId }}?fields=properties.title,sheets.properties.title",
     credType: 'googleSheetsOAuth2Api',
-    credName: 'Control · Google Sheets'
+    credName: CRED_SHEETS
   });
 
   const prepSheets = nodoCode(
@@ -940,7 +953,7 @@ return [{ json: prep }];
     method: 'POST',
     url: "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Ajustes (pon tus datos aquí)').first().json.sheetId }}:batchUpdate",
     credType: 'googleSheetsOAuth2Api',
-    credName: 'Control · Google Sheets',
+    credName: CRED_SHEETS,
     jsonBody: "={{ $('Preparar pestañas y valores').first().json.batchUpdateBody }}"
   });
 
@@ -948,7 +961,7 @@ return [{ json: prep }];
     method: 'POST',
     url: "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Ajustes (pon tus datos aquí)').first().json.sheetId }}/values:batchClear",
     credType: 'googleSheetsOAuth2Api',
-    credName: 'Control · Google Sheets',
+    credName: CRED_SHEETS,
     jsonBody: "={{ $('Preparar pestañas y valores').first().json.batchClearBody }}"
   });
 
@@ -956,7 +969,7 @@ return [{ json: prep }];
     method: 'POST',
     url: "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Ajustes (pon tus datos aquí)').first().json.sheetId }}/values:batchUpdate",
     credType: 'googleSheetsOAuth2Api',
-    credName: 'Control · Google Sheets',
+    credName: CRED_SHEETS,
     jsonBody: "={{ $('Preparar pestañas y valores').first().json.batchUpdateValuesBody }}"
   });
 
@@ -964,7 +977,7 @@ return [{ json: prep }];
     method: 'GET',
     url: "=https://www.googleapis.com/drive/v3/files?q={{ encodeURIComponent(\"name = 'Control - Historial' and mimeType = 'application/vnd.google-apps.folder' and trashed = false\") }}&fields=files(id,name)&pageSize=5",
     credType: 'googleDriveOAuth2Api',
-    credName: 'Control · Google Drive'
+    credName: CRED_DRIVE
   });
 
   const resolverCarpeta = nodoCode(
@@ -996,7 +1009,7 @@ return [{
     method: 'POST',
     url: 'https://www.googleapis.com/drive/v3/files?fields=id,name',
     credType: 'googleDriveOAuth2Api',
-    credName: 'Control · Google Drive',
+    credName: CRED_DRIVE,
     jsonBody: "={{ $('Resolver carpeta de historial').first().json.cuerpoCrear }}"
   });
 
@@ -1004,7 +1017,7 @@ return [{
     method: 'GET',
     url: "=https://www.googleapis.com/drive/v3/files?q={{ encodeURIComponent(\"'\" + ($json.carpetaId || $json.id) + \"' in parents and trashed = false\") }}&fields=files(id,name)&pageSize=200",
     credType: 'googleDriveOAuth2Api',
-    credName: 'Control · Google Drive'
+    credName: CRED_DRIVE
   });
 
   const evalHist = nodoCode(
@@ -1031,7 +1044,7 @@ return [{ json: plan }];
     method: 'POST',
     url: "=https://www.googleapis.com/drive/v3/files/{{ $('Ajustes (pon tus datos aquí)').first().json.sheetId }}/copy?fields=id,name",
     credType: 'googleDriveOAuth2Api',
-    credName: 'Control · Google Drive',
+    credName: CRED_DRIVE,
     jsonBody: "={{ $('Evaluar historial diario').first().json.cuerpoCopia }}"
   });
 
@@ -1065,7 +1078,7 @@ return [{
     method: 'POST',
     url: "=https://sheets.googleapis.com/v4/spreadsheets/{{ $('Ajustes (pon tus datos aquí)').first().json.sheetId }}/values/Registro!A1:append?valueInputOption=RAW&insertDataOption=INSERT_ROWS",
     credType: 'googleSheetsOAuth2Api',
-    credName: 'Control · Google Sheets',
+    credName: CRED_SHEETS,
     jsonBody: "={{ $('Preparar limpieza y registro').first().json.appendBody }}"
   });
 
@@ -1101,7 +1114,7 @@ return lista.map(f => ({ json: { id: f.id, name: f.name, cuerpoPapelera: { trash
     method: 'PATCH',
     url: '=https://www.googleapis.com/drive/v3/files/{{ $json.id }}',
     credType: 'googleDriveOAuth2Api',
-    credName: 'Control · Google Drive',
+    credName: CRED_DRIVE,
     jsonBody: '={{ $json.cuerpoPapelera }}'
   });
 
@@ -1144,7 +1157,7 @@ return lista.map(f => ({ json: { id: f.id, name: f.name, cuerpoPapelera: { trash
   nodosConError.forEach(n => conectar(connections, n.name, regError.name, 1, 0));
 
   return envolverFlujo(
-    'Control · Copia a Google Sheets',
+    `${MARCA} · Copia a Google Sheets`,
     [
       nota, trigCron, trigMan, ajustes, entrar,
       leerFb, leerPestanas, prepSheets, ifFaltan, crearPestanas, limpiarPestanas, escribirPestanas,
@@ -1158,15 +1171,17 @@ return lista.map(f => ({ json: { id: f.id, name: f.name, cuerpoPapelera: { trash
 /* ---------- escritura de los 5 JSON ---------- */
 
 const FLUJOS = [
-  ['control-correos.json', construirFlujoCorreos()],
-  ['control-recordatorios.json', construirFlujoRecordatorios()],
-  ['control-resumen-semanal.json', construirFlujoResumenSemanal()],
-  ['control-alerta-presupuesto.json', construirFlujoAlertaPresupuesto()],
-  ['control-copiar-sheets.json', construirFlujoCopiarSheets()]
+  ['correos', construirFlujoCorreos()],
+  ['recordatorios', construirFlujoRecordatorios()],
+  ['resumen-semanal', construirFlujoResumenSemanal()],
+  ['alerta-presupuesto', construirFlujoAlertaPresupuesto()],
+  ['copiar-sheets', construirFlujoCopiarSheets()]
 ];
 
-for (const [archivo, flujo] of FLUJOS) {
-  const destino = path.join(DIR, archivo);
+const SALIDA = process.env.SALIDA_N8N ? path.resolve(process.env.SALIDA_N8N) : DIR;
+fs.mkdirSync(SALIDA, { recursive: true });
+for (const [sufijo, flujo] of FLUJOS) {
+  const destino = path.join(SALIDA, `${prefijoArchivo}${sufijo}.json`);
   fs.writeFileSync(destino, JSON.stringify(flujo, null, 2) + '\n', 'utf8');
   console.log('Generado:', path.relative(RAIZ, destino), '(' + flujo.nodes.length + ' nodos)');
 }
