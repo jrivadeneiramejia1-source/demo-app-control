@@ -1,5 +1,10 @@
 # Lo que sigue en `demo-app-control`
 
+## Preparación del lanzamiento (17-dic-2026) — rama `desarrollo`, NO subida
+- Hecho (sin depender de quién probará la app): interruptor `ENTRAR_CON_GOOGLE`; arreglos de seguridad de la revisión de Astra (tabla en `SEGURIDAD.md`); aviso de privacidad y autorización (Ley 1581) con texto BORRADOR y documentos para jurídica en `docs/`; flujos de n8n propios «Control REAL» (`automatizaciones/LEEME-REAL.md`); App Check listo y apagado; borradores del navegador con vencimiento.
+- Falta (de Jeiler): publicar con su «sí»; consola de Firebase (dueño de la cuenta, política de claves de 12, apagar Google, códigos de Dirección); jurídica (texto del aviso, responsable y correo); TI (cuenta dueña, Teams); montar n8n; decidir n8n en PC o NAS, Gemini de pago y Storage (plan Blaze).
+- Sin probar con servicios reales: reglas en Firebase real, aviso de privacidad con una cuenta real, App Check, flujos de n8n, SDK de Firebase nuevo, teléfonos.
+
 ## Ya está en `main` (publicado en GitHub Pages)
 - **Fases A y S (Permisos, invitaciones y seguridad):** personas y permisos solo de la Jefe, niveles por módulo y por persona, invitaciones por Excel, correo confirmado, acceso con Google y reglas de Firebase probadas en el emulador (`npm run reglas`).
 - **Fase B (Inventario a fondo):** las 3 bodegas (Riohacha, Guamal y Bogotá), Panorama de la Jefe, compras con varias líneas y cotizaciones, monto del Gerente general con autorización en dos pasos, kárdex y base de datos en Excel.

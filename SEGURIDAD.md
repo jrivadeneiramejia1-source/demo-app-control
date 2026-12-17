@@ -221,6 +221,30 @@ En Chrome pasaron las 23 comprobaciones de F4 y las 38 de roles y clave temporal
 
 La comprobación de la clave sigue en `esCuenta()`. Agregar solo esa condición a la versión anterior mantuvo K = 9 para los dos correos con el aviso apagado. Con el aviso encendido, bajó de 9 a 8 para los correos y de 8 a 7 para la compra de Bodega de seis líneas. Los lotes siguen admitiendo la verificación completa del correo.
 
+## Revisión del 17-dic-2026: estado de los 12 hallazgos de Astra (informe en `memoria-ia\puente\tareas\2026-12-17-informe-astra.md`)
+
+| # | Hallazgo | Estado | Cómo quedó |
+|---|---|---|---|
+| 1 | Compras de más de 5 líneas sin comprobar el total | **Parcial** | La hoja muestra el total declarado y la suma de las líneas; si no coinciden, «Autorizar» se bloquea; Cuadre lo marca; las reglas exigen que el total cubra cada una de las 5 primeras líneas. La suma completa de 100 líneas **no se puede hacer en las reglas** (no hay bucles): necesita un servidor de confianza (n8n/NAS o Cloud Functions, que pide plan de pago). |
+| 2 | El pago final pasa el monto del Gerente | **Arreglado** | Si la Coordinadora autorizó (valor aproximado dentro del monto del Gerente), el pago real tampoco puede pasar ese monto; si no, hay que pedir nueva autorización. Reglas y pantalla. |
+| 3 | Bodega cambia lo pedido al entregar | **Arreglado** | (17-dic, commit 4f9f624) las líneas del pedido quedan fijas y las entregas van aparte (`entregas`). |
+| 4 | Compra recibida sin recepción completa | **Arreglado** | (commit 67b793f) recepción por línea obligatoria. |
+| 5 | Correos con contenido inventado | **Arreglado** | Las reglas exigen que el correo corresponda a una operación que existe (mismo lote), con estado, monto y proyecto coincidentes; y el robot de n8n vuelve a leer la operación antes de enviar y arma el correo con lo que ella dice (si no coincide: «No coincide con la operación», no se envía). |
+| 6 | La clave temporal no se comprueba | **Parcial** | Mientras la marca `debeCambiarClave` esté puesta, las reglas no dejan leer ni escribir datos de trabajo. Comprobar que la clave **de verdad** cambió necesita un servidor de confianza: hoy la persona podría apagar la marca sin cambiarla (solo se perjudica a sí misma; el riesgo es que alguien que conoce la clave temporal siga entrando con ella). |
+| 7 | Un exCoordinador sigue recibiendo plata | **Arreglado** | El robot revisa el perfil actual (activo, nivel de Inventario) antes de enviar el resumen semanal o la alerta de presupuesto; si no cumple: «destinatario sin permiso». |
+| 8 | Avisos al teléfono con permisos viejos | **Parcial** | La app renueva la suscripción al abrir sesión y al cambiar el perfil, la da de baja al salir o si la cuenta se pausa, y la vigencia bajó de 60 a 14 días. Sin servidor, un cambio de permisos puede tardar hasta que la persona vuelva a abrir la app. (Worker no publicado en la real todavía.) |
+| 9 | Cantidades inválidas en pedidos | **Arreglado** | (commit 4f9f624) `cantLinea` y Cuadre. |
+| 10 | Un correo malo frena la cola | **Arreglado** | (commit 67b793f) cada correo se procesa aparte. |
+| 11 | El robot lee documentos completos | **Pendiente** | Las reglas no pueden dejar leer «solo algunos campos». Se arregla separando fotos y firmas de los documentos (Firebase Storage, que **ahora pide plan Blaze de pago**: NO se activa sin el «sí» de Jeiler) o con documentos de informe aparte. Mientras tanto: la cuenta del robot es de la empresa, con clave larga guardada solo en n8n. |
+| 12 | Borradores en el navegador | **Arreglado** | Los borradores de pedidos vencen a los 7 días y todos los borradores de trabajo se borran al cerrar sesión o cambiar de persona. |
+
+**Otros cambios de esta revisión:**
+- **Interruptor `ENTRAR_CON_GOOGLE`** (`config.js`): demo prendido, real apagado (sin botón, sin separador, sin ayudas que digan «o con Google»; `nube.entrarGoogle` se niega).
+- **App Check:** el código está listo y APAGADO (`APPCHECK_SITE_KEY` vacío en `config.js`). Los pasos de consola y las advertencias (el robot de n8n usa la API REST: probar antes de «Enforce») están en `docs/app-check-pasos.md`. El SDK de Firebase sigue en 10.12.2: las pruebas usan un Firebase falso y no pueden validar una versión nueva; se sube con una prueba contra Firebase real.
+- **Ley 1581:** pantalla de aviso y autorización (texto BORRADOR en `privacidad.js`) con interruptor `AVISO_PRIVACIDAD` (demo apagado, real prendido) y compuerta en las reglas. Documentos para jurídica: `docs/ley-1581-datos-que-guarda-la-app.md` y `docs/propuesta-borrar-anonimizar-cuenta.md`.
+- **n8n:** `armar.mjs` pone la marca «Control REAL» cuando `PERSONAS_PRUEBA` es `false` (flujos `control-real-*.json`, credenciales «Control REAL · …»).
+- Notas técnicas detalladas: `docs/notas-seguridad-T5b.md` y `docs/notas-borradores.md`.
+
 ## Nombres reales en una demo pública
 Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y cargos de 44 personas del organigrama de la empresa** y su **logo** (marca registrada), para que en la presentación se vea quién es quién. No lleva correos, cédulas ni teléfonos reales (los correos son `@example.com` y los casos son inventados), y la entrada avisa qué es real y qué inventado. Cualquiera que abra la página puede ver esos nombres, porque la clave de las personas de prueba es pública. Si la empresa pide quitarlos: se cambian en `personas.js` (lista `DE_PRUEBA`) y se reemplaza `iconos/`. La app real con datos de la empresa va aparte (copia privada y otro Firebase).
 
@@ -228,7 +252,7 @@ Por decisión de Jeiler (20-nov-2026), la demo pública lleva los **nombres y ca
 
 El botón «Continuar con Google» se prende o apaga con `window.ENTRAR_CON_GOOGLE` en `config.js` (demo: prendido; app real: apagado). Los pasos para probar el ingreso con Google solo aplican si está prendido.
 
-- **App Check** (que solo la app pueda hablar con Firebase): no está en el código. Se activa en la consola (reCAPTCHA v3, gratis) y luego hay que sumar su librería a `nube.js`. Sin eso, quien tenga la configuración pública puede intentar hablar con Firebase directo; lo detienen las reglas, no App Check.
+- **App Check** (que solo la app pueda hablar con Firebase): el código ya está listo y APAGADO (ver arriba); falta la consola (reCAPTCHA v3) y la prueba contra Firebase real. Se activa en la consola (reCAPTCHA v3, gratis) y luego hay que sumar su librería a `nube.js`. Sin eso, quien tenga la configuración pública puede intentar hablar con Firebase directo; lo detienen las reglas, no App Check.
 - **OWASP ZAP** (ataque a la app en marcha) y **Gitleaks** no se corrieron (no se pudieron bajar desde el entorno).
 - **La cámara con sello** no se probó en teléfonos reales (Android y iPhone), ni el GPS en la calle, ni dentro de WhatsApp o sin señal.
 - **Las reglas con el Firebase real:** se probaron en el emulador, no en el proyecto publicado. Hay que pegarlas y entrar una vez con cada nivel.
