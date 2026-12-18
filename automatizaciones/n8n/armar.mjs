@@ -1305,12 +1305,112 @@ return lista.map(f => ({ json: { id: f.id, name: f.name, cuerpoPapelera: { trash
 
 /* ---------- escritura de los 5 JSON ---------- */
 
+function construirArchivoFotos() {
+  const nombre = MARCA + ' · Archivar fotos';
+  const ajustes = nodoAjustes([260, 0]);
+  for (const [name, value] of Object.entries({ raizFotos: '', diasFotos: 60, registroPrueba: '', activarArchivo: false })) {
+    ajustes.parameters.assignments.assignments.push({ id: 'aj-' + name, name, value, type: typeof value });
+  }
+  const src = fs.readFileSync(path.join(DIR, 'logica.js'), 'utf8').split('// --- archivo-fotos ---')[1].split('// --- fin-archivo-fotos ---')[0];
+  const inicio = `const aj = $('Ajustes (pon tus datos aquí)').first().json;
+const token = $('Entrar como robot').first().json.idToken;
+const http = this.helpers.httpRequest.bind(this);
+const ahora = ahoraDe(aj._fechaPrueba);\n`;
+  const code = (id, name, x, y, js, compartido = false) => ({
+    id, name, position: [x, y], type: 'n8n-nodes-base.code', typeVersion: 2,
+    notes: 'Why Code: ' + name + ' con la estructura de fotos de Control.',
+    parameters: { mode: 'runOnceForAllItems', jsCode: compartido ? envolverCodigo(src + inicio + js) : js }
+  });
+  const auth = 'microsoftOneDriveOAuth2Api';
+  const credentials = { [auth]: { name: MARCA + ' · Microsoft OneDrive' } };
+  const actual = "$('Foto actual').item.json";
+  const graph = (id, name, x, nivel, crear = '') => {
+    const path = actual + '.path' + (nivel ? '.split("/").slice(0,-' + nivel + ').join("/")' : '');
+    const parameters = {
+      method: crear ? 'POST' : 'GET',
+      url: '=https://graph.microsoft.com/v1.0/me/drive/root:/{{ ' + path + ' }}' + (crear ? ':/children' : ''),
+      authentication: 'predefinedCredentialType', nodeCredentialType: auth,
+      options: { timeout: 30000, response: { response: { fullResponse: true, neverError: !crear, responseFormat: 'json' } } }
+    };
+    if (crear) Object.assign(parameters, { sendBody: true, specifyBody: 'json',
+      jsonBody: '={{ { name: ' + actual + '.' + crear + ', folder: {}, "@microsoft.graph.conflictBehavior": "fail" } }}' });
+    return { id, name, position: [x, crear ? 440 : 200], type: 'n8n-nodes-base.httpRequest', typeVersion: 4.2, credentials, parameters };
+  };
+  const drive = (id, name, position, options) => ({
+    id, name, position, type: 'n8n-nodes-base.microsoftOneDrive', typeVersion: 1.1, credentials,
+    parameters: { authentication: auth, resource: 'file', binaryPropertyName: 'data', ...options }
+  });
+  const falta = (id, name, x) => nodoIfBool(id, name, [x, 200], "={{ $json.statusCode === 404 && $json.body?.error?.code === 'itemNotFound' }}");
+  const nodes = [
+    nodoNota('nota', nombre, [0, -430], 700, 230, '## ' + nombre + '\nConfigura la raíz existente de OneDrive y registroPrueba (tanqueos/id o novedades/id). Activa el interruptor para probar manualmente. Consulta LEEME antes de programar.'),
+    nodoManual('manual', 'Prueba manual', [0, 100]),
+    nodoHorario('horario', 'Cada madrugada', [0, -100], '0 2 * * *'),
+    ajustes,
+    nodoIfBool('activo', '¿Configurado?', [490, 0], '={{ $json.activarArchivo === true && !!$json.raizFotos }}'),
+    nodoEntrarRobot([720, 0]),
+    code('buscar', 'Seleccionar fotos', 950, 0, `const { fotos, resumen } = await buscarFotos(http, aj, token, ahora);
+if (!fotos.length) {
+  await guardarFotos(http, aj, token, resumen, [], ahora);
+  return [];
+}
+return fotos.map((foto, i) => ({ json: i ? foto : { ...foto, resumen } }));`, true),
+    { id: 'turno', name: 'Una por una', type: 'n8n-nodes-base.splitInBatches', typeVersion: 3, position: [1180, 0], parameters: { batchSize: 1, options: {} } },
+    code('actual', 'Foto actual', 1400, 200, 'return $input.all();'),
+    graph('placa', 'Buscar placa', 1620, 2),
+    falta('faltaPlaca', '¿Falta placa?', 1840),
+    graph('crearPlaca', 'Crear placa', 2060, 3, 'placa'),
+    graph('carpeta', 'Buscar inspección', 2280, 1),
+    falta('faltaCarpeta', '¿Falta inspección?', 2500),
+    graph('crearCarpeta', 'Crear inspección', 2720, 2, 'carpeta'),
+    code('padre', 'Identificar carpeta', 2940, 200, `const padre = $input.first().json.body;
+if (!padre?.folder || !padre.id || padre.name !== $('Foto actual').item.json.carpeta) throw new Error('Falta la carpeta');
+return [{json: { padre: padre.id }}];`),
+    graph('archivo', 'Buscar archivo', 3160, 0),
+    falta('faltaArchivo', '¿Falta archivo?', 3380),
+    code('binario', 'Preparar JPEG', 3600, 440, `const f = $('Foto actual').item.json;
+const data = await this.helpers.prepareBinaryData(Buffer.from(f.base64, 'base64'), f.nombre, 'image/jpeg');
+return [{ json: { nombre: f.nombre, padre: $('Identificar carpeta').item.json.padre }, binary: { data } }];`),
+    drive('subir', 'Subir JPEG', [3820, 440], { operation: 'upload', binaryData: true, fileName: '={{ $json.nombre }}', parentId: '={{ $json.padre }}' }),
+    code('meta', 'Identificar archivo', 4040, 200, `const respuesta = $input.first().json;
+const meta = respuesta.body || respuesta;
+if (!meta.id || !meta.file || meta.parentReference?.id !== $('Identificar carpeta').item.json.padre) throw new Error('Archivo no confirmado');
+return [{ json: { id: meta.id, name: meta.name, file: true, webUrl: meta.webUrl, size: meta.size } }];`),
+    drive('bajar', 'Descargar copia', [4260, 200], { operation: 'download', fileId: '={{ $json.id }}' }),
+    code('comparar', 'Comparar bytes', 4480, 200, src + `
+const copia = await this.helpers.getBinaryDataBuffer(0, 'data');
+return [{ json: verificarFoto($('Foto actual').item.json, $('Identificar archivo').item.json, copia) }];`),
+    code('fallo', 'Conservar original', 4480, 690, 'return [{ json: { fallo: true } }];'),
+    code('guardar', 'Guardar registros completos', 1450, -150, `const resumen = $('Seleccionar fotos').first().json.resumen;
+return [{ json: await guardarFotos(http, aj, token, resumen, $input.all().map(x => x.json), ahora) }];`, true)
+  ];
+  const con = {};
+  const unir = (a, b, salida = 0) => conectar(con, nodes.find(n => n.id === a).name, nodes.find(n => n.id === b).name, salida);
+  const cadena = (...ids) => ids.slice(1).forEach((id, i) => unir(ids[i], id));
+  unir('manual', 'ajustes');
+  cadena('horario', 'ajustes', 'activo', 'entrar-robot', 'buscar', 'turno', 'guardar');
+  unir('turno', 'actual', 1);
+  cadena('actual', 'placa', 'faltaPlaca', 'crearPlaca', 'carpeta', 'faltaCarpeta', 'crearCarpeta', 'padre', 'archivo', 'faltaArchivo', 'binario', 'subir', 'meta', 'bajar', 'comparar', 'turno');
+  unir('faltaPlaca', 'carpeta', 1);
+  unir('faltaCarpeta', 'padre', 1);
+  unir('faltaArchivo', 'meta', 1);
+  for (const n of nodes.slice(9, -2)) {
+    if (n.type.endsWith('.if')) continue;
+    n.onError = 'continueErrorOutput';
+    unir(n.id, 'fallo', 1);
+  }
+  unir('fallo', 'turno');
+  const flujo = envolverFlujo(nombre, nodes, con);
+  Object.assign(flujo.settings, { saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', saveManualExecutions: false });
+  return flujo;
+}
+
 const FLUJOS = [
   ['correos', construirFlujoCorreos()],
   ['recordatorios', construirFlujoRecordatorios()],
   ['resumen-semanal', construirFlujoResumenSemanal()],
   ['alerta-presupuesto', construirFlujoAlertaPresupuesto()],
-  ['copiar-sheets', construirFlujoCopiarSheets()]
+  ['copiar-sheets', construirFlujoCopiarSheets()],
+  ['archivar-fotos', construirArchivoFotos()]
 ];
 
 const SALIDA = process.env.SALIDA_N8N ? path.resolve(process.env.SALIDA_N8N) : DIR;

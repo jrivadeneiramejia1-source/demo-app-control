@@ -627,10 +627,38 @@ service cloud.firestore {
             && antes().revisada == false && nuevo().revisada == true && nuevo().get('nota', '') is string && nuevo().get('nota', '').size() <= 160));
     }
     // Novedades de un carro: siempre con foto, sin revisar al nacer. Las revisa Transporte (de esa sede o con «todasSedes»).
+    // Solo el robot convierte originales. Graph y la comparación binaria se verifican en n8n.
+    function referencia(original, ref, tipo, id, lado) {
+      return original is string && original.matches('^data:image/jpeg;base64,[A-Za-z0-9+/]+={0,2}$')
+        && ref is map && ref.keys().hasOnly(['archivada','ruta','enlace','bytes','archivadaEn'])
+        && ref.archivada == true && ref.bytes is int && ref.bytes > 0 && ref.bytes <= 300000
+        && ref.archivadaEn is string && ref.archivadaEn.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}[.][0-9]{3}Z$')
+        && ref.enlace is string && ref.enlace.size() <= 2048 && ref.enlace.matches('^https://[a-zA-Z0-9-]+[.]sharepoint[.]com/[^ ]+$')
+        && id.matches('^[A-Za-z0-9_-]{1,100}$') && antes().placa.matches('^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$')
+        && ref.ruta is string && ref.ruta.size() <= 400
+        && ref.ruta.matches('^([A-Za-z0-9_-][A-Za-z0-9 _-]*/)+' + antes().placa + '/[0-9]{4}-[0-9]{2}-[0-9]{2}_' + tipo + '_' + id + '/' + lado + '[.]jpg$');
+    }
+    function archivaUna(tipo, id) {
+      return soloCambia(['foto']) && referencia(antes().foto, nuevo().foto, tipo, id, 'foto-1');
+    }
+    function archivaLado(id, lado) {
+      return referencia(antes().fotos[lado], nuevo().fotos[lado], antes().tipo, id, lado);
+    }
+    function archivaEntrega(id) {
+      let lados = ['frente','atras','izquierda','derecha','llantas'];
+      return soloCambia(['fotos']) && antes().tipo in ['salida','llegada']
+        && antes().fotos.keys().hasOnly(lados) && nuevo().fotos.keys().hasOnly(lados)
+        && archivaLado(id,'frente') && archivaLado(id,'atras') && archivaLado(id,'izquierda')
+        && archivaLado(id,'derecha') && archivaLado(id,'llantas');
+    }
+    function sinReferencia() {
+      return nuevo().get('foto', '') is string && !('fotos' in nuevo());
+    }
     match /novedades/{id} {
       allow read: if esRobotAuto() || leeVeh();
-      allow create: if creaNovedad();
-      allow update: if actualizaNovedad();
+      allow create: if sinReferencia() && creaNovedad();
+      allow update: if esRobotAuto() ? archivaUna('novedad', id)
+        : (!nuevo().diff(antes()).affectedKeys().hasAny(['foto','fotos']) && actualizaNovedad());
       allow delete: if esJefePrueba();
     }
 
@@ -681,8 +709,11 @@ service cloud.firestore {
     }
     match /entregas/{id} {
       allow read: if leeVeh();
-      allow create: if creaEntrega();
-      allow update, delete: if esJefePrueba();
+      allow list: if esRobotAuto() && request.query.limit <= 8;
+      allow create: if !('foto' in nuevo()) && fotosEntregaOk() && creaEntrega();
+      allow update: if esRobotAuto() ? archivaEntrega(id)
+        : (esJefePrueba() && !nuevo().diff(antes()).affectedKeys().hasAny(['foto','fotos']));
+      allow delete: if esJefePrueba();
     }
 
     // Tanqueos: cada vez que un carro echa combustible, con la foto del recibo (JPEG pequeña). Los crean el Conductor y Transporte (en su sede o con «todasSedes»)
@@ -711,8 +742,10 @@ service cloud.firestore {
     }
     match /tanqueos/{id} {
       allow read: if esRobotAuto() || leeVeh();
-      allow create: if creaTanqueo();
-      allow update, delete: if esJefePrueba();
+      allow create: if sinReferencia() && creaTanqueo();
+      allow update: if esRobotAuto() ? archivaUna('tanqueo', id)
+        : (esJefePrueba() && !nuevo().diff(antes()).affectedKeys().hasAny(['foto','fotos']));
+      allow delete: if esJefePrueba();
     }
 
     // Reservas de carro para un viaje que no es una reunión. Pasos: pedida -> aprobada (con el carro y el conductor) o rechazada; una pedida o aprobada se puede cancelar.

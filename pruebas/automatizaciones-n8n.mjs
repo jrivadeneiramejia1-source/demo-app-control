@@ -1,4 +1,4 @@
-// Pruebas sin n8n ni Google de automatizaciones/n8n/logica.js y los 5 flujos de esta copia.
+// Pruebas sin n8n ni Google de automatizaciones/n8n/logica.js y los 6 flujos de esta copia.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
@@ -100,7 +100,7 @@ function crearFirestoreFalso(dbInicial = {}, proyecto = 'fir-app-control-d8494')
   return { base, httpRequest };
 }
 
-async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, input = [] } = {}) {
+async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, helpers = {}, nodos = {}, input = [] } = {}) {
   const nodo = flujo.nodes.find(n => n.name === nombreNodo);
   if (!nodo) throw new Error('No existe el nodo: ' + nombreNodo);
   const normalizarItems = arr => (Array.isArray(arr) ? arr : [arr]).map(x => (x && 'json' in x ? x : { json: x }));
@@ -145,10 +145,12 @@ async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, in
     decodeURIComponent,
     isFinite,
     isNaN,
+    Buffer,
     console
   };
   const contextoThis = {
     helpers: {
+      ...helpers,
       httpRequest: httpRequest || (async () => { throw new Error('httpRequest no configurado'); })
     }
   };
@@ -552,7 +554,7 @@ const COLECCIONES_SHEETS = {
 }
 
 /* ============================================================
-   PARTE B: Validación estructural y seguridad de los 5 JSON
+   PARTE B: Validación estructural y seguridad de los 6 JSON
    ============================================================ */
 
 const ESPERADOS = [
@@ -560,10 +562,12 @@ const ESPERADOS = [
   { sufijo: 'recordatorios', titulo: 'Recordatorios diarios', cron: '0 7 * * 1-6', arranque: true },
   { sufijo: 'resumen-semanal', titulo: 'Resumen semanal', cron: '0 15 * * 2', arranque: true },
   { sufijo: 'alerta-presupuesto', titulo: 'Alerta de presupuesto', cron: '0 8 * * *', arranque: true },
+  { sufijo: 'archivar-fotos', titulo: 'Archivar fotos', cron: '0 2 * * *', arranque: false },
   { sufijo: 'copiar-sheets', titulo: 'Copia a Google Sheets', cron: '0 * * * *', arranque: false }
 ];
 
 const CREDS_VALIDAS = {
+  microsoftOneDriveOAuth2Api: 'Microsoft OneDrive',
   httpCustomAuth: 'Robot de Firebase',
   gmailOAuth2: 'Gmail',
   microsoftOutlookOAuth2Api: 'Microsoft Outlook',
@@ -580,7 +584,7 @@ function leerFlujo(carpeta, esp, marca) {
 function validarMarca({ archivo, texto, flujo }, esp, marca, verificarOrigen, proveedor = 'gmail') {
   const nombreOk = flujo.name === `${marca.nombre} · ${esp.titulo}`;
   const esSheets = esp.sufijo === 'copiar-sheets';
-  const credsEsperadas = esSheets
+  const credsEsperadas = esp.sufijo === 'archivar-fotos' ? ['httpCustomAuth', 'microsoftOneDriveOAuth2Api'] : esSheets
     ? ['httpCustomAuth', 'googleSheetsOAuth2Api', 'googleDriveOAuth2Api']
     : ['httpCustomAuth', proveedor === 'outlook' ? 'microsoftOutlookOAuth2Api' : 'gmailOAuth2'];
   const credenciales = flujo.nodes.flatMap(n => Object.entries(n.credentials || {}));
@@ -601,7 +605,7 @@ function validarMarca({ archivo, texto, flujo }, esp, marca, verificarOrigen, pr
     && ajustes.find(a => a.name === 'teamsWebhook')?.value === (esp.sufijo === 'correos' ? '' : undefined);
   const notas = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.stickyNote');
   const notasOk = notas.length > 0 && notas.every(n => n.parameters.content.includes(flujo.name)
-    && (!marca.esReal || n.parameters.content.includes('primero pon tu correo en `destinoPrueba`')));
+    && (!marca.esReal || esp.sufijo === 'archivar-fotos' || n.parameters.content.includes('primero pon tu correo en `destinoPrueba`')));
 
   log(`Marca y ajustes: ${archivo}`, nombreOk && credsOk && encontrados.length === 0 && ajustesOk && notasOk,
     JSON.stringify({ nombreOk, credsOk, encontrados, ajustesOk, notasOk }));
@@ -656,7 +660,7 @@ for (const esp of ESPERADOS) {
 
   const gmails = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.gmail');
   const outlooks = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.microsoftOutlook');
-  const unoSiCorreo = esp.sufijo === 'copiar-sheets' ? 0 : 1;
+  const unoSiCorreo = ['archivar-fotos', 'copiar-sheets'].includes(esp.sufijo) ? 0 : 1;
   const gmailsOk = PROVEEDOR_CONFIG === 'outlook'
     ? gmails.length === 0 && outlooks.length === unoSiCorreo && outlooks.every(n => n.typeVersion === 2
       && n.parameters.authentication === 'microsoftOutlookOAuth2Api' && n.parameters.toRecipients === '={{ $json.para }}')
@@ -735,7 +739,7 @@ log('Sin ajustes nuevos usa Gmail y remitente Control',
   sinConfig.status === 0 && ESPERADOS.every(esp => {
     const { flujo } = leerFlujo(n8nCopia, esp, MARCA);
     return remitenteDe(flujo) === 'Control'
-      && (esp.sufijo === 'copiar-sheets' ? !correoDe(flujo) : correoDe(flujo)?.type === 'n8n-nodes-base.gmail');
+      && (['archivar-fotos', 'copiar-sheets'].includes(esp.sufijo) ? !correoDe(flujo) : correoDe(flujo)?.type === 'n8n-nodes-base.gmail');
   }), sinConfig.stderr);
 
 fs.writeFileSync(configCopia, sinAjustesCorreo + "\nwindow.N8N_CORREO = 'outlook';\nwindow.N8N_REMITENTE = 'Compras de prueba';\n");
@@ -766,7 +770,7 @@ for (const esp of ESPERADOS) {
   const outlook = correoDe(flujo);
   log(`Proveedor Outlook y mismas salidas: ${esp.sufijo}`,
     !flujo.nodes.some(n => n.type === 'n8n-nodes-base.gmail')
-    && (esp.sufijo === 'copiar-sheets'
+    && (['archivar-fotos', 'copiar-sheets'].includes(esp.sufijo)
       ? !outlook && isDeepStrictEqual(flujo, anterior)
       : flujo.nodes.filter(n => n.type === 'n8n-nodes-base.microsoftOutlook').length === 1
         && outlook?.typeVersion === 2
@@ -784,7 +788,7 @@ log('Proveedor inválido falla con mensaje en español',
   invalido.status !== 0 && invalido.stderr.includes('debe ser gmail u outlook'));
 
 /* ============================================================
-   PARTE C: Ejecución en vm de TODOS los nodos Code de los 5 flujos
+   PARTE C: Ejecución en vm de TODOS los nodos Code de los 6 flujos
    ============================================================ */
 
 // C1. Flujo 1: control-correos.json (enviar, marcar enviado, reintento 3x y error).
@@ -1267,6 +1271,86 @@ for (const activo of [false, true]) {
     && outEvalNueva[0].json.carpetaId === 'carp-creada-99'
     && outEvalNueva[0].json.cuerpoCopia.parents[0] === 'carp-creada-99'
     && /sheetId/i.test(errSinSheet));
+}
+
+// T10. Datos sintéticos y Graph simulado, incluidos dos JPEG de igual tamaño y distinto contenido.
+{
+  const flujo = flujosCargados['archivar-fotos'];
+  const campos = flujo.nodes.find(n => n.id === 'ajustes').parameters.assignments.assignments;
+  const valor = k => campos.find(v => v.name === k)?.value;
+  log('Archivo apagado, sin destino, usa binario y descarga', valor('raizFotos') === '' && valor('registroPrueba') === ''
+    && valor('activarArchivo') === false && valor('diasFotos') === 60
+    && flujo.nodes.find(n => n.id === 'subir').parameters.binaryData && flujo.nodes.find(n => n.id === 'bajar').parameters.operation === 'download');
+  const aj = { proyecto: 'demo', raizFotos: 'Control/Vehiculos', diasFotos: 60, _fechaPrueba: '2026-12-18T01:00:00Z' };
+  const nodos = { 'Ajustes (pon tus datos aquí)': aj, 'Entrar como robot': { idToken: 'simulado' } };
+  const foto = 'data:image/jpeg;base64,/9j/4AAQ';
+  const fotos = Object.fromEntries(['frente','atras','izquierda','derecha','llantas'].map(k => [k, foto]));
+  const fecha = '2026-01-02T01:00:00Z';
+  const docs = { entregas: [{ tipo: 'salida', fotos }], novedades: [{ foto }, { foto, servidorEn: '2026-10-19T01:00:00Z' }],
+    tanqueos: [{ foto: { archivada: true } }, { foto, servidorEn: '2026-12-17T00:00:00Z' }] };
+  const escrituras = [];
+  const httpRequest = async o => {
+    if (o.method === 'GET') return { statusCode: 404 };
+    if (o.method === 'PATCH') {
+      if (!o.url.includes('estado/')) escrituras.push(o);
+      return { updateTime: fecha };
+    }
+    const col = o.body.structuredQuery.from[0].collectionId;
+    return docs[col].map((d, i) => ({ document: { name: col + '/id' + i, fields: L.codificarMapa({ placa: 'ABC 123', fecha, ...d }), updateTime: fecha } }));
+  };
+  const run = (nombre, input = [], helpers = {}) => ejecutarNodoCode(flujo, nombre, { httpRequest, nodos, input, helpers });
+  const lista = nodos['Seleccionar fotos'] = await run('Seleccionar fotos');
+  log('VM respeta servidorEn, límite estricto, fecha local y referencias', lista.length === 6
+    && lista[0].json.ruta === 'Control/Vehiculos/ABC 123/2026-01-01_salida_id0/frente.jpg' && !escrituras.length);
+  const okFotos = [];
+  for (const item of lista) {
+    nodos['Foto actual'] = await run('Foto actual', [item]);
+    nodos['Identificar carpeta'] = await run('Identificar carpeta', [{ body: { id: 'p', folder: {}, name: item.json.carpeta } }]);
+    const bin = await run('Preparar JPEG', [], { prepareBinaryData: b => b });
+    nodos['Identificar archivo'] = await run('Identificar archivo', [{ id: 'a', parentReference: { id: 'p' }, name: item.json.nombre,
+      file: {}, size: 6, webUrl: 'https://demo.sharepoint.com/foto.jpg' }]);
+    okFotos.push(...await run('Comparar bytes', [], { getBinaryDataBuffer: () => bin[0].binary.data }));
+  }
+  let rechazo = false;
+  try { await run('Comparar bytes', [], { getBinaryDataBuffer: () => Buffer.alloc(6) }); } catch (e) { rechazo = /distinta/.test(e.message); }
+  const fallo = await run('Conservar original');
+  const [parcial] = await run('Guardar registros completos', [...okFotos.slice(0, 4), ...fallo]);
+  log('VM copia distinta o incompleta conserva todo', rechazo && !escrituras.length && parcial.json.errores === 2);
+  const [total] = await run('Guardar registros completos', okFotos);
+  log('VM solo actualiza fotos verificadas juntas y en la versión leída', escrituras.length === 2 && total.json.fotos === 6
+    && total.json.pendientesBytes === 2 * foto.length && total.json.bytesJPEG === 36
+    && escrituras.every(o => o.url.includes('currentDocument.updateTime=') && Object.keys(o.body.fields).length === 1)
+    && L.decodificarMapa(escrituras[0].body.fields).fotos.llantas.archivada === true);
+  const conflicto = await ejecutarNodoCode(flujo, 'Guardar registros completos', {
+    nodos, input: okFotos, httpRequest: async o => {
+      if (o.url.includes('entregas/')) throw new Error('412');
+      return { updateTime: fecha };
+    }
+  });
+  log('VM versión cambiada deja la entrega y cuenta solo la novedad', conflicto[0].json.errores === 1
+    && conflicto[0].json.fotos === 1 && conflicto[0].json.pendientesBytes === 7 * foto.length);
+  let paginas = 0;
+  const lecturas = async o => {
+    if (o.method === 'GET') return { statusCode: 404 };
+    const q = o.body.structuredQuery;
+    if (q.from[0].collectionId !== 'entregas') return [];
+    const inicio = paginas * 8;
+    if (q.limit !== 8 || q.orderBy[0].direction !== 'DESCENDING'
+      || (paginas && q.startAt.values[0].referenceValue !== 'entregas/id' + (4001 - inicio))) throw new Error('Cursor incorrecto');
+    paginas++;
+    return Array.from({ length: 8 }, (_, i) => ({ document: { name: 'entregas/id' + (4000 - inicio - i), fields: {} } }));
+  };
+  const lote = await L.buscarFotos(lecturas, aj, 'simulado', new Date());
+  log('Archivo limita el recorrido y conserva el punto de continuación', paginas === 375 && lote.resumen.parcial
+    && !lote.resumen.errores && lote.resumen.cursores.entregas === 'entregas/id1001');
+  const unico = await L.buscarFotos(async o => {
+    if (o.method === 'GET') return { statusCode: 404 };
+    const q = o.body.structuredQuery;
+    if (q.where.fieldFilter.value.referenceValue.endsWith('/novedades/id0')) return (await httpRequest(o)).slice(0, 1);
+    throw new Error('Sin filtro');
+  }, { ...aj, registroPrueba: 'novedades/id0' }, 'simulado', new Date(aj._fechaPrueba));
+  log('Prueba individual consulta solo el ID elegido', unico.fotos.length === 1 && unico.resumen.parcial
+    && unico.fotos[0].registro === 'novedades/id0' && !unico.resumen.errores);
 }
 
 console.log(`\n${ok} bien, ${mal} mal.`);

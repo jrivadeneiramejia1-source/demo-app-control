@@ -3010,6 +3010,45 @@ await sembrar(async d => {
   await setDoc(doc(d, 'usuarios', 'u-f4-1'), { nombre: 'Persona F4', correo: 'u-f4-1@correo-inventado.test', rol: 'colaborador', codigo: 'X', activo: true, en: '2026-12-16' });
 });
 
+await prueba('T10 · robot limitado a fotos completas y referencias válidas, sin excepción para la Jefe', async () => {
+  const { limit } = await import('firebase/firestore');
+  const robot = robotAuto(), jp = prueba_('jefe');
+  const placa = 'ABC 123', id = 't10';
+  const ref = (tipo, lado = 'foto-1') => ({ archivada: true, ruta: 'Control/Vehiculos/ABC 123/2026-01-01_' + tipo + '_t10/' + lado + '.jpg',
+    enlace: 'https://demo.sharepoint.com/' + lado + '.jpg', bytes: 6, archivadaEn: '2026-12-18T07:00:00.000Z' });
+  await sembrar(async db => {
+    for (const col of ['novedades', 'tanqueos']) await setDoc(doc(db, col, id), { placa, foto: JPG });
+    await setDoc(doc(db, 'entregas', id), { placa, tipo: 'salida', fotos: FT14 });
+  });
+  await assertSucceeds(getDocs(query(collection(robot, 'entregas'), limit(8))));
+  await assertFails(getDocs(collection(robot, 'entregas')));
+  await assertFails(getDocs(query(collection(robotAuto('impostor'), 'entregas'), limit(8))));
+  for (const [col, tipo] of [['novedades','novedad'], ['tanqueos','tanqueo']]) {
+    const d = doc(robot, col, id), foto = ref(tipo);
+    await assertFails(setDoc(doc(jp, col, 'falsa'), { placa, foto }));
+    await assertFails(updateDoc(doc(jp, col, id), { foto }));
+    await assertFails(updateDoc(d, { foto, km: 1 }));
+    for (const mala of ['', null, JPG + 'A', { ...foto, archivada: false }, { ...foto, ruta: '../otra.jpg' },
+      { ...foto, enlace: 'https://demo.sharepoint.com.ejemplo.org/x' }, { ...foto, bytes: 0 }, { ...foto, extra: true }]) {
+      await assertFails(updateDoc(d, { foto: mala }));
+    }
+    await assertSucceeds(updateDoc(d, { foto }));
+    await assertFails(updateDoc(d, { foto: JPG }));
+    await assertFails(updateDoc(d, { foto: { ...foto, bytes: 7 } }));
+    await assertFails(deleteDoc(d));
+  }
+  const d = doc(robot, 'entregas', id);
+  const fotos = Object.fromEntries(Object.keys(FT14).map(k => [k, ref('salida', k)]));
+  await assertFails(setDoc(doc(jp, 'entregas', 'falsa'), { placa, fotos }));
+  await assertFails(updateDoc(doc(jp, 'entregas', id), { fotos }));
+  await assertFails(updateDoc(d, { fotos: { ...fotos, frente: JPG } }));
+  await assertFails(updateDoc(d, { fotos: { ...fotos, frente: fotos.atras } }));
+  await assertFails(updateDoc(d, { fotos: {} }));
+  await assertFails(updateDoc(d, { fotos, placa: 'Otra' }));
+  await assertSucceeds(updateDoc(d, { fotos }));
+  await assertFails(updateDoc(d, { fotos: FT14 }));
+});
+
 await prueba('F4 · el robot con UID correcto lee y marca correos; con otro UID y el mismo correo, no', async () => {
   const rOk = robotAuto(), rOtroUid = robotAuto('otro-uid-impostor'), rOtroProv = robotAuto(UID_ROBOT_AUTO, 'robot.automatizaciones@example.com', 'google.com');
   await assertSucceeds(getDocs(collection(rOk, 'correos')));

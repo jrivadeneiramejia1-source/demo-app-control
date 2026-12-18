@@ -1006,7 +1006,8 @@
     ['recordatoriosDiarios', 'Recordatorios diarios'],
     ['resumenSemanal', 'Resumen semanal'],
     ['alertaPresupuesto', 'Alerta de presupuesto'],
-    ['copiarASheets', 'Copia a Google Sheets']
+    ['copiarASheets', 'Copia a Google Sheets'],
+    ['archivarFotos', 'Archivar fotos']
   ];
   function pintarAutomatizaciones(box) {
     if (!box) return;
@@ -1038,7 +1039,8 @@
       }
       const okRun = c.estado !== 'error';
       const cuando = c.en ? `${fechaHora(c.en)} (${hace(c.en)})` : '';
-      const det = [cuando, c.detalle].filter(Boolean).join(' · ');
+      const det = [cuando, c.detalle, k === 'archivarFotos' && Number.isFinite(c.pendientesBytes)
+        ? `Fotos en Firestore ≈ ${(c.pendientesBytes / 1048576).toFixed(2)} MiB${c.parcial ? ' (parcial)' : ''}` : ''].filter(Boolean).join(' · ');
       return `<li class="auto-it">
         <span class="auto-nom"><b>${esH(nom)}</b>${pill(okRun ? 'OK' : 'Error', okRun ? 's-disco' : 's-peligro')}</span>
         ${det ? `<span class="meta">${esH(det)}</span>` : ''}

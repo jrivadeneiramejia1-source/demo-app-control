@@ -423,6 +423,12 @@
   const boton = (acc, txt, icono, id, clase, extra) => `<button class="btn ${clase || 'small'}" type="button" data-accion="${acc}" data-id="${esH(id)}"${extra || ''}>${icono ? `<span data-ico="${icono}"></span>` : ''}${esH(txt)}</button>`;
   const docPill = (nombre, f) => { const e = estDoc(f), d = dias(f); return A().pill(`${nombre}: ${e === 'vencido' ? `venció hace ${-d} días` : e === 'pronto' ? `vence en ${d} días` : e === 'sin' ? 'sin fecha' : A().fechaCorta(f)}`, e === 'vencido' ? 's-peligro' : e === 'pronto' ? 's-org' : 's-disco', e === 'ok' ? 'check' : 'aviso'); };
   const foto = s => (typeof s === 'string' && /^data:image\/jpeg;base64,[A-Za-z0-9+/]+={0,2}$/.test(s) ? s : '');
+  function archivada(ref, lado = '') {
+    if (ref?.archivada !== true) return '';
+    const enlace = /^https:\/\/[a-z0-9-]+\.sharepoint\.com\/[^\s]+$/i.test(ref.enlace)
+      ? `<a class="btn ghost small" target="_blank" rel="noopener noreferrer" href="${esH(ref.enlace)}">Abrir en SharePoint</a>` : '';
+    return `<span class="meta">${lado ? esH(lado) + ' · ' : ''}Foto archivada ${enlace}</span>`;
+  }
 
   /* --- Lo que me toca --- */
   function htmlHacer() {
@@ -512,7 +518,7 @@
   function tarjetaNovedad(n) {
     const f = foto(n.foto);
     return `<div class="card tarea st-${n.revisada ? 'disco' : 'org'}">
-      <div class="nov-fila">${f ? `<img class="nov-foto" src="${esH(f)}" alt="Foto de la novedad del ${esH(n.placa)}">` : ''}
+      <div class="nov-fila">${f ? `<img class="nov-foto" src="${esH(f)}" alt="Foto de la novedad del ${esH(n.placa)}">` : archivada(n.foto)}
         <div class="tarea-t"><b>${esH(TIPO_NOV[n.tipo] || 'Novedad')}: <span class="placa">${esH(n.placa)}</span></b><span class="meta">${esH(n.descripcion)}</span>
         <span class="meta">${esH(n.reporta)} · ${esH(cuandoFue(n.fecha))} · ${esH(km(n.km))}${n.revisada ? ` · revisó ${esH(n.revisadaPor)}${verPesos() && num(n.costo) ? ' · ' + esH(A().cop(n.costo)) : ''}` : ''}</span>${n.nota ? `<span class="meta">Nota: ${esH(n.nota)}</span>` : ''}${window.UI.notaFoto(n.fotoInfo, n.servidorEn)}</div></div>
       <div class="tarea-pie">${!n.revisada && esAdmin() ? boton('revisar', 'Revisar', 'check', n.id, 'primary small') : n.revisada ? A().pill('Revisada', 's-disco', 'check') : A().pill('Sin revisar', 's-org')}${boton('ver', 'Hoja de vida', '', n.vehiculoId, 'ghost small')}</div>
@@ -606,7 +612,7 @@
   function tarjetaTanqueo(t, x) {
     const f = foto(t.foto);
     return `<div class="card tarea st-${x && x.raro ? 'peligro' : 'disco'}">
-      <div class="nov-fila">${f ? `<img class="nov-foto" src="${esH(f)}" alt="Recibo del tanqueo del ${esH(t.placa)}">` : ''}
+      <div class="nov-fila">${f ? `<img class="nov-foto" src="${esH(f)}" alt="Recibo del tanqueo del ${esH(t.placa)}">` : archivada(t.foto)}
         <div class="tarea-t"><b><span class="placa">${esH(t.placa)}</span> ${verPesos() ? esH(A().cop(t.valor)) : esH(nGal(t.galones)) + ' galones'}</b>
         <span class="meta">${esH(nGal(t.galones))} galones${t.lleno === false ? ' (no llenó el tanque)' : ''} · ${esH(km(t.km))} · ${esH(t.por)} · ${esH(cuandoFue(t.fecha))}</span>
         ${x ? `<span class="meta">Rindió ${esH(nKmGal(x.kmGal))} km por galón${x.raro ? ` (lo normal: ${esH(nKmGal(x.prom))})` : ''}${verPesos() ? ` · el combustible costó ${esH(A().cop(Math.round(x.costoKm)))} por km` : ''}</span>` : ''}${window.UI.notaFoto(t.fotoInfo, t.servidorEn)}</div></div>
@@ -1619,7 +1625,7 @@
   function revisar(n) {
     const v = vehPorId(n.vehiculoId), f = foto(n.foto);
     abrir({ titulo: `Revisar: ${TIPO_NOV[n.tipo] || 'novedad'} del ${n.placa}`, sub: `${n.reporta}, ${A().hace(n.fecha)} · ${km(n.km)}`,
-      campos: `<p>${esH(n.descripcion)}</p>${f ? `<img class="factura" src="${esH(f)}" alt="Foto de la novedad">` : ''}` +
+      campos: `<p>${esH(n.descripcion)}</p>${f ? `<img class="factura" src="${esH(f)}" alt="Foto de la novedad">` : archivada(n.foto)}` +
         campoNum('vrCosto', 'Costo', num(n.costo) || '', 0, 100000000) + campoTxt('vrNota', 'Nota', '', 'Ej: se llevó al taller del convenio', 160) +
         (esTransporte() && v && v.estado === 'disponible' ? marca('vrTaller', 'Mandar el carro al taller', n.tipo === 'choque') : esTransporte() && v && v.estado === 'en-uso' ? '<p class="meta">El carro está en uso. Si hay que llevarlo al taller, hazlo después de que llegue.</p>' : ''),
       primario: 'Marcar como revisada', icono: 'check', listo: 'Listo: novedad revisada.', base: v ? Object.assign({}, v) : null,
@@ -2008,7 +2014,7 @@
       bts.push(boton('estado', v.estado === 'en-taller' ? 'Salió del taller' : 'Mandar al taller', '', v.id, 'ghost small'));
       if (v.estado !== 'en-uso') bts.push(boton('asignar', 'Cambiar conductor', 'persona', v.id, 'ghost small'));
     }
-    const fotosDe = e => LADOS.map(([k, t]) => { const f = foto(e.fotos && e.fotos[k]); return f ? `<img class="ent-foto" src="${esH(f)}" alt="${esH(t)} (${esH(e.placa)})">` : ''; }).join('');
+    const fotosDe = e => LADOS.map(([k, t]) => { const f = foto(e.fotos && e.fotos[k]); return f ? `<img class="ent-foto" src="${esH(f)}" alt="${esH(t)} (${esH(e.placa)})">` : archivada(e.fotos?.[k], t); }).join('');
     abrir({ titulo: `${v.placa} · ${v.marca} ${v.modelo}`, sub: `${v.anio}${v.color ? ' · ' + v.color : ''}`,
       campos: `<div class="row">${App.pill(st[0], st[1])}${pillSede(v)}</div>${htmlProx}
         <dl class="datos"><dt>Sede</dt><dd>${esH(sedeDe(v))}</dd><dt>Conductor asignado</dt><dd>${esH(v.conductor || 'Sin conductor')}</dd><dt>Kilometraje</dt><dd>${esH(km(v.km))}</dd></dl>

@@ -110,11 +110,13 @@ try {
         recordatoriosDiarios: { en: new Date().toISOString(), estado: 'ok', detalle: '4 correos de recordatorio enviados' },
         resumenSemanal: { en: new Date().toISOString(), estado: 'ok', detalle: '5 resúmenes enviados' },
         alertaPresupuesto: { en: new Date().toISOString(), estado: 'ok', detalle: '1 alerta de presupuesto enviada' },
+        archivarFotos: { en: new Date().toISOString(), estado: 'ok', pendientesBytes: 1048576 },
         copiarASheets: { en: new Date().toISOString(), estado: 'ok', detalle: '84 filas en 11 pestañas' }
       },
       ultimoError: 'Destinatario inactivo en 1 correo',
       actualizadoEn: new Date().toISOString()
     };
+    d.novedades['no-001'].foto = { archivada: true, enlace: 'https://demo.sharepoint.com/novedad.jpg', ruta: 'Control/Vehiculos/ABC 123/2026-01-01_novedad_no-001/foto-1.jpg', bytes: 100, archivadaEn: new Date().toISOString() };
     localStorage.setItem('__fb_datos', JSON.stringify(d));
   });
   await p.reload();
@@ -122,10 +124,19 @@ try {
   const txtCon = await p.textContent('#inicioAuto');
   log('Tarjeta Automatizaciones conectada muestra pendientes, enviados hoy, errores y corridas',
     txtCon.includes('Enviados hoy') && txtCon.includes('9') && txtCon.includes('Envío de correos')
+    && txtCon.includes('Fotos en Firestore ≈ 1.00 MiB')
     && txtCon.includes('Copia a Google Sheets') && txtCon.includes('Destinatario inactivo'),
     txtCon);
   await p.locator('#inicioAuto').scrollIntoViewIfNeeded();
   await foto('221-inicio-auto-conectado');
+
+  await p.click('.tab[data-vista="vehiculos"]');
+  await p.evaluate(() => document.querySelector('#vehSecciones [data-sec="novedades"]').click());
+  log('T10 · enlace corporativo de foto archivada sin descargarla', await hasta(p, () => {
+    const a = document.querySelector('#vehContenido a[href="https://demo.sharepoint.com/novedad.jpg"]');
+    return a?.getClientRects().length && a.textContent === 'Abrir en SharePoint' && a.parentElement.textContent.includes('Foto archivada') && a.target === '_blank';
+  }));
+  await p.evaluate(() => document.querySelector('.tab[data-vista="inicio"]').click());
 
   // Admin también la ve; Colaborador y Gerente NO la ven.
   await cambiar(p, 'admin');

@@ -4,7 +4,7 @@ Para la app real hay otra copia de estos flujos con la marca «Control REAL». V
 
 El motor principal de las automatizaciones es **n8n local** instalado en este computador (`http://localhost:5678`, hora `America/Bogota`). Como **plan B** (apagado por defecto) queda el script de Google Apps Script (`automatizaciones/Codigo.gs`) por si algún día prefieres correrlo en Google sin prender el PC.
 
-## Qué hace cada flujo (5 flujos en n8n)
+## Qué hace cada flujo (6 flujos en n8n)
 Todo corre en **hora de Colombia** (`America/Bogota`) entrando a Firebase con la cuenta robot propia (`robot.automatizaciones@example.com`, atada a su UID en `ajustes/automatizaciones`):
 
 1. **«Control · Correos de la app» (`control-correos.json`, cada 2 minutos):** lee la cola `correos` pendiente (máximo 30 por vuelta), comprueba que el destinatario sea un perfil activo (o persona de prueba si están activas), envía un correo HTML limpio con botón **«Revisar en la app»** y marca `enviado` o `error` (reintenta hasta 3 veces). **El correo nunca aprueba nada:** solo lleva a la app.
@@ -12,6 +12,26 @@ Todo corre en **hora de Colombia** (`America/Bogota`) entrando a Firebase con la
 3. **«Control · Resumen semanal» (`control-resumen-semanal.json`, martes 3:00 p. m.):** corte miércoles–martes (igual que los informes de la app). A la Jefe y los Gerentes les manda el general y todos los proyectos; a cada coordinador de proyecto, **solo sus proyectos**.
 4. **«Control · Alerta de presupuesto» (`control-alerta-presupuesto.json`, 8:00 a. m. diario):** avisa al coordinador del proyecto, a la Jefe y al Gerente general cuando un proyecto llega al **80 %** o al **100 %** de su presupuesto, sin repetir el mismo aviso (queda guardado en la colección `alertas`).
 5. **«Control · Copia a Google Sheets» (`control-copiar-sheets.json`, cada hora):** actualiza 11 pestañas (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, añade fila en **Registro** y guarda una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días).
+6. **«Control · Archivar fotos»** (`control-archivar-fotos.json`) corre a las 2 a. m. si el PC está encendido. Se entrega apagado. Es exclusivo de n8n y se configura aparte de los cinco flujos habituales.
+
+### Archivar fotos de Vehículos en OneDrive empresarial
+
+**Antes de activar**, TI debe preparar una cuenta dedicada de Microsoft 365, con OneDrive empresarial habilitado y espacio suficiente. Crear allí la carpeta privada `Control/Vehiculos`. Dar lectura al grupo autorizado y escritura solo a la cuenta de archivo. Mantener la cuenta, las rutas, el respaldo y la retención aunque cambie el personal. Evitar vínculos públicos. No ejecutar dos copias del flujo a la vez.
+
+- En n8n, crear **Control · Microsoft OneDrive** (Microsoft OneDrive OAuth2 API) y autorizar acceso delegado de lectura y escritura de archivos en Graph, por ejemplo `Files.ReadWrite`. TI debe revisar los permisos que realmente solicita la credencial. El flujo usa `/me/drive`. Si TI exige `Sites.Selected` en una biblioteca de SharePoint, hace falta adaptar el destino y la autenticación antes de usarlo.
+- Usar también **Control · Robot de Firebase**. Aplicar las reglas revisadas antes de probar. El robot ya leía novedades y tanqueos. Ahora puede consultar entregas en páginas de hasta ocho. Puede recorrer todas las sedes y ver documentos completos, incluidos conductores, fotos y ubicaciones. Limitar el acceso a n8n, sus credenciales y ejecuciones. Las reglas validan el cambio de formato. Solo n8n puede comprobar el contenido en Microsoft.
+- Importar este JSON sin activarlo. En **Ajustes** escribir en `raizFotos` la ruta existente relativa a OneDrive, sin barras al comienzo ni al final. Usar letras sin tildes, números, espacios internos, guiones o guiones bajos. `diasFotos` vale 60 como mínimo. Cuenta desde `servidorEn` o, si falta, `fecha`. Una fecha sin hora se interpreta como medianoche de Bogotá.
+
+**Prueba con una sola foto**
+
+1. En la demo respaldada escoger un tanqueo o novedad inventado con JPEG de más de 60 días. Anotar su placa, fecha e ID. Poner en `registroPrueba` la ruta exacta, por ejemplo `tanqueos/ta-123`. Dejar el flujo inactivo y poner `activarArchivo` en verdadero. La prueba manual sí convierte esa foto si verifica la copia.
+2. Ejecutar manualmente. Comprobar en OneDrive la carpeta `Control/Vehiculos/ABC 123/2026-01-01_tanqueo_ta-123/foto-1.jpg` con los datos elegidos. Verificar la referencia en Firestore y abrirla desde Control con una cuenta autorizada. Una cuenta sin permiso debe quedar fuera. No se descarga nada en Control. Revisar **Inicio → Automatizaciones**.
+3. Repetir con el mismo ID y comprobar que no se duplica. Si ya estaba archivada, la prueba informa que no hubo candidato mediante un error. Para operar, limpiar `registroPrueba`, conservar `activarArchivo` en verdadero y activar el horario solo tras la revisión de TI.
+
+La carpeta permite buscar por placa, día de Bogotá, tipo e ID sin otra hoja. Salida y llegada guardan `frente.jpg`, `atras.jpg`, `izquierda.jpg`, `derecha.jpg` y `llantas.jpg`. Las novedades y los tanqueos usan `foto-1.jpg`. Si el archivo existe, se reutiliza solo si coincide. n8n descarga y compara todos los bytes antes de cambiar un registro completo, condicionado a su versión. Ante una diferencia, revisar la copia con TI. No sobrescribirla. Si se interrumpe, se conservan las copias y cada registro ya convertido. Los demás vuelven a ser candidatos en la próxima revisión.
+
+Cada ejecución recorre hasta 3.000 documentos por colección y convierte hasta 25 entregas, 8 novedades y 8 tanqueos. Se revisan los 1.800 ID mayores (la app genera ID con la hora) y se continúa el historial anterior por turnos de hasta 1.200. Cuando hay más de 3.000, un registro antiguo puede tardar varios turnos en volver a revisarse. Reservar margen para las lecturas de las reglas y los demás usuarios y flujos. En `estado/automatizaciones.corridas.archivarFotos` quedan el punto de continuación, conteos, errores, bytes JPEG, ahorro aproximado descontando las referencias y caracteres de fotos restantes (un byte por carácter ASCII). La tarjeta muestra MiB y avisa si la medición fue parcial. No incluye índices, metadatos ni otros módulos. Vigilar el espacio en Firebase desde el primer día. Las facturas y cotizaciones de Compras, firmas de Equipos y fotos de actas de reuniones también ocupan espacio. La cédula de Equipos es texto. Su archivo requiere una política aparte.
+
 
 ### ¿Qué pasa si el computador estuvo apagado?
 - **Correos de la app:** apenas prende el PC y arranca n8n, al primer turno de 2 minutos salen todos los correos que estaban esperando en la cola.
@@ -125,7 +145,7 @@ Abre tu n8n local en `http://localhost:5678`, ve al menú izquierdo **Credential
 ### Paso 7. Activar (o apagar) los flujos
 - Para **activar**: en cada uno de los 5 flujos, enciende el interruptor **Active (Activo)** arriba a la derecha.
 - Para **apagar**: apaga ese mismo interruptor en los flujos que quieras detener.
-- *(Para mantenimiento de código)* Si cambias algo en `automatizaciones/n8n/logica.js`, vuelve a generar los 5 JSON corriendo en PowerShell 7:
+- *(Para mantenimiento de código)* Si cambias algo en `automatizaciones/n8n/logica.js`, vuelve a generar los 6 JSON corriendo en PowerShell 7:
   ```powershell
   node automatizaciones/n8n/armar.mjs
   ```

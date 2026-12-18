@@ -1394,9 +1394,137 @@ function construirRegistroSheets(tablasRes, planHist, registroEsNuevo) {
 }
 
 // --- fin-logica-n8n ---
+
+// --- archivo-fotos ---
+const LADOS_ARCHIVO = ['frente', 'atras', 'izquierda', 'derecha', 'llantas'];
+
+function fechaArchivo(d) {
+  const fecha = Object.prototype.hasOwnProperty.call(d, 'servidorEn') ? d.servidorEn : d.fecha;
+  if (typeof fecha !== 'string' || !/^\d{4}-\d\d-\d\d(?:T\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:\d\d)?)?$/.test(fecha)) return NaN;
+  const local = fecha.length === 10 ? fecha + 'T00:00:00' : fecha;
+  return Date.parse(/(Z|[+-]\d\d:\d\d)$/.test(local) ? local : local + '-05:00');
+}
+
+async function buscarFotos(http, aj, token, ahora) {
+  const raiz = aj.raizFotos;
+  const dias = Number(aj.diasFotos);
+  const prueba = aj.registroPrueba;
+  if (!raiz || raiz.length > 150 || !raiz.split('/').every(x => /^[A-Za-z0-9_-][A-Za-z0-9 _-]*$/.test(x) && x === x.trim())
+    || !Number.isInteger(dias) || dias < 60 || (prueba && !/^(novedades|tanqueos)\/[A-Za-z0-9_-]{1,100}$/.test(prueba))) {
+    throw new Error('Revisa la raíz, los días y el registro de prueba.');
+  }
+  const cliente = crearClienteFirestore(http, aj.proyecto, token);
+  const anterior = await cliente.leerDoc('estado/automatizaciones');
+  const cursores = anterior?.corridas?.archivarFotos?.cursores || {};
+  const base = 'projects/' + encodeURIComponent(aj.proyecto) + '/databases/(default)/documents';
+  const resumen = { pendientesBytes: 0, errores: 0, parcial: !!prueba, cursores: { ...cursores }, registros: [] };
+  const fotos = [];
+  for (const col of ['entregas', 'novedades', 'tanqueos']) {
+    if (prueba && !prueba.startsWith(col + '/')) continue;
+    let cursor = '';
+    let cupo = col === 'entregas' ? 25 : 8;
+    // En cada página se retienen solo los originales seleccionados. El recorrido termina al llegar al tope.
+    try {
+      for (let pagina = 0; pagina < 375; pagina++) {
+        // idNuevo incluye la hora en base 36. Repasar siempre los 1.800 IDs mayores
+        // y dedicar las otras 150 páginas al historial anterior, sin saltar días de trabajo.
+        if (pagina === 225 && cursores[col] && cursores[col] < cursor) cursor = cursores[col];
+        const campos = ['placa', 'tipo', 'fecha', 'servidorEn', col === 'entregas' ? 'fotos' : 'foto'];
+        const query = { from: [{ collectionId: col }], select: { fields: campos.map(fieldPath => ({ fieldPath })) },
+          orderBy: [{ field: { fieldPath: '__name__' }, direction: 'DESCENDING' }], limit: 8 };
+        if (cursor) query.startAt = { values: [{ referenceValue: cursor }], before: false };
+        if (prueba) query.where = { fieldFilter: { field: { fieldPath: '__name__' }, op: 'EQUAL', value: { referenceValue: base + '/' + prueba } } };
+        const rows = await http({ method: 'POST', url: 'https://firestore.googleapis.com/v1/' + base + ':runQuery',
+          headers: { Authorization: 'Bearer ' + token }, json: true, body: { structuredQuery: query } });
+        if (!Array.isArray(rows) || rows.some(x => x.error)) throw new Error('Consulta incompleta');
+        const docs = rows.map(x => x.document).filter(Boolean);
+        for (const doc of docs) {
+          cursor = doc.name;
+          const d = decodificarDoc(doc);
+          const serie = col === 'entregas';
+          const lados = serie ? LADOS_ARCHIVO : ['foto-1'];
+          const originales = serie ? d.fotos : { 'foto-1': d.foto };
+          const peso = Object.values(originales || {}).reduce((s, v) => s + (typeof v === 'string' ? v.length : 0), 0);
+          resumen.pendientesBytes += peso;
+          if (!peso) continue;
+          const ms = fechaArchivo(d);
+          if (ms >= ahora.getTime() - dias * 86400000) continue;
+          const tipo = serie ? d.tipo : col === 'tanqueos' ? 'tanqueo' : 'novedad';
+          if (!Number.isFinite(ms) || !doc.updateTime || !/^[A-Za-z0-9][A-Za-z0-9 -]{0,29}$/.test(d.placa || '')
+            || !/^[A-Za-z0-9_-]{1,100}$/.test(d.id) || (serie && !['salida', 'llegada'].includes(tipo))
+            || Object.keys(originales).length !== lados.length
+            || lados.some(k => !/^data:image\/jpeg;base64,\/9j\/[A-Za-z0-9+/]*={0,2}$/.test(originales[k]))) {
+            resumen.errores++;
+            continue;
+          }
+          if (cupo <= 0) continue;
+          cupo--;
+          const registro = col + '/' + d.id;
+          const carpeta = fechaCol(ms) + '_' + tipo + '_' + d.id;
+          resumen.registros.push({ registro, lados, peso, version: doc.updateTime });
+          for (const lado of lados) {
+            const nombre = lado + '.jpg';
+            const ruta = [raiz, d.placa, carpeta, nombre].join('/');
+            fotos.push({ registro, lado, nombre, ruta, base64: originales[lado].split(',')[1],
+              path: ruta.split('/').map(encodeURIComponent).join('/'), placa: d.placa, carpeta });
+          }
+        }
+        if (docs.length < 8) { cursor = ''; break; }
+      }
+      if (!prueba) resumen.cursores[col] = cursor;
+      if (cursor || cursores[col]) resumen.parcial = true;
+    } catch {
+      resumen.parcial = true;
+      resumen.errores++;
+    }
+  }
+  if (prueba && !fotos.length) resumen.errores++;
+  return { resumen, fotos };
+}
+
+function verificarFoto(foto, meta, binario) {
+  if (!meta?.id || !meta.file || meta.name !== foto.nombre || !/^https:\/\/[a-z0-9-]+\.sharepoint\.com\/\S+$/i.test(meta.webUrl)
+    || !binario?.length || meta.size !== binario.length || binario.toString('base64') !== foto.base64) {
+    throw new Error('Copia ausente o distinta del original');
+  }
+  return { registro: foto.registro, lado: foto.lado, ruta: foto.ruta, enlace: meta.webUrl, bytes: binario.length };
+}
+
+async function guardarFotos(http, aj, token, resumen, comprobadas, ahora) {
+  const { registros, ...c } = resumen;
+  const base = 'https://firestore.googleapis.com/v1/projects/' + encodeURIComponent(aj.proyecto) + '/databases/(default)/documents/';
+  const en = ahora.toISOString();
+  Object.assign(c, { en, dia: fechaCol(ahora), fotos: 0, bytesLiberados: 0, bytesJPEG: 0 });
+  for (const { registro, lados, peso, version } of registros) {
+    const refs = {};
+    for (const lado of lados) {
+      const ok = comprobadas.find(x => x.registro === registro && x.lado === lado);
+      if (ok) refs[lado] = { archivada: true, ruta: ok.ruta, enlace: ok.enlace, bytes: ok.bytes, archivadaEn: en };
+    }
+    if (Object.keys(refs).length !== lados.length) { c.errores++; continue; }
+    const campo = lados.length === 1 ? 'foto' : 'fotos';
+    const datos = { [campo]: campo === 'foto' ? refs['foto-1'] : refs };
+    try {
+      const resp = await http({ method: 'PATCH', url: base + registro + '?updateMask.fieldPaths=' + campo + '&currentDocument.updateTime=' + encodeURIComponent(version),
+        headers: { Authorization: 'Bearer ' + token }, json: true, body: { fields: codificarMapa(datos) } });
+      if (!resp?.updateTime) throw new Error('Escritura sin confirmar');
+      c.fotos += lados.length;
+      c.pendientesBytes -= peso;
+      c.bytesLiberados += Math.max(0, peso - JSON.stringify(datos).length);
+      c.bytesJPEG += Object.values(refs).reduce((total, ref) => total + ref.bytes, 0);
+    } catch { c.errores++; }
+  }
+  c.estado = c.errores ? 'error' : 'ok';
+  c.detalle = c.fotos + ' fotos · ≈ ' + c.bytesLiberados + ' bytes liberados · ' + c.errores + ' errores';
+  const cliente = crearClienteFirestore(http, aj.proyecto, token);
+  await cliente.guardarDoc('estado/automatizaciones', { corridas: { archivarFotos: c }, actualizadoEn: en }, ['corridas.archivarFotos', 'actualizadoEn']);
+  return c;
+}
+// --- fin-archivo-fotos ---
 import '../../retiros.js';
 const mapaRetiros = globalThis.mapaRetiros;
 export {
+  buscarFotos, verificarFoto, guardarFotos,
   COL_MS,
   MAX_CORREOS_VUELTA,
   MAX_INTENTOS,
