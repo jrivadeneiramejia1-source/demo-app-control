@@ -1066,7 +1066,7 @@
         { mod: 'inventario', k: 'i-ent', n: n.inv.porEntregar, lbl: 'Pedidos de material por entregar', icono: 'entrega', tono: 'listo', roles: () => ['jefe', 'bodega'].includes(permiso('inventario')) },
         { mod: 'inventario', k: 'i-proy', n: n.inv.porConfirmar, lbl: 'Compras por confirmar del proyecto', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'proyecto' },
         { mod: 'inventario', k: 'i-cot', n: n.inv.porCotizar, lbl: 'Compras por cotizar', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'compra' || (permiso('inventario') === 'bodega' && tieneExtra('compra')) },
-        { mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org', roles: () => permiso('inventario') === 'coordina' },
+        { mod: 'inventario', k: 'i-aut', n: n.inv.porAutorizarMias, lbl: 'Compras que te toca autorizar', icono: 'carrito', tono: 'org', roles: () => n.inv.primeraFirma },
         { mod: 'inventario', k: 'i-com', n: n.inv.porComprar, lbl: 'Compras autorizadas por hacer', icono: 'carrito', tono: 'listo', roles: () => permiso('inventario') === 'compra' || (permiso('inventario') === 'bodega' && tieneExtra('compra')) },
         { mod: 'inventario', k: 'i-cur', n: n.inv.enCurso, lbl: 'Compras en curso', icono: 'carrito', tono: 'listo', roles: () => ['coordina', 'finanzas', 'ver'].includes(permiso('inventario')) },
         { mod: 'inventario', k: 'i-sin', n: n.inv.sinAutorizar, lbl: 'Compras sin autorizar', icono: 'aviso', tono: 'peligro', roles: () => ['jefe', 'coordina', 'compra', 'finanzas', 'ver'].includes(permiso('inventario')) },

@@ -181,14 +181,16 @@
     if (perm() !== 'pide') return s.concat([['proyectos', 'Proyectos']], gestionaKits() ? [['kits', 'Kits']] : []);
     return perm() === 'pide' && !puedoPedirCompra() && !D().compras.some(esMio) ? s.filter(x => x[0] !== 'compras') : s;
   };
-  // Las compras las autoriza el Coordinador de compras (ya no la Jefe) y, si valen MÁS del monto del Gerente, después el Gerente general.
-  // Lo que pide la Coordinadora lo decide el Gerente general; lo que pide el Gerente general nace autorizado. Nadie autoriza lo suyo.
+  // La Jefe con cuenta propia comparte la primera decisión con Coordinación.
+  const primeraFirma = () => esCoordinador() || (persona()?.real && (esJefe() || persona().rol === 'jefe'));
   const esCoordinador = () => perm() === 'coordina';
   const esGerenteGeneral = () => esGerente() && A().tieneExtra('general');
   const ROL_DE = { coordina: 'coordcompras', gerente: 'gerente', jefe: 'jefe', compras: 'compras', asistente: 'asistente' };   // papel -> rol (para nombrarlo y avisarle)
   const autorizadorDe = c => (c.estado === 'por-gerente' || c.pideRol === 'coordcompras' ? 'gerente' : 'coordina');
+  const nombreAutorizador = c => persona().prueba || autorizadorDe(c) === 'gerente' ? nombreRol(autorizadorDe(c))
+    : c.pideRol === 'jefe' ? 'Coordinación de compras o Gerencia general' : 'la Jefe o Coordinación de compras';
   const responsable = c => porCodigo(c.proyectoId)?.coordinadorCorreo || '';
-  const porCotizar = c => c.estado === 'pedido' && !!responsable(c) && c.confirmaCorreo !== responsable(c);
+  const porCotizar = c => c.estado === 'pedido' && !!responsable(c) && (c.confirmaCorreo !== responsable(c) || !(c.totalConfirmado > 0));
   const porConfirmar = c => c.estado === 'por-proyecto' && esProyecto() && responsable(c) === persona().correo;
   const estadoCompra = c => porCotizar(c) ? ['Pedido', 's-org', 'org'] : EST_CO[c.estado];
   const esPorAutorizar = c => (c.estado === 'pedido' && !porCotizar(c)) || c.estado === 'por-gerente';
@@ -197,17 +199,17 @@
   const esMio = x => (x.pideCorreo ? String(x.pideCorreo).toLowerCase() === String((persona() || {}).correo || '').toLowerCase() : x.pideUid ? x.pideUid === window.nube.uid() : x.pide === (persona() || {}).nombre);
   const esMiaLaCompra = c => (c.pideCorreo ? c.pideCorreo === persona().correo : c.pide === persona().nombre);
   const puedoDecidir = c => esPorAutorizar(c) && !esMiaLaCompra(c)
-    && puedoHacer(autorizadorDe(c));   // el Gerente general decide cualquiera (en un proyecto, después de que el coordinador confirma)
-  // Quien registró la compra no la recibe (compra uno, recibe otro). La Jefe sí puede todo. Las compras de antes, sin quién compró, las recibe quien le toque.
+    && (esGerenteGeneral() || (primeraFirma() && autorizadorDe(c) === 'coordina' && !(c.pideRol === 'jefe' && !esCoordinador())));
+  const meCorresponde = c => puedoDecidir(c) && (!esGerenteGeneral() || autorizadorDe(c) === 'gerente');
   const comproYo = c => !!c.compradaPorCorreo && String(c.compradaPorCorreo).toLowerCase() === String((persona() || {}).correo || '').toLowerCase();
   const puedoRecibir = c => puedoHacer('asistente') && !comproYo(c);
   // Qué papel hace la persona en el flujo, según su NIVEL (no su rol): así sirve también cuando la Jefe le sube o le baja el nivel.
   const miFuncion = () => (esJefe() ? 'jefe' : esGerenteGeneral() ? 'gerente' : esGerente() ? '' : perm() === 'bodega' ? 'asistente' : perm() === 'compra' ? 'compras' : perm() === 'coordina' ? 'coordina' : '');
   // Bodega con el permiso extra «compra» también hace y registra compras (como Compras).
   const hagoCompras = () => perm() === 'compra' || (perm() === 'bodega' && A().tieneExtra('compra'));
-  // Quién puede hacer una tarea: la persona con ese papel; el Gerente general también hace lo de la Coordinadora. La Jefe no opera en Inventario.
-  const puedoHacer = rol => miFuncion() === rol || (rol === 'compras' && hagoCompras()) || (rol === 'coordina' && esGerenteGeneral());
-  const esMia = t => !(t.tipo === 'autorizar' && t.compra && esMiaLaCompra(t.compra)) && !(t.tipo === 'recibir' && t.compra && !puedoRecibir(t.compra)) && (miFuncion() === t.rol || (t.rol === 'compras' && hagoCompras()));
+  // Quién puede hacer una tarea: la persona con ese papel; el Gerente general también hace lo de la Coordinadora. La Jefe puede decidir y revisar.
+  const puedoHacer = rol => miFuncion() === rol || (rol === 'compras' && hagoCompras()) || (rol === 'coordina' && (primeraFirma() || esGerenteGeneral()));
+  const esMia = t => t.tipo === 'autorizar' ? meCorresponde(t.compra) : t.tipo === 'revisar' ? primeraFirma() : !(t.tipo === 'recibir' && t.compra && !puedoRecibir(t.compra)) && (miFuncion() === t.rol || (t.rol === 'compras' && hagoCompras()));
   const veTodo = () => perm() !== 'pide';                                       // quien solo pide ve solo lo suyo
   const veMovs = () => veTodo() && !esGerente();                                // el Gerente ve el resumen, no cada movimiento
   const puedeInforme = () => ['bodega', 'coordina', 'compra', 'finanzas', 'jefe', 'gerente'].includes(perm()) || (esAdminRol() && perm() !== 'no');
@@ -407,7 +409,8 @@
       porConfirmar: d.compras.filter(porConfirmar).length,
       porCotizar: d.compras.filter(porCotizar).length,
       porAutorizar: d.compras.filter(esPorAutorizar).length,
-      porAutorizarMias: p ? d.compras.filter(c => esPorAutorizar(c) && !esMiaLaCompra(c) && autorizadorDe(c) === miFuncion()).length : 0,
+      primeraFirma: !!p && primeraFirma(),
+      porAutorizarMias: p ? d.compras.filter(meCorresponde).length : 0,
       porComprar: d.compras.filter(c => c.estado === 'autorizado').length,
       enCurso: d.compras.filter(c => ABIERTA.includes(c.estado)).length,
       sinAutorizar: d.compras.filter(c => c.estado === 'sin-autorizar' && !c.revisada).length,
@@ -522,11 +525,11 @@
     if (nBajos >= 2 && puedoPedirCompra() && !f) h += barraBotones([boton('pedirbajo', `Pedir compra de todo lo bajo (${nBajos})`, 'carrito', '', 'primary')]);
     h += chips;
     if (esJefe()) {
-      // La Jefe ve todo agrupado por quién tiene que hacerlo (solo lectura).
+      // La Jefe con cuenta propia también decide y revisa.
       const grupos = {};
-      lista.forEach(t => { (grupos[t.rol] = grupos[t.rol] || []).push(t); });
+      lista.forEach(t => { const rol = esMia(t) ? 'jefe' : t.rol; (grupos[rol] = grupos[rol] || []).push(t); });
       const orden = ['jefe', 'coordina', 'compras', 'asistente', 'gerente'];
-      if (lista.length) h += '<p class="meta">Ves lo que le toca a cada área (solo lectura).</p>';
+      if (lista.length && !primeraFirma()) h += '<p class="meta">Ves lo que le toca a cada área (solo lectura).</p>';
       h += Object.keys(grupos).sort((a, b) => orden.indexOf(a) - orden.indexOf(b)).map(rol =>
         `<div class="section-label">${rol === 'jefe' ? 'Te toca a ti' : 'Le toca a ' + esH(nombreRol(rol))} (${grupos[rol].length})${esH(filtroTxt)}</div>
          <div class="list">${grupos[rol].map(tarjeta).join('')}</div>`).join('');
@@ -580,7 +583,7 @@
       detalle.push(cantTxt(c.cantidad, c.unidad), 'aprox. ' + cop(c.valorAprox), 'pidió ' + c.pide, c.paraQue);
       if (a && estadoArt(a) !== 'bien') extra = pill(estadoArt(a) === 'agotado' ? 'En bodega: agotado' : `En bodega: quedan ${cantTxt(a.cantidad, a.unidad)}`, EST_ART[estadoArt(a)][1]);
       if (c.pideRol === 'coordcompras') extra += pill('La pidió el Coordinador de compras: la autoriza el Gerente general', 's-pend', 'info');
-      if (c.estado === 'por-gerente') extra += pill(`La Coordinadora ya la autorizó${c.autorizaJefe ? ' (' + c.autorizaJefe + ')' : ''}: falta el Gerente general`, 's-pend', 'info');
+      if (c.estado === 'por-gerente') extra += pill(`Ya tiene la primera autorización${c.autorizaJefe ? ' (' + c.autorizaJefe + ')' : ''}: falta el Gerente general`, 's-pend', 'info');
       botones = boton('autorizar', 'Autorizar', 'check', ` data-id="${esH(c.id)}"`, 'primary small') + boton('rechazar', 'Rechazar', '', ` data-id="${esH(c.id)}"`, 'ghost small');
     } else if (t.tipo === 'comprar') {
       icono = 'carrito'; tono = 'listo';
@@ -606,7 +609,7 @@
     const detalleBtn = c ? boton('vercompra', 'Ver detalle', '', ` data-id="${esH(c.id)}"`, 'ghost small') : s ? boton('versol', 'Ver detalle', '', ` data-id="${esH(s.id)}"`, 'ghost small') : '';
     // Nadie autoriza ni rechaza lo que pidió.
     const puede = t.tipo === 'autorizar' ? puedoDecidir(c) : puedoHacer(t.rol) && (t.tipo !== 'recibir' || puedoRecibir(c));
-    const pie = puede ? botones + detalleBtn : App.pill('Le toca a ' + nombreRol(t.rol), 'none', 'persona') + detalleBtn;
+    const pie = puede ? botones + detalleBtn : App.pill('Le toca a ' + (t.tipo === 'autorizar' ? nombreAutorizador(c) : nombreRol(t.rol)), 'none', 'persona') + detalleBtn;
     return `<div class="card tarea st-${tono}">
       <div class="tarea-cab"><span class="ico t-${tono}" aria-hidden="true">${window.ico(icono)}</span>
         <div class="tarea-t"><b>${esH(titulo)}</b><span class="meta">${esH(detalle.filter(Boolean).join(' · '))}</span></div></div>
@@ -809,7 +812,7 @@
       <span class="card-head"><span class="card-title">${esH(c.que)}</span>${App.pill(e[0], e[1], c.estado === 'sin-autorizar' ? 'aviso' : '')}</span>
       <span class="meta">${esH([lineasDe(c).length > 1 ? `${lineasDe(c).length} artículos` : cantTxt(c.cantidad, c.unidad), c.categoria, valor, c.proyectoId].filter(Boolean).join(' · '))}</span>
       <span class="meta">${esH([`Pidió ${c.pide} el ${App.fechaCorta(c.fechaPedido || c.fechaCompra)}`, c.proveedor, bods.length ? 'va a ' + bods.join(' y ') : c.articuloId ? 'va a bodega' : '', llegoAOtra(c)].filter(Boolean).join(' · '))}</span>
-      <span class="docs">${bods.map(pillBod).join('')}${c.factura ? App.pill('Con foto de factura', 's-pend', 'camara') : ''}${c.estado === 'sin-autorizar' && c.revisada ? App.pill('Revisada', 's-pend', 'check') : ''}${esPorAutorizar(c) ? App.pill('Le toca a ' + nombreRol(autorizadorDe(c)), 'none', 'persona') : ''}${sobrecosto(c) ? App.pill(`Pagó ${sobrecosto(c).pct} % más de lo autorizado`, 's-peligro', 'aviso') : ''}${c.pideRol === 'gerente' ? App.pill('La pidió el Gerente', 's-pend', 'info') : ''}</span>
+      <span class="docs">${bods.map(pillBod).join('')}${c.factura ? App.pill('Con foto de factura', 's-pend', 'camara') : ''}${c.estado === 'sin-autorizar' && c.revisada ? App.pill('Revisada', 's-pend', 'check') : ''}${esPorAutorizar(c) ? App.pill('Le toca a ' + nombreAutorizador(c), 'none', 'persona') : ''}${sobrecosto(c) ? App.pill(`Pagó ${sobrecosto(c).pct} % más de lo autorizado`, 's-peligro', 'aviso') : ''}${c.pideRol === 'gerente' ? App.pill('La pidió el Gerente', 's-pend', 'info') : ''}</span>
     </button>`;
   }
   function htmlCompras() {
@@ -1198,12 +1201,12 @@
     let h = barraBotones((perm() !== 'pide' ? [boton('excel', 'Descargar Excel', 'excel', '', 'primary')] : []).concat(puedeInforme() ? [btnInforme()] : []));
     if (!esPanorama) {
       const etapa = (estado, lbl, quien) => {
-        const ls = d.compras.filter(c => c.estado === estado);
+        const ls = d.compras.filter(c => c.estado === estado && !porCotizar(c));
         const detId = detReg.poner(() => abrirDetalleCompras(`Compras: ${lbl}`, ls, 'todas', 'En curso (hoy)', 'Todas las bodegas', `Compras ${lbl}`, true));
         return `<button type="button" class="etapa${ls.length ? ' con' : ''}" data-det="${esH(detId)}" aria-label="${esH(`Ver detalle: ${lbl}, ${pl(ls.length, 'compra', 'compras')}`)}"><span class="rm-n">${ls.length}</span><b>${esH(lbl)}</b><span class="meta">${esH(quien)}</span></button>`;
       };
       h += `<div class="section-label">Cómo van las compras</div><div class="card etapas">
-        ${etapa('pedido', 'Por autorizar', 'Coordinador de compras')}${etapa('por-gerente', 'Falta el Gerente general', 'Gerente general')}${etapa('autorizado', 'Falta comprar', nombreRol('compras'))}${etapa('comprado', 'Falta recibir', nombreRol('asistente'))}
+        ${etapa('pedido', 'Por autorizar', 'Jefe o Coordinador de compras')}${etapa('por-gerente', 'Falta el Gerente general', 'Gerente general')}${etapa('autorizado', 'Falta comprar', nombreRol('compras'))}${etapa('comprado', 'Falta recibir', nombreRol('asistente'))}
       </div>`;
     }
     h += tarjetasBodega();
@@ -1308,10 +1311,10 @@
       const mias = tareas().filter(esMia);
       h += `<div class="section-label">Te toca a ti (${mias.length})</div>`;
       h += mias.length ? `<div class="list">${mias.map(tarjeta).join('')}</div>` : '<p class="meta">Nada por autorizar. Las compras de más de ' + esH(cop(App.montoGerente())) + ' y las que pida la Coordinadora te llegan aquí y al teléfono.</p>';
-      h += `<div class="card"><b>Compras que decides tú</b><span class="meta">Las de más de ${esH(cop(App.montoGerente()))} (la Coordinadora las autoriza antes y te las pasa) y las que pide la Coordinadora. Si el proyecto tiene coordinador, primero debe confirmar la cotización. Para los demás destinos puedes decidir directamente y tus compras nacen autorizadas.</span>
+      h += `<div class="card"><b>Compras que decides tú</b><span class="meta">Las de más de ${esH(cop(App.montoGerente()))} (la Jefe o Coordinación las autoriza antes y te las pasa) y las que pide la Coordinadora. Si el proyecto tiene coordinador, primero debe confirmar la cotización. Para los demás destinos puedes decidir directamente y tus compras nacen autorizadas.</span>
         ${persona().real ? `<div class="row">${boton('monto', 'Cambiar el monto', 'lapiz', '', 'small')}</div>` : '<span class="meta">El monto lo cambia el Gerente general con su cuenta propia (la persona de prueba no puede).</span>'}</div>`;
     } else if (esGerente()) {
-      h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autoriza el Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves el resumen del mes; si necesitas el detalle, consúltalo con la Jefe.</span></div>`;
+      h += `<div class="card"><b>Solo ves</b><span class="meta">Las compras las autoriza la Jefe o el Coordinador de compras y, las de más de ${esH(cop(App.montoGerente()))}, el Gerente general. Tú ves el resumen del mes; si necesitas el detalle, consúltalo con la Jefe.</span></div>`;
     }
     return h + htmlResumenComun({ esPanorama: false });
   }
@@ -1603,14 +1606,15 @@
     const item = (tono, icono, titulo, detalle, datos) => `<button type="button" class="card tarea st-${tono}"${datos}><div class="tarea-cab"><span class="ico t-${tono}" aria-hidden="true">${window.ico(icono)}</span><div class="tarea-t"><b>${esH(titulo)}</b><span class="meta">${esH(detalle)}</span></div></div></button>`;
     const suma = l => l.reduce((x, c) => x + num(c.valorAprox), 0);
     const ago = articulos().filter(a => estadoArt(a) === 'agotado'), baj = articulos().filter(a => estadoArt(a) === 'bajo');
-    const pedJefe = d.compras.filter(c => c.estado === 'pedido' && !porCotizar(c) && autorizadorDe(c) === 'coordina'), esperaG = d.compras.filter(c => (c.estado === 'por-gerente') || (c.estado === 'pedido' && !porCotizar(c) && autorizadorDe(c) === 'gerente'));
+    const porDecidir = d.compras.filter(esPorAutorizar);
+    const pedJefe = porDecidir.filter(c => autorizadorDe(c) === 'coordina'), esperaG = porDecidir.filter(c => autorizadorDe(c) === 'gerente');
     const falta = d.compras.filter(c => c.estado === 'autorizado'), llegar = d.compras.filter(c => c.estado === 'comprado');
     const sinAut = d.compras.filter(c => c.estado === 'sin-autorizar' && !c.revisada), demas = d.compras.filter(c => sobrecosto(c));
     const viejos = d.solicitudes.filter(s => s.estado === 'pendiente' && Date.now() - Date.parse(s.fecha) > 2 * 86400000);
     const nom = l => l.slice(0, 3).map(x => x.nombre || x.que || x.articulo).join(', ') + (l.length > 3 ? '…' : '');
     const u = [];
     if (ago.length) u.push(item('peligro', 'aviso', `${ago.length} ${ago.length === 1 ? 'artículo agotado' : 'artículos agotados'}`, nom(ago), ir('existencias', '', '', 'agotado')));
-    if (pedJefe.length) u.push(item('org', 'carrito', `${pedJefe.length} ${pedJefe.length === 1 ? 'compra espera al Coordinador de compras' : 'compras esperan al Coordinador de compras'}`, `${cop(suma(pedJefe))} en total`, ir('compras', 'compras', 'curso')));
+    if (pedJefe.length) u.push(item('org', 'carrito', `${pedJefe.length} ${pedJefe.length === 1 ? 'compra espera autorización' : 'compras esperan autorización'}`, `${cop(suma(pedJefe))} en total`, ir('compras', 'compras', 'curso')));
     if (sinAut.length) u.push(item('peligro', 'aviso', `${sinAut.length} ${sinAut.length === 1 ? 'compra hecha sin autorización' : 'compras hechas sin autorización'}`, `${cop(sinAut.reduce((x, c) => x + num(c.valorReal || c.valorAprox), 0))}: habla con quien compró y márcala revisada`, ir('compras', 'compras', 'sin')));
     if (demas.length) u.push(item('peligro', 'aviso', `${demas.length} ${demas.length === 1 ? 'compra pagada con más de lo autorizado' : 'compras pagadas con más de lo autorizado'}`, demas.slice(0, 3).map(c => `${c.que} (+${sobrecosto(c).pct} %)`).join(', '), ir('compras', 'compras', 'todas')));
     if (esperaG.length) u.push(item('org', 'persona', `${esperaG.length} ${esperaG.length === 1 ? 'compra espera al Gerente general' : 'compras esperan al Gerente general'}`, `${cop(suma(esperaG))} en total`, ir('compras', 'compras', 'curso')));
@@ -1624,9 +1628,9 @@
   /** El Gerente general fija desde cuánto autoriza él (además de lo que pide la Coordinadora). Solo con cuenta propia: las reglas no dejan a la persona de prueba. */
   function cambiarMonto() {
     abrirAccion({
-      titulo: 'Desde cuánto autorizas tú', sub: `Hoy: ${A().cop(A().montoGerente())}. Las compras de MÁS de ese valor pasan por la Coordinadora y después por ti. Lo que pide la Coordinadora lo decides siempre.`,
+      titulo: 'Desde cuánto autorizas tú', sub: `Hoy: ${A().cop(A().montoGerente())}. Las compras de MÁS de ese valor pasan por la Jefe o Coordinación y después por ti. Lo que pide la Coordinadora lo decides siempre.`,
       campos: campoNum('acMonto', 'Monto (pesos)', A().montoGerente(), 0, 1000000000, 'Sin puntos ni comas. Con 0, decides todas las compras.'),
-      primario: 'Guardar el monto', icono: 'check', listo: 'Listo: monto guardado. Vale desde la próxima compra que autorice la Coordinadora.',
+      primario: 'Guardar el monto', icono: 'check', listo: 'Listo: monto guardado. Vale desde la próxima compra que autorice la Jefe o Coordinación.',
       ops: () => {
         const n = entero('acMonto');
         if (!(n >= 0 && n <= 1000000000)) return fallar('Escribe un monto entero en pesos, sin puntos ni comas.', 'acMonto');
@@ -1840,7 +1844,7 @@
   /** Encola un correo en la colección «correos» (en el mismo lote que la transición), cumpliendo creaCorreo() de firestore.rules. */
   function correoCola({ tipo, paraCorreo, asunto, resumen, filas, total, proyecto, enlace }) {
     const dest = String(paraCorreo || '').trim().toLowerCase();
-    const destOk = dest.length >= 3 && dest.length <= 100 && (dest === 'rol:coordcompras' || dest === 'rol:gerente-general' || RE_CORREO_COLA.test(dest));
+    const destOk = dest.length >= 3 && dest.length <= 100 && (dest === 'rol:compras' || dest === 'rol:coordcompras' || dest === 'rol:gerente-general' || RE_CORREO_COLA.test(dest));
     const link = String(enlace || '').trim();
     if (!destOk || !RE_ENLACE_COLA.test(link) || link.length < 10 || link.length > 120) return null;
     const asu = recorta(String(asunto || 'Aviso de Control').trim(), 180);
@@ -1861,6 +1865,18 @@
       en: ahora(),
       por
     }];
+  }
+  function correoCompra(c, tipo) {
+    const decision = tipo === 'compra-gerente-decidio';
+    const op = correoCola({ tipo, paraCorreo: decision ? 'rol:gerente-general' : 'rol:compras',
+      asunto: 'Compra · ' + c.que, resumen: c.estado, filas: filasCompraCorreo(lineasDe(c)),
+      total: c.valorAprox, proyecto: c.proyecto || '', enlace: '#/inventario/compras/' + c.id });
+    if (decision && op) Object.assign(op[3], { por: window.nube.correo(), en: c.historial.at(-1).fecha });
+    return op;
+  }
+  function avisoJefe(c) {
+    return autorizadorDe(c) === 'coordina' && c.pideRol !== 'jefe'
+      ? aviso('jefe', 'Compra por autorizar', c.que + ' · ' + A().cop(c.valorAprox)) : null;
   }
   /** Cambia la cantidad de un artículo y deja su movimiento en la misma escritura: el artículo apunta a su movimiento (ultimoMov) y las reglas lo comprueban. */
   /* Kárdex con plata: cada movimiento guarda a cuánto salió o entró cada unidad (costoUnit), cuánto vale el movimiento (valor)
@@ -2390,7 +2406,7 @@
     const a = artId ? artPorId(artId) : null;
     const origen = solId ? D().solicitudes.find(s => s.id === solId) : undefined;
     const sug = cantSug || (a ? Math.max(1, num(a.maximo) - num(a.cantidad)) : 1);
-    const general = esGerenteGeneral(), aut = autorizadorDe({ pideRol: persona().rol, estado: 'pedido' }), monto = A().montoGerente(), quienAut = aut === 'gerente' ? 'el Gerente general' : nombreRol(aut);
+    const general = esGerenteGeneral(), aut = autorizadorDe({ pideRol: persona().rol, estado: 'pedido' }), monto = A().montoGerente(), quienAut = aut === 'gerente' ? 'el Gerente general' : persona().prueba ? nombreRol(aut) : 'la Jefe o el Coordinador de compras';
     cotizaciones = []; extrasN = 0;
     let borrador;
     abrirAccion({
@@ -2465,7 +2481,8 @@
           requiere ? aviso('compras', 'Compra por cotizar', proyecto + ' · ' + resumenTxt, true)
             : general ? aviso('compras', 'Compra autorizada: hay que comprar', `${persona().nombre} autorizó comprar ${resumenTxt} por ${A().cop(total)}.`)
             : aviso(ROL_DE[aut], 'Compra por autorizar', `${persona().nombre} pide comprar ${resumenTxt} por ${A().cop(total)}.`),
-          !requiere && !general ? correoCola({
+          !requiere && !general ? avisoJefe(doc) : null,
+          requiere || general ? correoCompra({ ...doc, id }, requiere ? 'compra-para-cotizar' : 'compra-autorizada') : correoCola({
             tipo: 'compra-por-autorizar',
             paraCorreo: aut === 'gerente' ? 'rol:gerente-general' : 'rol:coordcompras',
             asunto: 'Compra por autorizar · ' + resumenTxt,
@@ -2474,7 +2491,7 @@
             total,
             proyecto: proyecto || '',
             enlace: '#/inventario/compras/' + id
-          }) : null];
+          })];
       },
       alGuardar: () => borrador.borrar()
     });
@@ -2723,17 +2740,19 @@
         if (nuevas.some((l, i) => l.articuloId && nuevas.findIndex(x => x.articuloId === l.articuloId) !== i)) return fallar('Hay un artículo repetido.');
         const cambio = nuevas.some((l, i) => l.que !== lineas[i].que || l.articuloId !== lineas[i].articuloId);
         const confirmar = !c.lineas?.length || cambio || (nuevas.length > 5 && nuevas.some((l, i) => l.valor !== lineas[i].valor)) || c.confirmaCorreo !== responsable(c) || !(c.totalConfirmado > 0) || total * 10 > c.totalConfirmado * 11;
-        const escalar = c.estado === 'autorizado' && total > A().montoGerente() && c.valorAprox <= A().montoGerente();
+        const escalar = c.estado === 'autorizado' && total > c.valorAprox;
         const primero = nuevas[0], que = primero.que + (nuevas.length > 1 ? ' y ' + (nuevas.length - 1) + ' más' : '');
         const cambios = { estado: confirmar ? 'por-proyecto' : escalar ? 'pedido' : c.estado,
           que, articuloId: nuevas.length === 1 ? primero.articuloId || '' : '', unidad: nuevas.length === 1 ? primero.unidad : c.unidad,
           categoria: primero.categoria || c.categoria, lineas: nuevas, valorAprox: total, proveedorSug, cotizaciones: cotizaciones.slice(),
           motivoDevolucion: '', historial: paso(c, 'Cotizó ' + que + ' en ' + proveedorSug + ' por ' + A().cop(total)) };
         if (confirmar || escalar) Object.assign(cambios, { autoriza: '', autorizaJefe: '', autorizaCorreo: '' });
+        if ((confirmar || escalar) && c.estado === 'autorizado' && c.pideGeneral) cambios.pideGeneral = false;
         if (confirmar) Object.assign(cambios, { confirmaCorreo: '', fechaConfirmacion: '', totalConfirmado: 0 });
-        accion.listo = confirmar ? 'Cotización enviada al proyecto para confirmar.' : 'Cotización actualizada.';
+        accion.listo = confirmar ? 'Cotización enviada al proyecto para confirmar.' : escalar ? 'Enviada para nueva autorización.' : 'Cotización actualizada.';
         return [['mezclar', 'compras', c.id, cambios], confirmar ? avisarProyecto(c, 'Por confirmar del proyecto', que + ' · ' + A().cop(total))
-          : escalar ? aviso('coordcompras', 'Compra por autorizar', que) : null,
+          : escalar ? aviso(ROL_DE[autorizadorDe({ ...c, ...cambios })], 'Compra por autorizar', que) : null,
+          escalar && !confirmar ? avisoJefe({ ...c, ...cambios }) : null,
           confirmar ? correoCola({
             tipo: 'compra-por-confirmar',
             paraCorreo: responsable(c),
@@ -2787,6 +2806,7 @@
           aviso('compras', devolver ? 'Cotización devuelta' : gen ? 'Compra autorizada: hay que comprar' : 'Cotización confirmada', c.que + ' · ' + texto),
           devolver ? null : gen ? aviso('gerente', 'Tu compra quedó autorizada', `${persona().nombre} confirmó ${c.que} por ${A().cop(total)}.`, true)
             : aviso(ROL_DE[autorizadorDe(c)], 'Compra por autorizar', c.que + ' · ' + A().cop(total)),
+          devolver || gen ? correoCompra({ ...c, ...dato, estado: gen ? 'autorizado' : 'pedido' }, gen ? 'compra-autorizada' : 'compra-para-cotizar') : avisoJefe(c),
           devolver ? correoCola({
             tipo: 'compra-devuelta',
             paraCorreo: correoDeQuienPidio(c),
@@ -2813,9 +2833,9 @@
   function autorizar(c) {
     const App = A(), monto = App.montoGerente(), segundo = c.estado === 'por-gerente';
     // La Coordinadora pasa al Gerente general lo que vale MÁS del monto (lo que pidió ella siempre lo decide el Gerente general, y él decide directo).
-    const pasaAlGerente = !segundo && esCoordinador() && totalLineas(c) > monto;
+    const pasaAlGerente = !segundo && !esGerenteGeneral() && primeraFirma() && c.valorAprox > monto;
     abrirAccion({
-      titulo: segundo ? 'Autorizar compra (segundo paso)' : 'Autorizar compra', sub: `${c.que}: aprox. ${App.cop(c.valorAprox)}.${segundo ? ` La Coordinadora ya la autorizó${c.autorizaJefe ? ' (' + c.autorizaJefe + ')' : ''}.` : ''}`,
+      titulo: segundo ? 'Autorizar compra (segundo paso)' : 'Autorizar compra', sub: `${c.que}: aprox. ${App.cop(c.valorAprox)}.${segundo ? ` Ya tiene la primera autorización${c.autorizaJefe ? ' (' + c.autorizaJefe + ')' : ''}.` : ''}`,
       campos: detalleCompra(c, true) + (pasaAlGerente ? `<div class="aviso warn"><span>Vale más de ${esH(App.cop(monto))}: al autorizarla pasa al Gerente general, que la autoriza después. Aún no se puede comprar.</span></div>` : ''),
       primario: pasaAlGerente ? 'Autorizar y pasar al Gerente general' : 'Autorizar', icono: 'check', secundario: 'Rechazar',
       bloqueo: () => !cuadra(c),
@@ -2824,7 +2844,7 @@
         if (!sigueIgual(c)) return fallar('La compra cambió. Vuelve a abrirla.');
         if (esMiaLaCompra(c)) return fallar('No puedes autorizar una compra que pediste tú.');
         if (!cuadra(c)) return fallar('El total no coincide con las líneas. Pide a Compras que revise la cotización.');
-        if (!puedoDecidir(c)) return fallar(`Esta compra la autoriza ${nombreRol(autorizadorDe(c))}.`);
+        if (!puedoDecidir(c)) return fallar(`Esta compra la autoriza ${nombreAutorizador(c)}.`);
         if (pasaAlGerente) {
           return [['mezclar', 'compras', c.id, { estado: 'por-gerente', autorizaJefe: persona().nombre, autorizaCorreo: window.nube.correo(), historial: paso(c, `Autorizó y la pasó al Gerente general (vale ${App.cop(c.valorAprox)}, más de ${App.cop(monto)} decide él)`) }],
             aviso('gerente', 'Compra por autorizar (segundo paso)', `${persona().nombre} autorizó ${c.que} por ${App.cop(c.valorAprox)} y la pasa a tu decisión.`),
@@ -2840,9 +2860,11 @@
             })];
         }
         const campos = { estado: 'autorizado', autoriza: persona().nombre, autorizaCorreo: window.nube.correo(), historial: paso(c, segundo ? 'El Gerente general autorizó la compra' : esGerenteGeneral() ? 'El Gerente general autorizó la compra' : 'Autorizó la compra') };
-        if (esCoordinador() && !segundo) campos.autorizaJefe = persona().nombre;
+        if (!esGerenteGeneral() && primeraFirma() && !segundo) campos.autorizaJefe = persona().nombre;
         const avisaCoord = (segundo || esGerenteGeneral()) && c.pideRol !== 'coordcompras';
         return [['mezclar', 'compras', c.id, campos],
+          correoCompra({ ...c, ...campos }, 'compra-autorizada'),
+          segundo ? correoCompra({ ...c, ...campos }, 'compra-gerente-decidio') : null,
           aviso('compras', 'Compra autorizada: hay que comprar', `${persona().nombre} autorizó comprar ${cantTxt(c.cantidad, c.unidad)} de ${c.que}.`),
           c.pideRol !== 'compras' ? aviso(c.pideRol, 'Te autorizaron la compra', `${persona().nombre} autorizó tu compra de ${c.que}.`, ['gerente', 'coordcompras'].includes(c.pideRol), c.pideRol === 'asistente' ? sedeCompra(c) : '') : null,
           avisaCoord ? aviso('coordcompras', 'El Gerente general autorizó la compra', `${persona().nombre} autorizó ${c.que}.`) : null];
@@ -2858,8 +2880,10 @@
       ops: () => {
         if (!valor('acMotivo')) return fallar('Escribe el motivo.', 'acMotivo');
         if (esMiaLaCompra(c)) return fallar('No puedes decidir sobre una compra que pediste tú.');
-        if (!puedoDecidir(c)) return fallar(`Esta compra la decide ${nombreRol(autorizadorDe(c))}.`);
-        return [['mezclar', 'compras', c.id, { estado: 'rechazado', motivoRechazo: valor('acMotivo'), autoriza: persona().nombre, autorizaCorreo: window.nube.correo(), historial: paso(c, `Rechazó la compra: ${valor('acMotivo')}`) }],
+        if (!puedoDecidir(c)) return fallar(`Esta compra la decide ${nombreAutorizador(c)}.`);
+        const campos = { estado: 'rechazado', motivoRechazo: valor('acMotivo'), autoriza: persona().nombre, autorizaCorreo: window.nube.correo(), historial: paso(c, `Rechazó la compra: ${valor('acMotivo')}`) };
+        return [['mezclar', 'compras', c.id, campos],
+          c.estado === 'por-gerente' ? correoCompra({ ...c, ...campos }, 'compra-gerente-decidio') : null,
           aviso(c.pideRol, 'Rechazaron tu compra', `${c.que}: ${valor('acMotivo')}.`, ['gerente', 'coordcompras'].includes(c.pideRol), c.pideRol === 'asistente' ? sedeCompra(c) : ''),
           c.estado === 'por-gerente' && c.autorizaJefe ? aviso('coordcompras', 'El Gerente general rechazó la compra', `${c.que}: ${valor('acMotivo')}.`) : null,
           correoCola({
@@ -2891,8 +2915,9 @@
   ));
   function registrarCompra(c, sinAutorizacion) {
     const a = c && c.articuloId ? artPorId(c.articuloId) : null;
-    const avisoPago = 'El pago pasa de lo que puede autorizar la Coordinadora. Pide una nueva autorización al Gerente general.';
-    const superaMonto = () => !sinAutorizacion && num(c.valorAprox) <= A().montoGerente() && entero('acValor') > A().montoGerente();
+    const avisoPago = 'El pago pasa de lo autorizado. Vuelve a pedir autorización.';
+    const lineas = c ? lineasDe(c) : [];
+    const superaMonto = () => !sinAutorizacion && entero('acValor') > num(c.valorAprox);
     fotoFactura = ''; fotoFacturaInfo = null;
     abrirAccion({
       titulo: sinAutorizacion ? 'Registrar compra hecha sin autorización' : 'Registrar compra',
@@ -2900,10 +2925,9 @@
       campos: (sinAutorizacion ? campoTxt('acQue', 'Qué se compró', '', 'Ej: garrafones de agua', 100) + `<div class="fields cols">${campoNum('acCant', 'Cantidad', 1, 1, 99999)}${campoSel('acUni', 'Unidad', UNIDADES.map(u => [u, u]), 'unidades')}</div>` + campoSel('acCat', 'Categoría', CATEGORIAS.map(x => [x, x]), 'Otro') + campoTxt('acPara', 'Para qué', '', 'Ej: para la reunión de hoy', 140) + elegirProyecto('acProy') + campoTxt('acQuien', 'Quién compró', '', 'Nombre', 60) : '') +
         campoProv('acProv', 'Proveedor', (c && (c.proveedor || c.proveedorSug)) || (a && a.proveedor) || '', 'Escribe o escoge de la lista', 80, 'Si no está en la lista, se agrega solo a Proveedores.') +
         campoNum('acValor', 'Valor pagado (pesos)', c ? c.valorAprox : '', 0, null, c ? `Autorizado: aprox. ${A().cop(c.valorAprox)}.` : '') +
-        (sinAutorizacion ? '' : `<p id="acTopeGerente" class="err-txt" role="alert" hidden>${avisoPago}</p>`) +
+        (sinAutorizacion ? '' : `<p id="acTopeGerente" class="err-txt" role="alert" hidden>${avisoPago}</p><div id="acAlza" hidden>${lineas.length > 1 ? lineas.map((l, i) => campoNum('alza' + i, 'Nuevo valor total · ' + l.que, l.valor, 1)).join('') : ''}</div>`) +
         `<div class="field"><span class="lbl">Foto de la factura</span><button type="button" class="btn foto-btn" id="acTomar"><span data-ico="camara"></span><span id="acFotoTxt">Tomar foto</span></button><button type="button" class="btn ghost small" id="acGaleriaBtn">Escoger de la galería</button><p class="meta">Una foto de la galería queda marcada «Foto de la galería: no se tomó en el momento».</p><input id="acFoto" class="archivo-oculto" type="file" accept="image/*" capture="environment" tabindex="-1" aria-hidden="true"><input id="acGaleria" class="archivo-oculto" type="file" accept="image/*" tabindex="-1" aria-hidden="true"><img id="acFotoVer" class="factura-mini" alt="Foto de la factura" hidden></div>`,
       primario: 'Guardar compra', icono: 'check',
-      bloqueo: superaMonto,
       listo: sinAutorizacion ? 'Listo: compra registrada. Quedó marcada sin autorización.' : `Listo: compra registrada. Le llegó el aviso a ${nombreRol('asistente')} para recibirla.`,
       ops: () => {
         const v = entero('acValor');
@@ -2912,7 +2936,27 @@
         if (sinAutorizacion && !valor('acQuien')) return fallar('Escribe quién compró.', 'acQuien');
         if (valor('acProv').length < 2) return fallar('Escribe el proveedor.', 'acProv');
         if (!(v > 0)) return fallar('Escribe el valor pagado en pesos, sin puntos ni comas.', 'acValor');
-        if (superaMonto()) return fallar(avisoPago, 'acValor');
+        if (superaMonto()) {
+          if (!sigueIgual(c)) return fallar('La compra cambió. Vuelve a abrirla.');
+          const nuevas = lineas.map((l, i) => ({ ...l, valor: lineas.length === 1 ? v : entero('alza' + i) }));
+          if (!Number.isSafeInteger(v) || nuevas.some(l => !(l.valor > 0)) || totalLineas({ lineas: nuevas }) !== v)
+            return fallar('Revisa los valores de los artículos. Deben sumar el nuevo total.');
+          const confirmar = responsable(c) && (porCotizar({ ...c, estado: 'pedido' }) || nuevas.length > 5 || !c.lineas?.length || v * 10 > c.totalConfirmado * 11);
+          const cambios = { estado: confirmar ? 'por-proyecto' : 'pedido', valorAprox: v, lineas: nuevas,
+            proveedorSug: valor('acProv'), cotizaciones: c.cotizaciones || [], motivoDevolucion: '',
+            autoriza: '', autorizaCorreo: '', autorizaJefe: '', pideGeneral: false,
+            historial: paso(c, 'Pidió nueva autorización por alza de ' + A().cop(c.valorAprox) + ' a ' + A().cop(v)) };
+          if (confirmar) Object.assign(cambios, { confirmaCorreo: '', fechaConfirmacion: '', totalConfirmado: 0 });
+          const actual = { ...c, ...cambios }, rol = autorizadorDe(actual);
+          accion.listo = confirmar ? 'Enviada al proyecto para confirmar el nuevo precio.' : 'Enviada para nueva autorización.';
+          return [['mezclar', 'compras', c.id, cambios],
+            confirmar ? avisarProyecto(c, 'Por confirmar del proyecto', c.que) : aviso(ROL_DE[rol], 'Compra por autorizar', c.que),
+            confirmar ? null : avisoJefe(actual),
+            correoCola({ tipo: confirmar ? 'compra-por-confirmar' : 'compra-por-autorizar',
+              paraCorreo: confirmar ? responsable(c) : rol === 'gerente' ? 'rol:gerente-general' : 'rol:coordcompras',
+              asunto: 'Nuevo precio · ' + c.que, resumen: avisoPago, filas: filasCompraCorreo(nuevas),
+              total: v, proyecto: c.proyecto || '', enlace: '#/inventario/compras/' + c.id })];
+        }
         // Si el proveedor ya está en la lista (aunque cambie una mayúscula o una tilde) se usa ese; si no, se agrega a Proveedores en la misma escritura.
         const conocido = provPorNombre(valor('acProv')), provId = conocido ? conocido.id : window.nube.idNuevo('pv'), provNom = conocido ? conocido.nombre : valor('acProv');
         const opsProv = conocido ? [] : [['set', 'proveedores', provId, { nombre: provNom, nit: '', contacto: '', telefono: '', correo: '', nota: '', por: persona().nombre, porRol: persona().rol, en: A().hoyISO() }]];
@@ -2926,16 +2970,10 @@
         }
         if (responsable(c) && (!c.confirmaCorreo || v * 10 > c.totalConfirmado * 11))
           return fallar('El proyecto debe confirmar el nuevo valor. Abre el detalle de la compra y toca «Recotizar».', 'acValor');
-        const tope = num(c.valorAprox) > 0 ? num(c.valorAprox) * 1.5 : A().montoGerente();
-        if (v > tope) return fallar(`Eso pasa mucho de lo autorizado (${A().cop(c.valorAprox)}; lo más que se puede pagar son ${A().cop(Math.round(tope))}). Pide una autorización nueva.`, 'acValor');
-        // Más del 10 % sobre lo autorizado: queda dicho en el historial y le avisa a la Coordinadora (y al Gerente general si él la había autorizado).
-        const sobre = num(c.valorAprox) > 0 && v > num(c.valorAprox) * 1.1, pct = Math.round((v / Math.max(1, num(c.valorAprox)) - 1) * 100);
-        return [...opsProv, ['mezclar', 'compras', c.id, { estado: 'comprado', proveedor: provNom, proveedorId: provId, valorReal: v, fechaCompra: A().hoyISO(), factura: fotoFactura || c.factura || '', ...(fotoFactura ? window.UI.datosFoto(fotoFacturaInfo) : {}), compradaPorCorreo: persona().correo, historial: paso(c, `Compró en ${provNom} por ${A().cop(v)}${sobre ? ` (${pct} % más de lo autorizado)` : ''}`) }],
+        return [...opsProv, ['mezclar', 'compras', c.id, { estado: 'comprado', proveedor: provNom, proveedorId: provId, valorReal: v, fechaCompra: A().hoyISO(), factura: fotoFactura || c.factura || '', ...(fotoFactura ? window.UI.datosFoto(fotoFacturaInfo) : {}), compradaPorCorreo: persona().correo, historial: paso(c, `Compró en ${provNom} por ${A().cop(v)}`) }],
           avisarProyecto(c, 'Ya se compró', c.que + ' · ' + A().cop(v)),
           aviso('asistente', 'Compra en camino: hay que recibirla', `${persona().nombre} compró ${cantTxt(c.cantidad, c.unidad)} de ${c.que} en ${provNom}. ${a || lineasDe(c).some(esNueva) ? 'Recíbela en bodega cuando llegue.' : `Cuando llegue, entrégala a ${c.pide}.`}`, false, sedeCompra(c)),
-          c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Ya se compró', `Se compró ${c.que} en ${provNom}.`) : null,
-          sobre ? aviso('coordcompras', 'Pagaron más de lo autorizado', `${c.que}: autorizado ${A().cop(c.valorAprox)}, pagado ${A().cop(v)} (${pct} % más).`) : null,
-          sobre && c.estado === 'autorizado' && autorizoGerente(c) ? aviso('gerente', 'Pagaron más de lo autorizado', `${c.que}: autorizado ${A().cop(c.valorAprox)}, pagado ${A().cop(v)} (${pct} % más).`) : null];
+          c.pideRol !== 'asistente' ? aviso(c.pideRol, 'Ya se compró', `Se compró ${c.que} en ${provNom}.`) : null];
       }
     });
     // Mientras escribe, la app dice si ese proveedor ya existe o se va a agregar.
@@ -2944,6 +2982,8 @@
       if (e.target.id === 'acProv') avisoProv();
       if (e.target.id === 'acValor' && $('acTopeGerente')) {
         $('acTopeGerente').hidden = !superaMonto();
+        $('acAlza').hidden = !superaMonto();
+        $('acPrimario').textContent = superaMonto() ? 'Volver a pedir autorización' : 'Guardar compra';
         actualizarPrimario();
       }
     };
@@ -3161,7 +3201,7 @@
     if (c.estado === 'autorizado' && puedoHacer('compras')) botones.push(boton('comprar', 'Registrar compra', 'carrito', ` data-id="${esH(c.id)}"`, 'primary small'));
     if (['autorizado', 'comprado', 'recibido'].includes(c.estado)) botones.push(boton('imprimirorden', 'Orden de compra (imprimir o PDF)', 'pdf', ` data-id="${esH(c.id)}"`, 'small'));
     if (c.estado === 'comprado' && puedoRecibir(c)) botones.push(boton('recibir', textoRecibir(c), 'caja', ` data-id="${esH(c.id)}"`, 'primary small'));
-    if (c.estado === 'sin-autorizar' && !c.revisada && (esCoordinador() || esGerenteGeneral())) botones.push(boton('revisada', 'Marcar como revisada', 'check', ` data-id="${esH(c.id)}"`, 'small'));
+    if (c.estado === 'sin-autorizar' && !c.revisada && puedoHacer('coordina')) botones.push(boton('revisada', 'Marcar como revisada', 'check', ` data-id="${esH(c.id)}"`, 'small'));
     const hist = historial(c).sort((x, y) => String(x.fecha).localeCompare(String(y.fecha)));
     const solDe = c.solicitudId ? D().solicitudes.find(x => x.id === c.solicitudId) || null : null;
     // Lo que entró a bodega con esta compra (quien no ve los movimientos de la bodega no lo ve): cada uno con su bodega y, si llegó a otra, por qué.
@@ -3173,7 +3213,7 @@
     if (solDe) botones.push(boton('versol', 'Ver el pedido', '', ` data-id="${esH(solDe.id)}"`, 'ghost small'));
     abrirAccion({
       titulo: c.que, sub: `${lineasDe(c).length > 1 ? lineasDe(c).length + ' artículos' : cantTxt(c.cantidad, c.unidad)} · ${c.categoria}`,
-      campos: `<div class="row">${App.pill(e[0], e[1])}${esPorAutorizar(c) ? App.pill('Le toca a ' + nombreRol(autorizadorDe(c)), 'none', 'persona') : ''}${sobre ? App.pill(`Pagó ${sobre.pct} % más de lo autorizado`, 's-peligro', 'aviso') : ''}${c.pideRol === 'gerente' ? App.pill('La pidió el Gerente', 's-pend', 'info') : ''}</div>
+      campos: `<div class="row">${App.pill(e[0], e[1])}${esPorAutorizar(c) ? App.pill('Le toca a ' + nombreAutorizador(c), 'none', 'persona') : ''}${sobre ? App.pill(`Pagó ${sobre.pct} % más de lo autorizado`, 's-peligro', 'aviso') : ''}${c.pideRol === 'gerente' ? App.pill('La pidió el Gerente', 's-pend', 'info') : ''}</div>
         ${detalleCompra(c, esPorAutorizar(c), ['comprado', 'recibido'].includes(c.estado) && num(c.valorReal) > 0 ? cuadroCompra(c) : '')}
         <dl class="datos">
           ${c.proyecto ? `<dt>Proyecto</dt><dd>${esH(c.proyecto)}</dd>` : ''}
@@ -4357,6 +4397,7 @@
         if (vistas.has(k)) x.errores.push(`Es igual a la fila ${vistas.get(k)} (mismo artículo, cantidad y valor): se pediría la misma compra dos veces.`); else vistas.set(k, x.fila);
       });
     },
+    maxOps: 8, // Hasta cuatro compras con sus correos y las lecturas de proyecto.
     opsAgregar: x => {
       const v = x.v, g = esGerenteGeneral() && !vigentes().some(p => rotulo(p) === v.proyecto && p.coordinadorCorreo);
       const doc = Object.assign({ que: v.que, cantidad: v.cantidad, unidad: v.unidad, categoria: v.categoria, valorAprox: v.valor, paraQue: v.paraQue + (v.proyecto ? ` (${v.proyecto})` : ''), proyecto: v.proyecto, proyectoId: vigentes().find(p => rotulo(p) === v.proyecto)?.codigo || '', proveedorSug: v.provSug,
@@ -4364,7 +4405,13 @@
         proveedor: '', valorReal: 0, fechaPedido: A().hoyISO(), fechaCompra: '', entregadoA: '', motivoRechazo: '', articuloId: '', factura: '', revisada: false }, misMarcas());
       doc.historial = [{ fecha: ahora(), texto: 'Pidió la compra (desde el Excel)', por: persona().nombre }];
       if (g) { doc.autorizaCorreo = window.nube.correo(); doc.historial.push({ fecha: ahora(), texto: 'Autorizó la compra (Gerente general: lo que pide no necesita autorización)', por: persona().nombre }); }
-      return [['set', 'compras', window.nube.idNuevo('co'), doc]];
+      const id = window.nube.idNuevo('co');
+      if (!g && esGerenteGeneral()) doc.pideGeneral = true;
+      return [['set', 'compras', id, doc], g || porCotizar(doc)
+        ? correoCompra({ ...doc, id }, g ? 'compra-autorizada' : 'compra-para-cotizar')
+        : correoCola({ tipo: 'compra-por-autorizar', paraCorreo: autorizadorDe(doc) === 'gerente' ? 'rol:gerente-general' : 'rol:coordcompras',
+          asunto: 'Compra por autorizar · ' + doc.que, resumen: doc.que, filas: filasCompraCorreo(doc.lineas),
+          total: doc.valorAprox, proyecto: doc.proyecto || '', enlace: '#/inventario/compras/' + id })];
     },
     alGuardar: buenas => {
       pushPendientes = [];

@@ -169,9 +169,9 @@ try {
   log('sembró 23 equipos (21 en uso o en bodega y 2 de baja), 21 actas, 13 tareas de equipos, 25 compras, 5 proveedores, 27 artículos, 78 movimientos, 43 pedidos, 7 carros, 23 novedades, 84 salidas/llegadas, 15 reuniones, 98 tareas de reuniones, 14 avisos y 7 informes semanales',
     COLS.map(c => Object.keys(sem[c] || {}).length).join(',') === '23,21,13,25,5,27,78,43,7,23,84,15,98,14,7', COLS.map(c => c + ':' + Object.keys(sem[c] || {}).length).join(' '));
   log('el saludo dice Hola, Carolina', (await texto(t.page, '#tInicio')) === 'Hola, Carolina');
-  log('Jefe ve 9 cifras de pendientes (ya no autoriza compras)', (await t.page.locator('#sumInicio .sum').count()) === 9);
+  log('Jefe de prueba conserva sus 9 cifras de pendientes', (await t.page.locator('#sumInicio .sum').count()) === 9);
   log('bodega: 5 agotados o bajos y 6 pedidos por entregar', (await cifra(t.page, 'sumInicio', 0)) === 5 && (await cifra(t.page, 'sumInicio', 1)) === 6);
-  log('a la Jefe ya no le sale «compras que te toca autorizar»; sí las sin autorizar = 1', (await cifra(t.page, 'sumInicio', 2)) === 1 && !/te toca autorizar/.test(await texto(t.page, '#sumInicio')) && /sin autorizar/.test(await texto(t.page, '#sumInicio')));
+  log('a la Jefe de prueba no le sale «compras que te toca autorizar»; sí las sin autorizar = 1', (await cifra(t.page, 'sumInicio', 2)) === 1 && !/te toca autorizar/.test(await texto(t.page, '#sumInicio')) && /sin autorizar/.test(await texto(t.page, '#sumInicio')));
   log('Jefe ve las 5 pestañas y los 4 módulos abiertos', (await t.page.locator('#tabs .tab:not([hidden])').count()) === 5 && (await t.page.locator('#modulosLista .modulo.bloqueado').count()) === 0);
   log('la campana tiene avisos sin leer (1 de la Jefe y 1 para todos)', (await texto(t.page, '#badgeAvisos')) === '2');
   await t.page.screenshot({ path: path.join(CAPTURAS, '01-inicio-jefe.png'), fullPage: true });
@@ -239,13 +239,13 @@ try {
   await tocar(t.page, '#eqSecciones [data-sec="equipos"]');
   await tocar(t.page, '.tab[data-vista="inventario"]');
   log('Inventario: la Jefe empieza en el Panorama (todo el inventario en una pantalla) y no en la lista de tareas', await hasta(t.page, () => document.querySelector('#invSecciones [data-sec="panorama"]').getAttribute('aria-pressed') === 'true' && /Lo urgente/.test(document.getElementById('invContenido').textContent)));
-  log('el Panorama dice lo urgente: agotados, compras que esperan a la Coordinadora y al Gerente general, sin autorización, pedidos viejos', await t.page.evaluate(() => { const x = document.getElementById('invContenido').textContent; return /artículos agotados/.test(x) && /compras esperan al Coordinador de compras/.test(x) && /compra hecha sin autorización/.test(x) && /compra espera al Gerente general/.test(x) && /pedido de material espera hace más de 2 días/.test(x) && /Valor de lo que hay en bodega/.test(x) && /Gastado este mes/.test(x) && /Persona que pidió/.test(x) && /Proyecto/.test(x); }), await texto(t.page, '#invContenido'));
+  log('el Panorama dice lo urgente: agotados, compras que esperan a la Coordinadora y al Gerente general, sin autorización, pedidos viejos', await t.page.evaluate(() => { const x = document.getElementById('invContenido').textContent; return /artículos agotados/.test(x) && /compras esperan autorización/.test(x) && /compra hecha sin autorización/.test(x) && /compra espera al Gerente general/.test(x) && /pedido de material espera hace más de 2 días/.test(x) && /Valor de lo que hay en bodega/.test(x) && /Gastado este mes/.test(x) && /Persona que pidió/.test(x) && /Proyecto/.test(x); }), await texto(t.page, '#invContenido'));
   await t.page.screenshot({ path: path.join(CAPTURAS, '09-panorama-jefe.png'), fullPage: true });
   await t.page.click('#invContenido [data-accion="ir"][data-sec="existencias"]');
   log('tocar «artículos agotados» lleva a Existencias ya filtradas', await hasta(t.page, () => document.querySelector('#invSecciones [data-sec="existencias"]').getAttribute('aria-pressed') === 'true' && document.querySelectorAll('#invContenido .art').length === 2));
   await tocar(t.page, '#invSecciones [data-sec="hacer"]');
   log('Inventario: la Jefe ve 18 tareas agrupadas por a quién le tocan (la Coordinadora, Compras, Bodega y el Gerente general)', await hasta(t.page, () => { const x = document.getElementById('invContenido').textContent; return document.querySelectorAll('#invContenido .tarea').length === 18 && !/Te toca a ti/.test(x) && /Le toca a Mauricio G\. \(4\)/.test(x) && /Le toca a Bodega/.test(x) && /Le toca a Fredy T\./.test(x) && /Le toca a Gerente/.test(x); }), await texto(t.page, '#invContenido'));
-  log('la Jefe ve las tareas en solo lectura (ya NO compra, recibe, entrega, autoriza ni marca revisadas)', await t.page.evaluate(() => ['comprar', 'recibir', 'entregar', 'autorizar', 'rechazar', 'revisada'].every(a => !document.querySelector(`#invContenido [data-accion="${a}"]`)) && /La pidió el Coordinador|Le toca a Mauricio/.test(document.getElementById('invContenido').textContent)));
+  log('la Jefe de prueba ve las tareas en solo lectura (ya NO compra, recibe, entrega, autoriza ni marca revisadas)', await t.page.evaluate(() => ['comprar', 'recibir', 'entregar', 'autorizar', 'rechazar', 'revisada'].every(a => !document.querySelector(`#invContenido [data-accion="${a}"]`)) && /La pidió el Coordinador|Le toca a Mauricio/.test(document.getElementById('invContenido').textContent)));
   log('Inventario: sale la tarea de autorizar las botas (agotadas) y no la de pedirlas', /Autorizar compra: Botas de seguridad talla 40/.test(await texto(t.page, '#invContenido')) && !/Pedir compra: Botas de seguridad talla 40/.test(await texto(t.page, '#invContenido')));
   await esp(900);
   log('Inventario: tablero con 2 agotados y 3 bajos', (await cifra(t.page, 'sumInventario', 0)) === 2 && (await cifra(t.page, 'sumInventario', 1)) === 3);
@@ -1117,10 +1117,10 @@ try {
 
   log('cambia a Oscar Muñoz (Gerente general)', await cambiar(t.page, 'gerente'));
   await tocar(t.page, '.tab[data-vista="inventario"]');
-  log('el Gerente general ve «Te toca a ti» con la compra del segundo paso', await hasta(t.page, id => !!document.querySelector(`#invContenido [data-accion="autorizar"][data-id="${id}"]`) && /Autorizar \(segundo paso\)/.test(document.getElementById('invContenido').textContent) && /La Coordinadora ya la autorizó/.test(document.getElementById('invContenido').textContent), cv.id));
+  log('el Gerente general ve «Te toca a ti» con la compra del segundo paso', await hasta(t.page, id => !!document.querySelector(`#invContenido [data-accion="autorizar"][data-id="${id}"]`) && /Autorizar \(segundo paso\)/.test(document.getElementById('invContenido').textContent) && /Ya tiene la primera autorización/.test(document.getElementById('invContenido').textContent), cv.id));
   log('el Gerente general ve su monto (5.000.000) y que con la persona de prueba no lo cambia', /5\.000\.000/.test(await texto(t.page, '#invContenido')) && /la persona de prueba no puede/.test(await texto(t.page, '#invContenido')) && !(await visible(t.page, '#invContenido [data-accion="monto"]')));
   await abrirHojaInv(`#invContenido [data-accion="autorizar"][data-id="${cv.id}"]`);
-  log('el Gerente ve la tabla completa antes de decidir', await t.page.evaluate(() => /Cantidad/.test(document.getElementById('acCampos').textContent) && /Cada uno/.test(document.getElementById('acCampos').textContent) && /6\.000\.000/.test(document.getElementById('acCampos').textContent) && /La Coordinadora ya la autorizó/.test(document.getElementById('acSub').textContent)));
+  log('el Gerente ve la tabla completa antes de decidir', await t.page.evaluate(() => /Cantidad/.test(document.getElementById('acCampos').textContent) && /Cada uno/.test(document.getElementById('acCampos').textContent) && /6\.000\.000/.test(document.getElementById('acCampos').textContent) && /Ya tiene la primera autorización/.test(document.getElementById('acSub').textContent)));
   await enviarHoja();
   log('el Gerente autoriza y ahora sí queda «autorizado», con las dos firmas y aviso a Compras', await hasta(t.page, id => { const d = JSON.parse(localStorage.getItem('__fb_datos')), c = d.compras[id]; return c.estado === 'autorizado' && c.autoriza === 'Oscar Muñoz' && c.autorizaJefe === 'Mauricio Giraldo' && Object.values(d.avisos).some(a => a.para === 'compras' && /Taladro percutor/.test(a.texto)); }, cv.id));
 
@@ -1132,14 +1132,18 @@ try {
   log('la compra que hace el Gerente general nace «autorizado», con su correo y la hora, y avisa a Compras (no a otro Gerente ni a la Coordinadora)', cg.estado === 'autorizado' && cg.pideRol === 'gerente' && cg.autoriza === 'Oscar Muñoz' && cg.autorizaCorreo === 'gerente.oscar.munoz@example.com' && cg.pideCorreo === 'gerente.oscar.munoz@example.com' && !!cg.creadoEn && cg.historial.length === 2 && Object.values((await dI()).avisos).some(a => a.para === 'compras' && /Cafetera/.test(a.texto)) && !Object.values((await dI()).avisos).some(a => ['gerente', 'coordcompras'].includes(a.para) && /Cafetera/.test(a.texto)));
   log('esa compra no le pide autorización a nadie: no sale en «Por autorizar» de nadie', await t.page.evaluate(id => !document.querySelector(`#invContenido [data-accion="autorizar"][data-id="${id}"]`), cg.id));
 
-  // Compras registra la compra de 6.000.000 pagando de más; la Coordinadora y el Gerente general se enteran.
+  // No se guarda un pago por encima de lo autorizado.
   log('cambia a Fredy Torres (Compras)', await cambiar(t.page, 'compras'));
   await tocar(t.page, '.tab[data-vista="inventario"]'); await tocar(t.page, '#invSecciones [data-sec="hacer"]');
   await abrirHojaInv(`#invContenido [data-accion="comprar"][data-id="${cv.id}"]`);
   await t.page.fill('#acProv', 'Ferretería El Faro'); await t.page.fill('#acValor', '7500000');
+  log('un alza ofrece volver a pedir autorización', await t.page.isVisible('#acTopeGerente') && /Volver a pedir/.test(await texto(t.page, '#acPrimario')));
+  await t.page.fill('#acValor', '6000000');
   await enviarHoja();
-  log('pagar 7.500.000 de 6.000.000 deja el aviso «Pagaron más de lo autorizado» para la Coordinadora y el Gerente general, y queda en el historial', await hasta(t.page, id => { const d = JSON.parse(localStorage.getItem('__fb_datos')), c = d.compras[id]; const av = Object.values(d.avisos).filter(a => /Pagaron más/.test(a.titulo)); return c.estado === 'comprado' && /25 % más/.test(c.historial[c.historial.length - 1].texto) && av.some(a => a.para === 'coordcompras') && av.some(a => a.para === 'gerente'); }, cv.id));
   log('esa compra queda ligada a Ferretería El Faro (pv-elfaro), sin repetir el proveedor', await hasta(t.page, id => { const d = JSON.parse(localStorage.getItem('__fb_datos')); return d.compras[id].proveedorId === 'pv-elfaro' && d.compras[id].proveedor === 'Ferretería El Faro' && Object.values(d.proveedores).filter(p => /El Faro/.test(p.nombre)).length === 1; }, cv.id));
+  log('el pago respeta la autorización', (await dI()).compras[cv.id].valorReal === 6000000);
+  // Simular una compra histórica anterior al tope para comprobar las alertas y el cuadro.
+  await t.page.evaluate(id => window.nube.lote([['mezclar', 'compras', id, { valorReal: 7500000 }]]), cv.id);
   await tocar(t.page, '#invSecciones [data-sec="compras"]');
   log('en Compras la tarjeta dice «Pagó 25 % más de lo autorizado»', await hasta(t.page, () => /Pagó 25 % más de lo autorizado/.test(document.getElementById('invContenido').textContent)));
 

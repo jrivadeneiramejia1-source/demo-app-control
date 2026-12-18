@@ -189,6 +189,11 @@ try {
   log('Rechazar compra encola compra-rechazada al correo de quien pidió',
     correoValido(crRech) && crRech.paraCorreo === 'asistente.andres.beltran@example.com',
     JSON.stringify(crRech));
+  const decision = (await correos()).find(c => c.tipo === 'compra-gerente-decidio' && c.enlace === crRech?.enlace);
+  const rechazada = (await datos()).compras[compSinProy[0]];
+  log('La decisión para los otros generales conserva autor, resultado y fecha',
+    correoValido(decision) && decision.paraCorreo === 'rol:gerente-general' && decision.por === rechazada.autorizaCorreo
+    && decision.resumen === 'rechazado' && decision.en === rechazada.historial.at(-1).fecha);
 
   // 2e. Compra de proyecto: pedir -> Compras cotiza (compra-por-confirmar) -> Coord devuelve (compra-devuelta) -> Compras recotiza -> Coord confirma (compra-por-autorizar).
   await cambiar(p, 'coordproyecto');
@@ -201,6 +206,11 @@ try {
   await p.fill('#acPara', 'Brigada F4');
   await enviarHoja(p);
   const compProy = Object.entries((await datos()).compras).find(([, c]) => c.que === 'Compra F4 Proyecto');
+  const ruta = '#/inventario/compras/' + compProy[0];
+  const avisosDe = async tipo => (await correos()).filter(c => c.tipo === tipo && c.enlace === ruta);
+  const porCotizar = (await avisosDe('compra-para-cotizar'))[0];
+  log('La compra se envía a cotizar antes de pedir una firma', correoValido(porCotizar)
+    && porCotizar.paraCorreo === 'rol:compras' && !(await avisosDe('compra-por-autorizar')).length);
 
   await cambiar(p, 'compras');
   await p.goto(URL + '#/inventario/compras/' + compProy[0]);
@@ -242,6 +252,23 @@ try {
   log('Confirmar cotización encola compra-por-autorizar para rol:coordcompras',
     correoValido(crPostConf) && crPostConf.paraCorreo === 'rol:coordcompras',
     JSON.stringify(crPostConf));
+  log('La devolución vuelve a avisar a Compras', (await avisosDe('compra-para-cotizar')).length === 2);
+  await cambiar(p, 'coordcompras');
+  await p.goto(URL + ruta);
+  await p.locator('#acCampos [data-accion="autorizar"]').click();
+  await enviarHoja(p);
+  const autorizada = (await avisosDe('compra-autorizada'))[0];
+  log('La firma avisa el precio a Compras', correoValido(autorizada) && autorizada.total === 295000 && autorizada.paraCorreo === 'rol:compras');
+  await cambiar(p, 'compras');
+  await p.goto(URL + ruta);
+  await p.locator('#acCampos [data-accion="comprar"]').click();
+  await p.fill('#acProv', 'Proveedor F4');
+  await p.fill('#acValor', '295001');
+  await enviarHoja(p);
+  const alza = (await datos()).compras[compProy[0]];
+  log('Un peso más devuelve a autorización, sin registrar el pago ni perder la confirmación',
+    alza.estado === 'pedido' && !alza.autorizaCorreo && alza.totalConfirmado === 295000 && alza.valorAprox === 295001
+    && !alza.valorReal && (await avisosDe('compra-por-autorizar')).length === 2);
 
   // 2f. Pedidos de material: entregado y no entregado.
   await cambiar(p, 'colaborador');
@@ -309,6 +336,37 @@ try {
   log('Colaborador abriendo enlace de compra ajena ve «No tienes permiso para ver esto»',
     await hasta(p, () => !document.getElementById('shAccion').hidden && document.getElementById('acT').textContent.trim() === 'No tienes permiso para ver esto'));
   await foto('224-enlace-sin-permiso');
+
+  // Perfil propio en Firebase falso. La persona de ejemplo conserva sus permisos de demostración.
+  await p.click('#acCerrar');
+  await p.click('#btnPersona');
+  await p.click('#btnSalir');
+  await p.waitForSelector('#vEntrada:not([hidden])');
+  const correo = 'jefatura@ejemplo.test';
+  const claveTemporal = await p.evaluate(correo => {
+    const clave = crypto.randomUUID();
+    const d = JSON.parse(localStorage.getItem('__fb_datos'));
+    d.usuarios ||= {};
+    d.usuarios.jefatura = { nombre: 'Jefatura', correo, rol: 'jefe', activo: true, codigo: 'invitacion', en: new Date().toISOString() };
+    localStorage.setItem('__fb_datos', JSON.stringify(d));
+    const cuentas = JSON.parse(localStorage.getItem('__fb_usuarios') || '{}');
+    cuentas[correo] = { uid: 'jefatura', correo, clave, verificado: true };
+    localStorage.setItem('__fb_usuarios', JSON.stringify(cuentas));
+    return clave;
+  }, correo);
+  await p.goto(URL);
+  await p.click('#ctPestanas [data-modo="entrar"]');
+  await p.fill('#ctCorreo', correo);
+  await p.fill('#ctClave', claveTemporal);
+  await p.click('#ctBoton');
+  log('Jefe con cuenta propia ve su contador de autorizaciones',
+    await hasta(p, () => /Compras que te toca autorizar/.test(document.getElementById('sumInicio').textContent)));
+  await p.goto(URL + ruta);
+  await p.locator('#acCampos [data-accion="autorizar"]').click();
+  await enviarHoja(p);
+  const aprobada = (await datos()).compras[compProy[0]];
+  log('La Jefe vuelve a autorizar el nuevo precio y avisa a Compras', aprobada.estado === 'autorizado'
+    && aprobada.autorizaCorreo === correo && (await avisosDe('compra-autorizada')).some(c => c.total === 295001));
 
   log('Sin errores de página ni conexiones externas', t.errores.length === 0, t.errores.join('\n'));
 } finally {

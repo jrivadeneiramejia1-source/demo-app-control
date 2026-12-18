@@ -16,7 +16,13 @@ const CORREOS = {
 // (el de la prueba del aviso lo prende más abajo). La app real tiene las personas de prueba apagadas SIEMPRE y el aviso prendido, así que aquí se
 // vuelven a poner como en la demo solo en memoria: el archivo firestore.rules no se toca.
 const reglasArchivo = readFileSync(new URL('../firestore.rules', import.meta.url), 'utf8');
+// K bloques de comparación extra, solo en el emulador. K=0 prueba las reglas sin relleno.
+const K = Number(process.env.T7_K || 0);
+if (!Number.isInteger(K) || K < 0 || K > 100) throw new Error('T7_K debe ser un entero de 0 a 100.');
+const relleno = K ? ' && (' + Array(K).fill('request.auth.uid != null').join(' && ') + ')' : '';
 const reglasDemo = reglasArchivo
+  .replace('&& actualizaCompra();', '&& actualizaCompra()' + relleno + ';')
+  .replace('if creaCorreo();', 'if creaCorreo()' + relleno + ';')
   .replace(/function pruebasActivas\(\) \{\s*return false;\s*\}/, `function pruebasActivas() {
       return !exists(/databases/$(database)/documents/ajustesApp/seguridad)
         || get(/databases/$(database)/documents/ajustesApp/seguridad).data.get('personasPrueba', true) == true;
@@ -83,15 +89,15 @@ await prueba('quien pide no se la autoriza solo', () => assertFails(updateDoc(do
 await prueba('Compras no autoriza (solo compra lo autorizado)', () => assertFails(updateDoc(doc(prueba_('compras'), 'compras', 'co-1'), { autorizaCorreo: CORREOS.compras, estado: 'autorizado', autoriza: 'Luis' })));
 await prueba('Compras no compra algo que nadie autorizó', () => assertFails(updateDoc(doc(prueba_('compras'), 'compras', 'co-1'), { estado: 'comprado', proveedor: 'X', valorReal: 100000, fechaCompra: '2026-11-20', factura: '', historial: H1 })));
 await prueba('la Coordinadora de compras autoriza la compra de otro', () => assertSucceeds(updateDoc(doc(prueba_('coordcompras'), 'compras', 'co-1'), { autorizaCorreo: CORREOS.coordcompras, estado: 'autorizado', autoriza: 'Ana Pérez', historial: H1 })));
-await prueba('Compras: lo pagado no pasa de 1,5 veces lo autorizado; más que eso necesita otra autorización', async () => {
+await prueba('Compras: lo pagado no pasa de lo autorizado', async () => {
   await sembrar(async db => { for (const i of [1, 2, 3, 4]) await setDoc(doc(db, 'compras', 'co-vr' + i), compra({ estado: 'autorizado', valorAprox: 1000000 })); });
   const cmp = await cuenta('vrCom', 'compras'), paga = v => ({ estado: 'comprado', proveedor: 'X', valorReal: v, fechaCompra: '2026-11-25', factura: '', compradaPorCorreo: correoCuenta('vrCom'), historial: H1 });
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr1'), paga(50000000)));
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr1'), paga(1500001)));
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr1'), paga(-100)));
   await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr1'), paga('mucho')));
-  await assertSucceeds(updateDoc(doc(cmp, 'compras', 'co-vr2'), paga(1100000)));
-  await assertSucceeds(updateDoc(doc(cmp, 'compras', 'co-vr3'), paga(1500000)));
+  await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr2'), paga(1000001)));
+  await assertFails(updateDoc(doc(cmp, 'compras', 'co-vr3'), paga(1500000)));
   await assertSucceeds(updateDoc(doc(cmp, 'compras', 'co-vr4'), paga(900000))); });
 await prueba('Compras: cada línea del pedido lleva un valor que es número de 0 en adelante (no se compensan unas con otras)', async () => {
   const db = await cuenta('lnNeg', 'asistente'), l = v => ({ que: 'Algo', cantidad: 1, valor: v });
@@ -105,7 +111,7 @@ await prueba('Compras largas: el total cubre cada una de las primeras cinco lín
   await assertFails(setDoc(doc(db, 'compras', 'larga-1'), { ...datos, valorAprox: 499 }));
   await assertSucceeds(setDoc(doc(db, 'compras', 'larga-2'), { ...datos, valorAprox: 1000 }));
 });
-await prueba('Pagos: se respetan el monto del Gerente y el tope de 1,5 veces', async () => {
+await prueba('Pagos: el valor autorizado es el máximo incluso con firma del Gerente', async () => {
   const uid = 'pagoCom', db = await cuenta(uid, 'compras');
   await sembrar(async d => {
     await setDoc(doc(d, 'ajustesApp', 'compras'), { montoGerente: 5000000 });
@@ -116,9 +122,9 @@ await prueba('Pagos: se respetan el monto del Gerente y el tope de 1,5 veces', a
     estado: 'comprado', proveedor: 'Ferretería', valorReal, fechaCompra: '2026-12-17', factura: '', compradaPorCorreo: correoCuenta(uid), historial: H1
   });
   await assertFails(pagar('pago-coord', 5200000));
-  await assertSucceeds(pagar('pago-coord', 4900000));
+  await assertSucceeds(pagar('pago-coord', 4800000));
   await assertFails(pagar('pago-ger', 9100000));
-  await assertSucceeds(pagar('pago-ger', 7000000));
+  await assertSucceeds(pagar('pago-ger', 6000000));
 });
 await prueba('Compras compra lo autorizado', () => assertSucceeds(updateDoc(doc(prueba_('compras'), 'compras', 'co-1'), { estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-20', factura: '', compradaPorCorreo: CORREOS.compras, historial: H2 })));
 await prueba('Compras no cambia lo autorizado (la cantidad)', async () => { await sembrar(db => setDoc(doc(db, 'compras', 'co-3'), compra({ estado: 'autorizado' })));
@@ -127,10 +133,11 @@ await prueba('Bodega recibe lo comprado', () => assertSucceeds(updateDoc(doc(pru
 await prueba('la Coordinadora (cuenta propia) no autoriza una compra que pidió ella', async () => {
   await sembrar(db => setDoc(doc(db, 'compras', 'co-4b'), compra({ pideRol: 'coordcompras', pide: 'Coordinadora', pideCorreo: correoCuenta('coord1') })));
   await assertFails(updateDoc(doc(await cuenta('coord1', 'coordcompras'), 'compras', 'co-4b'), { autorizaCorreo: correoCuenta('coord1'), estado: 'autorizado', autoriza: 'Coordinadora', historial: H1 })); });
-await prueba('la Jefe (cuenta propia) ya NO autoriza la compra de otro', async () => {
-  await sembrar(db => setDoc(doc(db, 'compras', 'co-6'), compra()));
-  await assertFails(updateDoc(doc(await cuenta('jefa3', 'jefe'), 'compras', 'co-6'), { autorizaCorreo: correoCuenta('jefa3'), estado: 'autorizado', autoriza: 'Jefa', historial: H1 })); });
+await prueba('la Jefe (cuenta propia) sí autoriza la compra de otro', async () => {
+  await sembrar(db => setDoc(doc(db, 'compras', 'co-6-j'), compra()));
+  await assertSucceeds(updateDoc(doc(await cuenta('jefa3', 'jefe'), 'compras', 'co-6-j'), { autorizaCorreo: correoCuenta('jefa3'), estado: 'autorizado', autoriza: 'Jefa', historial: H1 })); });
 await prueba('la Coordinadora (cuenta propia) autoriza la compra de otro', async () => {
+  await sembrar(db => setDoc(doc(db, 'compras', 'co-6'), compra()));
   await assertSucceeds(updateDoc(doc(await cuenta('coord3', 'coordcompras'), 'compras', 'co-6'), { autorizaCorreo: correoCuenta('coord3'), estado: 'autorizado', autoriza: 'Coordinadora', historial: H1 })); });
 await prueba('el Gerente general (de prueba) puede decidir también lo que pidió la Jefe', async () => { await sembrar(db => setDoc(doc(db, 'compras', 'co-4'), compra({ pideRol: 'jefe', pide: 'Jefa' })));
   await assertSucceeds(updateDoc(doc(prueba_('gerente'), 'compras', 'co-4'), { autorizaCorreo: CORREOS.gerente, estado: 'autorizado', autoriza: 'Ricardo', historial: H1 })); });
@@ -239,9 +246,27 @@ await prueba('un Gerente que no es general no autoriza ni rechaza nada (ni lo qu
   await sembrar(async db => { await setDoc(doc(db, 'compras', 'g12'), compra({ estado: 'por-gerente', valorAprox: 6000000 })); await setDoc(doc(db, 'compras', 'g13'), compra({ valorAprox: 2000000 })); });
   for (const id of ['g12', 'g13']) { await assertFails(updateDoc(doc(gerNo, 'compras', id), { autorizaCorreo: correoCuenta('gerN'), estado: 'autorizado', autoriza: 'Gerente', historial: H2 }));
     await assertFails(updateDoc(doc(gerNo, 'compras', id), { autorizaCorreo: correoCuenta('gerN'), estado: 'rechazado', motivoRechazo: 'No', autoriza: 'Gerente', historial: H2 })); } });
-await prueba('la Jefe ya no autoriza ni rechaza compras', async () => { await sembrar(db => setDoc(doc(db, 'compras', 'g14'), compra({ valorAprox: 100000 })));
-  await assertFails(updateDoc(doc(jefe1, 'compras', 'g14'), { autorizaCorreo: correoCuenta('jefM'), estado: 'autorizado', autoriza: 'Jefa', historial: H1 }));
-  await assertFails(updateDoc(doc(jefe1, 'compras', 'g14'), { autorizaCorreo: correoCuenta('jefM'), estado: 'rechazado', motivoRechazo: 'No', autoriza: 'Jefa', historial: H1 })); });
+await prueba('Jefe decide hasta el límite, escala por encima y no decide lo suyo. Compras no firma', async () => {
+  await sembrar(async db => {
+    for (const id of ['tope','alto','propia','rechazo']) await setDoc(doc(db, 'compras', id),
+      compra({ valorAprox: id === 'alto' ? 5000001 : 5000000, pideCorreo: id === 'propia' ? correoCuenta('jefM') : CORREOS.asistente }));
+  });
+  const firma = { autorizaCorreo: correoCuenta('jefM'), estado: 'autorizado', autoriza: 'Jefa', historial: H1 };
+  const decidir = (id, estado = 'autorizado') => updateDoc(doc(jefe1, 'compras', id), { ...firma, estado });
+  await assertFails(updateDoc(doc(prueba_('compras'), 'compras', 'tope'), { ...firma, autorizaCorreo: CORREOS.compras }));
+  await assertFails(decidir('propia'));
+  await assertFails(decidir('alto'));
+  await assertSucceeds(decidir('alto', 'por-gerente'));
+  await assertSucceeds(decidir('tope'));
+  await assertSucceeds(decidir('rechazo', 'rechazado'));
+});
+await prueba('Dos generales deciden al tiempo y solo queda una decisión', async () => {
+  const otro = await cuenta('gerT7', 'gerente', { extras: ['general'] });
+  const resultados = await Promise.allSettled([[ger1,'gerM','autorizado'],[otro,'gerT7','rechazado']].map(([db,uid,estado]) =>
+    updateDoc(doc(db,'compras','alto'), { estado, autorizaCorreo: correoCuenta(uid), autoriza: uid, historial: H2 })));
+  if (resultados.filter(x => x.status === 'fulfilled').length !== 1 || resultados.find(x => x.status === 'rejected').reason.code !== 'permission-denied')
+    throw new Error('Se esperaba una sola decisión y un rechazo de permisos');
+});
 await prueba('el Gerente general decide cualquier pedido sin esperar a la Coordinadora (también uno grande)', async () => {
   await sembrar(async db => { await setDoc(doc(db, 'compras', 'g15'), compra({ valorAprox: 2000000 })); await setDoc(doc(db, 'compras', 'g16'), compra({ valorAprox: 6000000 })); });
   for (const id of ['g15', 'g16']) await assertSucceeds(updateDoc(doc(ger1, 'compras', id), { autorizaCorreo: correoCuenta('gerM'), estado: 'autorizado', autoriza: 'Gerente general', historial: H1 })); });
@@ -456,11 +481,12 @@ await prueba('la compra lleva el correo de quien la pide y la hora del servidor 
   await assertFails(setDoc(doc(db, 'compras', 'm-3'), nueva('logistica', { creadoEn: hace(5) })));
   await assertFails(setDoc(doc(db, 'compras', 'm-4'), nueva('logistica', { creadoEn: '2026-11-20' }))); });
 const gerA = await cuenta('gerA', 'gerente'), gerB = await cuenta('gerB', 'gerente'), genG = await cuenta('genG', 'gerente', { extras: ['general'] }), jefG = await cuenta('jefG', 'jefe'), coordG = await cuenta('coordG', 'coordcompras');
-await prueba('lo que pide un Gerente (no general) lo decide la Coordinadora: no él, ni la Jefe, ni otro Gerente que no es general', async () => {
+await prueba('lo que pide un Gerente (no general) lo decide la Coordinadora o la Jefe con cuenta propia (T7): no él ni otro Gerente que no es general', async () => {
   await assertSucceeds(setDoc(doc(gerA, 'compras', 'gg-1'), nueva(correoCuenta('gerA'), { pide: 'Gerente A', pideRol: 'gerente', pideUid: 'gerA' })));
+  await assertSucceeds(setDoc(doc(gerA, 'compras', 'gg-1b'), nueva(correoCuenta('gerA'), { pide: 'Gerente A', pideRol: 'gerente', pideUid: 'gerA' })));
   await assertFails(updateDoc(doc(gerA, 'compras', 'gg-1'), { autorizaCorreo: correoCuenta('gerA'), estado: 'autorizado', autoriza: 'Gerente A', historial: H1 }));
-  await assertFails(updateDoc(doc(jefG, 'compras', 'gg-1'), { autorizaCorreo: correoCuenta('jefG'), estado: 'autorizado', autoriza: 'Jefa', historial: H1 }));
   await assertFails(updateDoc(doc(gerB, 'compras', 'gg-1'), { autorizaCorreo: correoCuenta('gerB'), estado: 'autorizado', autoriza: 'Gerente B', historial: H1 }));
+  await assertSucceeds(updateDoc(doc(jefG, 'compras', 'gg-1b'), { autorizaCorreo: correoCuenta('jefG'), estado: 'autorizado', autoriza: 'Jefa', historial: H1 }));
   await assertSucceeds(updateDoc(doc(coordG, 'compras', 'gg-1'), { autorizaCorreo: correoCuenta('coordG'), estado: 'autorizado', autoriza: 'Coordinadora', historial: H1 })); });
 await prueba('el Gerente general también puede rechazar la compra de otro Gerente', async () => {
   await assertSucceeds(setDoc(doc(gerA, 'compras', 'gg-2'), nueva(correoCuenta('gerA'), { pide: 'Gerente A', pideRol: 'gerente', pideUid: 'gerA' })));
@@ -482,9 +508,9 @@ await prueba('con cuentas propias cada paso cabe en el límite de expresiones: C
   await sembrar(db => setDoc(doc(db, 'compras', 'lm-1'), compra({ estado: 'autorizado' })));
   await assertSucceeds(updateDoc(doc(cmp, 'compras', 'lm-1'), { estado: 'comprado', proveedor: 'Ferretería', valorReal: 100000, fechaCompra: '2026-11-20', factura: '', compradaPorCorreo: correoCuenta('cmpL'), historial: H1 }));
   await assertSucceeds(updateDoc(doc(bod, 'compras', 'lm-1'), { estado: 'recibido', entregadoA: 'Persona', historial: H2 })); });
-await prueba('con cuentas propias: la Coordinadora revisa lo «sin autorizar» (la Jefe ya no) y el Gerente general autoriza lo que le pasó la Coordinadora', async () => {
-  await sembrar(async db => { await setDoc(doc(db, 'compras', 'lm-2'), compra({ estado: 'sin-autorizar' })); await setDoc(doc(db, 'compras', 'lm-3'), compra({ estado: 'por-gerente', valorAprox: 6000000 })); await setDoc(doc(db, 'compras', 'lm-4'), compra({ estado: 'por-gerente', valorAprox: 6000000 })); });
-  await assertFails(updateDoc(doc(jefG, 'compras', 'lm-2'), { revisadaPorCorreo: correoCuenta('jefG'), revisada: true, historial: H1 }));
+await prueba('con cuentas propias: la Coordinadora revisa lo «sin autorizar» (también la Jefe) y el Gerente general autoriza lo que le pasó la Coordinadora', async () => {
+  await sembrar(async db => { await setDoc(doc(db, 'compras', 'lm-2-j'), compra({ estado: 'sin-autorizar' })); await setDoc(doc(db, 'compras', 'lm-2'), compra({ estado: 'sin-autorizar' })); await setDoc(doc(db, 'compras', 'lm-3'), compra({ estado: 'por-gerente', valorAprox: 6000000 })); await setDoc(doc(db, 'compras', 'lm-4'), compra({ estado: 'por-gerente', valorAprox: 6000000 })); });
+  await assertSucceeds(updateDoc(doc(jefG, 'compras', 'lm-2-j'), { revisadaPorCorreo: correoCuenta('jefG'), revisada: true, historial: H1 }));
   await assertSucceeds(updateDoc(doc(coordG, 'compras', 'lm-2'), { revisadaPorCorreo: correoCuenta('coordG'), revisada: true, historial: H1 }));
   await assertFails(updateDoc(doc(gerA, 'compras', 'lm-3'), { autorizaCorreo: correoCuenta('gerA'), estado: 'autorizado', autoriza: 'Gerente A', historial: H1 }));
   await assertSucceeds(updateDoc(doc(genG, 'compras', 'lm-3'), { autorizaCorreo: correoCuenta('genG'), estado: 'autorizado', autoriza: 'Gerente general', historial: H1 }));
@@ -2654,6 +2680,17 @@ await prueba('F2 · lo que pide el Gerente general en un proyecto queda autoriza
   await assertFails(updateDoc(ref(saraF2), { ...confirma, estado: 'autorizado', autoriza: 'Sara', autorizaCorreo: correoF2 }));                  // a nombre de quien pidió
   await assertSucceeds(updateDoc(ref(saraF2), { ...confirma, estado: 'autorizado', autoriza: 'Oscar Muñoz', autorizaCorreo: CORREOS.gerente }));
 });
+await prueba('Alza de un peso exige nueva autorización, bajar o mantener conserva la firma', async () => {
+  const ref = doc(comprasF2, 'compras', 'co-precio');
+  await sembrar(db => setDoc(doc(db,'compras','co-precio'), compra({ proyectoId: pcnF2, ...cotF2(100000,1), ...firmaF2, ...decisionF2 })));
+  const precio = (valor, n) => ({ lineas: [{ que: 'Botas', cantidad: 2, valor }], valorAprox: valor, historial: hist(n) });
+  await assertSucceeds(updateDoc(ref, precio(100000,2)));
+  await assertSucceeds(updateDoc(ref, precio(99999,3)));
+  await assertFails(updateDoc(ref, precio(100000,4)));
+  const volver = { estado: 'pedido', autoriza: '', autorizaCorreo: '', autorizaJefe: '' };
+  await assertFails(updateDoc(ref, { ...precio(110001,4), ...volver }));
+  await assertSucceeds(updateDoc(ref, { ...precio(100000,4), ...volver }));
+});
 await prueba('F2 · cambiar artículo o subir más de 10 % exige otra confirmación, y devolver exige motivo', async () => {
   const cambio = { lineas: [{ que: 'Botas', cantidad: 2, valor: 110001 }], valorAprox: 110001, historial: hist(4) };
   await assertFails(updateDoc(coF2(comprasF2), cambio));
@@ -2978,10 +3015,11 @@ await prueba('F4 · cada rol solo crea los tipos de correo que le tocan y respet
   await assertFails(setDoc(doc(com, 'correos', 'cr-t4x'), correoDoc({ tipo: 'compra-devuelta', paraCorreo: CORREOS.asistente })));
   await assertFails(setDoc(doc(cCom, 'correos', 'cr-t4y'), correoDoc({ tipo: 'compra-devuelta', paraCorreo: CORREOS.asistente })));
 
-  // compra-rechazada: solo CoordCompras y Gerente general.
+  // compra-rechazada: Jefe, CoordCompras y Gerente general.
   await assertSucceeds(setDoc(doc(cCom, 'correos', 'cr-t5'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
   await assertSucceeds(setDoc(doc(gerGen, 'correos', 'cr-t5b'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
-  await assertFails(setDoc(doc(jef, 'correos', 'cr-t5x'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
+  await assertSucceeds(setDoc(doc(jef, 'correos', 'cr-t5x'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
+  await assertFails(setDoc(doc(jef, 'correos', 'cr-grupo'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: 'rol:compras' })));
   await assertFails(setDoc(doc(otroGer, 'correos', 'cr-t5y'), correoDoc({ tipo: 'compra-rechazada', paraCorreo: CORREOS.asistente })));
 
   // pedido-entregado / pedido-no-entregado: solo Bodega y Jefe.
@@ -3009,7 +3047,7 @@ await prueba('Correo: se deniegan id ausente, estado distinto, ruta de otro tipo
   await assertFails(setDoc(ref(bod), correoDoc({ proyecto: 'Otro proyecto' })));
 });
 
-await prueba('Correo: se permite el lote legítimo de cada uno de los siete tipos', async () => {
+await prueba('Correo: se permite el lote legítimo de cada uno de los tipos de compra y pedido', async () => {
   const base = { proyecto: correoDoc().proyecto, valorAprox: 120000 };
   const cotizada = compra({ ...base, ...cotF2(120000, 1), proyectoId: 'PRU-01' });
   await sembrar(async d => {
@@ -3030,13 +3068,29 @@ await prueba('Correo: se permite el lote legítimo de cada uno de los siete tipo
       const op = doc(db, col, id), ruta = col === 'compras' ? 'compras' : 'pedidos';
       if (crear) b.set(op, cambios);
       else b.update(op, cambios);
-      b.set(doc(db, 'correos', 'cr-lote-' + id), correoDoc({ tipo, total, enlace: '#/inventario/' + ruta + '/' + id }));
+      const paraCorreo = tipo === 'compra-por-autorizar' ? 'rol:coordcompras' : tipo === 'compra-por-gerente' ? 'rol:gerente-general'
+        : tipo === 'compra-por-confirmar' ? CORREOS.coordproyecto : CORREOS.asistente;
+      b.set(doc(db, 'correos', 'cr-lote-' + id), correoDoc({ tipo, paraCorreo, total, enlace: '#/inventario/' + ruta + '/' + id }));
     }));
   };
+  const pruebaT7 = prueba_('asistente');
+  await assertSucceeds(lote(pruebaT7, b => {
+    b.set(doc(pruebaT7, 'compras', 'co-lista'), nueva('asistente', { ...base, pideRol: 'asistente', proyectoId: 'PRU-01' }));
+    b.set(doc(pruebaT7, 'correos', 'cr-lista'), correoDoc({ tipo: 'compra-para-cotizar', paraCorreo: 'rol:compras', enlace: '#/inventario/compras/co-lista' }));
+  }));
   await transicion('compras', 'compras', 'co-cotiza', cotF2(120000, 1), 'compra-por-confirmar');
   await transicion('asistente', 'compras', 'co-nueva', nueva('asistente', { ...base, pideRol: 'asistente' }), 'compra-por-autorizar', 120000, true);
   await transicion('coordproyecto', 'compras', 'co-confirma', { ...firmaF2, totalConfirmado: 120000 }, 'compra-por-autorizar');
   await transicion('coordcompras', 'compras', 'co-pasa', { ...decisionF2, estado: 'por-gerente', autorizaJefe: 'Coordina' }, 'compra-por-gerente', 6000000);
+  const general = prueba_('gerente');
+  const decision = correoDoc({ enlace: '#/inventario/compras/co-pasa', total: 6000000, por: CORREOS.gerente, en: H2[1].fecha, resumen: 'autorizado' });
+  const firmar = paraCorreo => lote(general, b => {
+    b.update(doc(general,'compras','co-pasa'), { ...decisionF2, historial: H2, autorizaCorreo: CORREOS.gerente });
+    b.set(doc(general,'correos','cr-decidio'), { ...decision, tipo: 'compra-gerente-decidio', paraCorreo });
+    b.set(doc(general,'correos','cr-autorizada'), { ...decision, tipo: 'compra-autorizada', paraCorreo: 'rol:compras' });
+  });
+  await assertFails(firmar('rol:compras'));
+  await assertSucceeds(firmar('rol:gerente-general'));
   await transicion('coordproyecto', 'compras', 'co-devuelve', { estado: 'pedido', motivoDevolucion: 'Revisar precio', historial: H2 }, 'compra-devuelta');
   await transicion('coordcompras', 'compras', 'co-rechaza', { ...decisionF2, estado: 'rechazado', motivoRechazo: 'Ya hay' }, 'compra-rechazada');
   const entrega = { entregadaPor: 'Bodega', fechaEntrega: H1[0].fecha };

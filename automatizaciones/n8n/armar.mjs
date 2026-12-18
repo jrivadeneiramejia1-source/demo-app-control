@@ -341,7 +341,7 @@ const operaciones = await leerOperacionesCorreos(fsClient, todos);
 const lote = prepararLoteCorreos(cfg, perfiles, todos, ahora, operaciones);
 
 let ultimoErrorInvalidos = '';
-for (const inv of lote.invalidos) {
+for (const inv of lote.sinEnvio.concat(lote.invalidos)) {
   await fsClient.guardarDoc('correos/' + encodeURIComponent(inv.correoId), inv.patch.datos, inv.patch.campos);
   const docLocal = todos.find(c => c.id === inv.correoId);
   if (docLocal) docLocal.estado = inv.patch.datos.estado;
@@ -397,6 +397,7 @@ const idxDe = (it, fb) => {
   return fb;
 };
 
+const recibidos = new Map();
 let enviados = 0;
 let invalidosCount = 0;
 let ultimoErrorInvalidos = '';
@@ -411,7 +412,13 @@ for (let i = 0; i < entrantes.length; i++) {
   invalidosCount = num(orig.invalidosCount);
   ultimoErrorInvalidos = orig.ultimoErrorInvalidos || ultimoErrorInvalidos;
   corridaIso = orig.ahoraIso || corridaIso;
-  const p = patchCorreoEnviado(orig.intentos, ahoraIso);
+  const lista = recibidos.get(orig.correoId) || [...(orig.anteriores || [])];
+  if (orig.destino) lista.push(orig.destino);
+  recibidos.set(orig.correoId, lista);
+  const completo = (orig.pendientes || []).every(d => lista.includes(d));
+  const p = completo ? patchCorreoEnviado(orig.intentos, ahoraIso) : { datos: {}, campos: [] };
+  p.datos.destinosEnviados = unicos(lista);
+  p.campos.push('destinosEnviados');
   await fsClient.guardarDoc('correos/' + encodeURIComponent(orig.correoId), p.datos, p.campos);
   enviados++;
 }

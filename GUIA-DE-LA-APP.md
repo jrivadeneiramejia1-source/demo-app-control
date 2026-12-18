@@ -162,14 +162,14 @@ La Jefe es la única que puede **hacer casi todo**. En cada módulo tiene el niv
 
 | Módulo | Lo que hace la Jefe |
 |---|---|
-| **Inventario** | Ve todo, incluido el **Panorama**. Autoriza las compras que piden los demás. Marca como revisadas las compras hechas sin permiso. Puede hacer cualquier paso de bodega y de compras. |
+| **Inventario** | Ve el Panorama. Con cuenta propia autoriza, rechaza y revisa compras hechas sin permiso. Compras cotiza y compra. Bodega recibe. |
 | **Equipos** | Todo: entregar, recibir, mantenimiento, revisar actas, programar tareas. |
 | **Vehículos** | Todo: ver, asignar, revisar novedades, actualizar documentos. |
 | **Reuniones** | Lee los correos con el agente, revisa y reparte las reuniones, autoriza la comida y los carros (y escoge conductor). |
 | **Personas y permisos** | Solo ella lo ve (y solo con cuenta propia). Ver 4.4. |
 
 **Lo único que NO puede hacer la Jefe:**
-- **Autorizar compras** (ya no es de la Jefe: las autorizal Coordinador de compras y, las de más de 5 millones, el Gerente general).
+- Decidir sus propias compras. Las decide el Coordinador de compras o, si no lo hay, el Gerente general.
 - Tocar a **otra Jefe** o a **un Gerente** (cambiar su rol, pausarlo, cambiarle permisos). Eso solo se hace desde la consola de Firebase.
 - Cambiarse permisos a sí misma.
 - Crear códigos de Gerente o Jefe (se crean a mano en Firebase).
@@ -277,8 +277,8 @@ Cómo entra el Gerente:
 | **Reuniones** | Solo ver (Resumen, Próximas, Realizadas y canceladas). |
 
 **Quién autoriza las compras ahora:**
-1. La **Coordinador de compras** (Mauricio Giraldo en la demo) autoriza las compras de **5.000.000 o menos**, y revisa las hechas sin autorización. La Jefe **ya no** autoriza.
-2. Las de **más de 5.000.000**: la Coordinadora las pasa y quedan en «Falta el Gerente general»; las autoriza el **Gerente general** (Oscar Muñoz).
+1. La **Jefe con cuenta propia** o el **Coordinador de compras** pueden autorizar hasta **$5.000.000 inclusive** con el monto inicial. También revisan compras hechas sin autorización. En la demo, la Jefe de prueba conserva la vista de consulta.
+2. Por encima del monto, la Jefe o el Coordinador pasan la compra a **todos los Gerentes generales**. Basta una decisión. Los demás reciben por correo quién decidió, si autorizó o rechazó y la fecha y hora de Colombia.
 3. Lo que **pide la Coordinadora** lo autoriza el Gerente general. Cuando hay un Coordinador de proyecto asignado, primero se confirma la cotización. Lo que pide el Gerente general nace autorizado (en un proyecto con coordinador, cuando este confirma). Consulta la sección 8.2.
 4. El Gerente general también puede decidir **cualquier pedido** sin esperar a la Coordinadora (acceso total). Los demás Gerentes (Santiago Valencia, Alejandro Giraldo) solo ven los resúmenes y el detalle de cada cosa.
 5. El permiso «Gerente general» **no lo marca la Jefe**: se pone a mano en la consola de Firebase (en `usuarios/<uid>`, el campo `extras` con `["general"]`). Ya no existe el «respaldo de 2 días».
@@ -378,7 +378,7 @@ En Equipos, Vehículos e Inventario, si escribiste algo (o tomaste una foto o di
 
 **Qué significa «Pide»:** la persona pide **material** a la bodega, pero **no ve los movimientos**, **no ve cantidades ni precios** (de cada artículo solo ve **«Hay»** o **«No hay»**, la «disponibilidad»), **no pide compras** y, con cuenta propia, **solo ve sus propios pedidos y compras**. Sin tabla de existencias, sin clase ABC y sin «bajo del mínimo».
 
-**El Gerente también pide material** (no solo compras). **Quien compra no recibe:** al registrar una compra queda su correo y esa persona no puede recibirla; la recibe otra persona de Bodega o la Jefe. **La Jefe no autoriza compras** (las autoriza la Coordinadora; si vale más del monto, el Gerente general); la Jefe puede dar el nivel «Coordina las compras» a una persona.
+**El Gerente también pide material**. Quien registra la compra no puede recibirla. La Jefe con cuenta propia comparte la autorización con quien tenga el nivel «Coordina las compras». Compras cotiza y compra. Bodega recibe.
 
 **Quién pide compras por defecto:** Gerentes, Bodega, Compras, Coordinador de compras y Coordinador de proyecto. En **Existencias**, el Coordinador de proyecto ve cantidades por bodega en una copia sin precios. Su ficha de proyecto muestra los gastos de ese proyecto. A una persona con nivel «Pide», la Jefe le puede dar las funciones «Puede pedir compras» o «Ve las cantidades de la bodega».
 
@@ -410,11 +410,12 @@ Pedido → Se autoriza → Compras registra → Bodega recibe
 
 | Quién pidió | Quién autoriza |
 |---|---|
-| Otra persona, incluido el Coordinador de proyecto | **Coordinador de compras** (Mauricio Giraldo). Por encima de **$5.000.000** (monto inicial), también autoriza el **Gerente general** (Oscar Muñoz). |
+| Otra persona, incluido el Coordinador de proyecto | **Jefe con cuenta propia o Coordinador de compras**. Hasta el monto inclusive basta una firma. Por encima del monto, pasa a Gerencia general. |
+| **La Jefe** | Coordinador de compras o, si no lo hay, Gerente general. |
 | **El Coordinador de compras** | **Gerente general**, después de la confirmación del proyecto cuando aplica. |
 | **El Gerente general** | Lo que él pide **nace autorizado**. En un proyecto con coordinador, Compras la cotiza y **queda autorizada en cuanto el coordinador confirma** (a nombre del Gerente general). |
 
-**La Jefe no autoriza compras.** El **Gerente general puede decidir cualquier compra** sin esperar al Coordinador de compras; en las de un proyecto con coordinador, solo **después** de que el coordinador confirma la cotización (ese paso nadie se lo salta).
+El **Gerente general puede decidir cualquier pedido ajeno** después de la confirmación del proyecto cuando corresponda, aunque exista Coordinador de compras y el valor sea inferior al monto.
 
 Quien autoriza ve cada artículo con su precio, el **total declarado** y la **suma de las líneas**, además del proveedor, el motivo, las cotizaciones, las existencias y el último precio pagado. Si las cifras difieren, aparece en rojo «El total no coincide con la suma de las líneas» y el botón **Autorizar** se desactiva. En compras de más de cinco líneas, **Cuadre** también marca la diferencia y permite abrir la compra.
 Puede **autorizar** o **rechazar** (con un motivo que ve quien pidió).
@@ -422,12 +423,12 @@ Puede **autorizar** o **rechazar** (con un motivo que ve quien pidió).
 Quien decide deja su **correo** en la compra (para que nadie se haga pasar por otro).
 
 **Paso 4. Comprar.**
-- Quién: **Compras** (y Bodega si tiene el permiso extra «También hace y recibe compras»; y la Jefe).
+- Compras o Bodega con el permiso extra de compras.
 - Cómo: sobre la compra autorizada, **«Registrar compra»**: proveedor, **valor pagado** y **foto de la factura** (con la cámara de la app, o «Escoger de la galería», que queda marcada «No se tomó en la app»).
-- Si el valor autorizado estaba dentro del monto de la Coordinadora y el pago lo supera, **Guardar compra** se desactiva. La pantalla dice «El pago pasa de lo que puede autorizar la Coordinadora. Pide una nueva autorización al Gerente general.»
-- Si el precio supera en más del **10 %** el total confirmado por el proyecto, abre el detalle y toca **Recotizar** antes de registrar la compra. Cuando se registra un pago superior en más del **10 %** al valor autorizado, se anota en el historial y se avisa al Coordinador de compras y al Gerente general si participó.
+- Si la factura supera el valor autorizado, aparece «El pago pasa de lo autorizado. Vuelve a pedir autorización». Revisa el valor por artículo y toca **Volver a pedir autorización**. La app guarda el nuevo precio y solicita una nueva firma. El pago queda pendiente.
+- Si el precio sube más del **10 %** sobre lo confirmado, primero debe confirmar el proyecto. También se pide confirmación al cambiar la referencia o modificar precios en listas de más de cinco líneas. Una baja o un precio igual no exige nueva autorización por sí solo.
 
-**Compra sin autorización:** si Compras compró algo sin pedir permiso, se registra como «**Sin autorizar**» y la Coordinadora o el Gerente general la **marcan como revisada** (con una nota).
+**Compra sin autorización:** si Compras compró algo sin pedir permiso, se registra como «**Sin autorizar**» y la Jefe con cuenta propia, la Coordinadora o el Gerente general la **marcan como revisada** (con una nota).
 
 **Paso 5. Recibir.**
 - Quién: **Bodega** (y la Jefe).
@@ -496,7 +497,7 @@ La parte **Proveedores** es la lista de a quién se le compra. Cada tarjeta dice
 - El Excel del Resumen trae una hoja **Proveedores** (NIT, contacto, compras hechas, pagado este año y última compra).
 
 ### 8.5 El Panorama (solo la Jefe)
-Lo urgente en un solo lugar: artículos agotados, compras que esperan a la Coordinadora y al Gerente general, compras hechas sin autorización, compras pagadas con más de lo autorizado, pedidos de material que llevan más de 2 días esperando, artículos bajos del mínimo, compras por comprar y por recibir. Debajo trae exactamente las mismas secciones detalladas del **Resumen** (ver 8.6), con selector de período, filtro por bodega y tarjetas y barras tocables para ver y descargar el detalle.
+Lo urgente en un solo lugar: artículos agotados, compras que esperan la primera autorización o la de Gerencia general, compras hechas sin autorización, compras pagadas con más de lo autorizado, pedidos de material que llevan más de 2 días esperando, artículos bajos del mínimo, compras por comprar y por recibir. Debajo trae exactamente las mismas secciones detalladas del **Resumen** (ver 8.6), con selector de período, filtro por bodega y tarjetas y barras tocables para ver y descargar el detalle.
 
 ### 8.6 El Resumen
 Para quien lo ve (Gerente, Jefe, Bodega, Compras, Coordinador de compras, Finanzas y Consulta):
@@ -1239,11 +1240,16 @@ Para que los avisos importantes lleguen al correo y la base quede respaldada en 
 
 ### 23.1 Qué correos llegan, a quién y cuándo
 
+La app pone los avisos en cola de inmediato. El robot revisa la cola cada dos minutos.
+
 | Evento | A quién le llega | Cuándo |
 |---|---|---|
 | **Compra «Por confirmar del proyecto»** | Al coordinador del proyecto | Cada **2 minutos** apenas Compras guarda la cotización |
-| **Compra «Por autorizar»** | Al Coordinador de compras (o al Gerente general si la pidió la Coordinadora) | Al pedir una compra sin proyecto, al confirmar el coordinador la cotización o al recotizar sobre el monto del Gerente |
-| **Compra «Falta el Gerente»** | Al Gerente general | Cuando la Coordinadora autoriza una compra mayor al monto del Gerente |
+| **Compra por cotizar** | Compras y Bodega con permiso de compra | Al quedar lista para cotizar o cuando el proyecto devuelve la cotización |
+| **Compra por autorizar** | Coordinadores de compras y Jefes con cuenta propia, salvo quien pidió. Si pidió Coordinación, va a Gerencia general. Si pidió la Jefe, va a Coordinación o, en su ausencia, a Gerencia general | Al quedar lista para decidir o al subir el precio autorizado |
+| **Falta el Gerente** | Todos los Gerentes generales | Al pasar una compra que supera el monto |
+| **Decisión de Gerencia** | Los demás Gerentes generales | Al decidir uno, con su identidad, decisión y hora de Colombia |
+| **Compra autorizada** | Compras y Bodega con permiso de compra | Al quedar autorizada, con artículos, cantidades, total y quién autorizó |
 | **Compra devuelta o rechazada** | A quien la pidió | Al devolver el coordinador una cotización o al rechazar una compra |
 | **Pedido de material entregado o no entregado** | A quien pidió el material | Al entregar (total o parcial) o al cerrar sin entregar |
 | **Recordatorio diario** | Un solo correo por persona (solo a quien tiene pendientes) | Lunes a sábado a las **7:00 a. m.** (compras por confirmar > 1 día, por autorizar > 1 día, autorizadas sin comprar > 3 días, pedidos sin entregar > 2 días, artículos bajos del mínimo para Bodega/Compras) |

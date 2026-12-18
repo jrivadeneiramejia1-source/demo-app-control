@@ -220,11 +220,45 @@ async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, in
   ]);
   const lote = L.prepararLoteCorreos(CFG_BASE, perfiles, todos, '2026-12-15T15:10:00.000Z', operaciones);
   log('prepararLoteCorreos separa pendientes válidos e inválidos y resuelve rol:coordcompras',
-    lote.paraEnviar.length === 2 && lote.invalidos.length === 2
+    lote.paraEnviar.length === 3 && lote.invalidos.length === 2
     && lote.paraEnviar[0].para === 'sara.proy@empresa.test'
     && lote.paraEnviar[1].para === 'coord.compras@empresa.test'
     && /perfil activo/i.test(lote.invalidos[0].error),
     JSON.stringify({ env: lote.paraEnviar.map(x => x.para), inv: lote.invalidos.map(x => x.correoId) }));
+
+  const varios = L.armarPerfiles(Object.values({ ...USUARIOS_BASE, uGer2: { ...USUARIOS_BASE.uGer2, extras: ['general'] } }), { personasPrueba: false });
+  const simular = (tipo, estado, paraCorreo, extra = {}, datos = {}) => {
+    const aviso = { ...todos[1], tipo, paraCorreo, ...extra };
+    const doc = { ...operaciones.get('cr2').doc, estado, autoriza: 'Jefatura', ...datos };
+    return L.prepararLoteCorreos(CFG_BASE, varios, [aviso], aviso.en,
+      new Map([['cr2', { doc, proyecto: { coordinadorCorreo: 'sara.proy@empresa.test' } }]])).paraEnviar;
+  };
+  const gerentes = simular('compra-por-gerente', 'por-gerente', 'rol:gerente-general');
+  log('Todos los generales reciben envíos distintos', gerentes.length === 2 && new Set(gerentes.map(x => x.envioId)).size === 2);
+  const decision = simular('compra-gerente-decidio', 'recibido', 'rol:gerente-general',
+    { por: USUARIOS_BASE.uGerGen.correo, resumen: 'autorizado' }, { valorAprox: 1 });
+  log('Solo el otro gerente recibe la decisión original en hora colombiana', decision.length === 1 &&
+    decision[0].para === USUARIOS_BASE.uGer2.correo && /gerente.general@empresa.test autorizó.*10:05/.test(decision[0].texto));
+  const cotizar = simular('compra-para-cotizar', 'pedido', 'rol:compras');
+  log('Compras y Bodega cotizan antes de autorizar', cotizar.length === 2 &&
+    !simular('compra-por-autorizar', 'pedido', 'rol:coordcompras').length);
+  const autorizada = simular('compra-autorizada', 'autorizado', 'rol:compras');
+  log('Correo autorizado con referencia, cantidad, valor y firma', autorizada.length === 2 &&
+    autorizada.every(x => ['Cascos', '2 unidades', '120.000', 'Jefatura'].every(t => x.html.includes(t))));
+  log('El reintento omite los envíos exitosos', simular('compra-autorizada', 'autorizado', 'rol:compras',
+    { destinosEnviados: [USUARIOS_BASE.uCompras.correo] }).length === 1);
+  log('Coordinación y Jefe reciben el primer aviso', lote.paraEnviar[2]?.para === USUARIOS_BASE.uJefe.correo);
+  log('Un aviso personal nunca se reparte al grupo aunque lo haya pedido su primer miembro',
+    !simular('compra-rechazada', 'rechazado', 'rol:compras', {}, { pideCorreo: USUARIOS_BASE.uCompras.correo }).length);
+  const sinCoordinacion = L.armarPerfiles(Object.values(USUARIOS_BASE).filter(u => u.rol !== 'coordcompras'), { personasPrueba: false });
+  const propia = { pideRol: 'jefe', pideCorreo: USUARIOS_BASE.uJefe.correo };
+  log('Lo que pide la Jefe llega a Coordinación o en su ausencia a Gerencia',
+    L.resolverParaCorreo('rol:coordcompras', varios, propia).join() === USUARIOS_BASE.uCoordCom.correo &&
+    L.resolverParaCorreo('rol:coordcompras', sinCoordinacion, propia).join() === USUARIOS_BASE.uGerGen.correo);
+  const rechazo = simular('compra-gerente-decidio', 'rechazado', 'rol:gerente-general',
+    { por: USUARIOS_BASE.uGer2.correo, resumen: 'rechazado' });
+  log('El rechazo se comunica al otro general', rechazo.length === 1 && rechazo[0].para === USUARIOS_BASE.uGerGen.correo
+    && rechazo[0].texto.includes('rechazó'));
 
   const html0 = lote.paraEnviar[0].html;
   log('HTML del correo trae tabla, total, botón «Revisar en la app» y pie sin botón Aprobar',
@@ -709,12 +743,28 @@ for (const esp of ESPERADOS) {
     && paraGmail[0]?.json.asunto.includes('Botas originales')
     && paraGmail[0]?.json.html.includes('4 pares')
     && ![paraGmail[0]?.json.asunto, paraGmail[0]?.json.texto, paraGmail[0]?.json.html].some(s => /inventad/i.test(s)));
+  const inicial = paraGmail[1].json;
+  await ejecutarNodoCode(flujo, 'Marcar enviado en Firebase', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: {
+      'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok],
+      'Leer cola y preparar correos': paraGmail
+    },
+    input: [{ json: { id: 'gm-parcial' }, pairedItem: { item: 1 } }]
+  });
+  const reanudar = await ejecutarNodoCode(flujo, 'Leer cola y preparar correos', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok] }
+  });
+  log('VM un envío parcial deja pendiente solo al destinatario que falta',
+    fsFalso.base.correos.cr2.estado === 'pendiente' && reanudar.length === 2 &&
+    !reanudar.some(it => it.json.envioId === inicial.envioId) && reanudar.some(it => it.json.para === USUARIOS_BASE.uJefe.correo));
   const marcados = await ejecutarNodoCode(flujo, 'Marcar enviado en Firebase', {
     httpRequest: fsFalso.httpRequest,
     nodos: {
       'Ajustes (pon tus datos aquí)': [aj],
       'Entrar como robot': [tok],
-      'Leer cola y preparar correos': paraGmail
+      'Leer cola y preparar correos': reanudar
     },
     input: [
       { json: { id: 'gm-1' }, pairedItem: { item: 0 } },
@@ -722,7 +772,7 @@ for (const esp of ESPERADOS) {
     ]
   });
   log('VM control-correos: prepara ítems para Gmail, marca inválidos y luego marca enviados + estado',
-    paraGmail.length === 2
+    paraGmail.length === 3
     && paraGmail[0].json.para === 'sara.proy@empresa.test'
     && paraGmail[1].json.para === 'coord.compras@empresa.test'
     && fsFalso.base.correos.crMal.estado === 'error'

@@ -1095,9 +1095,8 @@ service cloud.firestore {
 //   Cada paso revisa primero el estado (lo barato) para no pasarse del límite de expresiones de las reglas.
     function rutaMonto() { return /databases/$(database)/documents/ajustesApp/compras; }
     function montoGerente() { return exists(rutaMonto()) ? get(rutaMonto()).data.get('montoGerente', 5000000) : 5000000; }
-    function pagoDentroDelTope(real, aprox) {
-      let monto = montoGerente();
-      return real <= (aprox > 0 ? aprox * 1.5 : monto) && (real <= monto || aprox > monto);
+    function primeraFirma(p, r, n) {
+      return n == 'coordina' || (!p && (r == 'jefe' || n == 'jefe'));
     }
     // Quien decide deja su correo (el del token): el nombre que escribe no se puede usar para hacerse pasar por otra persona.
     function decideCampos() { return soloCambia(['estado', 'autoriza', 'autorizaCorreo', 'autorizaJefe', 'motivoRechazo', 'historial']) && nuevo().autorizaCorreo == request.auth.token.email && historialSigue(); }
@@ -1129,30 +1128,41 @@ service cloud.firestore {
     function mismoArticulo(a, b, i) {
       return a.size() <= i || a[i].diff(b[i]).affectedKeys().hasOnly(['valor']);
     }
+    function mismosArticulos(a, ls) {
+      return ls == a || (ls.size() <= 5 && ls.size() == a.size()
+        && mismoArticulo(a, ls, 0) && mismoArticulo(a, ls, 1) && mismoArticulo(a, ls, 2)
+        && mismoArticulo(a, ls, 3) && mismoArticulo(a, ls, 4));
+    }
     function mantieneFirma(d, ls) {
       let a = antes().get('lineas', []);
       return listoProyecto(antes()) && d.valorAprox * 10 <= antes().totalConfirmado * 11
-        && (d.estado == antes().estado || (antes().estado == 'autorizado' && d.estado == 'pedido'))
-        && (d.estado != 'autorizado' || antes().valorAprox > montoGerente() || d.valorAprox <= montoGerente())
+        && (d.estado == antes().estado)
+        && (d.estado != 'autorizado' || d.valorAprox <= antes().valorAprox)
         && soloCambia(['estado', 'lineas', 'valorAprox', 'proveedorSug', 'cotizaciones', 'historial', 'motivoDevolucion', 'autoriza', 'autorizaJefe', 'autorizaCorreo'])
         && (d.estado == 'pedido' || !d.diff(antes()).affectedKeys().hasAny(['autoriza', 'autorizaJefe', 'autorizaCorreo']))
-        && (ls == a || (ls.size() <= 5 && ls.size() == a.size() && mismoArticulo(a, ls, 0) && mismoArticulo(a, ls, 1)
-        && mismoArticulo(a, ls, 2) && mismoArticulo(a, ls, 3) && mismoArticulo(a, ls, 4)));
+        && mismosArticulos(a, ls);
     }
     function cotizacionOk(p, r, n) {
       let d = nuevo();
       let ls = d.lineas;
       let fotos = d.cotizaciones;
       return (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra')))
-        && responsable(antes()) != '' && historialSigue()
+        && historialSigue()
         && lista100(ls) && ls.size() >= 1 && d.valorAprox is int && d.valorAprox > 0 && cortaCuadra(ls, d.valorAprox, true)
         && d.proveedorSug is string && d.proveedorSug.size() >= 2 && d.proveedorSug.size() <= 80
         && fotos is list && fotos.size() <= 3 && cotOk(fotos, 0) && cotOk(fotos, 1) && cotOk(fotos, 2)
         && d.get('motivoDevolucion', '') == ''
-        && (d.estado == 'por-proyecto' ? (sinFirma(d) && d.get('autorizaCorreo', '') == '' && d.get('autoriza', '') == '' && d.get('autorizaJefe', '') == ''
+        && (d.estado == 'por-proyecto' ? (responsable(antes()) != '' && sinFirma(d) && d.get('autorizaCorreo', '') == '' && d.get('autoriza', '') == '' && d.get('autorizaJefe', '') == ''
           && soloCambia(['estado', 'lineas', 'valorAprox', 'que', 'articuloId', 'unidad', 'categoria', 'proveedorSug', 'cotizaciones', 'historial',
-            'motivoDevolucion', 'autoriza', 'autorizaJefe', 'autorizaCorreo', 'confirmaCorreo', 'fechaConfirmacion', 'totalConfirmado']))
-          : mantieneFirma(d, ls));
+            'motivoDevolucion', 'autoriza', 'autorizaJefe', 'autorizaCorreo', 'confirmaCorreo', 'fechaConfirmacion', 'totalConfirmado', 'pideGeneral']) && d.get('pideGeneral', false) == (antes().estado != 'autorizado' && antes().get('pideGeneral', false)))
+          : antes().estado == 'autorizado' && d.estado == 'pedido'
+            ? (d.valorAprox > antes().valorAprox && d.get('autorizaCorreo', '') == '' && d.get('autoriza', '') == '' && d.get('autorizaJefe', '') == ''
+              && !d.get('pideGeneral', false)
+              && (responsable(antes()) == '' || (listoProyecto(antes()) && d.valorAprox * 10 <= antes().totalConfirmado * 11
+                && mismosArticulos(antes().lineas, ls)))
+              && soloCambia(['estado','lineas','valorAprox','proveedorSug','cotizaciones','historial','motivoDevolucion','autoriza','autorizaJefe','autorizaCorreo','pideGeneral']))
+            : (responsable(antes()) != '' && mantieneFirma(d, ls)));
+
     }
     function creaCompra() {
       let e = nuevo().estado;
@@ -1185,16 +1195,15 @@ service cloud.firestore {
           : e0 in ['pedido', 'por-gerente', 'autorizado'] && (e1 == 'por-proyecto' || e1 == e0 || (e0 == 'autorizado' && e1 == 'pedido')) ? cotizacionOk(p, r, n)
           : e0 == 'pedido' ? (listoProyecto(antes()) && e1 in ['autorizado', 'por-gerente', 'rechazado'] && decideCampos() && antes().get('pideCorreo', '') != request.auth.token.email && (
               antes().get('pideRol', '') == 'coordcompras' ? (r == 'gerente' && tieneExtraDe(p, r, 'general') && e1 in ['autorizado', 'rechazado'])
-              : (n == 'coordina' && (e1 == 'rechazado' || e1 == (antes().valorAprox > montoGerente() ? 'por-gerente' : 'autorizado')))
+              : (primeraFirma(p, r, n) && (n == 'coordina' || antes().get('pideRol','') != 'jefe') && (e1 == 'rechazado' || e1 == (antes().valorAprox > montoGerente() ? 'por-gerente' : 'autorizado')))
                 || (r == 'gerente' && tieneExtraDe(p, r, 'general') && e1 in ['autorizado', 'rechazado'])))
           : e0 == 'por-gerente' ? (listoProyecto(antes()) && antes().get('pideCorreo', '') != request.auth.token.email && e1 in ['autorizado', 'rechazado'] && decideCampos() && nuevo().get('autorizaJefe', '') == antes().get('autorizaJefe', '') && r == 'gerente' && tieneExtraDe(p, r, 'general'))
-          : e0 == 'autorizado' ? (e1 == 'comprado' && (responsable(antes()) == '' || (listoProyecto(antes()) && nuevo().valorReal * 10 <= antes().totalConfirmado * 11)) && soloCambia(['estado', 'proveedor', 'proveedorId', 'valorReal', 'fechaCompra', 'factura', 'fotoInfo', 'servidorEn', 'compradaPorCorreo', 'historial']) && fotoDatosOk() && nuevo().get('compradaPorCorreo', '') == request.auth.token.email && historialSigue() && proveedorIdOk()
-              && nuevo().valorReal is number && nuevo().valorReal >= 0 && pagoDentroDelTope(nuevo().valorReal, antes().valorAprox)
+          : e0 == 'autorizado' ? (e1 == 'comprado' && nuevo().valorReal is number && nuevo().valorReal >= 0 && nuevo().valorReal <= antes().valorAprox && (responsable(antes()) == '' || (listoProyecto(antes()) && nuevo().valorReal * 10 <= antes().totalConfirmado * 11)) && soloCambia(['estado', 'proveedor', 'proveedorId', 'valorReal', 'fechaCompra', 'factura', 'fotoInfo', 'servidorEn', 'compradaPorCorreo', 'historial']) && fotoDatosOk() && nuevo().get('compradaPorCorreo', '') == request.auth.token.email && historialSigue() && proveedorIdOk()
               && (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra'))))
           : e0 == 'comprado' ? (n == 'bodega' && antes().get('compradaPorCorreo', '') != request.auth.token.email && (e1 == 'comprado'
               ? soloCambia(['avance', 'recepcion']) && avanceSigue() && lista100(nuevo().recepcion)
               : e1 == 'recibido' && soloCambia(['estado', 'entregadoA', 'historial', 'recepcion']) && lista100(nuevo().get('recepcion', [])) && recepcionCompleta() && historialSigue()))
-          : e0 == 'sin-autorizar' ? (antes().revisada == false && nuevo().revisada == true && soloCambia(['revisada', 'revisadaPorCorreo', 'historial']) && nuevo().revisadaPorCorreo == request.auth.token.email && historialSigue() && (n == 'coordina' || (r == 'gerente' && tieneExtraDe(p, r, 'general'))))
+          : e0 == 'sin-autorizar' ? (antes().revisada == false && nuevo().revisada == true && soloCambia(['revisada', 'revisadaPorCorreo', 'historial']) && nuevo().revisadaPorCorreo == request.auth.token.email && historialSigue() && (primeraFirma(p, r, n) || (r == 'gerente' && tieneExtraDe(p, r, 'general'))))
           : false));
     }
     match /compras/{id} {
@@ -1487,22 +1496,32 @@ service cloud.firestore {
     // Nadie más puede leerla ni borrarla.
     function rolCreaCorreo(p, r, n, tipo) {
       return tipo == 'compra-por-confirmar' ? (n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra')))
-        : tipo == 'compra-por-autorizar' ? (pideCompraOk(p, n) || n == 'proyecto' || n == 'compra' || (n == 'bodega' && tieneExtraDe(p, r, 'compra')))
-        : tipo == 'compra-por-gerente' ? (n == 'coordina' || n == 'proyecto' || (r == 'gerente' && tieneExtraDe(p, r, 'general')))
+        : tipo == 'compra-por-autorizar' ? (n in ['proyecto','compra'] || pideCompraOk(p, n) || (n == 'bodega' && tieneExtraDe(p, r, 'compra')))
+        : tipo == 'compra-por-gerente' ? (primeraFirma(p, r, n) || n == 'proyecto' || (r == 'gerente' && tieneExtraDe(p, r, 'general')))
+        : tipo == 'compra-gerente-decidio' ? (r == 'gerente' && tieneExtraDe(p, r, 'general'))
+        : tipo == 'compra-para-cotizar' ? (n == 'proyecto' || pideCompraOk(p, n))
+        : tipo == 'compra-autorizada' ? (n == 'proyecto' || primeraFirma(p, r, n) || (r == 'gerente' && tieneExtraDe(p, r, 'general')))
         : tipo == 'compra-devuelta' ? (n == 'proyecto')
-        : tipo == 'compra-rechazada' ? (n == 'coordina' || (r == 'gerente' && tieneExtraDe(p, r, 'general')))
+        : tipo == 'compra-rechazada' ? (primeraFirma(p, r, n) || (r == 'gerente' && tieneExtraDe(p, r, 'general')))
         : tipo in ['pedido-entregado', 'pedido-no-entregado'] ? (n in ['bodega', 'jefe'])
         : false;
     }
     function estadoCorreoOk(tipo, op) {
       let e = op.estado;
       return tipo == 'compra-por-confirmar' ? e == 'por-proyecto'
-        : tipo == 'compra-por-autorizar' ? e == 'pedido'
+        : tipo == 'compra-por-autorizar' ? (e == 'pedido' && listoProyecto(op))
+        : tipo == 'compra-para-cotizar' ? (e == 'pedido' && !listoProyecto(op))
+        : tipo == 'compra-autorizada' ? e == 'autorizado'
+        : tipo == 'compra-gerente-decidio' ? e in ['autorizado', 'rechazado']
         : tipo == 'compra-por-gerente' ? e == 'por-gerente'
         : tipo == 'compra-devuelta' ? (e == 'pedido' && op.get('motivoDevolucion', '') != '')
         : tipo == 'compra-rechazada' ? e == 'rechazado'
         : tipo == 'pedido-entregado' ? e in ['parcial', 'entregada']
         : (e == 'rechazada' || (e in ['pendiente', 'parcial'] && op.get('avance', 0) > 0));
+    }
+    function cambioDeCompra(id, estado) {
+      let ruta = /databases/$(database)/documents/compras/$(id);
+      return !exists(ruta) || get(ruta).data.estado != estado;
     }
     function correoOperacionOk(d) {
       let esPedido = d.tipo in ['pedido-entregado', 'pedido-no-entregado'];
@@ -1512,6 +1531,13 @@ service cloud.firestore {
       let op = getAfter(/databases/$(database)/documents/$(col)/$(id)).data;
       return enlace[2] == (esPedido ? 'pedidos' : 'compras') && op != null
         && estadoCorreoOk(d.tipo, op)
+        && (!(d.tipo in ['compra-para-cotizar','compra-autorizada']) || cambioDeCompra(id, op.estado))
+        && (d.tipo != 'compra-para-cotizar' || op.get('pideCorreo','') == request.auth.token.email || responsable(op) == request.auth.token.email)
+        && (d.tipo != 'compra-autorizada' || op.autorizaCorreo == request.auth.token.email || (op.get('pideGeneral', false) && responsable(op) == request.auth.token.email))
+        && (d.tipo != 'compra-gerente-decidio' || (d.paraCorreo == 'rol:gerente-general'
+          && d.por == request.auth.token.email && op.autorizaCorreo == d.por && d.resumen == op.estado
+          && d.en == op.historial[op.historial.size() - 1].fecha
+          && get(/databases/$(database)/documents/compras/$(id)).data.estado == 'por-gerente'))
         && d.proyecto == op.get('proyecto', '')
         && d.total == (esPedido ? 0 : op.valorAprox);
     }
@@ -1524,9 +1550,12 @@ service cloud.firestore {
         && d.keys().hasOnly(['tipo', 'paraCorreo', 'asunto', 'resumen', 'filas', 'total', 'proyecto', 'enlace', 'estado', 'en', 'por'])
         && d.keys().hasAll(['tipo', 'paraCorreo', 'asunto', 'resumen', 'filas', 'total', 'proyecto', 'enlace', 'estado', 'en', 'por'])
         && d.estado == 'pendiente'
-        && d.tipo in ['compra-por-confirmar', 'compra-por-autorizar', 'compra-por-gerente', 'compra-devuelta', 'compra-rechazada', 'pedido-entregado', 'pedido-no-entregado']
+        && d.tipo in ['compra-gerente-decidio','compra-para-cotizar','compra-autorizada','compra-por-confirmar', 'compra-por-autorizar', 'compra-por-gerente', 'compra-devuelta', 'compra-rechazada', 'pedido-entregado', 'pedido-no-entregado']
         && d.paraCorreo is string && d.paraCorreo.size() >= 3 && d.paraCorreo.size() <= 100
-        && (d.paraCorreo.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$') || d.paraCorreo in ['rol:coordcompras', 'rol:gerente-general'])
+        && (d.tipo == 'compra-por-autorizar' ? d.paraCorreo in ['rol:coordcompras','rol:gerente-general']
+          : d.tipo in ['compra-gerente-decidio','compra-por-gerente'] ? d.paraCorreo == 'rol:gerente-general'
+          : d.tipo in ['compra-para-cotizar','compra-autorizada'] ? d.paraCorreo == 'rol:compras'
+          : d.paraCorreo.matches('^[^@ ]+@[^@ ]+[.][^@ ]+$'))
         && d.asunto is string && d.asunto.size() >= 3 && d.asunto.size() <= 180
         && d.resumen is string && d.resumen.size() >= 1 && d.resumen.size() <= 500
         && d.filas is list && d.filas.size() <= 100
@@ -1535,7 +1564,7 @@ service cloud.firestore {
         && d.enlace is string && d.enlace.size() >= 10 && d.enlace.size() <= 120
         && d.enlace.matches('^#/inventario/(compras|pedidos)/[A-Za-z0-9_-]{2,80}$')
         && esFechaOHora(d.en) && d.en.size() <= 40
-        && d.por is string && d.por.size() >= 1 && d.por.size() <= 80
+        && d.por is string && d.por.size() >= 1 && (d.tipo == 'compra-gerente-decidio' || d.por.size() <= 80)
         && rolCreaCorreo(p, r, n, d.tipo)
         && correoOperacionOk(d);
     }
@@ -1543,7 +1572,8 @@ service cloud.firestore {
       allow read: if esRobotAuto();
       allow create: if creaCorreo();
       allow update: if esRobotAuto()
-        && soloCambia(['estado', 'enviadoEn', 'intentos', 'error', 'ultimoIntento'])
+        && soloCambia(['destinosEnviados', 'estado', 'enviadoEn', 'intentos', 'error', 'ultimoIntento'])
+        && nuevo().get('destinosEnviados', []) is list
         && nuevo().estado in ['pendiente', 'enviado', 'error']
         && (!('enviadoEn' in nuevo()) || (nuevo().enviadoEn is string && nuevo().enviadoEn.size() <= 40))
         && (!('intentos' in nuevo()) || (nuevo().intentos is int && nuevo().intentos >= 0 && nuevo().intentos <= 10))
