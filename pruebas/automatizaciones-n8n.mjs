@@ -11,6 +11,8 @@ import { obtenerMarca } from '../automatizaciones/n8n/marca.mjs';
 const RAIZ = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIR_N8N = path.join(RAIZ, 'automatizaciones', 'n8n');
 const CONFIG_TXT = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
+// Proveedor de correo de los flujos guardados (la demo usa gmail; la real puede usar outlook).
+const PROVEEDOR_CONFIG = (/^\s*window\.N8N_CORREO\s*=\s*['"](gmail|outlook)['"]/m.exec(CONFIG_TXT) || [])[1] || 'gmail';
 const MARCA_CONFIG = obtenerMarca(CONFIG_TXT, '');
 const MARCA = obtenerMarca(CONFIG_TXT);
 const SALIDA = process.env.SALIDA_N8N ? path.resolve(process.env.SALIDA_N8N) : DIR_N8N;
@@ -605,7 +607,7 @@ for (const esp of ESPERADOS) {
   const datos = leerFlujo(SALIDA, esp, MARCA);
   const { archivo, texto, flujo } = datos;
   flujosCargados[esp.sufijo] = flujo;
-  validarMarca(datos, esp, MARCA, MARCA_CONFIG.esReal);
+  validarMarca(datos, esp, MARCA, MARCA_CONFIG.esReal, PROVEEDOR_CONFIG);
 
   const nombres = new Set(flujo.nodes.map(n => n.name));
   const ids = new Set(flujo.nodes.map(n => n.id));
@@ -647,7 +649,12 @@ for (const esp of ESPERADOS) {
   const codesOk = codes.length > 0 && codes.every(n => typeof n.notes === 'string' && n.notes.startsWith('Why Code:'));
 
   const gmails = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.gmail');
-  const gmailsOk = gmails.length === (esp.sufijo === 'copiar-sheets' ? 0 : 1) && gmails.every(n =>
+  const outlooks = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.microsoftOutlook');
+  const unoSiCorreo = esp.sufijo === 'copiar-sheets' ? 0 : 1;
+  const gmailsOk = PROVEEDOR_CONFIG === 'outlook'
+    ? gmails.length === 0 && outlooks.length === unoSiCorreo && outlooks.every(n => n.typeVersion === 2
+      && n.parameters.authentication === 'microsoftOutlookOAuth2Api' && n.parameters.toRecipients === '={{ $json.para }}')
+    : outlooks.length === 0 && gmails.length === unoSiCorreo && gmails.every(n =>
     n.typeVersion === 2.1 && isDeepStrictEqual(n.parameters, {
       resource: 'message', operation: 'send', sendTo: '={{ $json.para }}',
       subject: '={{ $json.asunto }}', emailType: 'html', message: '={{ $json.html }}',
@@ -703,13 +710,16 @@ const generarCopia = env => spawnSync(process.execPath, [path.join(n8nCopia, 'ar
 
 fs.writeFileSync(configCopia, sinAjustesCorreo);
 const sinConfig = generarCopia();
+// Referencia con Gmail (sin ajustes de correo): contra ella se comparan los demás casos, use la app guardada Gmail u Outlook.
+const flujosGmail = {};
+if (sinConfig.status === 0) for (const esp of ESPERADOS) flujosGmail[esp.sufijo] = leerFlujo(n8nCopia, esp, MARCA).flujo;
 const correoDe = flujo => flujo.nodes.find(n => ['n8n-nodes-base.gmail', 'n8n-nodes-base.microsoftOutlook'].includes(n.type));
 const remitenteDe = flujo => flujo.nodes.find(n => n.id === 'ajustes').parameters.assignments.assignments.find(a => a.name === 'remitente').value;
 log('Sin ajustes nuevos usa Gmail y remitente Control',
   sinConfig.status === 0 && ESPERADOS.every(esp => {
     const { flujo } = leerFlujo(n8nCopia, esp, MARCA);
     return remitenteDe(flujo) === 'Control'
-      && correoDe(flujo)?.type === correoDe(flujosCargados[esp.sufijo])?.type;
+      && (esp.sufijo === 'copiar-sheets' ? !correoDe(flujo) : correoDe(flujo)?.type === 'n8n-nodes-base.gmail');
   }), sinConfig.stderr);
 
 fs.writeFileSync(configCopia, sinAjustesCorreo + "\nwindow.N8N_CORREO = 'outlook';\nwindow.N8N_REMITENTE = 'Compras de prueba';\n");
@@ -723,7 +733,7 @@ log('El entorno gana sobre config.js y el remitente llega a Ajustes',
   ganaEntorno.status === 0 && ESPERADOS.every(esp => {
     const { flujo } = leerFlujo(n8nCopia, esp, MARCA);
     return remitenteDe(flujo) === 'Compras de prueba'
-      && isDeepStrictEqual(correoDe(flujo), correoDe(flujosCargados[esp.sufijo]));
+      && isDeepStrictEqual(correoDe(flujo), correoDe(flujosGmail[esp.sufijo]));
   }), ganaEntorno.stderr);
 
 fs.writeFileSync(configCopia, sinAjustesCorreo + "\nwindow.N8N_CORREO = 'gmail';\n");
@@ -735,7 +745,7 @@ for (const esp of ESPERADOS) {
   const { flujo } = datos;
   flujosOutlook[esp.sufijo] = flujo;
   validarMarca(datos, esp, MARCA, false, 'outlook');
-  const anterior = flujosCargados[esp.sufijo];
+  const anterior = flujosGmail[esp.sufijo];
   const gmail = correoDe(anterior);
   const outlook = correoDe(flujo);
   log(`Proveedor Outlook y mismas salidas: ${esp.sufijo}`,
