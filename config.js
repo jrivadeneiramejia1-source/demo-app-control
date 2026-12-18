@@ -16,6 +16,9 @@ window.PERSONAS_PRUEBA = true;
 
 // Apagado en la demo para no interrumpir la presentación ni las pruebas. En la app real va prendido.
 window.AVISO_PRIVACIDAD = false;
+// Quién responde por los datos y a qué correo se mandan consultas y reclamos (salen en el aviso). Vacío = «POR DEFINIR».
+window.AVISO_RESPONSABLE = '';
+window.AVISO_CORREO = '';
 
 // Muestra el ingreso con Google. En la app real, pon false.
 window.ENTRAR_CON_GOOGLE = true;
