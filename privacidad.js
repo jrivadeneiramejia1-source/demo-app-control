@@ -9,7 +9,7 @@ window.AVISO_PRIVACIDAD_TEXTO = {
       titulo: 'Quién responde por tus datos',
       parrafos: [
         // El responsable y el correo salen de config.js (cada app pone los suyos; la demo los deja vacíos).
-        'Responsable del tratamiento: ' + (window.AVISO_RESPONSABLE || '[POR DEFINIR: nombre del responsable]') + '.',
+        'Responsable del tratamiento: ' + String(window.AVISO_RESPONSABLE || '[POR DEFINIR: nombre del responsable]').replace(/\.+$/, '') + '.',
         'Correo de atención para consultas, quejas y reclamos: ' + (window.AVISO_CORREO || '[POR DEFINIR: correo para quejas y reclamos]') + '.'
       ]
     },
