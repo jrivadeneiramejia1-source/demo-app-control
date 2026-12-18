@@ -1,4 +1,4 @@
-// Pruebas sin n8n ni Google de automatizaciones/n8n/logica.js y los 6 flujos de esta copia.
+// Pruebas sin n8n ni Google de automatizaciones/n8n/logica.js y los flujos de esta copia.
 import { execFileSync, spawnSync } from 'node:child_process';
 import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
@@ -54,6 +54,7 @@ const USUARIOS_BASE = {
 
 function crearFirestoreFalso(dbInicial = {}, proyecto = 'fir-app-control-d8494') {
   const base = structuredClone(dbInicial);
+  const versiones = new Map();
   const prefijoDoc = `projects/${proyecto}/databases/(default)/documents/`;
 
   async function httpRequest(opts = {}) {
@@ -77,7 +78,7 @@ function crearFirestoreFalso(dbInicial = {}, proyecto = 'fir-app-control-d8494')
       const [col, id] = partes;
       const data = (base[col] || {})[id];
       if (!data) return { statusCode: 404, body: { error: { code: 404, message: 'NOT_FOUND' } } };
-      return { statusCode: 200, body: { name: `${prefijoDoc}${col}/${id}`, fields: L.codificarMapa(data) } };
+      return { statusCode: 200, body: { name: `${prefijoDoc}${col}/${id}`, fields: L.codificarMapa(data), updateTime: String(versiones.get(rel) || 0) } };
     }
     if (metodo === 'PATCH' && partes.length === 2) {
       const [col, id] = partes;
@@ -85,14 +86,31 @@ function crearFirestoreFalso(dbInicial = {}, proyecto = 'fir-app-control-d8494')
       const nuevos = L.decodificarMapa(cuerpo.fields || {});
       const mask = u.searchParams.getAll('updateMask.fieldPaths');
       base[col] = base[col] || {};
-      if (mask.length && base[col][id]) {
-        const cur = Object.assign({}, base[col][id]);
-        mask.forEach(k => { cur[k] = nuevos[k]; });
+      const existe = base[col][id] !== undefined;
+      const version = versiones.get(rel) || 0;
+      const condicion = u.searchParams.get('currentDocument.updateTime');
+      if ((condicion !== null && (!existe || condicion !== String(version)))
+        || (u.searchParams.get('currentDocument.exists') === 'false' && existe)) {
+        return { statusCode: 412, body: { error: { status: 'FAILED_PRECONDITION' } } };
+      }
+      if (mask.length) {
+        const cur = base[col][id] || {};
+        for (const campo of mask) {
+          const partes = campo.split('.');
+          const clave = partes.pop();
+          let actual = cur, siguiente = nuevos;
+          for (const parte of partes) {
+            actual = actual[parte] ||= {};
+            siguiente = siguiente[parte];
+          }
+          actual[clave] = siguiente[clave];
+        }
         base[col][id] = cur;
       } else {
         base[col][id] = nuevos;
       }
-      return { statusCode: 200, body: { name: `${prefijoDoc}${col}/${id}`, fields: L.codificarMapa(base[col][id]) } };
+      versiones.set(rel, version + 1);
+      return { statusCode: 200, body: { name: `${prefijoDoc}${col}/${id}`, fields: L.codificarMapa(base[col][id]), updateTime: String(version + 1) } };
     }
     return { statusCode: 400, body: { error: { message: 'Método no soportado' } } };
   }
@@ -554,7 +572,7 @@ const COLECCIONES_SHEETS = {
 }
 
 /* ============================================================
-   PARTE B: Validación estructural y seguridad de los 6 JSON
+   PARTE B: Validación estructural y seguridad de los JSON
    ============================================================ */
 
 const ESPERADOS = [
@@ -563,7 +581,8 @@ const ESPERADOS = [
   { sufijo: 'resumen-semanal', titulo: 'Resumen semanal', cron: '0 15 * * 2', arranque: true },
   { sufijo: 'alerta-presupuesto', titulo: 'Alerta de presupuesto', cron: '0 8 * * *', arranque: true },
   { sufijo: 'archivar-fotos', titulo: 'Archivar fotos', cron: '0 2 * * *', arranque: false },
-  { sufijo: 'copiar-sheets', titulo: 'Copia a Google Sheets', cron: '0 * * * *', arranque: false }
+  { sufijo: 'copiar-sheets', titulo: 'Copia a Google Sheets', cron: '0 * * * *', arranque: false },
+  { sufijo: 'alerta-fallas', titulo: 'Alerta de fallas', arranque: false }
 ];
 
 const CREDS_VALIDAS = {
@@ -584,6 +603,7 @@ function leerFlujo(carpeta, esp, marca) {
 function validarMarca({ archivo, texto, flujo }, esp, marca, verificarOrigen, proveedor = 'gmail') {
   const nombreOk = flujo.name === `${marca.nombre} · ${esp.titulo}`;
   const esSheets = esp.sufijo === 'copiar-sheets';
+  const esFallas = esp.sufijo === 'alerta-fallas';
   const credsEsperadas = esp.sufijo === 'archivar-fotos' ? ['httpCustomAuth', 'microsoftOneDriveOAuth2Api'] : esSheets
     ? ['httpCustomAuth', 'googleSheetsOAuth2Api', 'googleDriveOAuth2Api']
     : ['httpCustomAuth', proveedor === 'outlook' ? 'microsoftOutlookOAuth2Api' : 'gmailOAuth2'];
@@ -600,12 +620,15 @@ function validarMarca({ archivo, texto, flujo }, esp, marca, verificarOrigen, pr
 
   const ajustes = flujo.nodes.find(n => n.id === 'ajustes')?.parameters?.assignments?.assignments || [];
   const sheetId = !marca.esReal && esSheets ? 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS' : '';
-  const ajustesOk = ajustes.find(a => a.name === 'destinoPrueba')?.value === ''
+  const ajustesOk = esFallas
+    ? ajustes.find(a => a.name === 'correoAlertas')?.value === ''
+      && ajustes.every(a => ['correoAlertas', 'proyecto', 'apiKeyPublica', 'remitente'].includes(a.name))
+    : ajustes.find(a => a.name === 'destinoPrueba')?.value === ''
     && ajustes.find(a => a.name === 'sheetId')?.value === sheetId
     && ajustes.find(a => a.name === 'teamsWebhook')?.value === (esp.sufijo === 'correos' ? '' : undefined);
   const notas = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.stickyNote');
   const notasOk = notas.length > 0 && notas.every(n => n.parameters.content.includes(flujo.name)
-    && (!marca.esReal || esp.sufijo === 'archivar-fotos' || n.parameters.content.includes('primero pon tu correo en `destinoPrueba`')));
+    && (!marca.esReal || esFallas || esp.sufijo === 'archivar-fotos' || n.parameters.content.includes('primero pon tu correo en `destinoPrueba`')));
 
   log(`Marca y ajustes: ${archivo}`, nombreOk && credsOk && encontrados.length === 0 && ajustesOk && notasOk,
     JSON.stringify({ nombreOk, credsOk, encontrados, ajustesOk, notasOk }));
@@ -644,11 +667,13 @@ for (const esp of ESPERADOS) {
   const trigSched = flujo.nodes.find(n => n.type === 'n8n-nodes-base.scheduleTrigger');
   const exprs = (trigSched?.parameters?.rule?.interval || []).map(x => x.expression);
   const tieneManual = flujo.nodes.some(n => n.type === 'n8n-nodes-base.manualTrigger');
+  const disparadorError = flujo.nodes.find(n => n.type === 'n8n-nodes-base.errorTrigger');
   const tieneArranque = flujo.nodes.some(n => n.type === 'n8n-nodes-base.n8nTrigger' && (n.parameters?.events || []).includes('init'));
 
   const ajNode = flujo.nodes.find(n => n.name === 'Ajustes (pon tus datos aquí)');
   const ajNombres = (ajNode?.parameters?.assignments?.assignments || []).map(a => a.name);
-  const ajOk = ['urlApp', 'proyecto', 'apiKeyPublica', 'sheetId', 'destinoPrueba', 'remitente'].every(k => ajNombres.includes(k));
+  const ajOk = (esp.cron ? ['urlApp', 'proyecto', 'apiKeyPublica', 'sheetId', 'destinoPrueba', 'remitente']
+    : ['proyecto', 'apiKeyPublica', 'remitente', 'correoAlertas']).every(k => ajNombres.includes(k));
 
   const entrar = flujo.nodes.find(n => n.name === 'Entrar como robot');
   const entrarOk = entrar?.parameters?.authentication === 'genericCredentialType'
@@ -682,7 +707,9 @@ for (const esp of ESPERADOS) {
     && flujo.settings?.executionOrder === 'v1'
     && flujo.active === false
     && nodosUnicos && conOk && errorWireOk
-    && exprs.includes(esp.cron) && tieneManual && tieneArranque === esp.arranque
+    && (esp.cron ? exprs.includes(esp.cron) && tieneManual && tieneArranque === esp.arranque && !disparadorError
+      : !trigSched && !tieneManual && !tieneArranque && disparadorError?.typeVersion === 1
+        && flujo.connections[disparadorError.name]?.main[0][0]?.node === ajNode.name)
     && ajOk && entrarOk && codesOk && gmailsOk && sinSecretos,
     JSON.stringify({
       nodosUnicos, conOk, errorWireOk, exprs, tieneManual, tieneArranque,
@@ -788,7 +815,7 @@ log('Proveedor inválido falla con mensaje en español',
   invalido.status !== 0 && invalido.stderr.includes('debe ser gmail u outlook'));
 
 /* ============================================================
-   PARTE C: Ejecución en vm de TODOS los nodos Code de los 6 flujos
+   PARTE C: Ejecución en vm de los nodos Code de los flujos
    ============================================================ */
 
 // C1. Flujo 1: control-correos.json (enviar, marcar enviado, reintento 3x y error).
@@ -894,6 +921,12 @@ log('Proveedor inválido falla con mensaje en español',
     JSON.stringify({ n: paraGmail.length, cr1: fsFalso.base.correos.cr1, est: fsFalso.base.estado.automatizaciones }));
   log('VM el reintento parcial espera al último destinatario antes de avisar a Teams',
     parcial[0].json.comprasTeams.length === 0 && marcados[0].json.comprasTeams.length === 1);
+  const trasReinicio = await ejecutarNodoCode(flujo, 'Leer cola y preparar correos', {
+    httpRequest: fsFalso.httpRequest,
+    nodos: { 'Ajustes (pon tus datos aquí)': [{ ...aj, _fechaPrueba: '2026-12-15T17:10:00.000Z' }], 'Entrar como robot': [tok] }
+  });
+  log('T11 · al volver tras dos horas, la cola no reenvía correos ya registrados',
+    trasReinicio.length === 0 && fsFalso.base.correos.cr2.destinosEnviados?.length === 2);
 
   // Reintento 3 veces si Gmail falla.
   fsFalso.base.correos.crRetry = {
@@ -1351,6 +1384,49 @@ for (const activo of [false, true]) {
   }, { ...aj, registroPrueba: 'novedades/id0' }, 'simulado', new Date(aj._fechaPrueba));
   log('Prueba individual consulta solo el ID elegido', unico.fotos.length === 1 && unico.resumen.parcial
     && unico.fotos[0].registro === 'novedades/id0' && !unico.resumen.errores);
+}
+
+{
+  const flujo = flujosCargados['alerta-fallas'];
+  log('T11 · los flujos vigilados registran el resultado antes de marcar la ejecución fallida',
+    Object.entries(flujosCargados).filter(([k]) => k !== 'alerta-fallas').every(([k, vigilado]) => {
+      const marcar = vigilado.nodes.find(n => n.id === 'marcar-falla');
+      const origen = vigilado.nodes.find(n => n.id === (k === 'archivar-fotos' ? 'hubo-fallas' : 'registrar-error'));
+      return marcar?.type === 'n8n-nodes-base.stopAndError'
+        && vigilado.connections[origen?.name]?.main[0].some(n => n.node === marcar.name);
+    }));
+  const evento = {
+    workflow: { id: 'flujo-1', name: flujosCargados.correos.name },
+    execution: { stoppedAt: '2026-12-15T15:15:00Z', error: {
+      message: 'HTTP 503: Compra Cascos para ana@example.test', stack: 'Detalles privados'
+    } }
+  };
+  const aj = { ...CFG_BASE, correoAlertas: 'soporte@example.test' };
+  const preparar = (correoAlertas, origen = evento) => ejecutarNodoCode(flujo, 'Preparar alerta', {
+    input: [{ ...aj, correoAlertas }], nodos: { 'Error Trigger': origen }
+  });
+  const [alerta] = await preparar(aj.correoAlertas);
+  log('T11 · ajuste vacío apaga la alerta y el mensaje conserva solo datos técnicos',
+    !(await preparar(' ')).length && !(await preparar(aj.correoAlertas, { ...evento, workflow: { id: 'otro', name: 'Otro' } })).length
+    && alerta?.json.para === aj.correoAlertas && alerta.json.asunto.includes(flujosCargados.correos.name)
+    && /10:15.*código 503/.test(alerta.json.html) && !/Cascos|ana@example|privados/.test(alerta.json.html));
+  log('T11 · la alerta se excluye a sí misma y acepta Telegram solo en la demo',
+    !(await preparar(aj.correoAlertas, { ...evento, workflow: { id: 'alerta', name: flujo.name } })).length
+    && !!(await preparar(aj.correoAlertas, { ...evento,
+      workflow: { id: 'telegram', name: 'Control · Resumen a Telegram (laboratorio)' } })).length === !MARCA.esReal);
+  const falso = crearFirestoreFalso();
+  const reservar = () => ejecutarNodoCode(flujo, 'Reservar alerta por una hora', {
+    httpRequest: falso.httpRequest, input: [{ idToken: 'simulado' }],
+    nodos: { 'Ajustes (pon tus datos aquí)': aj, 'Preparar alerta': [alerta] }
+  });
+  const resultados = await Promise.all([reservar(), reservar()]);
+  const cliente = L.crearClienteFirestore(falso.httpRequest, aj.proyecto, 'simulado');
+  await L.registrarEstadoFs(cliente, 'enviarCorreos', 'ok', '', {}, new Date());
+  log('T11 · dos fallos simultáneos reservan un solo correo y una corrida normal conserva la reserva',
+    resultados.flat().length === 1 && !(await reservar()).length && !!falso.base.estado.automatizaciones.corridas.enviarCorreos);
+  const despues = new Date(Date.now() + 3600000);
+  log('T11 · otro flujo tiene su propio límite y el primero vuelve a poder avisar al pasar una hora',
+    await cliente.reservarAlertaFalla('otro-flujo', new Date()) && await cliente.reservarAlertaFalla('flujo-1', despues));
 }
 
 console.log(`\n${ok} bien, ${mal} mal.`);

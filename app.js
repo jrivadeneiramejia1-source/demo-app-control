@@ -25,6 +25,7 @@
     vistos: new Set(),     // avisos que estaban sin leer al abrir la campana (conservan el punto en esa apertura)
     sesion: 0,             // sube con cada cambio de sesión; lo que llega tarde de una sesión anterior se ignora
     estadoAuto: null,
+    avisoAutoVisto: '',
     enlaceDirecto: null
   };
 
@@ -471,6 +472,7 @@
       cerrarTodasLasHojas();
       Object.keys(S.datos).forEach(k => { S.datos[k] = []; });
       S.estadoAuto = null;
+      S.avisoAutoVisto = '';
       S.enlaceDirecto = null;
       S.vistos = new Set();
       window.dispatchEvent(new CustomEvent('app:persona-cambio'));
@@ -1009,6 +1011,39 @@
     ['copiarASheets', 'Copia a Google Sheets'],
     ['archivarFotos', 'Archivar fotos']
   ];
+  const MINUTOS_SIN_CORREOS = 30;
+  const relojAuto = new Intl.DateTimeFormat('es-CO', {
+    timeZone: 'America/Bogota', weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23'
+  });
+  function avisoAuto() {
+    if (!['jefe', 'admin'].includes(S.persona?.rol)) return null;
+    const en = S.estadoAuto?.corridas?.enviarCorreos?.en;
+    const ultima = Date.parse(en);
+    const ahora = Date.now();
+    if (!Number.isFinite(ultima) || ahora - ultima <= MINUTOS_SIN_CORREOS * 60000) return null;
+    const partes = ms => Object.fromEntries(relojAuto.formatToParts(ms).map(p => [p.type, p.value]));
+    const { weekday, hour } = partes(ahora);
+    if (weekday.startsWith('dom') || +hour < 6 || +hour >= 20) return null;
+    const hora = partes(ultima);
+    return {
+      id: 'estado/automatizaciones/' + en, modulo: 'inicio', en,
+      titulo: 'Correos de la app detenidos',
+      texto: `Los avisos no salen desde las ${hora.hour}:${hora.minute}. Revisa que el PC y n8n estén prendidos.`,
+      leido: S.avisoAutoVisto === en ? { [yo()]: true } : {}
+    };
+  }
+
+  // El atraso puede empezar mientras Inicio ya está abierto, aunque Firestore no reciba nada.
+  let ultimoAvisoAuto;
+  window.setInterval(() => {
+    const id = avisoAuto()?.id;
+    if (id === ultimoAvisoAuto) return;
+    if (S.persona) {
+      pintarAvisos();
+      if (S.vista === 'inicio') pintarAutomatizaciones($('inicioAuto'));
+    }
+  }, 15000);
+
   function pintarAutomatizaciones(box) {
     if (!box) return;
     const p = S.persona;
@@ -1047,12 +1082,14 @@
       </li>`;
     }).join('');
     const hayErr = errs > 0 || !!est.ultimoError;
+    const alerta = avisoAuto();
     UI.poner(box, `<div class="section-label">Automatizaciones</div>
-      <div class="card auto-card">
+      <div class="card auto-card${alerta ? ' st-peligro' : ''}">
         <div class="auto-cab">
           <b>Automatizaciones</b>
-          ${pill(hayErr ? 'Revisar errores' : 'Conectado', hayErr ? 's-peligro' : 's-disco')}
+          ${pill(alerta ? 'Avisos detenidos' : hayErr ? 'Revisar errores' : 'Conectado', alerta || hayErr ? 's-peligro' : 's-disco')}
         </div>
+        ${alerta ? `<div class="aviso peligro" role="status"><span>${esH(alerta.texto)}</span></div>` : ''}
         <div class="auto-cifras">
           <div class="auto-cifra"><span class="meta">Pendientes</span><b>${pend}</b></div>
           <div class="auto-cifra"><span class="meta">Enviados hoy</span><b>${envHoy}</b></div>
@@ -1177,7 +1214,7 @@
     UI.contar(el);
   }
   /* ---------- avisos (campana) ---------- */
-  const misAvisos = () => {
+  const misAvisos = (alerta = avisoAuto()) => {
     const rol = S.persona ? S.persona.rol : '';
     // Los avisos van al rol y también a quien la Jefe le dio nivel de trabajo en ese módulo (y nunca de módulos sin acceso).
     const fn = window.Inventario ? window.Inventario.funcion() : '';
@@ -1197,18 +1234,23 @@
       return false;
     };
     const sedeOk = a => !a.sede || !window.DEMO.SEDES.includes(a.sede) || !soloMiSede(a.modulo) || a.sede === window.DEMO.sedeDe(S.persona);
-    return S.datos.avisos.filter(a => a.paraCorreo ? modOk(a) && a.paraCorreo === nube.correo() : modOk(a) && !rebajado(a) && sedeOk(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
+    const avisos = S.datos.avisos.filter(a => a.paraCorreo ? modOk(a) && a.paraCorreo === nube.correo() : modOk(a) && !rebajado(a) && sedeOk(a) && (a.para === rol || a.para === 'todos' || porNivel.has(a.para) || (a.para === 'compras' && permiso('inventario') === 'bodega' && tieneExtra('compra')))).sort((a, b) => String(b.en).localeCompare(String(a.en)));
+    if (alerta) avisos.unshift(alerta);
+    return avisos;
   };
   // Cada persona marca SUS avisos como leídos (la marca es su id de cuenta), aunque haya varias personas con el mismo rol.
   const yo = () => nube.uid();
-  const noLeidos = () => { const u = yo(); return misAvisos().filter(a => !(a.leido && a.leido[u])); };
+  const noLeidos = (avisos = misAvisos()) => { const u = yo(); return avisos.filter(a => !(a.leido && a.leido[u])); };
   const ICO_MOD = { equipos: 'equipos', inventario: 'caja', compras: 'carrito', vehiculos: 'carro', reuniones: 'reunion', inicio: 'campana' };
   function pintarAvisos() {
-    const n = noLeidos().length;
+    const alerta = avisoAuto();
+    ultimoAvisoAuto = alerta?.id;
+    const lst = misAvisos(alerta);
+    const n = noLeidos(lst).length;
     UI.insignia($('badgeAvisos'), n);
     $('btnAvisos').setAttribute('aria-label', n ? `Avisos, ${n} sin leer` : 'Avisos');
     if ($('shAvisos').hidden) return;
-    const lst = misAvisos(), u = yo();
+    const u = yo();
     $('shAvisosSub').textContent = lst.length ? `Avisos para ${S.persona.nombre} (${S.persona.rolTxt}).` : '';
     $('avisosLista').innerHTML = lst.length ? lst.map(a => {
       const nuevo = S.vistos.has(a.id) || !(a.leido && a.leido[u]);
@@ -1222,10 +1264,12 @@
     // Al abrir la campana se marcan como leídos (los puntos se ven en esta apertura y se van en la siguiente).
     const u = yo(), pend = noLeidos();
     S.vistos = new Set(pend.map(a => a.id));
+    const alerta = avisoAuto();
+    if (alerta) S.avisoAutoVisto = alerta.en;
     abrirHoja('shAvisos');
     pintarAvisos();
     if (!u) return;
-    try { await Promise.all(pend.map(a => nube.mezclar('avisos', a.id, { leido: { [u]: true } }))); }
+    try { await Promise.all(pend.filter(a => a.id !== alerta?.id).map(a => nube.mezclar('avisos', a.id, { leido: { [u]: true } }))); }
     catch (e) { toast(nube.explicar(e)); }
   }
 

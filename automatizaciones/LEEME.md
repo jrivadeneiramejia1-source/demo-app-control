@@ -4,7 +4,7 @@ Para la app real hay otra copia de estos flujos con la marca «Control REAL». V
 
 El motor principal de las automatizaciones es **n8n local** instalado en este computador (`http://localhost:5678`, hora `America/Bogota`). Como **plan B** (apagado por defecto) queda el script de Google Apps Script (`automatizaciones/Codigo.gs`) por si algún día prefieres correrlo en Google sin prender el PC.
 
-## Qué hace cada flujo (6 flujos en n8n)
+## Qué hace cada flujo (7 flujos en n8n)
 Todo corre en **hora de Colombia** (`America/Bogota`) entrando a Firebase con la cuenta robot propia (`robot.automatizaciones@example.com`, atada a su UID en `ajustes/automatizaciones`):
 
 1. **«Control · Correos de la app» (`control-correos.json`, cada 2 minutos):** lee la cola `correos` pendiente (máximo 30 por vuelta), comprueba que el destinatario sea un perfil activo (o persona de prueba si están activas), envía un correo HTML limpio con botón **«Revisar en la app»** y marca `enviado` o `error` (reintenta hasta 3 veces). **El correo nunca aprueba nada:** solo lleva a la app.
@@ -13,6 +13,20 @@ Todo corre en **hora de Colombia** (`America/Bogota`) entrando a Firebase con la
 4. **«Control · Alerta de presupuesto» (`control-alerta-presupuesto.json`, 8:00 a. m. diario):** avisa al coordinador del proyecto, a la Jefe y al Gerente general cuando un proyecto llega al **80 %** o al **100 %** de su presupuesto, sin repetir el mismo aviso (queda guardado en la colección `alertas`).
 5. **«Control · Copia a Google Sheets» (`control-copiar-sheets.json`, cada hora):** actualiza 11 pestañas (Proyectos, Artículos, Movimientos, Pedidos por línea, Compras por línea, Equipos, Actas, Carros, Novedades, Tanqueos y Reuniones) con fechas en hora de Colombia y **sin cédulas, firmas, fotos ni tokens**, añade fila en **Registro** y guarda una copia diaria **«Historial AAAA-MM-DD»** en Drive (conserva los últimos 30 días).
 6. **«Control · Archivar fotos»** (`control-archivar-fotos.json`) corre a las 2 a. m. si el PC está encendido. Se entrega apagado. Es exclusivo de n8n y se configura aparte de los cinco flujos habituales.
+7. **«Control · Alerta de fallas»** (`control-alerta-fallas.json`) avisa al correo de soporte cuando falla una ejecución automática de Control. Envía como máximo una alerta por flujo cada hora.
+
+### Activar Alerta de fallas
+
+1. Actualiza los flujos de Control con los JSON de esta carpeta e importa «Control · Alerta de fallas» del mismo proveedor. En **Ajustes (pon tus datos aquí)**, escribe un solo correo técnico en `correoAlertas`. Si el campo está vacío, la alerta queda apagada.
+2. Selecciona **Control · Robot de Firebase** en **Entrar como robot**. En **Enviar alerta**, selecciona la misma credencial de **Gmail** o **Microsoft Outlook** que usan los demás flujos. Guarda y pulsa **Publish** (Publicar) en tu n8n local, o **Active** (Activo) si tu versión muestra ese interruptor.
+3. Abre cada flujo de Control que quieras vigilar, incluido el de Telegram si lo usas en la demo. En **Settings** (Ajustes) → **Error workflow** (Flujo de errores), selecciona «Control · Alerta de fallas» y aplica los cambios en el flujo. Si n8n lanza el disparador para la propia alerta, el flujo lo descarta antes de enviar.
+4. Para comprobarlo, provoca un fallo en una **ejecución automática de prueba**. Una ejecución manual no dispara la alerta. Comprueba el correo y provoca otro fallo del mismo flujo dentro de la hora para verificar el límite. La reserva se guarda antes del envío y se conserva si el proveedor rechaza el correo.
+
+### Qué hacer cuando llega una alerta
+
+- **Por correo.** Abre **Executions** (Ejecuciones) en n8n y busca el flujo y la hora del correo. Revisa el nodo cuyo paso falló, corrige la causa y comprueba la siguiente ejecución. El correo lleva solo el nombre del flujo, la hora en Colombia y un extracto técnico del error cuando se puede compartir sin datos de la operación.
+- **En Inicio o en la campana.** La Jefe y el Administrador ven «Avisos detenidos» si la última corrida de Correos de la app supera 30 minutos, de lunes a sábado entre 6:00 y antes de las 20:00 en Colombia. Revisa que el PC y n8n estén prendidos y que «Control · Correos de la app» esté activo. Si necesitas ajustar los 30 minutos, cambia `MINUTOS_SIN_CORREOS` en `app.js`.
+- La alerta por correo necesita n8n, el acceso del robot a Firebase y el proveedor de correo. Si el PC se apagó, la tarjeta y la campana de la app muestran el atraso durante el horario indicado.
 
 ### Archivar fotos de Vehículos en OneDrive empresarial
 
@@ -34,7 +48,7 @@ Cada ejecución recorre hasta 3.000 documentos por colección y convierte hasta 
 
 
 ### ¿Qué pasa si el computador estuvo apagado?
-- **Correos de la app:** apenas prende el PC y arranca n8n, al primer turno de 2 minutos salen todos los correos que estaban esperando en la cola.
+- **Correos de la app:** al volver n8n, cada turno de 2 minutos retoma la cola por lotes. Los destinatarios guardados en `destinosEnviados` se omiten. Si el PC se apaga justo entre el envío y su confirmación en Firebase, ese envío podría salir de nuevo.
 - **Recordatorios diarios, Resumen semanal y Alerta de presupuesto:** al arrancar n8n (y en su repaso horario) revisan `estado/automatizaciones`. Si les tocaba correr hoy y todavía no han corrido, **corren una sola vez** y guardan la marca del día para no repetirse aunque reinicies el PC.
 - **Copia a Google Sheets:** corre cada hora y crea la copia diaria **«Historial AAAA-MM-DD»** solo si no existe todavía la de hoy.
 - **Errores:** si algún paso falla, cada flujo deja el motivo en `estado/automatizaciones` para que salga en la tarjeta **«Automatizaciones»** de Inicio (Jefe y Administrador).

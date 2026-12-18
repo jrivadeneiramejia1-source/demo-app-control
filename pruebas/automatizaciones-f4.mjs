@@ -130,6 +130,57 @@ try {
   await p.locator('#inicioAuto').scrollIntoViewIfNeeded();
   await foto('221-inicio-auto-conectado');
 
+  // T11: reloj fijo en otro contexto, para no cambiar las fechas del resto de F4.
+  const vigia = await abrirCtx();
+  try {
+    const reloj = vigia.page;
+    await reloj.clock.setFixedTime(new Date('2026-12-19T15:20:00Z'));
+    await reloj.goto(URL);
+    await entrar(reloj, 'jefe');
+    await reloj.evaluate(() => {
+      const d = JSON.parse(localStorage.getItem('__fb_datos') || '{}');
+      d.estado = { automatizaciones: { corridas: {
+        enviarCorreos: { en: '2026-12-19T15:15:00Z', estado: 'ok' }
+      } } };
+      localStorage.setItem('__fb_datos', JSON.stringify(d));
+    });
+    const caso = async (nombre, en, rojo) => {
+      await reloj.clock.setFixedTime(new Date(en));
+      await reloj.reload();
+      const mensaje = 'Los avisos no salen desde las 10:15. Revisa que el PC y n8n estén prendidos.';
+      log('T11 · ' + nombre, await hasta(reloj, ({ rojo, mensaje }) => {
+        const card = document.querySelector('#inicioAuto .auto-card');
+        return card?.textContent.includes('Enviados hoy')
+          && card.classList.contains('st-peligro') === rojo && card.textContent.includes(mensaje) === rojo;
+      }, { rojo, mensaje }));
+      await reloj.click('#btnAvisos');
+      log('T11 · campana ' + nombre, (await reloj.textContent('#avisosLista')).includes(mensaje) === rojo);
+      if (rojo) {
+        const bd = JSON.parse(await reloj.evaluate(() => localStorage.getItem('__fb_datos')));
+        log('T11 · leer alerta de estado no escribe en la colección de avisos',
+          !Object.keys(bd.avisos || {}).some(id => id.includes('automatizaciones')));
+      }
+    };
+    await caso('reciente', '2026-12-19T15:20:00Z', false);
+    await caso('dos horas, sábado laborable', '2026-12-19T17:15:00Z', true);
+    await reloj.locator('#shAvisos [data-cerrar]').click();
+    await cambiar(reloj, 'admin');
+    log('T11 · Administrador ve el atraso', await hasta(reloj, () => !!document.querySelector('#inicioAuto .st-peligro')));
+    await reloj.click('#btnAvisos');
+    log('T11 · Administrador también recibe la alerta en la campana',
+      (await reloj.textContent('#avisosLista')).includes('Correos de la app detenidos'));
+    await reloj.locator('#shAvisos [data-cerrar]').click();
+    await cambiar(reloj, 'colaborador');
+    await reloj.click('#btnAvisos');
+    log('T11 · Colaborador queda fuera de la alerta',
+      !(await reloj.textContent('#avisosLista')).includes('Correos de la app detenidos'));
+    await reloj.locator('#shAvisos [data-cerrar]').click();
+    await cambiar(reloj, 'jefe');
+    await caso('noche', '2026-12-20T01:00:00Z', false);
+    await caso('domingo', '2026-12-20T17:15:00Z', false);
+    log('T11 · sin errores de pantalla', !vigia.errores.length, vigia.errores.join('\n'));
+  } finally { await vigia.ctx.close(); }
+
   await p.click('.tab[data-vista="vehiculos"]');
   await p.evaluate(() => document.querySelector('#vehSecciones [data-sec="novedades"]').click());
   log('T10 · enlace corporativo de foto archivada sin descargarla', await hasta(p, () => {

@@ -329,7 +329,33 @@ function crearClienteFirestore(httpRequest, proyecto, idToken) {
     return decodificarDoc(body);
   }
 
-  return { listarColeccion, leerDoc, guardarDoc };
+  async function reservarAlertaFalla(flujoId, ahora) {
+    const ruta = 'estado/automatizaciones';
+    const clave = 'flujo_' + flujoId;
+    for (let intento = 0; intento < 5; intento++) {
+      const lectura = await pedir('GET', ruta);
+      if (lectura.status !== 404 && (lectura.status !== 200 || !lectura.body?.updateTime)) {
+        throw new Error('No se pudo leer el límite de alertas en Firebase');
+      }
+      const alertas = decodificarDoc(lectura.body)?.corridas?.alertasFallas || {};
+      if (ahora.getTime() - Date.parse(alertas[clave]) < 3600000) return false;
+      // Conserva solo las reservas vigentes. La versión evita que dos ejecuciones ganen a la vez.
+      const vigentes = Object.fromEntries(Object.entries(alertas)
+        .filter(([, en]) => ahora.getTime() - Date.parse(en) < 3600000));
+      vigentes[clave] = ahora.toISOString();
+      const precondicion = lectura.status === 404 ? 'exists=false'
+        : 'updateTime=' + encodeURIComponent(lectura.body.updateTime);
+      const escritura = await pedir('PATCH', ruta + '?updateMask.fieldPaths=corridas.alertasFallas&currentDocument.' + precondicion,
+        { fields: codificarMapa({ corridas: { alertasFallas: vigentes } }) });
+      if (escritura.status === 200) return true;
+      if (![409, 412].includes(escritura.status) && escritura.body?.error?.status !== 'FAILED_PRECONDITION') {
+        throw new Error('No se pudo reservar el límite de alertas en Firebase');
+      }
+    }
+    throw new Error('No se pudo reservar la alerta por cambios simultáneos en Firebase');
+  }
+
+  return { listarColeccion, leerDoc, guardarDoc, reservarAlertaFalla };
 }
 
 /* ---------- perfiles y destinatarios ---------- */
@@ -545,7 +571,8 @@ function construirDocEstado(actual, funcionNombre, estadoRun, detalle, extras, f
 async function registrarEstadoFs(fsClient, funcionNombre, estadoRun, detalle, extras, fechaRef) {
   const actual = await fsClient.leerDoc('estado/automatizaciones');
   const doc = construirDocEstado(actual, funcionNombre, estadoRun, detalle, extras, fechaRef);
-  await fsClient.guardarDoc('estado/automatizaciones', doc);
+  const campos = Object.keys(doc).filter(k => k !== 'corridas');
+  await fsClient.guardarDoc('estado/automatizaciones', doc, [...campos, 'corridas.' + funcionNombre]);
   return doc;
 }
 

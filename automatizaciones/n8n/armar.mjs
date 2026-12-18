@@ -329,6 +329,14 @@ function envolverFlujo(name, nodes, connections) {
   };
 }
 
+function nodoMarcarFalla(position, mensaje) {
+  return {
+    id: 'marcar-falla', name: 'Marcar ejecución fallida', position,
+    type: 'n8n-nodes-base.stopAndError', typeVersion: 1,
+    parameters: { errorType: 'errorMessage', errorMessage: mensaje }
+  };
+}
+
 /* ============================================================
    1. Correos de la app (cada 2 minutos)
    ============================================================ */
@@ -1399,9 +1407,72 @@ return [{ json: await guardarFotos(http, aj, token, resumen, $input.all().map(x 
     unir(n.id, 'fallo', 1);
   }
   unir('fallo', 'turno');
+  const revisar = nodoIfBool('hubo-fallas', '¿Hubo fallas de archivo?', [1690, -150], '={{ $json.errores > 0 }}');
+  const marcar = nodoMarcarFalla([1930, -150], 'No se pudieron verificar o guardar algunas fotos.');
+  nodes.push(revisar, marcar);
+  cadena('guardar', revisar.id, marcar.id);
   const flujo = envolverFlujo(nombre, nodes, con);
   Object.assign(flujo.settings, { saveDataSuccessExecution: 'none', saveDataErrorExecution: 'none', saveManualExecutions: false });
   return flujo;
+}
+
+function conectarFallasRegistradas(flujo) {
+  const manejadores = flujo.nodes.filter(n => ['registrar-error', 'marcar-fallo'].includes(n.id));
+  if (!manejadores.length) return;
+  const marcar = nodoMarcarFalla([Math.max(...flujo.nodes.map(n => n.position[0])) + 260, 820],
+    '={{ $json.error || $json.ultimoError }}');
+  flujo.nodes.push(marcar);
+  manejadores.forEach(n => conectar(flujo.connections, n.name, marcar.name));
+}
+
+function construirAlertaFallas(vigilados) {
+  const nombre = MARCA + ' · Alerta de fallas';
+  const nota = nodoNota('nota-fallas', 'Cómo activar esta alerta', [0, 0], 560, 175,
+    '## ' + nombre + '\nEn Ajustes, escribe el correo técnico en `correoAlertas` o déjalo vacío para apagar. '
+    + 'Vincula este flujo en **Settings → Error workflow** de los flujos de Control.');
+  const error = {
+    id: 'trig-error', name: 'Error Trigger', type: 'n8n-nodes-base.errorTrigger', typeVersion: 1,
+    position: [0, 300], parameters: {}
+  };
+  const ajustes = nodoAjustes([240, 300]);
+  ajustes.parameters.assignments.assignments = ajustes.parameters.assignments.assignments
+    .filter(a => ['proyecto', 'apiKeyPublica', 'remitente'].includes(a.name));
+  ajustes.parameters.assignments.assignments.push({ id: 'aj-alertas', name: 'correoAlertas', value: '', type: 'string' });
+  const preparar = nodoCode('preparar-alerta', 'Preparar alerta', [480, 300], `
+const aj = $input.first().json;
+const para = String(aj.correoAlertas || '').trim();
+const evento = $('Error Trigger').first().json;
+const flujo = evento.workflow?.name;
+const flujoId = String(evento.workflow?.id || '');
+if (!/^[^\\s@,;<>]+@[^\\s@,;<>]+\\.[^\\s@,;<>]+$/.test(para)
+  || !${JSON.stringify(vigilados)}.includes(flujo) || !/^[A-Za-z0-9_-]{1,80}$/.test(flujoId)) return [];
+const error = evento.execution?.error || evento.trigger?.error;
+const mensaje = typeof error === 'string' ? error : String(error?.message || '');
+// Solo frases técnicas conocidas del mensaje. El resto puede contener datos de la operación o credenciales.
+const tecnico = mensaje.match(/\\b(?:ETIMEDOUT|ECONNREFUSED|ECONNRESET|ENOTFOUND|timeout|unauthorized|forbidden|invalid_grant|no se pudo avisar a Teams|no se pudieron verificar o guardar algunas fotos)\\b/i)?.[0];
+const codigo = mensaje.match(/\\b(?:HTTP|status(?: code)?)[: ]+([45]\\d{2})\\b/i)?.[1];
+const detalle = [tecnico, codigo && 'código ' + codigo].filter(Boolean).join(' · ')
+  || 'Error durante la ejecución. Revisa el detalle en n8n.';
+const fecha = fechaHoraCol(evento.execution?.stoppedAt) || fechaHoraCol(new Date());
+return [{ json: { flujoId, para, remitente: aj.remitente, asunto: 'Falló ' + flujo,
+  html: '<p>Flujo: ' + escHtml(flujo) + '</p><p>Cuándo: ' + escHtml(fecha) + ' (Colombia)</p><p>' + escHtml(detalle) + '</p>' } }];
+`, 'Why Code: filtra el mensaje técnico y omite datos de la operación.', { conError: false });
+  const entrar = nodoEntrarRobot([720, 300]);
+  const reservar = nodoCode('reservar-alerta', 'Reservar alerta por una hora', [960, 300], `
+const alerta = $('Preparar alerta').first().json;
+const aj = $('Ajustes (pon tus datos aquí)').first().json;
+const fs = crearClienteFirestore(this.helpers.httpRequest.bind(this), aj.proyecto, $input.first().json.idToken);
+return await fs.reservarAlertaFalla(alerta.flujoId, new Date()) ? [{ json: alerta }] : [];
+`, 'Why Code: reserva el envío por flujo en Firebase aunque lleguen varios fallos juntos.', { conError: false });
+  const correo = {
+    ...nodoCorreo('Enviar alerta', [1200, 300]),
+    onError: 'stopWorkflow', retryOnFail: false
+  };
+  const nodes = [nota, error, ajustes, preparar, entrar, reservar, correo];
+  const connections = {};
+  const cadena = nodes.slice(1);
+  cadena.slice(1).forEach((n, i) => conectar(connections, cadena[i].name, n.name));
+  return envolverFlujo(nombre, nodes, connections);
 }
 
 const FLUJOS = [
@@ -1412,6 +1483,10 @@ const FLUJOS = [
   ['copiar-sheets', construirFlujoCopiarSheets()],
   ['archivar-fotos', construirArchivoFotos()]
 ];
+FLUJOS.forEach(([, flujo]) => conectarFallasRegistradas(flujo));
+const vigilados = FLUJOS.map(([, flujo]) => flujo.name);
+if (!esReal) vigilados.push('Control · Resumen a Telegram (laboratorio)');
+FLUJOS.push(['alerta-fallas', construirAlertaFallas(vigilados)]);
 
 const SALIDA = process.env.SALIDA_N8N ? path.resolve(process.env.SALIDA_N8N) : DIR;
 fs.mkdirSync(SALIDA, { recursive: true });
