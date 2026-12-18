@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { obtenerMarca } from './marca.mjs';
+import '../../retiros.js';
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
 const RAIZ = path.resolve(DIR, '..', '..');
@@ -44,7 +45,7 @@ function leerLogicaEmbebible() {
   const marca = '// --- fin-logica-n8n ---';
   const idx = src.indexOf(marca);
   if (idx < 0) throw new Error('Falta la marca "' + marca + '" en automatizaciones/n8n/logica.js');
-  return src.slice(0, idx).trim();
+  return globalThis.mapaRetiros.toString() + '\n' + src.slice(0, idx).trim();
 }
 
 const API_KEY_PUBLICA = leerApiKeyPublica();
@@ -1030,6 +1031,7 @@ const ahora = ahoraDe(rawAj._fechaPrueba);
 const fsClient = crearClienteFirestore(this.helpers.httpRequest.bind(this), cfg.proyecto, token);
 
 const [
+
   proyectos, articulos, movimientos, solicitudes, compras,
   equipos, hojas, vehiculos, novedades, tanqueos, reuniones
 ] = await Promise.all([
@@ -1047,6 +1049,7 @@ const [
 ]);
 
 const tablas = construirTablasSheets({
+  aliasRetiros: await fsClient.listarColeccion('aliasRetiros'),
   proyectos, articulos, movimientos, solicitudes, compras,
   equipos, hojas, vehiculos, novedades, tanqueos, reuniones
 }, ahora);

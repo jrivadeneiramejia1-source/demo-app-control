@@ -1310,10 +1310,53 @@ service cloud.firestore {
     // Invitaciones: el Administrador sube la lista o crea una cuenta temporal (nombre, correo, rol y permisos) y cada persona entra con su correo confirmado.
     // El documento se llama como el correo (en minúscula). Sirven una sola vez: al crear su perfil la persona borra su invitación.
     function rutaInv(correo) { return /databases/$(database)/documents/invitaciones/$(correo); }
+    // Cada pieza exige un retiro NUEVO y el retiro exige todas las piezas.
+    function rutaRet(uid) { return /databases/$(database)/documents/retiros/$(uid); }
+    function bloqueo(c) { return /databases/$(database)/documents/correosRetirados/$(c); }
+    function retiroNuevo(uid) {
+      // El registro es inmutable y solo se crea con la hora del servidor de este lote.
+      return getAfter(rutaRet(uid)).data.en == request.time;
+    }
+    function retiroOk(uid) {
+      let d = nuevo();
+      let u = /databases/$(database)/documents/usuarios/$(uid);
+      let p = get(u).data;
+      let c = p.correo.lower();
+      let n = getAfter(/databases/$(database)/documents/contadorRetiros/actual).data;
+      let a = getAfter(/databases/$(database)/documents/aliasRetiros/$(uid)).data;
+      let idAudit = 'retiro-' + uid;
+      let audit = getAfter(/databases/$(database)/documents/auditoriaPermisos/$(idAudit)).data;
+      return d.keys().hasOnly(['nombre','correo','rol','quien','quienCorreo','en','caso','motivo'])
+        && d.nombre == p.nombre && d.correo == p.correo && d.rol == p.rol
+        && d.quien == request.auth.uid && d.quienCorreo == request.auth.token.email && d.en == request.time
+        && d.caso.matches('^[A-Za-z0-9_-]{1,40}$') && d.caso.matches('.*[0-9].*')
+        && d.motivo is string && d.motivo.size() <= 160 && d.motivo.matches('.*[^\\s].*')
+        && !p.get('retirado', false) && getAfter(u).data.retirado == true
+        && n.uid == uid && a.alias == 'Persona retirada #' + string(n.numero) && a.correo == c
+        && audit.accion == 'retiro' && audit.aQuien == uid && audit.en == request.time
+        && getAfter(bloqueo(c)).data.uid == uid && !existsAfter(rutaInv(c));
+    }
+    match /retiros/{uid} {
+      allow read: if esCuentaDe(['admin','jefe']);
+      allow create: if esCuentaDe(['admin']) && retiroOk(uid);
+    }
+    match /aliasRetiros/{uid} {
+      allow read: if esRobotAuto() || esDemo();
+      allow create: if retiroNuevo(uid) && nuevo().keys().hasOnly(['alias','correo']);
+    }
+    match /correosRetirados/{correo} {
+      allow create: if nuevo().keys().hasOnly(['uid']) && retiroNuevo(nuevo().uid)
+        && getAfter(rutaRet(nuevo().uid)).data.correo.lower() == correo;
+    }
+    match /contadorRetiros/actual {
+      allow get: if esCuentaDe(['admin']);
+      allow create, update: if nuevo().keys().hasOnly(['numero','uid']) && nuevo().numero is int
+        && nuevo().numero == (resource == null ? 1 : antes().numero + 1) && retiroNuevo(nuevo().uid);
+    }
     match /invitaciones/{correo} {
       allow read: if esCuentaDe(['admin'])
-        || (request.auth != null && request.auth.token.email_verified == true && request.auth.token.email == correo);
-      allow create, update: if esCuentaDe(['admin']) && correo.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$') && correo == correo.lower()
+        || (request.auth != null && request.auth.token.email_verified == true && request.auth.token.email == correo && !exists(bloqueo(correo.lower())) && (!exists(rutaPerfil()) || !perfil().get('retirado', false)));
+      allow create, update: if esCuentaDe(['admin']) && correo.matches('^[^@/ ]+@[^@/ ]+[.][^@/ ]+$') && correo == correo.lower() && !existsAfter(bloqueo(correo))
         && nuevo().keys().hasOnly(['nombre', 'rol', 'permisos', 'extras', 'por', 'en', 'sede', 'claveTemporal', 'creadaPor'])
         && nuevo().nombre is string && nuevo().nombre.size() >= 3 && nuevo().nombre.size() <= 60
         && nuevo().rol in ROLES() && !esDireccion(nuevo().rol) && permisosOk(nuevo().get('permisos', {}))
@@ -1383,18 +1426,22 @@ service cloud.firestore {
     match /usuarios/{uid} {
       // Cada quien lee el suyo; solo el Administrador con cuenta propia ve a todos (panel «Personas y permisos»).
       // Las personas de prueba (clave pública) no ven ni manejan cuentas propias.
-      allow get: if (request.auth != null && request.auth.uid == uid) || esCuentaDe(['admin']) || esRobotAuto();
+      allow get: if (request.auth != null && request.auth.uid == uid && (resource == null || !antes().get('retirado', false))) || esCuentaDe(['admin']) || esRobotAuto();
       allow list: if esRobotAuto() || esCuentaDe(['admin']);
       // Crear el perfil: solo el dueño, y de dos formas: con un código que exista, esté activo y sea del mismo rol, o con la
       // invitación que el Administrador hizo a su correo (ya confirmado). Los códigos de Dirección y las invitaciones son de un solo uso.
       allow create: if request.auth != null && request.auth.uid == uid && !correoDePrueba()
         && nuevo().rol in ROLES() && nuevo().activo == true
         && nuevo().nombre is string && nuevo().nombre.size() >= 3 && nuevo().nombre.size() <= 60
-        && nuevo().correo == request.auth.token.email
+        && nuevo().correo == request.auth.token.email && !existsAfter(bloqueo(nuevo().correo.lower()))
         && (porInvitacion() || porCodigo());
       // Cambiar rol, pausar, marcar permisos extra o dar niveles por módulo: solo el Administrador, y solo a quienes no son Dirección (Admin, Gerente, Jefe).
       // Nadie a sí mismo.
-      allow update: if esCuentaDe(['admin']) && request.auth.uid != uid
+      allow update: if request.auth.uid != uid && !esDireccion(antes().rol)
+        && nuevo().get('retirado', false) == true && nuevo().activo == false
+        && soloCambia(['activo','retirado','nombre']) && retiroNuevo(uid)
+        && nuevo().nombre == getAfter(/databases/$(database)/documents/aliasRetiros/$(uid)).data.alias;
+      allow update: if esCuentaDe(['admin']) && request.auth.uid != uid && !antes().get('retirado', false)
         && !esDireccion(antes().rol) && !esDireccion(nuevo().rol)
         && soloCambia(['rol', 'activo', 'extras', 'permisos', 'plantillaId', 'funciones', 'sede']) && funcionesOk(nuevo().get('funciones', {}))
         && nuevo().rol in ROLES() && nuevo().activo is bool
@@ -1426,12 +1473,15 @@ service cloud.firestore {
     }
 
     // Auditoría de permisos: quién le dio a quién qué y cuándo. Solo se crea (nunca se cambia ni se borra) y la crea el Administrador con su propia
-    // cuenta (quien == su uid). La app la escribe en el mismo lote que el cambio del perfil; la regla NO obliga a que exista (eso gastaría
+    // cuenta (quien == su uid). El retiro siempre exige auditoría. Para cambios ordinarios la app la escribe en el mismo lote que el cambio del perfil; la regla NO obliga a que exista (eso gastaría
     // llamadas a la base en cada persona del lote), así que quien llame a la API directo se la podría saltar. Por eso el Administrador lleva doble
     // verificación (ver SEGURIDAD.md).
     match /auditoriaPermisos/{id} {
       allow read: if esCuentaDe(['admin']);
-      allow create: if esCuentaDe(['admin']) && request.auth.uid != nuevo().aQuien
+      allow create: if nuevo().accion == 'retiro' && id == 'retiro-' + nuevo().aQuien && retiroNuevo(nuevo().aQuien)
+        && nuevo().keys().hasOnly(['accion','aQuien','quien','quienCorreo','en'])
+        && nuevo().quien == request.auth.uid && nuevo().quienCorreo == request.auth.token.email && nuevo().en == request.time;
+      allow create: if esCuentaDe(['admin']) && request.auth.uid != nuevo().aQuien && !id.matches('^retiro-.*')
         && nuevo().keys().hasOnly(['quien', 'quienCorreo', 'aQuien', 'antes', 'despues', 'plantillaId', 'accion', 'en'])
         && nuevo().quien == request.auth.uid && nuevo().aQuien is string && nuevo().aQuien.size() <= 128
         && nuevo().quienCorreo is string && nuevo().quienCorreo.size() <= 120

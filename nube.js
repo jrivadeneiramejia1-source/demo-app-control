@@ -108,7 +108,7 @@
         return;
       }
       const p = !d ? { sinPerfil: true, correo: u.email, sinInvitacion: true }
-        : d.activo !== true ? { sinAcceso: true, correo: u.email, nombre: d.nombre }
+        : d.retirado || d.activo !== true ? { sinAcceso: true, correo: u.email, nombre: d.nombre }
         : (window.DEMO.armar(d.rol, d.nombre, u.email, '', { real: true, uid: u.uid, sede: d.sede, extras: d.extras, permisos: d.permisos, funciones: d.funciones, debeCambiarClave: d.debeCambiarClave === true, privacidad: d.privacidad }) || { sinPerfil: true, correo: u.email });
       if (p.real && ingresoMarcado !== u.uid) { ingresoMarcado = u.uid; marcarIngreso(); }
       const firma = JSON.stringify([p.rol, p.nombre, p.sede || '', !!p.sinPerfil, !!p.sinAcceso, !!p.debeCambiarClave, p.extras || [], p.ajustes || {}, p.funciones || {}, window.AVISO_PRIVACIDAD === true ? p.privacidad?.version : null]);
@@ -294,10 +294,11 @@
 
   /** El Administrador sube la lista de personas o crea una cuenta: una invitación por correo (el documento se llama como el correo, en minúscula). */
   async function invitar(lista, por) {
+    // Cada correo requiere comprobar su bloqueo dentro del límite del lote.
     const ahora = new Date().toISOString();
-    for (let i = 0; i < lista.length; i += 450) {
+    for (let i = 0; i < lista.length; i += 10) {
       const b = FS.writeBatch(db);
-      lista.slice(i, i + 450).forEach(x => {
+      lista.slice(i, i + 10).forEach(x => {
         const doc = { nombre: x.nombre, rol: x.rol, permisos: x.permisos || {}, extras: x.extras || [], por: String(por || ''), en: ahora };
         if (x.sede) doc.sede = window.DEMO.sedeDe(x);
         if (x.claveTemporal === true) doc.claveTemporal = true;
@@ -312,8 +313,12 @@
       donde = [campo, valor]: solo los documentos con ese valor (las reglas lo exigen a quien solo puede leer lo suyo). */
   function escuchar(col, fn, fnError, donde) {
     const ref = donde ? FS.query(FS.collection(db, col), FS.where(donde[0], '==', donde[1])) : FS.collection(db, col);
-    return FS.onSnapshot(ref,
-      s => fn(s.docs.map(d => Object.assign({ id: d.id }, d.data()))),
+    const alias = col === 'aliasRetiros';
+    return FS.onSnapshot(ref, { includeMetadataChanges: alias },
+      s => {
+        if (alias && (s.metadata?.fromCache || s.metadata?.hasPendingWrites)) return;
+        fn(s.docs.map(d => Object.assign({ id: d.id }, d.data())));
+      },
       e => { if (fnError) fnError(e); });
   }
   /** Escucha un solo documento en vivo. fn recibe { id, ...datos } o null si no existe. */
@@ -332,8 +337,8 @@
     const s = await FS.getDocs(FS.collection(db, col));
     return s.docs.map(d => Object.assign({ id: d.id }, d.data()));
   }
-  const guardar = (col, id, datos) => FS.setDoc(FS.doc(db, col, id), datos);
-  const mezclar = (col, id, datos) => FS.setDoc(FS.doc(db, col, id), datos, { merge: true });
+  const guardar = (col, id, datos) => FS.setDoc(FS.doc(db, col, id), restaurar(datos));
+  const mezclar = (col, id, datos) => FS.setDoc(FS.doc(db, col, id), restaurar(datos), { merge: true });
   const borrar = (col, id) => FS.deleteDoc(FS.doc(db, col, id));
 
   /** Pone los datos de ejemplo. Sin forzar, solo si la base está vacía (demo/estado no existe).
@@ -389,10 +394,19 @@
     await FS.updateDoc(FS.doc(db, 'usuarios', u.uid), { privacidad: { version, aceptoEn: ahoraServidor() } });
   }
   /** Varias escrituras que se guardan todas juntas o ninguna. ops: [['set'|'mezclar'|'update'|'borrar', col, id, datos]]. */
+  // Al añadir un paso, Firestore exige el historial anterior intacto.
+  function restaurar(datos) {
+    if (!datos || !window.Retiros) return datos;
+    for (const k of ['historial', 'devoluciones', 'items', 'lineas']) {
+      if (Array.isArray(datos[k])) datos = { ...datos, [k]: datos[k].map(window.Retiros.original) };
+    }
+    return datos;
+  }
   async function lote(ops) {
     const b = FS.writeBatch(db);
     ops.forEach(([t, col, id, datos]) => {
       const ref = FS.doc(db, col, id);
+      datos = restaurar(datos);
       if (t === 'set') b.set(ref, datos); else if (t === 'mezclar') b.set(ref, datos, { merge: true }); else if (t === 'borrar') b.delete(ref); else b.update(ref, datos);
     });
     await b.commit();
@@ -421,6 +435,7 @@
       }
       ops.forEach(([t, col, id, datos]) => {
         const ref = FS.doc(db, col, id);
+        datos = restaurar(datos);
         if (t === 'set') tx.set(ref, datos); else if (t === 'mezclar') tx.set(ref, datos, { merge: true }); else if (t === 'borrar') tx.delete(ref); else tx.update(ref, datos);
       });
       return true;

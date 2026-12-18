@@ -1558,6 +1558,7 @@
   /* ---------- hoja de vida, acta y persona ---------- */
   const TIPO_PASO = { entrega: 'Entrega', devolucion: 'Devolución', mantenimiento: 'Mantenimiento', backup: 'Backup', bodega: 'A bodega', registro: 'Registro', revision: 'Revisión', correccion: 'Corrección del acta', compra: 'Compra y garantía', 'baja-pedida': 'Baja pedida', baja: 'De baja', 'baja-no': 'Baja no aprobada', traslado: 'Cambio de sede' };
   function ver(e) {
+    e = A().detallePersona(e);
     const App = A(), st = EST[e.estado] || ['Sin estado', 'none'], hs = hojasDe(e.id), ts = D().tareasEq.filter(t => t.equipoId === e.id && t.estado === 'pendiente');
     // Lo más nuevo primero; si dos cosas son del mismo día, va primero la que se anotó después.
     const pasos = historial(e).map((x, i) => ({ x, i })).sort((a, b) => String(b.x.fecha).localeCompare(String(a.x.fecha)) || b.i - a.i).map(o => o.x);
@@ -1615,6 +1616,7 @@
     </article>`;
   }
   function verActa(h) {
+    h = A().detallePersona(h);
     const r = REV[h.revision] || REV.pendiente, ea = EST_ACTA[estadoActa(h)];
     const bts = (puedeRevisar(h) ? boton('revisar', 'Revisar el acta', 'check', h.id, 'primary small') : '') + (h.revision === 'problema' && esEncargado() ? boton('corregir', 'Corregir', 'lapiz', h.id, 'primary small') : '') + boton('imprimir', 'Imprimir o guardar PDF', 'pdf', h.id, 'small');
     abrir({ titulo: `Acta ${numActa(h)}`, sub: h.persona,

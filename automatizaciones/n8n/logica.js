@@ -343,20 +343,25 @@ function armarPerfiles(usuarios, docSeguridad) {
     const c = String((u && u.correo) || '').trim().toLowerCase();
     if (!c) return;
     todos[c] = u;
-    if (u.activo === true) activos[c] = u;
+    if (u.activo === true && !u.retirado) activos[c] = u;
   });
-  return { usuarios: lista, activos, todos, pruebasActivas };
+  const retiros = mapaRetiros(lista.filter(u => u.retirado).map(u => ({ ...u, alias: u.nombre })));
+  return { usuarios: lista, activos, todos, pruebasActivas, retiros };
 }
 
 async function cargarPerfilesFs(fsClient) {
   const usuarios = await fsClient.listarColeccion('usuarios');
   const seg = await fsClient.leerDoc('ajustesApp/seguridad');
-  return armarPerfiles(usuarios, seg);
+  const perfiles = armarPerfiles(usuarios, seg);
+  const alias = await fsClient.listarColeccion('aliasRetiros');
+  perfiles.retiros = mapaRetiros(alias);
+  for (const r of alias) delete perfiles.activos[r.correo];
+  return perfiles;
 }
 
 function esDestinatarioValido(correo, perfiles) {
   const c = String(correo || '').trim().toLowerCase();
-  if (!c || c.indexOf('@') < 1) return false;
+  if (perfiles.retiros?.email(c) || !c || c.indexOf('@') < 1) return false;
   if (perfiles.activos[c]) return true;
   if (perfiles.todos[c]) return false;
   return Boolean(perfiles.pruebasActivas && REGEX_PRUEBA.test(c));
@@ -640,7 +645,7 @@ function contenidoOperacion(c, lectura, destino, perfiles) {
   const compra = familia === 'compras';
   if (c.tipo === 'compra-gerente-decidio') {
     if (c.paraCorreo !== 'rol:gerente-general' || !['autorizado', 'rechazado'].includes(c.resumen) || !fechaHoraCol(c.en)) return null;
-    const quien = perfiles.todos[c.por]?.nombre || c.por;
+    const quien = perfiles.retiros?.email(c.por) || perfiles.todos[c.por]?.nombre || c.por;
     const accion = c.resumen === 'autorizado' ? 'autorizó' : 'rechazó';
     return { asunto: titulo + ' · ' + enlace.id, resumen: quien + ' ' + accion + ' la compra el ' + fechaHoraCol(c.en) + ' (hora de Colombia).',
       proyecto: c.proyecto, filas: [], total: c.total, enlace: c.enlace };
@@ -676,7 +681,7 @@ function contenidoOperacion(c, lectura, destino, perfiles) {
   if (c.tipo === 'compra-devuelta' && !motivo) return null;
   const nombre = compra ? d.que : d.articulo;
   const asunto = (c.tipo === 'pedido-entregado' && parcial ? 'Entrega parcial de tu pedido' : sinStock ? 'Pedido sin stock' : titulo) + ' · ' + (nombre || d.id);
-  const resumen = asunto + (compra ? ' por ' + cop(total) : '') + '.' + (c.tipo === 'compra-autorizada' ? ' Autorizó ' + (d.autoriza || d.autorizaCorreo) + '.' : '') + (motivo ? ' ' + motivo : '');
+  const resumen = asunto + (compra ? ' por ' + cop(total) : '') + '.' + (c.tipo === 'compra-autorizada' ? ' Autorizó ' + (perfiles.retiros?.email(d.autorizaCorreo) || perfiles.retiros?.visible(d, familia).autoriza || d.autoriza || d.autorizaCorreo) + '.' : '') + (motivo ? ' ' + motivo : '');
   const cantidadTxt = (cantidad, unidad) => (num(cantidad) + ' ' + (unidad || '')).trim();
   const parcialAnterior = !compra && !d.lineas?.length && /^Se entregaron (\d+) de (\d+)/.exec(d.motivo || '');
   const filas = ls.filter(l => l && typeof l === 'object' && !Array.isArray(l)).slice(0, 100).map(l => {
@@ -878,7 +883,7 @@ function construirCorreosRecordatorios(cfgRaw, perfiles, datos, fechaRef) {
     if (s.estado !== 'pendiente' && s.estado !== 'parcial') return;
     const dias = diasEntre(fechaCol(s.fecha), hoy);
     if (dias > 2) {
-      agregarRol('bodega', 'Pedidos de material sin entregar', (s.articulo || 'Pedido') + ' · pidió ' + (s.pide || 'sin nombre') + ' (hace ' + plural(dias, 'día', 'días') + ')', '#/inventario/pedidos/' + s.id);
+      agregarRol('bodega', 'Pedidos de material sin entregar', (s.articulo || 'Pedido') + ' · pidió ' + (perfiles.retiros?.visible(s, 'solicitudes').pide || s.pide || 'sin nombre') + ' (hace ' + plural(dias, 'día', 'días') + ')', '#/inventario/pedidos/' + s.id);
     }
   });
 
@@ -1196,7 +1201,11 @@ function armarPestana(nombre, encabezados, filas) {
 function construirTablasSheets(col, fechaRef) {
   const ahora = ahoraDe(fechaRef);
   const hoy = fechaCol(ahora);
-  const d = col || {};
+  const retiros = mapaRetiros(col?.aliasRetiros || []);
+  const d = {};
+  for (const [k, filas] of Object.entries(col || {})) {
+    if (Array.isArray(filas)) d[k] = filas.map(x => retiros.visible(x, k));
+  }
   const proyectos = d.proyectos || [];
   const articulos = d.articulos || [];
   const movimientos = d.movimientos || [];
@@ -1385,6 +1394,8 @@ function construirRegistroSheets(tablasRes, planHist, registroEsNuevo) {
 }
 
 // --- fin-logica-n8n ---
+import '../../retiros.js';
+const mapaRetiros = globalThis.mapaRetiros;
 export {
   COL_MS,
   MAX_CORREOS_VUELTA,

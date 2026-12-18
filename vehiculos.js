@@ -313,7 +313,11 @@
     nombre = String(nombre || '').trim(); return nombre ? (mapa.get(nombre.toLowerCase()) || 'n:' + nombre.toLowerCase()) : '';
   };
   const mapaNombres = () => { const m = new Map(); conductoresConCorreo().forEach(c => { if (c.correo) m.set(c.nombre.toLowerCase(), c.correo); }); return m; };
-  const nombrePorClave = () => { const m = new Map(); conductoresConCorreo().forEach(c => { if (c.correo) m.set(c.correo, c.nombre); }); return m; };
+  const nombrePorClave = () => {
+    const m = new Map();
+    conductoresConCorreo().forEach(c => { if (c.correo) m.set(c.correo, c.nombre); });
+    return { get: k => window.Retiros?.email(k) || m.get(k) };
+  };
   /** Reparte `items` en grupos. `de(x)` da { clave, html, orden }. Cada grupo trae su cuenta y, si se pide, un subtotal. Se puede plegar. */
   function htmlGrupos(items, de, pintarItem, subtotal, vacio) {
     if (!items.length) return vacio || '';
@@ -1985,13 +1989,14 @@
 
   /* ---------- hoja de vida ---------- */
   function ver(v) {
+    v = A().detallePersona(v);
     const App = A(), st = EST[v.estado] || ['Sin estado', 'none'];
     const tans = tanDe(v.id).slice().reverse(), trs = tramosVeh(v.id), rd = rendimiento(trs), cm = costosDe(v, A().hoyISO().slice(0, 8) + '01', finDeMes(A().hoyISO().slice(0, 7)));
-    const ns = novDe(v.id), es = entDe(v.id).slice(0, 6);
+    const ns = novDe(v.id), es = entDe(v.id).slice(0, 6).map(A().detallePersona);
     if (lineaVeh !== v.id) { lineaVeh = v.id; lineaFiltro = 'todo'; lineaOrden = 'nuevo'; }
     const bts = [];
     // Reservas que vienen (aprobadas, con el carro ya puesto) y el aviso de un problema grave sin revisar.
-    const proximas = reservas().filter(r => r.vehiculoId === v.id && r.estado === 'aprobada' && String(r.fecha) >= A().hoyISO() && !llegoRes(r)).sort(porFecha).slice(0, 5);
+    const proximas = reservas().filter(r => r.vehiculoId === v.id && r.estado === 'aprobada' && String(r.fecha) >= A().hoyISO() && !llegoRes(r)).map(A().detallePersona).sort(porFecha).slice(0, 5);
     const pendRev = reporteSinRevisar(v);
     const htmlProx = (pendRev ? `<div class="aviso peligro" role="alert"><span><b>Este carro no debe salir:</b> tiene un problema reportado en la revisión que nadie ha revisado (${esH(String(pendRev.descripcion).slice(PREFIJO_REV.length).trim().slice(0, 120))}). Se revisa en Novedades.</span></div>` : '')
       + (proximas.length ? `<div class="section-label">Reservas próximas (${proximas.length})</div><ul class="necesidades-l">${proximas.map(r => `<li><span class="nf-t"><b>${esH(A().fechaCorta(r.fecha))}, ${esH(r.hora)} · ${esH(r.destino)}</b><span class="meta">Conductor: ${esH(r.conductor || 'sin asignar')} · pidió ${esH(r.por)}</span></span></li>`).join('')}</ul>` : '');

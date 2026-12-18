@@ -22,6 +22,7 @@ if (!Number.isInteger(K) || K < 0 || K > 100) throw new Error('T7_K debe ser un 
 const relleno = K ? ' && (' + Array(K).fill('request.auth.uid != null').join(' && ') + ')' : '';
 const reglasDemo = reglasArchivo
   .replace('&& actualizaCompra();', '&& actualizaCompra()' + relleno + ';')
+  .replace('&& retiroOk(uid);', '&& retiroOk(uid)' + relleno + ';')
   .replace('if creaCorreo();', 'if creaCorreo()' + relleno + ';')
   .replace(/function pruebasActivas\(\) \{\s*return false;\s*\}/, `function pruebasActivas() {
       return !exists(/databases/$(database)/documents/ajustesApp/seguridad)
@@ -331,6 +332,61 @@ await prueba('cada persona lee solo su invitación', async () => { await assertS
 await prueba('la persona entra con Google (correo ya confirmado)', async () => { await sembrar(db => setDoc(doc(db, 'invitaciones', 'goo@correo-inventado.test'), inv({ rol: 'compras', permisos: {} })));
   const db = env.authenticatedContext('ug', { email: 'goo@correo-inventado.test', email_verified: true, firebase: { sign_in_provider: 'google.com' } }).firestore(), b = writeBatch(db);
   b.set(doc(db, 'usuarios', 'ug'), perfilDe('goo@correo-inventado.test', { rol: 'compras', permisos: {} })); b.delete(doc(db, 'invitaciones', 'goo@correo-inventado.test')); await assertSucceeds(b.commit()); });
+
+{
+  const jefeT = await cuenta('jefet', 'jefe'), gerT = await cuenta('gert', 'gerente');
+  const baja = await cuenta('bajat', 'asistente'), otro = await cuenta('otrot', 'compras');
+  const correoT = uid => uid + '@correo-inventado.test';
+  const retirar = (db, quien, uid = 'bajat', rol = 'asistente', numero = 1, omitir = '', cambios = {}) => lote(db, b => {
+    const correo = correoT(uid), alias = 'Persona retirada #' + numero;
+    const firma = { quien, quienCorreo: correoT(quien), en: serverTimestamp() };
+    const poner = (col, id, d) => { if (omitir !== col) b.set(doc(db, col, id), { ...d, ...cambios[col] }); };
+    if (omitir !== 'usuarios') b.update(doc(db, 'usuarios', uid), { activo: false, retirado: true, nombre: alias });
+    poner('contadorRetiros', 'actual', { numero, uid });
+    poner('aliasRetiros', uid, { alias, correo });
+    poner('correosRetirados', correo, { uid });
+    poner('retiros', uid, { nombre: 'Persona ' + uid, correo, rol, caso: 'R-123', motivo: 'Fin de contrato', ...firma });
+    poner('auditoriaPermisos', 'retiro-' + uid, { accion: 'retiro', aQuien: uid, ...firma });
+    if (omitir !== 'invitaciones') b.delete(doc(db, 'invitaciones', correo));
+  });
+  await prueba('T9 solo Administrador propio, nunca a sí mismo ni a Dirección', async () => {
+    await assertFails(retirar(jefeT, 'jefet'));
+    await assertFails(retirar(otro, 'otrot'));
+    await assertFails(retirar(prueba_('admin'), 'uid-admin'));
+    for (const [id, rol] of [['admI','admin'], ['jefet','jefe'], ['gert','gerente']]) await assertFails(retirar(adminI, 'admI', id, rol));
+  });
+  const correo = correoT('bajat');
+  await prueba('T9 lote íntegro y consecutivo obligatorio', async () => {
+    await assertSucceeds(setDoc(doc(adminI, 'invitaciones', correo), inv()));
+    for (const col of ['usuarios','contadorRetiros','aliasRetiros','correosRetirados','retiros','auditoriaPermisos','invitaciones']) {
+      await assertFails(retirar(adminI, 'admI', 'bajat', 'asistente', 1, col));
+    }
+    await assertFails(retirar(adminI, 'admI', 'bajat', 'asistente', 2));
+    for (const cambios of [
+      { retiros: { motivo: '  ' } }, { retiros: { caso: '' } }, { retiros: { quien: 'otra' } },
+      { retiros: { nombre: 'Otra identidad' } }, { aliasRetiros: { alias: 'Otro alias' } },
+      { aliasRetiros: { motivo: 'Privado' } }, { auditoriaPermisos: { accion: 'cambio-manual' } }
+    ]) await assertFails(retirar(adminI, 'admI', 'bajat', 'asistente', 1, '', cambios));
+    await assertSucceeds(retirar(adminI, 'admI'));
+  });
+  await prueba('T9 identidad restringida y alias para activos', async () => {
+    for (const db of [adminI, jefeT]) await assertSucceeds(getDocs(collection(db, 'retiros')));
+    for (const db of [gerT, otro, prueba_('jefe'), baja]) await assertFails(getDoc(doc(db, 'retiros', 'bajat')));
+    await assertSucceeds(getDocs(collection(otro, 'aliasRetiros')));
+  });
+  await prueba('T9 sin lecturas, reactivación ni reutilización del correo', async () => {
+    for (const [col,id] of [['usuarios','bajat'],['invitaciones',correo],['articulos','x'],['aliasRetiros','bajat'],['ajustesApp','seguridad']]) await assertFails(getDoc(doc(baja, col, id)));
+    await assertFails(updateDoc(doc(adminI, 'contadorRetiros', 'actual'), { numero: 2 }));
+    await assertFails(updateDoc(doc(adminI, 'retiros', 'bajat'), { motivo: 'Otro motivo' }));
+    await assertFails(deleteDoc(doc(adminI, 'aliasRetiros', 'bajat')));
+    await assertFails(updateDoc(doc(adminI, 'usuarios', 'bajat'), { activo: true }));
+    await assertFails(updateDoc(doc(adminI, 'usuarios', 'bajat'), { retirado: deleteField() }));
+    await assertFails(setDoc(doc(adminI, 'invitaciones', correo), inv()));
+    await sembrar(db => setDoc(doc(db, 'invitaciones', correo), inv()));
+    await assertFails(entrarCon('otroUid', correo, perfilDe(correo)));
+    await assertSucceeds(retirar(adminI, 'admI', 'otrot', 'compras', 2));
+  });
+}
 
 console.log('Personas de prueba y consistencia');
 await limpiar();

@@ -764,6 +764,7 @@
   }
   /** El detalle de un pedido: sus datos y su recorrido, armado con lo que el pedido mismo guarda (quien solo pide no ve los movimientos) y con las compras que nacieron de él, si puede verlas. */
   function verSolicitud(s) {
+    s = A().detallePersona(s);
     const App = A(), e = EST_SOL[s.estado] || ['Sin estado', 'none', 'pend'], pedida = bodegaSol(s), surte = bodegaSurteDe(s);
     const otra = !!surte && surte !== pedida, compras = D().compras.filter(c => c.solicitudId === s.id);
     const pasos = [{ fecha: s.fecha, titulo: `Pidió ${cantidadSolicitud(s)} de ${s.articulo}`, quien: s.pide, detalle: [pedida ? `para la bodega de ${pedida}` : '', s.paraQue, s.proyecto].filter(Boolean).join(' · ') }];
@@ -1696,7 +1697,7 @@
     };
     abrirAccion({ titulo: rotulo(p), sub: [p.sede, p.cliente].filter(Boolean).join(' · '),
       campos: `<div class="proy-ficha"><div class="proy-linea">${estadoProyecto(p)}<span>${esH(fechaCorta(p.inicio))} al ${esH(fechaCorta(p.fin))}</span></div>
-        <div>${esH(p.coordinadorNombre || 'Sin coordinador')}<span class="meta">${esH(p.coordinadorCorreo)}</span></div>
+        <div>${esH(p.coordinadorNombre || 'Sin coordinador')}<span class="meta">${esH(window.Retiros?.email(p.coordinadorCorreo) || p.coordinadorCorreo)}</span></div>
         <div class="section-label">Gasto vs presupuesto</div>${presupuestoProyecto(p, b)}
         <dl class="datos"><dt>Pagado</dt><dd>${cop(b.pagado)}</dd><dt>Autorizado sin pagar</dt><dd>${cop(b.autorizado)}</dd><dt>Salidas de bodega</dt><dd>${cop(b.entregado)}</dd></dl>
         ${puedeEditarProyecto() ? `<div class="row">${boton('editarproy', 'Editar', '', ` data-id="${p.codigo}"`, 'primary')}
@@ -1732,7 +1733,7 @@
     proyectos().forEach(x => agregar({ correo: x.coordinadorCorreo, nombre: x.coordinadorNombre }));
     (persona().prueba ? window.DEMO.PERSONAS : D().usuarios).filter(x =>
       (x.permisos?.inventario || window.DEMO.rolDe(x.rol)?.permisos.inventario) === 'proyecto').forEach(agregar);
-    const opciones = Array.from(perfiles, ([k, t]) => ({ k, t: t + ' · ' + k })).sort((a, b) => a.t.localeCompare(b.t, 'es'));
+    const opciones = Array.from(perfiles, ([k, t]) => ({ k, t: window.Retiros?.email(k) || (t + ' · ' + k) })).sort((a, b) => a.t.localeCompare(b.t, 'es'));
     const fecha = (id, label, f) => `<div class="field"><label for="${id}">${label}</label><input type="date" id="${id}" value="${esH(f)}"></div>`;
     abrirAccion({ titulo: p ? 'Editar proyecto' : 'Nuevo proyecto', sub: p ? rotulo(p) : 'El código queda fijo cuando guardas.',
       campos: (p ? '' : campoTxt('prCodigo', 'Código', '', 'Ej. RIO-01', 12)) +
@@ -3193,6 +3194,7 @@
   }
 
   function verCompra(c) {
+    c = A().detallePersona(c);
     if (porConfirmar(c)) return revisarCotizacion(c);
     const App = A(), e = estadoCompra(c) || ['Sin estado', 'none'], sobre = sobrecosto(c);
     const botones = [];
@@ -5255,6 +5257,8 @@
         avisarEnlace('No tienes permiso para ver esto', 'Este registro pertenece a otra persona o proyecto.');
         return;
       }
+      if (!window.Retiros) return;
+      doc = window.Retiros.visible(doc, col);
       if (req.tipo === 'pedidos') verSolicitud(doc); else verCompra(doc);
     }, e => {
       if (!persona() || req.sesion !== A().S.sesion) return;

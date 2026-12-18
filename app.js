@@ -458,6 +458,7 @@
   async function alCambiarSesion(p) {
     const mia = ++S.sesion;
     dejarDeEscuchar();
+    window.Retiros = null;
     cerrarHoja('shPersona');
     // Otra persona, cierre de sesión, acceso pausado o cambio de permisos: se cierran las hojas y se borran los datos restringidos en memoria.
     const quien = p ? String(p.correo || '').toLowerCase() : '';
@@ -563,7 +564,36 @@
     necesidades: n => Object.assign({}, n, { items: objetos(n.items) })
   };
   const errorVisible = () => S.errorFijo || Object.values(S.erroresLectura || {})[0] || '';
+  const detallePersona = d => S.persona?.real && ['admin', 'jefe'].includes(S.persona.rol) && window.Retiros
+    ? window.Retiros.original(d) : d;
   function escucharTodo() {
+    const fuentes = new Map(), originales = new WeakMap();
+    let mapa, firmaAlias = null;
+    const publicar = (col, filas) => {
+      fuentes.set(col, filas);
+      if (!mapa) return;
+      S.datos[col] = ['usuarios', 'invitaciones', 'ajustesApp', 'codigos', 'plantillasRol', 'buzon'].includes(col)
+        ? filas : filas.map(d => mapa.visible(d, col));
+      S.llegaron.add(col);
+    };
+    S.oyentes.push(nube.escuchar('aliasRetiros', filas => {
+      const firmaNueva = JSON.stringify(filas);
+      if (firmaAlias === firmaNueva) return;
+      firmaAlias = firmaNueva;
+      const cambio = !!mapa;
+      mapa = window.mapaRetiros(filas, originales);
+      window.Retiros = mapa;
+      if (cambio && !['admin', 'jefe'].includes(S.persona?.rol)) cerrarTodasLasHojas();
+      fuentes.forEach((xs, col) => publicar(col, xs));
+      pintarTodo();
+    }, () => {
+      mapa = window.Retiros = null;
+      S.erroresLectura.aliasRetiros = 'No se pudieron verificar los retiros. Recarga la aplicación.';
+      fuentes.forEach((_, col) => { S.datos[col] = []; });
+      cerrarTodasLasHojas();
+      pintarTodo();
+      error(errorVisible());
+    }));
     // Las personas, los códigos, las invitaciones y las plantillas de rol solo los lee el Administrador con cuenta propia (en la demo, el de prueba usa modo muestra en memoria).
     const p = S.persona, panel = p.real && p.rol === 'admin' ? ['usuarios', 'codigos', 'invitaciones', 'plantillasRol'] : [];
     // La bandeja de correos (Gmail de prueba) la leen la Jefe, el Administrador y la Administrativa encargada.
@@ -605,6 +635,7 @@
       detener();
       firma = clave;
       registros.forEach(col => {
+        fuentes.delete(col);
         S.datos[col] = [];
         S.llegaron.delete(col);
         const filtros = codigos.map(id => ['proyectoId', id]);
@@ -617,8 +648,7 @@
           if (partes.size !== filtros.length) return;
           const filas = new Map();
           partes.forEach(xs => xs.forEach(x => filas.set(x.id, x)));
-          S.datos[col] = [...filas.values()];
-          S.llegaron.add(col);
+          publicar(col, [...filas.values()]);
           pintarLuego(col);
         };
         filtros.forEach((f, i) => cancelar.push(nube.escuchar(col, xs => {
@@ -658,7 +688,7 @@
         const todos = new Map(); Object.values(partes[col]).forEach(l => l.forEach(x => todos.set(x.id, x)));
         if (col === 'existenciasProyecto') S.datos.articulos = [...todos.values()];
         if (deProyecto && col === 'proyectos') seguirProyectos([...todos.values()]);
-        S.datos[col] = Array.from(todos.values()).map(LIMPIAR[col] || (x => x)); S.llegaron.add(col);
+        publicar(col, Array.from(todos.values()).map(LIMPIAR[col] || (x => x)));
         // «Faltan los datos de prueba» se quita cuando llegan artículos. Un error de permiso al cargar o al leer
         // (por ejemplo, reglas sin pegar) se queda a la vista hasta recargar.
         if (S.errorFijo && S.errorFijoSeVa && (col === 'articulos' || col === 'disponibilidad') && todos.size) S.errorFijo = '';
@@ -910,7 +940,7 @@
     const invs = Array.isArray(S.datos.invitaciones) ? S.datos.invitaciones : [];
     return {
       activas: us.filter(u => u && u.activo === true).length,
-      pausadas: us.filter(u => u && u.activo !== true).length,
+      pausadas: us.filter(u => u && !u.retirado && u.activo !== true).length,
       sinCambiar: us.filter(u => u && u.activo === true && u.debeCambiarClave === true).length,
       invSinUsar: invs.length
     };
@@ -1279,7 +1309,7 @@
   function abrirGente() {
     if (!gestionaCuentas(S.persona)) return;
     cerrarHoja('shPersona');
-    UI.cargarScript('gente.js?v=22').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
+    UI.cargarScript('gente.js?v=23').then(() => window.Gente.abrir(), () => toast('No se pudo abrir el panel. Revisa la conexión y vuelve a intentar.'));
   }
 
   /* ---------- eventos ---------- */
@@ -1554,7 +1584,7 @@
 
   /* ---------- ayudas para inventario.js ---------- */
   window.App = Object.freeze({
-    S, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, puedeVer, gestionaCuentas, aplicarMarcaDemo, tablero, cargando, iniciales, montoGerente,
+    S, detallePersona, $, esH, pill, cop, hace, fechaCorta, fechaHora, hoyISO, toast, permiso, tieneExtra, puedeVer, gestionaCuentas, aplicarMarcaDemo, tablero, cargando, iniciales, montoGerente,
     abrirHoja, cerrarHoja, vigilar, confirmar, pintarTodo, irA, abrirAyuda, abrirPersona, abrirGente, salir: salirConLimpieza, pendientes,
     diasHasta, lineaTiempo, informeGeneral: construirInformeGeneral, abrirInformeGeneral
   });

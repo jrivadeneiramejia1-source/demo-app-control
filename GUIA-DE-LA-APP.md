@@ -3,7 +3,22 @@
 
 Esta guía explica **cómo entra cada persona, quién invita a quién, qué hace cada rol en cada pestaña y qué tiene permitido o prohibido**. Está escrita en palabras simples. Si algo no se entiende, dímelo y lo explico mejor.
 
-**Una nota antes de empezar.** Todo lo que cuenta esta guía ya está en la app publicada, incluidos los Excel con formato bonito y la cámara con sello de fecha, hora y lugar. Lo único que falta publicar a mano son las reglas de Firebase y los Workers cuando cambian (ver el capítulo 15 y la lista de «uso real»).
+Esta guía describe la copia del proyecto. Para activar el retiro deben actualizarse la app, las reglas de Firestore y los flujos de n8n juntos.
+
+## Qué hace la versión mínima y qué no
+
+En **Personas y permisos**, el Administrador con cuenta propia elige **Retirar**, indica el número de caso y un motivo breve y escribe **RETIRAR**. Evita datos sensibles en el motivo. Para una ausencia temporal usa **Pausar**. El retiro es definitivo en la app. Para regresar se necesita una cuenta nueva con otro correo. Las cuentas de Dirección y de Administración se gestionan en consola.
+
+La app bloquea el perfil, lo excluye de las plantillas, cancela la invitación pendiente y asigna un consecutivo como **Persona retirada #3**. Todo se guarda junto con la auditoría. Si dos administradores usan el mismo número al tiempo, uno debe revisar el perfil y reintentar. El historial de la persona permite al Administrador recuperar el caso y estos pasos.
+
+1. En Firebase abre **Authentication → Users**, busca el correo y comprueba el UID (identificador de la cuenta).
+2. Elige **⋮ → Disable account**, confirma y verifica la baja. La app no deshabilita Authentication ni cierra sesiones por sí sola. Las reglas ya impiden leer los datos en el servidor. Comprueba la salida en los dispositivos disponibles.
+3. Si hay avisos al celular, retira en Cloudflare las suscripciones de **AVISOS** que empiezan por `u:<uid>:` en todos los dispositivos.
+
+Solo el Administrador y la Jefe con cuenta propia pueden leer `retiros/<uid>`, con identidad, rol, fecha, responsable, caso y motivo. En el detalle de compras y pedidos pueden consultar el nombre original. Las cuentas activas y el robot pueden leer `aliasRetiros/<uid>` con el alias y el correo en minúscula. El correo queda disponible técnicamente aunque se oculte en pantalla. El índice privado `correosRetirados` impide reutilizarlo.
+
+**Alcance para jurídica.** La app y los flujos nuevos de n8n sustituyen los datos vinculados por UID o correo. Un nombre suelto, texto libre, firma, foto o sello puede seguir identificando a alguien. No se compara por nombre porque hay homónimos. Los documentos históricos se conservan íntegros. Quien tenga permiso para leerlos podría ver los datos originales por fuera de la pantalla. No se modifican copias antiguas de Drive, exportaciones previas, datos ya descargados ni correos enviados. El retiro no equivale a una eliminación de datos. Jurídica debe definir plazos y tratamiento de las excepciones.
+
 
 ---
 

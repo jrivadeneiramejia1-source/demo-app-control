@@ -401,6 +401,12 @@ async function ejecutarNodoCode(flujo, nombreNodo, { httpRequest, nodos = {}, in
     ],
     articulos: [{ id: 'ar1', nombre: 'Chalecos', bodega: 'Riohacha', cantidad: 1, minimo: 3 }]
   };
+  const bajaT9 = { id: 't9', retirado: true, activo: false, correo: 'baja@example.test', nombre: 'Persona retirada #9' };
+  const conBaja = L.armarPerfiles([...Object.values(USUARIOS_BASE), bajaT9], { personasPrueba: false });
+  const recordatorio = JSON.stringify(L.construirCorreosRecordatorios(CFG_BASE, conBaja, {
+    solicitudes: [{ ...datosRec.solicitudes[0], pide: 'Nombre reservado', pideCorreo: bajaT9.correo }]
+  }, '2026-12-15T12:00:00Z'));
+  log('T9 el recordatorio solo muestra el alias', recordatorio.includes(bajaT9.nombre) && !recordatorio.includes('Nombre reservado') && !recordatorio.includes(bajaT9.correo));
   const dom = L.construirCorreosRecordatorios(CFG_BASE, perfiles, datosRec, '2026-12-13T12:00:00Z');
   log('construirCorreosRecordatorios omite el domingo', dom.omitido === 'domingo' && dom.correos.length === 0);
 
@@ -693,9 +699,19 @@ for (const esp of ESPERADOS) {
   validarMarca(leerFlujo(salidaReal, esp, marcaReal), esp, marcaReal, false);
 }
 
+const aliasT9 = { id: 'u9', correo: 'baja@example.test', alias: 'Persona retirada #9' };
+const salidaT9 = JSON.stringify(L.construirTablasSheets({
+  aliasRetiros: [aliasT9],
+  compras: [{ id: 'c', pideUid: 'u9', pide: 'Nombre privado', autorizaCorreo: 'BAJA@example.test', autoriza: 'Nombre privado' }],
+  solicitudes: [{ id: 's', pide: 'Texto manual' }],
+  vehiculos: [{ id: 'v', conductor: 'Nombre privado', conductorCorreo: aliasT9.correo }]
+}));
+log('T9 Sheets usa UID y correo, conserva texto manual', salidaT9.includes(aliasT9.alias) && !salidaT9.includes('Nombre privado') && salidaT9.includes('Texto manual'));
+
 const copiaConfig = fs.mkdtempSync(path.join(dirRevision, 'prueba-correo-n8n-'));
 const n8nCopia = path.join(copiaConfig, 'automatizaciones', 'n8n');
 fs.mkdirSync(n8nCopia, { recursive: true });
+fs.copyFileSync(path.join(RAIZ, 'retiros.js'), path.join(copiaConfig, 'retiros.js'));
 for (const archivo of ['armar.mjs', 'marca.mjs', 'logica.js']) {
   fs.copyFileSync(path.join(DIR_N8N, archivo), path.join(n8nCopia, archivo));
 }

@@ -84,6 +84,57 @@ async function correrAxe(page, etiqueta) {
 }
 
 try {
+  {
+    const { ctx, page, errores } = await telefono();
+    await page.goto(URL);
+    await page.waitForSelector('#vEntrada:not([hidden])');
+    await page.evaluate(() => {
+      const usuarios = {}, auth = {};
+      for (const rol of ['admin', 'jefe', 'compras', 'asistente', 'coordproyecto', 'coordcompras', 'logistica']) {
+        const correo = rol + '@cuentas.test';
+        usuarios[rol] = { nombre: 'Ejemplo ' + rol, correo, rol, activo: true, codigo: 'invitacion' };
+        auth[correo] = { uid: rol, correo, verificado: true };
+      }
+      const pide = usuarios.logistica.nombre;
+      const compra = { proyectoId: 'PR-9', que: 'Botas T9', pide, pideUid: 'logistica', pideCorreo: usuarios.logistica.correo, pideRol: 'logistica',
+        cantidad: 1, unidad: 'par', categoria: 'EPP', estado: 'pedido', fechaPedido: '2026-11-20', valorAprox: 50000,
+        historial: [{ fecha: '2026-11-20', texto: 'Pidió la compra', por: pide }] };
+      localStorage.setItem('__fb_usuarios', JSON.stringify(auth));
+      const proyectos = { 'PR-9': { codigo: 'PR-9', nombre: 'Proyecto T9', estado: 'activo', coordinadorCorreo: usuarios.coordproyecto.correo } };
+      localStorage.setItem('__fb_datos', JSON.stringify({ usuarios, proyectos, compras: { t9: compra } }));
+    });
+    const entrarT9 = async rol => {
+      await page.evaluate(r => localStorage.setItem('__fb_actual', r), rol);
+      await page.reload();
+      await page.waitForFunction(r => window.App?.S.persona?.rol === r && window.App.S.datos.compras.length, rol);
+    };
+    await entrarT9('admin');
+    await page.click('#btnInicioGente');
+    await page.click('[data-g="retirar"][data-id="logistica"]');
+    await page.fill('#retCaso', 'T-9');
+    await page.fill('#retMotivo', 'Fin de contrato');
+    await page.fill('#retConfirmar', 'RETIRAR');
+    await page.click('#genteAccOk');
+    await page.waitForFunction(() => document.querySelector('#genteAccCampos').textContent.includes('Disable account'));
+    log('T9 conserva historial y guarda el retiro completo', await page.evaluate(() => {
+      const base = JSON.parse(localStorage.getItem('__fb_datos'));
+      return base.usuarios.logistica.retirado && !base.usuarios.logistica.activo && base.retiros.logistica.caso === 'T-9'
+        && base.auditoriaPermisos['retiro-logistica'].accion === 'retiro' && base.compras.t9.historial[0].por === 'Ejemplo logistica';
+    }));
+    for (const rol of ['compras', 'asistente', 'coordproyecto', 'coordcompras', 'jefe', 'admin']) {
+      await entrarT9(rol);
+      await page.evaluate(() => window.App.irA('inventario', 'compras'));
+      const tarjeta = page.locator('[data-accion="vercompra"][data-id="t9"].card').first();
+      const texto = await tarjeta.innerText({ timeout: 6000 });
+      log('T9 tarjeta con alias para ' + rol, texto.includes('Persona retirada #1') && !texto.includes('Ejemplo logistica'));
+      await tarjeta.click();
+      const detalle = await page.locator('#shAccion').innerText();
+      log('T9 detalle según rol ' + rol, ['admin', 'jefe'].includes(rol) ? detalle.includes('Ejemplo logistica')
+        : detalle.includes('Persona retirada #1') && !detalle.includes('Ejemplo logistica'));
+    }
+    log('T9 sin errores', !errores.length, errores.join(' | '));
+    await ctx.close();
+  }
   console.log('1. Marca DEMO visible, Jefe (ve y aprueba sin operar), Administrador (cuentas y solo ver) y Gerente (resumen simple)');
   {
     const p = await telefono({ ancho: 412 });

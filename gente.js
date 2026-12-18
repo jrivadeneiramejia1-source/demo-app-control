@@ -176,7 +176,7 @@
       const rolTxt = rol => { const r = D.rolDe(rol); return r ? r.rolTxt : rol; };
       const porNombre = (x, y) => String(x.nombre).localeCompare(String(y.nombre));
       const filas = [];
-      datos().usuarios.slice().sort(porNombre).forEach(u => filas.push({ estilo: 'gris', celdas: [u.nombre, u.correo, rolTxt(u.rol),
+      datos().usuarios.filter(u => !u.retirado).sort(porNombre).forEach(u => filas.push({ estilo: 'gris', celdas: [u.nombre, u.correo, rolTxt(u.rol),
         nivelTxt(u.permisos, 'equipos'), nivelTxt(u.permisos, 'inventario'), nivelTxt(u.permisos, 'vehiculos'), nivelTxt(u.permisos, 'reuniones'), extrasTxt(u.rol, u.extras), u.activo === true ? 'Ya registrada' : 'Ya registrada (pausada)'] }));
       datos().invitaciones.slice().sort(porNombre).forEach(i => filas.push({ estilo: 'gris', celdas: [i.nombre, i.id, rolTxt(i.rol),
         nivelTxt(i.permisos, 'equipos'), nivelTxt(i.permisos, 'inventario'), nivelTxt(i.permisos, 'vehiculos'), nivelTxt(i.permisos, 'reuniones'), extrasTxt(i.rol, i.extras), 'Invitada'] }));
@@ -311,6 +311,7 @@
     const gente = datos().usuarios.slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
     let h = `<div class="section-label">Personas registradas (${gente.length})</div>`;
     h += gente.length ? `<div class="list">${gente.map(u => {
+      if (u.retirado) return `<div class="card persona-reg pausada"><b>${esH(u.nombre)}</b><span class="meta">Retiro definitivo</span><button class="btn small" data-g="histpersona" data-id="${esH(u.id)}">Historial</button></div>`;
       const r = D.rolDe(u.rol), maneja = !esDireccion(u.rol) && u.id !== window.nube.uid();
       const opciones = D.ROLES.filter(x => !esDireccion(x.rol)).map(x => `<option value="${esH(x.rol)}"${x.rol === u.rol ? ' selected' : ''}>${esH(x.rolTxt)}</option>`).join('');
       const opSedes = D.SEDES.map(s => `<option value="${esH(s)}"${D.sedeDe(u) === s ? ' selected' : ''}>${esH(s)}</option>`).join('');
@@ -323,7 +324,8 @@
         ${u.debeCambiarClave === true ? `<span class="meta">${A().pill('Falta cambiar la clave temporal', 's-pend', 'aviso')}</span>` : ''}
         <span class="meta resumen-persona"><b>${esH(lineaResumen(u))}</b></span>
         ${maneja ? `<div class="row"><button class="btn small" type="button" data-g="clave" data-id="${esH(u.id)}">${window.ico('correo')}Mandar correo para nueva clave</button>
-          <button class="btn small ${u.activo === true ? 'ghost' : 'primary'}" type="button" data-g="${u.activo === true ? 'pausar' : 'devolver'}" data-id="${esH(u.id)}">${u.activo === true ? 'Pausar' : 'Reactivar'}</button></div>
+          <button class="btn small ${u.activo === true ? 'ghost' : 'primary'}" type="button" data-g="${u.activo === true ? 'pausar' : 'devolver'}" data-id="${esH(u.id)}">${u.activo === true ? 'Pausar' : 'Reactivar'}</button>
+          ${muestra() ? '' : `<button class="btn small ghost" type="button" data-g="retirar" data-id="${esH(u.id)}">Retirar</button>`}</div>
           <fieldset class="extras"><legend class="meta">Cambiar rol y permisos</legend><div class="row"><label class="sr" for="gr-${esH(u.id)}">Rol de ${esH(u.nombre)}</label><select id="gr-${esH(u.id)}" data-g="rol" data-id="${esH(u.id)}">${opciones}</select>
           <label class="sr" for="gs-${esH(u.id)}">Sede de ${esH(u.nombre)}</label><select id="gs-${esH(u.id)}" data-g="sede" data-id="${esH(u.id)}">${opSedes}</select></div></fieldset>`
           : `<span class="meta">${u.id === window.nube.uid() ? 'Eres tú.' : 'Administrador, Gerente o Jefe: solo se cambia desde la consola de Firebase.'}</span>`}
@@ -354,7 +356,7 @@
   /* ---------- plantillas de rol y auditoría ---------- */
   const TANDA = 200;   // personas por lote (cada una escribe su perfil y su línea de auditoría: 400 de las 500 escrituras que admite un lote)
   const plantillas = () => (datos().plantillasRol || []).slice().sort((a, b) => String(a.nombre).localeCompare(String(b.nombre)));
-  const usanPlantilla = id => datos().usuarios.filter(u => u.plantillaId === id);
+  const usanPlantilla = id => datos().usuarios.filter(u => !u.retirado && u.plantillaId === id);
   const instantanea = u => ({ rol: u.rol, sede: window.DEMO.sedeDe(u), permisos: window.DEMO.permisosValidos(u.permisos), extras: window.DEMO.extrasDe(u.rol, u.extras), funciones: window.DEMO.funcionesValidas(u.funciones), activo: u.activo === true });
   /** Línea de auditoría: quién (la Jefe) le cambió qué a quién. Se escribe en el mismo lote que el cambio. Solo se crea: nadie la edita ni la borra. */
   const auditar = (u, despues, plantillaId, accion) => ['set', 'auditoriaPermisos', window.nube.idNuevo('au'), { quien: window.nube.uid(), quienCorreo: String(yo().correo || '').slice(0, 120),
@@ -535,15 +537,50 @@
     }
     pintar();
   }
+  async function retirar(form) {
+    const u = usuario(form.id), n = window.nube;
+    if (muestra() || !manejable(u)) return;
+    const caso = $('retCaso').value.trim(), motivo = $('retMotivo').value.trim();
+    if (!/^[A-Za-z0-9_-]{1,40}$/.test(caso) || !/\d/.test(caso)) return errAcc('Incluye un número de caso. Usa solo letras, cifras, guion o guion bajo.');
+    if (!motivo || $('retConfirmar').value.trim() !== 'RETIRAR') return errAcc('Indica el motivo y escribe RETIRAR.');
+    $('genteAccOk').disabled = true;
+    try {
+      const contador = await n.leerDoc('contadorRetiros', 'actual');
+      if (acc !== form) return;
+      const numero = (contador?.numero || 0) + 1, alias = 'Persona retirada #' + numero;
+      const uid = u.id, correo = u.correo.toLowerCase();
+      const firma = { quien: n.uid(), quienCorreo: n.correo(), en: n.ahoraServidor() };
+      await n.lote([
+        ['update', 'usuarios', uid, { activo: false, retirado: true, nombre: alias }],
+        ['set', 'contadorRetiros', 'actual', { numero, uid }],
+        ['set', 'aliasRetiros', uid, { alias, correo }],
+        ['set', 'correosRetirados', correo, { uid }],
+        ['set', 'retiros', uid, { nombre: u.nombre, correo: u.correo, rol: u.rol, caso, motivo, ...firma }],
+        ['set', 'auditoriaPermisos', 'retiro-' + uid, { accion: 'retiro', aQuien: uid, ...firma }],
+        ['borrar', 'invitaciones', correo]
+      ]);
+      if (acc === form) abrirAcc({ tipo: 'finRetiro', titulo: alias, cerrar: 'Cerrar',
+        sub: 'Acceso bloqueado en la app. Termina el retiro en las consolas.', campos: pasosRetiro(u) });
+    } catch (e) {
+      if (acc === form) { errAcc(n.explicar(e) + ' Revisa el perfil y vuelve a intentar.'); $('genteAccOk').disabled = false; }
+    }
+  }
+  const pasosRetiro = u => `<ol><li>En Firebase, Authentication → Users. Busca ${esH(u.correo)} y verifica el UID ${esH(u.id)}.</li>
+    <li>Elige ⋮ → Disable account y confirma. Comprueba que la cuenta figure deshabilitada. La app no cierra sesiones de Authentication.</li>
+    <li>Si hay avisos push, quita en Cloudflare todas las suscripciones de AVISOS con prefijo u:${esH(u.id)}:</li></ol>`;
+
   async function abrirHistorial(aQuien) {
     if (muestra()) return A().toast('Modo muestra: el historial solo existe en la app real.');
     abrirAcc({ tipo: 'historial', titulo: aQuien ? `Historial de ${(datos().usuarios.find(x => x.id === aQuien) || { nombre: 'esta persona' }).nombre}` : 'Historial de cambios de permisos', sub: 'Quién le cambió qué a quién (los 40 más recientes). Esta lista solo se agrega: nadie la edita ni la borra.', campos: UI.esqueleto(3), cerrar: 'Cerrar' });
     try {
-      const lista = (await window.nube.leer('auditoriaPermisos')).filter(a => !aQuien || a.aQuien === aQuien).sort((a, b) => String(b.en).localeCompare(String(a.en))).slice(0, 40), D = window.DEMO;
+      const fecha = a => a.en?.toDate ? a.en.toDate().toISOString() : String(a.en || '');
+      const lista = (await window.nube.leer('auditoriaPermisos')).filter(a => !aQuien || a.aQuien === aQuien).sort((a, b) => fecha(b).localeCompare(fecha(a))).slice(0, 40), D = window.DEMO;
+      const retiro = aQuien && usuario(aQuien)?.retirado ? await window.nube.leerDoc('retiros', aQuien) : null;
       if (!acc || acc.tipo !== 'historial') return;   // la Jefe ya cerró la hoja
       const nombre = id => { const u = datos().usuarios.find(x => x.id === id); return u ? u.nombre : 'una persona'; };
       const rolTxt = r => { const x = D.rolDe(r); return x ? x.rolTxt : String(r || ''); };
       $('genteAccCampos').innerHTML = lista.length ? `<div class="list">${lista.map(a => {
+        if (a.accion === 'retiro') return `<div class="card"><b>${esH(nombre(a.aQuien))}</b> · Retiro por ${esH(a.quienCorreo)} · ${esH(A().fechaHora(fecha(a)))}</div>`;
         const d = a.despues || {}, an = a.antes || {};
         const que = a.accion === 'aplicar-plantilla' ? `aplicó la plantilla «${esH((plantillas().find(x => x.id === a.plantillaId) || { nombre: 'borrada' }).nombre)}»` : 'cambió a mano';
         const fnTxt = f => { const m = D.funcionesValidas(f); return D.FUNCIONES.filter(x => x.id in m).map(x => `${x.txt.toLowerCase()}: ${m[x.id] ? 'sí' : 'no'}`).join(', ') || 'como su rol'; };
@@ -551,6 +588,7 @@
         return `<div class="card persona-reg"><span class="card-head"><span class="card-title">${esH(nombre(a.aQuien))}</span></span>
           <span class="meta">${esH(a.quienCorreo || 'el Administrador')} ${que} · ${esH(A().hace(a.en))}</span><span class="meta">${cambio}</span></div>`; }).join('')}</div>`
         : `<p class="meta">${aQuien ? 'Todavía no hay cambios anotados de esta persona.' : 'Todavía no hay cambios anotados.'}</p>`;
+      if (retiro) $('genteAccCampos').insertAdjacentHTML('afterbegin', `<div class="card">${esH(retiro.nombre)} · ${esH(retiro.correo)} · Caso ${esH(retiro.caso)} · ${esH(retiro.motivo)}${pasosRetiro(usuario(aQuien))}</div>`);
     } catch (e) { if (acc && acc.tipo === 'historial') $('genteAccCampos').innerHTML = `<p class="meta err-txt">${esH(window.nube.explicar(e))}</p>`; }
   }
 
@@ -591,7 +629,7 @@
     catch (e) { A().toast('No se pudo copiar sola. Selecciona la clave y cópiala a mano.'); }
   }
   const usuario = id => datos().usuarios.find(x => x.id === id);
-  const manejable = u => !!u && !esDireccion(u.rol) && u.id !== window.nube.uid();
+  const manejable = u => !!u && !u.retirado && !esDireccion(u.rol) && u.id !== window.nube.uid();
 
   $('genteCuerpo').addEventListener('click', async e => {
     if (!puedeManejar()) return;
@@ -645,6 +683,11 @@
     }
     const u = usuario(id);
     if (!manejable(u)) return;
+    if (g === 'retirar' && !muestra()) return abrirAcc({ tipo: 'retirar', id, titulo: 'Retirar a ' + u.nombre,
+      sub: u.correo + ' · Es definitivo. Para volver necesitará otra cuenta con otro correo.', primario: 'Retirar',
+      campos: `<label class="field">Número de caso<input id="retCaso" maxlength="40"></label>
+        <label class="field">Motivo breve<input id="retMotivo" maxlength="160"></label>
+        <label class="field">Escribe RETIRAR para confirmar<input id="retConfirmar" autocomplete="off"></label>` });
     if (g === 'clave') {
       const ok = await A().confirmar(`¿Mandar correo para nueva clave a ${u.nombre}?`, `Le llegará un enlace a ${u.correo} para que ponga una clave nueva. Nadie ve su clave.`, 'Mandar correo');
       if (ok) hacer(() => (muestra() ? Promise.resolve() : window.nube.recuperarClave(u.correo)), muestra() ? `Listo: se simuló el correo para nueva clave a ${u.correo}.` : `Listo: le mandamos el correo a ${u.correo} para poner una clave nueva.`);
@@ -754,6 +797,7 @@
     if (acc.tipo === 'plantilla') guardarPlantilla();
     else if (acc.tipo === 'aplicar') aplicarPlantilla();
     else if (acc.tipo === 'crearcuenta') guardarCuentaNueva();
+    else if (acc.tipo === 'retirar') retirar(acc);
   });
   $('genteAccCerrar').addEventListener('click', cerrandoClave);
 
