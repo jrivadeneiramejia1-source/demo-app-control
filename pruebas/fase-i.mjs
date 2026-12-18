@@ -279,6 +279,8 @@ try {
     log('Consultar 1280 px: entra la Jefe y carga los datos', await entrar(c.page, 'jefe') && await datosListos(c.page));
     await irNav(c.page, 'inventario', 'consultar');
     await hasta(c.page, () => !!document.querySelector('#invContenido [data-cons-root="inventario"]'));
+    // El panel de fechas se dibuja un momento después de la raíz (la app espera los alias de retiros antes de pintar los datos).
+    await hasta(c.page, () => !!document.querySelector('#invContenido [data-cons-panel] select[data-cons-per-sel]'));
 
     const fechasUI = await c.page.evaluate(() => {
       const sel = document.querySelector('#invContenido [data-cons-panel] select[data-cons-per-sel]');
