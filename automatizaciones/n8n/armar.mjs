@@ -1,6 +1,7 @@
 // automatizaciones/n8n/armar.mjs — Genera los 5 flujos JSON de n8n incrustando logica.js en los nodos Code.
 // Uso: node automatizaciones/n8n/armar.mjs
-// MARCA_N8N=real|demo fuerza la marca; SALIDA_N8N indica la carpeta para los JSON.
+// MARCA_N8N=real|demo fuerza la marca; CORREO_N8N=gmail|outlook fuerza el proveedor.
+// SALIDA_N8N indica la carpeta para los JSON.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -11,9 +12,15 @@ const RAIZ = path.resolve(DIR, '..', '..');
 
 // El proyecto, la clave pública y la dirección salen de config.js de ESTA copia (demo o real), con o sin comillas en las llaves.
 const CONFIG_TXT = fs.readFileSync(path.join(RAIZ, 'config.js'), 'utf8');
+const leerAjuste = campo => new RegExp(`^\\s*window\\.${campo}[ \\t]*=[ \\t]*(["'])(.*?)\\1[ \\t]*;`, 'm').exec(CONFIG_TXT)?.[2];
+const PROVEEDOR_CORREO = process.env.CORREO_N8N ?? leerAjuste('N8N_CORREO') ?? 'gmail';
+if (!['gmail', 'outlook'].includes(PROVEEDOR_CORREO)) {
+  throw new Error('CORREO_N8N o window.N8N_CORREO debe ser gmail u outlook.');
+}
+const REMITENTE = leerAjuste('N8N_REMITENTE')?.trim() || 'Control';
 const { nombre: MARCA, prefijoArchivo, esReal } = obtenerMarca(CONFIG_TXT);
 const CRED_ROBOT = `${MARCA} · Robot de Firebase`;
-const CRED_GMAIL = `${MARCA} · Gmail`;
+const CRED_CORREO = `${MARCA} · ${PROVEEDOR_CORREO === 'outlook' ? 'Microsoft Outlook' : 'Gmail'}`;
 const CRED_SHEETS = `${MARCA} · Google Sheets`;
 const CRED_DRIVE = `${MARCA} · Google Drive`;
 const PRUEBA_REAL = 'En **Ajustes (pon tus datos aquí)** primero pon tu correo en `destinoPrueba`.';
@@ -100,17 +107,20 @@ function nodoManual(id, name, position) {
   };
 }
 
-function nodoAjustes(position, { conSheetPlaceholder = false, conCarpetaHistorial = false } = {}) {
+function nodoAjustes(position, { conSheetPlaceholder = false, conCarpetaHistorial = false, conTeams = false } = {}) {
   const campos = [
     { id: 'aj-url', name: 'urlApp', value: URL_APP_DEFECTO, type: 'string' },
     { id: 'aj-proy', name: 'proyecto', value: PROYECTO_DEFECTO, type: 'string' },
     { id: 'aj-key', name: 'apiKeyPublica', value: API_KEY_PUBLICA, type: 'string' },
     { id: 'aj-sheet', name: 'sheetId', value: conSheetPlaceholder && !esReal ? 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS' : '', type: 'string' },
     { id: 'aj-dest', name: 'destinoPrueba', value: '', type: 'string' },
-    { id: 'aj-rem', name: 'remitente', value: 'Control', type: 'string' }
+    { id: 'aj-rem', name: 'remitente', value: REMITENTE, type: 'string' }
   ];
   if (conCarpetaHistorial) {
     campos.push({ id: 'aj-carp', name: 'carpetaHistorialId', value: '', type: 'string' });
+  }
+  if (conTeams) {
+    campos.push({ id: 'aj-teams', name: 'teamsWebhook', value: '', type: 'string' });
   }
   return {
     id: 'ajustes',
@@ -166,13 +176,23 @@ function nodoCode(id, name, position, cuerpo, notes, { conError = true } = {}) {
   return n;
 }
 
-function nodoGmail(id, name, position) {
-  return {
-    id,
-    name,
+function nodoCorreo(name, position) {
+  const { type, typeVersion, parameters, credentials } = PROVEEDOR_CORREO === 'outlook' ? {
+    type: 'n8n-nodes-base.microsoftOutlook',
+    typeVersion: 2,
+    parameters: {
+      authentication: 'microsoftOutlookOAuth2Api',
+      resource: 'message',
+      operation: 'send',
+      toRecipients: '={{ $json.para }}',
+      subject: '={{ $json.asunto }}',
+      bodyContent: '={{ $json.html }}',
+      additionalFields: { bodyContentType: 'html' }
+    },
+    credentials: { microsoftOutlookOAuth2Api: { name: CRED_CORREO } }
+  } : {
     type: 'n8n-nodes-base.gmail',
     typeVersion: 2.1,
-    position,
     parameters: {
       resource: 'message',
       operation: 'send',
@@ -186,8 +206,17 @@ function nodoGmail(id, name, position) {
       }
     },
     credentials: {
-      gmailOAuth2: { name: CRED_GMAIL }
-    },
+      gmailOAuth2: { name: CRED_CORREO }
+    }
+  };
+  return {
+    id: PROVEEDOR_CORREO === 'outlook' ? 'enviar-outlook' : 'enviar-gmail',
+    name,
+    type,
+    typeVersion,
+    position,
+    parameters,
+    credentials,
     onError: 'continueErrorOutput',
     retryOnFail: true,
     maxTries: 2,
@@ -314,14 +343,14 @@ function construirFlujoCorreos() {
     + (esReal
       ? `1. ${PRUEBA_REAL} Revisa también \`urlApp\`.\n`
       : '1. En **Ajustes (pon tus datos aquí)** revisa `urlApp` y, en la demo, pon tu correo en `destinoPrueba` para desviar todo a tu buzón.\n')
-    + `2. Conecta las credenciales **«${CRED_ROBOT}»** (Custom Auth) y **«${CRED_GMAIL}»** (OAuth2).\n`
+    + `2. Conecta las credenciales **«${CRED_ROBOT}»** (Custom Auth) y **«${CRED_CORREO}»** (OAuth2).\n`
     + '3. Toca **Test workflow** para probar ahora; luego activa el flujo.\n'
     + 'Si el PC estuvo apagado, al primer turno de 2 minutos salen los correos pendientes.'
   );
 
   const trigCron = nodoHorario('trig-correos', 'Cada 2 minutos (Colombia)', [140, 340], '*/2 * * * *');
   const trigMan = nodoManual('trig-manual', 'Probar manualmente', [140, 520]);
-  const ajustes = nodoAjustes([380, 420]);
+  const ajustes = nodoAjustes([380, 420], { conTeams: true });
   const entrar = nodoEntrarRobot([620, 420]);
 
   const preparar = nodoCode(
@@ -338,6 +367,7 @@ const fsClient = crearClienteFirestore(this.helpers.httpRequest.bind(this), cfg.
 const perfiles = await cargarPerfilesFs(fsClient);
 const todos = await fsClient.listarColeccion('correos');
 const operaciones = await leerOperacionesCorreos(fsClient, todos);
+const { lote: candidatos } = seleccionarLoteCorreos(todos);
 const lote = prepararLoteCorreos(cfg, perfiles, todos, ahora, operaciones);
 
 let ultimoErrorInvalidos = '';
@@ -362,17 +392,33 @@ if (!lote.paraEnviar.length) {
   return [];
 }
 
+const avisosTeams = new Map();
+if (String(rawAj.teamsWebhook || '').trim()) {
+  for (const c of candidatos) {
+    if (!['compra-por-autorizar', 'compra-por-gerente'].includes(c.tipo)) continue;
+    const compra = operaciones.get(c.id)?.doc;
+    if (!compra) continue;
+    avisosTeams.set(c.id, {
+      compra: recorta(compra.que || compra.id, 120),
+      valor: cop(compra.valorAprox),
+      solicitante: recorta(compra.pide || perfiles.todos[compra.pideCorreo]?.nombre || 'Sin nombre registrado', 120),
+      enlace: normalizarUrl(cfg.urlApp, c.enlace)
+    });
+  }
+}
 return lote.paraEnviar.map(item => ({
-  json: Object.assign({}, item, {
+  json: {
+    ...item,
     invalidosCount: lote.invalidos.length,
-    ultimoErrorInvalidos
-  })
+    ultimoErrorInvalidos,
+    avisoTeams: avisosTeams.get(item.correoId) || null
+  }
 }));
 `,
     'Why Code: lee usuarios, seguridad y cola por REST. Consulta la operación de cada correo del lote para revisar sus datos antes de armar el HTML.'
   );
 
-  const gmail = nodoGmail('enviar-gmail', 'Enviar correo por Gmail', [1120, 420]);
+  const correo = nodoCorreo('Enviar correo', [1120, 420]);
 
   const marcarOk = nodoCode(
     'marcar-enviado',
@@ -398,6 +444,7 @@ const idxDe = (it, fb) => {
 };
 
 const recibidos = new Map();
+const comprasTeams = new Map();
 let enviados = 0;
 let invalidosCount = 0;
 let ultimoErrorInvalidos = '';
@@ -420,6 +467,7 @@ for (let i = 0; i < entrantes.length; i++) {
   p.datos.destinosEnviados = unicos(lista);
   p.campos.push('destinosEnviados');
   await fsClient.guardarDoc('correos/' + encodeURIComponent(orig.correoId), p.datos, p.campos);
+  if (completo && orig.avisoTeams) comprasTeams.set(orig.correoId, orig.avisoTeams);
   enviados++;
 }
 
@@ -434,9 +482,12 @@ const ultimoErr = mismaCorridaConErr ? (estPrev.ultimoError || ultimoErrorInvali
 const detalle = detalleCorridaCorreos(enviados, conteos.correosPendientes, invalidosCount);
 await registrarEstadoFs(fsClient, 'enviarCorreos', estadoRun, detalle, Object.assign({}, conteos, { ultimoError: ultimoErr }), corridaIso);
 
-return [{ json: { ok: true, enviados, pendientes: conteos.correosPendientes, errores: conteos.correosError } }];
+return [{ json: {
+  ok: true, enviados, pendientes: conteos.correosPendientes, errores: conteos.correosError,
+  comprasTeams: [...comprasTeams.values()]
+} }];
 `,
-    'Why Code: empareja cada respuesta de Gmail con su documento original en correos, aplica updateMask.fieldPaths exigido por firestore.rules y recalcula el resumen en estado/automatizaciones.'
+    'Why Code: empareja cada respuesta del proveedor con su documento original en correos, aplica updateMask.fieldPaths exigido por firestore.rules y recalcula el resumen en estado/automatizaciones.'
   );
 
   const marcarFallo = nodoCode(
@@ -493,20 +544,90 @@ return [{ json: { ok: false, fallos, ultimoError: ultimoMotivo } }];
 
   const regError = nodoRegistrarError('enviarCorreos', [1120, 680]);
 
+  const prepararTeams = {
+    id: 'preparar-teams',
+    name: 'Preparar avisos para Teams',
+    type: 'n8n-nodes-base.code',
+    typeVersion: 2,
+    position: [1640, 240],
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `const compras = $input.first().json.comprasTeams;
+return compras.map(aviso => ({
+  json: {
+    type: 'message',
+    attachments: [{
+      contentType: 'application/vnd.microsoft.card.adaptive',
+      contentUrl: null,
+      content: {
+        $schema: 'http://adaptivecards.io/schemas/adaptive-card.json',
+        type: 'AdaptiveCard',
+        version: '1.2',
+        body: [{
+          type: 'FactSet',
+          facts: [
+            { title: 'Compra', value: aviso.compra },
+            { title: 'Valor', value: aviso.valor },
+            { title: 'Solicitó', value: aviso.solicitante }
+          ]
+        }],
+        actions: [{ type: 'Action.OpenUrl', title: 'Revisar en la app', url: aviso.enlace }]
+      }
+    }]
+  }
+}));`
+    },
+    notes: 'Why Code: genera una tarjeta por compra con el enlace de revisión y omite el envío si la lista está vacía.'
+  };
+  const enviarTeams = {
+    id: 'enviar-teams',
+    name: 'Avisar a Teams',
+    type: 'n8n-nodes-base.httpRequest',
+    typeVersion: 4.2,
+    position: [1900, 240],
+    parameters: {
+      method: 'POST',
+      url: "={{ $('Ajustes (pon tus datos aquí)').first().json.teamsWebhook.trim() }}",
+      authentication: 'none',
+      sendBody: true,
+      contentType: 'json',
+      specifyBody: 'json',
+      jsonBody: '={{ $json }}',
+      options: { timeout: 10000 }
+    },
+    onError: 'continueErrorOutput'
+  };
+  const errorTeams = {
+    id: 'error-teams',
+    name: 'Registrar fallo de Teams',
+    type: 'n8n-nodes-base.code',
+    typeVersion: 2,
+    position: [2160, 320],
+    parameters: {
+      mode: 'runOnceForAllItems',
+      jsCode: `return [{ json: { error: 'No se pudo avisar a Teams', fallos: $input.all().length } }];`
+    },
+    notes: 'Why Code: registra el número de fallos en la ejecución sin copiar la URL del webhook a Firebase.'
+  };
+
   const connections = {};
   conectar(connections, trigCron.name, ajustes.name);
   conectar(connections, trigMan.name, ajustes.name);
   conectar(connections, ajustes.name, entrar.name);
   conectar(connections, entrar.name, preparar.name);
-  conectar(connections, preparar.name, gmail.name, 0, 0);
+  conectar(connections, preparar.name, correo.name, 0, 0);
   conectar(connections, preparar.name, regError.name, 1, 0);
-  conectar(connections, gmail.name, marcarOk.name, 0, 0);
-  conectar(connections, gmail.name, marcarFallo.name, 1, 0);
+  conectar(connections, correo.name, marcarOk.name, 0, 0);
+  conectar(connections, correo.name, marcarFallo.name, 1, 0);
   conectar(connections, marcarOk.name, regError.name, 1, 0);
+  conectar(connections, marcarOk.name, prepararTeams.name);
+  conectar(connections, prepararTeams.name, enviarTeams.name);
+  conectar(connections, enviarTeams.name, errorTeams.name, 1, 0);
 
   return envolverFlujo(
     `${MARCA} · Correos de la app`,
-    [nota, trigCron, trigMan, ajustes, entrar, preparar, gmail, marcarOk, marcarFallo, regError],
+    [nota, trigCron, trigMan, ajustes, entrar, preparar, correo, marcarOk, marcarFallo, regError,
+      prepararTeams, enviarTeams, errorTeams],
     connections
   );
 }
@@ -524,7 +645,7 @@ function construirFlujoRecordatorios() {
     220,
     `## ${MARCA} · Recordatorios diarios (7:00 a. m. lunes a sábado)\n`
     + (esReal ? `1. ${PRUEBA_REAL}\n` : '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n')
-    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_GMAIL}»**.\n`
+    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_CORREO}»**.\n`
     + '3. Si el PC estuvo apagado a las 7:00 a. m., al arrancar n8n (o en el repaso horario) revisa `estado/automatizaciones` y corre una sola vez sin repetirse. En domingo nunca envía.'
   );
 
@@ -579,7 +700,7 @@ return res.correos.map(c => ({ json: c }));
     'Why Code: verifica si ya corrió hoy en estado/automatizaciones (recuperación si el PC estuvo apagado), cruza 4 colecciones de Firestore y agrupa un solo correo sin duplicados por persona.'
   );
 
-  const gmail = nodoGmail('enviar-gmail', 'Enviar recordatorio por Gmail', [1120, 460]);
+  const correo = nodoCorreo('Enviar recordatorio', [1120, 460]);
 
   const regOk = nodoCode(
     'registrar-estado',
@@ -607,15 +728,15 @@ return [{ json: { ok: true, enviados, detalle } }];
   conectar(connections, trigMan.name, ajustes.name);
   conectar(connections, ajustes.name, entrar.name);
   conectar(connections, entrar.name, preparar.name);
-  conectar(connections, preparar.name, gmail.name, 0, 0);
+  conectar(connections, preparar.name, correo.name, 0, 0);
   conectar(connections, preparar.name, regError.name, 1, 0);
-  conectar(connections, gmail.name, regOk.name, 0, 0);
-  conectar(connections, gmail.name, regError.name, 1, 0);
+  conectar(connections, correo.name, regOk.name, 0, 0);
+  conectar(connections, correo.name, regError.name, 1, 0);
   conectar(connections, regOk.name, regError.name, 1, 0);
 
   return envolverFlujo(
     `${MARCA} · Recordatorios diarios`,
-    [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, gmail, regOk, regError],
+    [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, correo, regOk, regError],
     connections
   );
 }
@@ -633,7 +754,7 @@ function construirFlujoResumenSemanal() {
     220,
     `## ${MARCA} · Resumen semanal (martes 3:00 p. m., miércoles–martes)\n`
     + (esReal ? `1. ${PRUEBA_REAL}\n` : '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n')
-    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_GMAIL}»**.\n`
+    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_CORREO}»**.\n`
     + '3. Envía el general a Jefe y Gerentes, y a cada coordinador de proyecto **solo sus proyectos**. Si el PC estuvo apagado el martes a las 3:00 p. m., corre una sola vez al prenderse ese día.'
   );
 
@@ -688,7 +809,7 @@ return res.correos.map(c => ({ json: { ...c, omitidos: res.omitidos } }));
     'Why Code: calcula la semana miércoles–martes en hora de Colombia, cruza 5 colecciones de Firestore para calcular el balance de cada proyecto y arma correos separados para Dirección y cada coordinador.'
   );
 
-  const gmail = nodoGmail('enviar-gmail', 'Enviar resumen por Gmail', [1120, 460]);
+  const correo = nodoCorreo('Enviar resumen', [1120, 460]);
 
   const regOk = nodoCode(
     'registrar-estado',
@@ -722,15 +843,15 @@ return [{ json: { ok: true, enviados, desde, hasta, detalle, omitidos } }];
   conectar(connections, trigMan.name, ajustes.name);
   conectar(connections, ajustes.name, entrar.name);
   conectar(connections, entrar.name, preparar.name);
-  conectar(connections, preparar.name, gmail.name, 0, 0);
+  conectar(connections, preparar.name, correo.name, 0, 0);
   conectar(connections, preparar.name, regError.name, 1, 0);
-  conectar(connections, gmail.name, regOk.name, 0, 0);
-  conectar(connections, gmail.name, regError.name, 1, 0);
+  conectar(connections, correo.name, regOk.name, 0, 0);
+  conectar(connections, correo.name, regError.name, 1, 0);
   conectar(connections, regOk.name, regError.name, 1, 0);
 
   return envolverFlujo(
     `${MARCA} · Resumen semanal`,
-    [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, gmail, regOk, regError],
+    [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, correo, regOk, regError],
     connections
   );
 }
@@ -748,7 +869,7 @@ function construirFlujoAlertaPresupuesto() {
     220,
     `## ${MARCA} · Alerta de presupuesto (8:00 a. m. diario)\n`
     + (esReal ? `1. ${PRUEBA_REAL}\n` : '1. Revisa **Ajustes (pon tus datos aquí)** (en la demo pon tu correo en `destinoPrueba`).\n')
-    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_GMAIL}»**.\n`
+    + `2. Conecta **«${CRED_ROBOT}»** y **«${CRED_CORREO}»**.\n`
     + '3. Avisa una sola vez al cruzar **80 %** o **100 %** (guarda la marca en la colección `alertas`) al coordinador, la Jefe y el Gerente general. Si el PC estuvo apagado a las 8:00 a. m., corre al prenderse.'
   );
 
@@ -801,7 +922,7 @@ return res.correos.map(c => ({ json: { ...c, omitidos: res.omitidos } }));
     'Why Code: cruza proyectos, compras, movimientos y la colección alertas en Firestore para calcular el porcentaje gastado sin repetir alertas ya enviadas.'
   );
 
-  const gmail = nodoGmail('enviar-gmail', 'Enviar alerta por Gmail', [1120, 460]);
+  const correo = nodoCorreo('Enviar alerta', [1120, 460]);
 
   const guardar = nodoCode(
     'guardar-alertas',
@@ -847,7 +968,7 @@ const detalle = (disparadas === 1 ? '1 alerta de presupuesto enviada' : disparad
 await registrarEstadoFs(fsClient, 'alertaPresupuesto', 'ok', detalle, {}, ahora);
 return [{ json: { ok: true, disparadas, detalle, omitidos } }];
 `,
-    'Why Code: guarda los documentos alertas/presupuesto_<cod>_<umbral> (y el de 80 % si saltó directo a 100 %) solo después de enviar por Gmail y actualiza estado/automatizaciones.'
+    'Why Code: guarda los documentos alertas/presupuesto_<cod>_<umbral> (y el de 80 % si saltó directo a 100 %) solo después de enviar el correo y actualiza estado/automatizaciones.'
   );
 
   const regError = nodoRegistrarError('alertaPresupuesto', [1380, 620]);
@@ -858,15 +979,15 @@ return [{ json: { ok: true, disparadas, detalle, omitidos } }];
   conectar(connections, trigMan.name, ajustes.name);
   conectar(connections, ajustes.name, entrar.name);
   conectar(connections, entrar.name, preparar.name);
-  conectar(connections, preparar.name, gmail.name, 0, 0);
+  conectar(connections, preparar.name, correo.name, 0, 0);
   conectar(connections, preparar.name, regError.name, 1, 0);
-  conectar(connections, gmail.name, guardar.name, 0, 0);
-  conectar(connections, gmail.name, regError.name, 1, 0);
+  conectar(connections, correo.name, guardar.name, 0, 0);
+  conectar(connections, correo.name, regError.name, 1, 0);
   conectar(connections, guardar.name, regError.name, 1, 0);
 
   return envolverFlujo(
     `${MARCA} · Alerta de presupuesto`,
-    [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, gmail, guardar, regError],
+    [nota, trigCron, trigInit, trigMan, ajustes, entrar, preparar, correo, guardar, regError],
     connections
   );
 }

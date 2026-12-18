@@ -14,6 +14,10 @@ window.FIREBASE_CONFIG = {
    y además la Jefe las apaga en Firebase (Personas y permisos > Seguridad), que es lo que las reglas hacen cumplir. */
 window.PERSONAS_PRUEBA = true;
 
+// Correo de n8n: usa 'gmail' o 'outlook'. El nombre del remitente se aplica en Gmail.
+window.N8N_CORREO = 'gmail';
+window.N8N_REMITENTE = 'Control';
+
 // Apagado en la demo para no interrumpir la presentación ni las pruebas. En la app real va prendido.
 window.AVISO_PRIVACIDAD = false;
 // Quién responde por los datos y a qué correo se mandan consultas y reclamos (salen en el aviso). Vacío = «POR DEFINIR».

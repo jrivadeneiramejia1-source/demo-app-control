@@ -1,5 +1,6 @@
 // Pruebas sin n8n ni Google de automatizaciones/n8n/logica.js y los 5 flujos de esta copia.
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { isDeepStrictEqual } from 'node:util';
 import fs from 'node:fs';
 import path from 'node:path';
 import vm from 'node:vm';
@@ -557,6 +558,7 @@ const ESPERADOS = [
 const CREDS_VALIDAS = {
   httpCustomAuth: 'Robot de Firebase',
   gmailOAuth2: 'Gmail',
+  microsoftOutlookOAuth2Api: 'Microsoft Outlook',
   googleSheetsOAuth2Api: 'Google Sheets',
   googleDriveOAuth2Api: 'Google Drive'
 };
@@ -567,12 +569,12 @@ function leerFlujo(carpeta, esp, marca) {
   return { archivo, texto, flujo: JSON.parse(texto) };
 }
 
-function validarMarca({ archivo, texto, flujo }, esp, marca, verificarOrigen) {
+function validarMarca({ archivo, texto, flujo }, esp, marca, verificarOrigen, proveedor = 'gmail') {
   const nombreOk = flujo.name === `${marca.nombre} · ${esp.titulo}`;
   const esSheets = esp.sufijo === 'copiar-sheets';
   const credsEsperadas = esSheets
     ? ['httpCustomAuth', 'googleSheetsOAuth2Api', 'googleDriveOAuth2Api']
-    : ['httpCustomAuth', 'gmailOAuth2'];
+    : ['httpCustomAuth', proveedor === 'outlook' ? 'microsoftOutlookOAuth2Api' : 'gmailOAuth2'];
   const credenciales = flujo.nodes.flatMap(n => Object.entries(n.credentials || {}));
   const credsOk = credenciales.every(([tipo, valor]) => credsEsperadas.includes(tipo)
     && valor.name === `${marca.nombre} · ${CREDS_VALIDAS[tipo]}` && !('id' in valor))
@@ -587,7 +589,8 @@ function validarMarca({ archivo, texto, flujo }, esp, marca, verificarOrigen) {
   const ajustes = flujo.nodes.find(n => n.id === 'ajustes')?.parameters?.assignments?.assignments || [];
   const sheetId = !marca.esReal && esSheets ? 'PEGA_AQUI_EL_ID_DEL_GOOGLE_SHEETS' : '';
   const ajustesOk = ajustes.find(a => a.name === 'destinoPrueba')?.value === ''
-    && ajustes.find(a => a.name === 'sheetId')?.value === sheetId;
+    && ajustes.find(a => a.name === 'sheetId')?.value === sheetId
+    && ajustes.find(a => a.name === 'teamsWebhook')?.value === (esp.sufijo === 'correos' ? '' : undefined);
   const notas = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.stickyNote');
   const notasOk = notas.length > 0 && notas.every(n => n.parameters.content.includes(flujo.name)
     && (!marca.esReal || n.parameters.content.includes('primero pon tu correo en `destinoPrueba`')));
@@ -644,7 +647,12 @@ for (const esp of ESPERADOS) {
   const codesOk = codes.length > 0 && codes.every(n => typeof n.notes === 'string' && n.notes.startsWith('Why Code:'));
 
   const gmails = flujo.nodes.filter(n => n.type === 'n8n-nodes-base.gmail');
-  const gmailsOk = gmails.every(n => n.parameters?.emailType === 'html' && n.parameters?.options?.appendAttribution === false);
+  const gmailsOk = gmails.length === (esp.sufijo === 'copiar-sheets' ? 0 : 1) && gmails.every(n =>
+    n.typeVersion === 2.1 && isDeepStrictEqual(n.parameters, {
+      resource: 'message', operation: 'send', sendTo: '={{ $json.para }}',
+      subject: '={{ $json.asunto }}', emailType: 'html', message: '={{ $json.html }}',
+      options: { appendAttribution: false, senderName: "={{ $json.remitente || 'Control' }}" }
+    }));
 
   // Sin secretos ni contraseñas (la apiKeyPublica de Firebase de config.js es pública y permitida).
   const textoSinApiPub = API_KEY_PUBLICA ? texto.split(API_KEY_PUBLICA).join('') : texto;
@@ -670,13 +678,84 @@ const dirRevision = path.join(RAIZ, '_revisar');
 fs.mkdirSync(dirRevision, { recursive: true });
 const salidaReal = fs.mkdtempSync(path.join(dirRevision, 'prueba-marca-n8n-'));
 execFileSync(process.execPath, [path.join(DIR_N8N, 'armar.mjs')], {
-  env: { ...process.env, MARCA_N8N: 'real', SALIDA_N8N: salidaReal },
+  env: { ...process.env, MARCA_N8N: 'real', CORREO_N8N: 'gmail', SALIDA_N8N: salidaReal },
   stdio: 'inherit'
 });
 const marcaReal = { nombre: 'Control REAL', prefijoArchivo: 'control-real-', esReal: true };
 for (const esp of ESPERADOS) {
   validarMarca(leerFlujo(salidaReal, esp, marcaReal), esp, marcaReal, false);
 }
+
+const copiaConfig = fs.mkdtempSync(path.join(dirRevision, 'prueba-correo-n8n-'));
+const n8nCopia = path.join(copiaConfig, 'automatizaciones', 'n8n');
+fs.mkdirSync(n8nCopia, { recursive: true });
+for (const archivo of ['armar.mjs', 'marca.mjs', 'logica.js']) {
+  fs.copyFileSync(path.join(DIR_N8N, archivo), path.join(n8nCopia, archivo));
+}
+const configCopia = path.join(copiaConfig, 'config.js');
+const sinAjustesCorreo = CONFIG_TXT.replace(/^\s*window\.N8N_(CORREO|REMITENTE)\s*=.*$/gm, '');
+const envCopia = { ...process.env, MARCA_N8N: MARCA.esReal ? 'real' : 'demo' };
+delete envCopia.CORREO_N8N;
+delete envCopia.SALIDA_N8N;
+const generarCopia = env => spawnSync(process.execPath, [path.join(n8nCopia, 'armar.mjs')], {
+  env: { ...envCopia, ...env }, encoding: 'utf8'
+});
+
+fs.writeFileSync(configCopia, sinAjustesCorreo);
+const sinConfig = generarCopia();
+const correoDe = flujo => flujo.nodes.find(n => ['n8n-nodes-base.gmail', 'n8n-nodes-base.microsoftOutlook'].includes(n.type));
+const remitenteDe = flujo => flujo.nodes.find(n => n.id === 'ajustes').parameters.assignments.assignments.find(a => a.name === 'remitente').value;
+log('Sin ajustes nuevos usa Gmail y remitente Control',
+  sinConfig.status === 0 && ESPERADOS.every(esp => {
+    const { flujo } = leerFlujo(n8nCopia, esp, MARCA);
+    return remitenteDe(flujo) === 'Control'
+      && correoDe(flujo)?.type === correoDe(flujosCargados[esp.sufijo])?.type;
+  }), sinConfig.stderr);
+
+fs.writeFileSync(configCopia, sinAjustesCorreo + "\nwindow.N8N_CORREO = 'outlook';\nwindow.N8N_REMITENTE = 'Compras de prueba';\n");
+const enConfig = generarCopia();
+const [espCorreos] = ESPERADOS;
+log('Lee Outlook desde config.js',
+  enConfig.status === 0 && correoDe(leerFlujo(n8nCopia, espCorreos, MARCA).flujo)?.type === 'n8n-nodes-base.microsoftOutlook',
+  enConfig.stderr);
+const ganaEntorno = generarCopia({ CORREO_N8N: 'gmail' });
+log('El entorno gana sobre config.js y el remitente llega a Ajustes',
+  ganaEntorno.status === 0 && ESPERADOS.every(esp => {
+    const { flujo } = leerFlujo(n8nCopia, esp, MARCA);
+    return remitenteDe(flujo) === 'Compras de prueba'
+      && isDeepStrictEqual(correoDe(flujo), correoDe(flujosCargados[esp.sufijo]));
+  }), ganaEntorno.stderr);
+
+fs.writeFileSync(configCopia, sinAjustesCorreo + "\nwindow.N8N_CORREO = 'gmail';\n");
+const conOutlook = generarCopia({ CORREO_N8N: 'outlook' });
+log('El generador termina con Outlook en el entorno', conOutlook.status === 0, conOutlook.stderr);
+const flujosOutlook = {};
+for (const esp of ESPERADOS) {
+  const datos = leerFlujo(n8nCopia, esp, MARCA);
+  const { flujo } = datos;
+  flujosOutlook[esp.sufijo] = flujo;
+  validarMarca(datos, esp, MARCA, false, 'outlook');
+  const anterior = flujosCargados[esp.sufijo];
+  const gmail = correoDe(anterior);
+  const outlook = correoDe(flujo);
+  log(`Proveedor Outlook y mismas salidas: ${esp.sufijo}`,
+    !flujo.nodes.some(n => n.type === 'n8n-nodes-base.gmail')
+    && (esp.sufijo === 'copiar-sheets'
+      ? !outlook && isDeepStrictEqual(flujo, anterior)
+      : flujo.nodes.filter(n => n.type === 'n8n-nodes-base.microsoftOutlook').length === 1
+        && outlook?.typeVersion === 2
+        && isDeepStrictEqual(outlook.parameters, {
+          authentication: 'microsoftOutlookOAuth2Api', resource: 'message', operation: 'send',
+          toRecipients: '={{ $json.para }}', subject: '={{ $json.asunto }}', bodyContent: '={{ $json.html }}',
+          additionalFields: { bodyContentType: 'html' }
+        })
+        && outlook.onError === gmail.onError && outlook.retryOnFail === gmail.retryOnFail
+        && outlook.maxTries === gmail.maxTries && outlook.waitBetweenTries === gmail.waitBetweenTries
+        && isDeepStrictEqual(flujo.connections, anterior.connections)));
+}
+const invalido = generarCopia({ CORREO_N8N: 'otro' });
+log('Proveedor inválido falla con mensaje en español',
+  invalido.status !== 0 && invalido.stderr.includes('debe ser gmail u outlook'));
 
 /* ============================================================
    PARTE C: Ejecución en vm de TODOS los nodos Code de los 5 flujos
@@ -730,7 +809,8 @@ for (const esp of ESPERADOS) {
     crEnlace: { ...original, enlace: '#/inventario/compras/../so-1' },
     crAjeno: { ...original, paraCorreo: 'nico.proy@empresa.test' }
   });
-  const aj = { ...CFG_BASE, _fechaPrueba: '2026-12-15T15:10:00.000Z' };
+  const aj = { ...CFG_BASE, teamsWebhook: 'https://teams.example.test/webhook',
+    _fechaPrueba: '2026-12-15T15:10:00.000Z' };
   const tok = { idToken: 'tok-robot-n8n' };
 
   const paraGmail = await ejecutarNodoCode(flujo, 'Leer cola y preparar correos', {
@@ -744,7 +824,7 @@ for (const esp of ESPERADOS) {
     && paraGmail[0]?.json.html.includes('4 pares')
     && ![paraGmail[0]?.json.asunto, paraGmail[0]?.json.texto, paraGmail[0]?.json.html].some(s => /inventad/i.test(s)));
   const inicial = paraGmail[1].json;
-  await ejecutarNodoCode(flujo, 'Marcar enviado en Firebase', {
+  const parcial = await ejecutarNodoCode(flujo, 'Marcar enviado en Firebase', {
     httpRequest: fsFalso.httpRequest,
     nodos: {
       'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [tok],
@@ -782,6 +862,8 @@ for (const esp of ESPERADOS) {
     && fsFalso.base.estado.automatizaciones.correosEnviadosHoy === 2
     && fsFalso.base.estado.automatizaciones.correosError === 1 + erroneos.length,
     JSON.stringify({ n: paraGmail.length, cr1: fsFalso.base.correos.cr1, est: fsFalso.base.estado.automatizaciones }));
+  log('VM el reintento parcial espera al último destinatario antes de avisar a Teams',
+    parcial[0].json.comprasTeams.length === 0 && marcados[0].json.comprasTeams.length === 1);
 
   // Reintento 3 veces si Gmail falla.
   fsFalso.base.correos.crRetry = {
@@ -832,6 +914,88 @@ for (const esp of ESPERADOS) {
   });
   log('VM control-correos: con cola vacía devuelve [] y deja estado ok en Firestore',
     vac.length === 0 && fsVacio.base.estado?.automatizaciones?.corridas?.enviarCorreos?.estado === 'ok');
+}
+
+// Teams usa los datos verificados de la compra. Outlook identifica la entrada sin devolver un id de correo.
+for (const activo of [false, true]) {
+  const flujo = flujosOutlook.correos;
+  const datos = crearFirestoreFalso({
+    ajustesApp: { seguridad: { personasPrueba: false } },
+    usuarios: USUARIOS_BASE,
+    compras: {
+      'co-10': { estado: 'pedido', que: 'Cascos', pide: 'Sara', valorAprox: 120000 },
+      'co-20': { estado: 'por-gerente', que: 'Botas', pide: 'Ana', valorAprox: 200000 }
+    },
+    correos: {
+      cr1: {
+        tipo: 'compra-por-autorizar', paraCorreo: 'rol:coordcompras', enlace: '#/inventario/compras/co-10',
+        total: 120000, estado: 'pendiente', en: '2026-12-15T15:00:00Z'
+      },
+      cr2: {
+        tipo: 'compra-por-gerente', paraCorreo: 'rol:gerente-general', enlace: '#/inventario/compras/co-20',
+        total: 200000, estado: 'pendiente', en: '2026-12-15T15:01:00Z'
+      },
+      cr3: {
+        tipo: 'aviso-general', paraCorreo: USUARIOS_BASE.uJefe.correo,
+        asunto: 'Aviso de prueba', estado: 'pendiente', en: '2026-12-15T15:02:00Z'
+      }
+    }
+  });
+  const aj = { ...CFG_BASE, teamsWebhook: activo ? ' https://teams.example.test/webhook ' : '',
+    _fechaPrueba: '2026-12-15T15:10:00Z' };
+  const nodos = { 'Ajustes (pon tus datos aquí)': [aj], 'Entrar como robot': [{ idToken: 'prueba' }] };
+  const preparados = await ejecutarNodoCode(flujo, 'Leer cola y preparar correos', {
+    httpRequest: datos.httpRequest, nodos
+  });
+  const correo = correoDe(flujo);
+  const marcarOk = flujo.connections[correo.name].main[0][0].node;
+  const marcados = await ejecutarNodoCode(flujo, marcarOk, {
+    httpRequest: datos.httpRequest,
+    nodos: { ...nodos, 'Leer cola y preparar correos': preparados },
+    input: preparados.map((_, item) => ({ json: { success: true }, pairedItem: { item } }))
+  });
+  const prepararTeams = flujo.connections[marcarOk].main[0][0].node;
+  const enviarTeams = flujo.connections[prepararTeams].main[0][0].node;
+  const http = flujo.nodes.find(n => n.name === enviarTeams);
+  const tarjetas = await ejecutarNodoCode(flujo, prepararTeams, { input: marcados });
+  const llamadas = tarjetas.map(tarjeta => ({
+    method: http.parameters.method,
+    url: vm.runInNewContext(http.parameters.url.slice(3, -2), {
+      $: nombre => ({ first: () => ({ json: nodos[nombre][0] }) })
+    }),
+    json: vm.runInNewContext(http.parameters.jsonBody.slice(3, -2), { $json: tarjeta.json })
+  }));
+
+  log(activo ? 'Teams hace un POST por compra elegible, aunque haya varios destinatarios' : 'Teams vacío no hace llamadas',
+    preparados.length === 4 && Object.values(datos.base.correos).every(c => c.estado === 'enviado')
+    && (activo
+      ? llamadas.length === 2 && llamadas.every(({ method, url, json }, i) => {
+        const { contentType, contentUrl, content } = json.attachments[0];
+        const valores = content.body[0].facts.map(f => f.value).join(' ');
+        const [producto, total, solicitante, id] = i === 0
+          ? ['Cascos', '120.000', 'Sara', 'co-10']
+          : ['Botas', '200.000', 'Ana', 'co-20'];
+        return method === 'POST' && url === aj.teamsWebhook.trim() && json.type === 'message'
+          && contentType === 'application/vnd.microsoft.card.adaptive' && contentUrl === null
+          && [producto, total, solicitante].every(v => valores.includes(v))
+          && content.actions.length === 1 && content.actions[0].type === 'Action.OpenUrl'
+          && content.actions[0].title === 'Revisar en la app'
+          && content.actions[0].url === L.normalizarUrl(aj.urlApp, '#/inventario/compras/' + id);
+      })
+      : llamadas.length === 0));
+
+  if (activo) {
+    const errorTargets = flujo.connections[enviarTeams].main[1];
+    const antes = JSON.stringify(datos.base);
+    const registrado = await ejecutarNodoCode(flujo, errorTargets[0].node, {
+      httpRequest: datos.httpRequest,
+      input: [{ json: { error: 'El webhook respondió 500' } }]
+    });
+    log('Un fallo de Teams se registra en n8n sin alterar Firebase ni marcar el correo como fallido',
+      http.onError === 'continueErrorOutput' && errorTargets.length === 1
+      && !flujo.connections[errorTargets[0].node] && JSON.stringify(datos.base) === antes
+      && registrado[0].json.fallos === 1 && registrado[0].json.error.includes('Teams'));
+  }
 }
 
 // C2. Flujo 2: control-recordatorios.json (PC apagado a las 7 a. m. -> corre a las 10:15 a. m. y no repite).

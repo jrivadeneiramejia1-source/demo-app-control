@@ -40,10 +40,10 @@ Todo corre en **hora de Colombia** (`America/Bogota`) entrando a Firebase con la
 6. Toca **Save (Guardar)**.
 
 ### Paso 3. Preparar permisos de Google en Google Cloud Console (gratis)
-Haz esto con tu **cuenta de Google de prueba** (la que va a enviar correos y guardar el Google Sheets):
+Haz esto con tu **cuenta de Google de prueba** para Sheets y Drive, y para el correo si usas Gmail.
 1. Entra a `console.cloud.google.com` y selecciona el proyecto de la demo (o crea uno nuevo gratis, por ejemplo `control-n8n`).
-2. En el menú izquierdo ve a **APIs & Services (APIs y servicios) → Library (Biblioteca)** y activa estas **3 APIs** (busca cada una y toca **Enable / Habilitar**):
-   - **Gmail API**
+2. En el menú izquierdo ve a **APIs & Services (APIs y servicios) → Library (Biblioteca)** y activa estas APIs (busca cada una y toca **Enable / Habilitar**).
+   - **Gmail API**, si elegiste Gmail.
    - **Google Sheets API**
    - **Google Drive API**
 3. Ve a **APIs & Services → OAuth consent screen (Pantalla de consentimiento de OAuth)** (en Google Cloud nuevo aparece como **Google Auth Platform → Audience / Público**):
@@ -76,7 +76,7 @@ Abre tu n8n local en `http://localhost:5678`, ve al menú izquierdo **Credential
      ```
    - Guarda (**Save / Guardar**).
 
-2. **`Control · Gmail`**
+2. **`Control · Gmail`**, si elegiste Gmail. Para Outlook, sigue la sección **Enviar con Microsoft 365 (Outlook)**.
    - Tipo: **Gmail OAuth2 API**.
    - Pega el **Client ID** y el **Client Secret** del Paso 3.
    - Toca **Sign in with Google (Iniciar sesión con Google)** → elige tu cuenta de pruebas → si sale la pantalla «Google hasn't verified this app (Google no verificó esta app)», toca **Advanced (Configuración avanzada) → Go to ... (Ir a ...)** → **Allow (Permitir)**.
@@ -110,10 +110,11 @@ Abre tu n8n local en `http://localhost:5678`, ve al menú izquierdo **Credential
 | `apiKeyPublica` | La clave web pública `apiKey` de `config.js` (ya viene puesta) |
 | `sheetId` | **Obligatorio en «Copia a Google Sheets»:** pega el ID de tu hoja de cálculo |
 | `destinoPrueba` | **Recomendado en la demo:** tu correo real de pruebas. Mientras esté puesto, **todos** los correos (incluidos los `@example.com`) se desvían ahí y agregan `(Para: correo-original)` en el asunto. En uso real déjalo vacío |
-| `remitente` | Nombre visible del remitente (por defecto `Control`) |
+| `remitente` | Nombre visible en Gmail. Se genera desde `window.N8N_REMITENTE` en `config.js` (por defecto `Control`) |
+| `teamsWebhook` | Solo en **Correos de la app**. Vacío deja Teams apagado |
 | `carpetaHistorialId` | *(Solo en «Copia a Google Sheets», opcional)* ID de una carpeta de Drive para los archivos `Historial AAAA-MM-DD`; si va vacío se crea sola `Control - Historial` |
 
-5. **Conectar las credenciales a los flujos:** cuando termines el Paso 4, dile a Claude «ya creé las credenciales» y él las conecta en los 6 flujos (no hace falta abrir nodo por nodo). Si lo haces a mano: abre cada nodo de Gmail y HTTP Request (robot / Sheets / Drive) y escoge la credencial con el nombre exacto del Paso 4.
+5. **Conectar las credenciales a los flujos.** Abre cada nodo de envío y selecciona la credencial del proveedor elegido. En los nodos HTTP del robot, Sheets y Drive, selecciona la credencial indicada en el Paso 4.
 
 ### Paso 6. Probar con el disparador manual
 1. Abre **«Control · Correos de la app»** y toca **Test workflow (Probar flujo)** (disparador **«Probar manualmente»**). Debe terminar en verde sin errores.
@@ -128,6 +129,26 @@ Abre tu n8n local en `http://localhost:5678`, ve al menú izquierdo **Credential
   ```powershell
   node automatizaciones/n8n/armar.mjs
   ```
+
+---
+
+## Enviar con Microsoft 365 (Outlook)
+
+1. TI registra una aplicación web en **Microsoft Entra** con el permiso **delegado** `Mail.Send` de Microsoft Graph y la dirección de retorno `http://localhost:5678/rest/oauth2-credential/callback`.
+2. Crea en n8n la credencial **`Control · Microsoft Outlook`** de tipo **Microsoft Outlook OAuth2 API** con el ID y el secreto de la aplicación. Si la credencial ofrece **Custom Scopes**, usa `openid offline_access Mail.Send` para el envío. Conecta la cuenta del buzón institucional. TI configura en Microsoft 365 el nombre visible de ese buzón. [Credenciales Microsoft en n8n](https://docs.n8n.io/integrations/builtin/credentials/microsoft/)
+3. En `config.js`, pon `window.N8N_CORREO = 'outlook';` y corre `node automatizaciones/n8n/armar.mjs`. Para una sola generación en PowerShell 7, usa el comando siguiente. Al importar, asigna la credencial a cada nodo de envío. La copia a Sheets sigue usando sus credenciales de Google.
+
+   ```powershell
+   pwsh -NoProfile -Command '$env:CORREO_N8N = "outlook"; node automatizaciones/n8n/armar.mjs'
+   ```
+
+Si TI prefiere una aplicación sin usuario, puede usar **Microsoft Entra Service Principal** con el permiso de aplicación `Mail.Send` y el correo institucional en el campo `mailbox` de cada nodo Outlook. Esta modalidad requiere que TI configure los permisos y el acceso al buzón. [Credencial de aplicación en n8n](https://docs.n8n.io/integrations/builtin/credentials/microsoftentraserviceprincipal/)
+
+## Aviso a Teams (opcional)
+
+1. En un **canal privado** con acceso para quienes revisan compras, abre **Workflows** y elige **Post to a channel when a webhook request is received**. Para usarlo sin credencial en n8n, el disparador debe permitir **Anyone (Cualquiera)**. Guarda la URL en privado, porque quien la tenga puede llamar al flujo. [Crear un webhook en Teams](https://learn.microsoft.com/microsoftteams/platform/webhooks-and-connectors/how-to/add-incoming-webhook)
+2. En n8n, abre **Correos de la app → Ajustes (pon tus datos aquí)** y pega la URL en `teamsWebhook`. Pégala solo en n8n. Para apagar el aviso, vacía el campo.
+3. Teams muestra la compra, el valor, el solicitante y el enlace **Revisar en la app** después de completar el envío del correo de autorización o de gerencia. La decisión se toma en la app. Si falla el aviso, revisa **Executions → Registrar fallo de Teams** en n8n.
 
 ---
 

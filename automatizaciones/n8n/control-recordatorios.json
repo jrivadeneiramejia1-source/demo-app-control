@@ -165,7 +165,7 @@
     },
     {
       "id": "enviar-gmail",
-      "name": "Enviar recordatorio por Gmail",
+      "name": "Enviar recordatorio",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
@@ -286,7 +286,7 @@
       "main": [
         [
           {
-            "node": "Enviar recordatorio por Gmail",
+            "node": "Enviar recordatorio",
             "type": "main",
             "index": 0
           }
@@ -300,7 +300,7 @@
         ]
       ]
     },
-    "Enviar recordatorio por Gmail": {
+    "Enviar recordatorio": {
       "main": [
         [
           {

@@ -165,7 +165,7 @@
     },
     {
       "id": "enviar-gmail",
-      "name": "Enviar resumen por Gmail",
+      "name": "Enviar resumen",
       "type": "n8n-nodes-base.gmail",
       "typeVersion": 2.1,
       "position": [
@@ -286,7 +286,7 @@
       "main": [
         [
           {
-            "node": "Enviar resumen por Gmail",
+            "node": "Enviar resumen",
             "type": "main",
             "index": 0
           }
@@ -300,7 +300,7 @@
         ]
       ]
     },
-    "Enviar resumen por Gmail": {
+    "Enviar resumen": {
       "main": [
         [
           {
